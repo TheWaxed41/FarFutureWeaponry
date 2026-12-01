@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.15.0
+
+Every bomb now has its own model. **Craft already carrying one of these four need it re-attached** (sizes and attach
+points changed).
+
+- **Gravity Bomb**: the "basement relic", an old, stubby WWII-style bomb in faded olive drab, rusted and dented, with
+  a worn yellow nose band, a faded stencil and a box tail. In a riveted, caged window on each side, a violet gravity
+  core glows faintly, and brightly once armed.
+- **Tachyon Bomb**: black and green, with a big twin-bell alarm clock strapped to its side and red, blue and yellow
+  wires running from it into an open panel. The clock's hands move: they keep time on the rail, then run faster and
+  faster once the bomb is dropped.
+- **Blue Rinse**: after HBM's Nuclear Tech "The Blue Rinse": a grey solinium bomb with raised collar bands, straps, a
+  big "SOL" stencil and long thin fins; its teal ring and teal lines glow softly, and pulse brighter once armed.
+- **Seismic Charge**: after Star Wars' Void-7 seismic charge: a ribbed, barrel-shaped canister with rings of glowing
+  amber slots at both ends; once armed the slots brighten and a node underneath crackles with blue electric arcs.
+
 ## 0.14.5
 
 - **Long Range Nuclear Cruise Missile**, closer to the real SLAM (Mach 3 at treetop height, range effectively

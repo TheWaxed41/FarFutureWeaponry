@@ -74,10 +74,6 @@ MANIFEST = [
     ('BDA', 'Parts/AmmoBox/model.mu', 'Parts/AntimatterTrap/model.mu', None),
     ('BDA', 'Parts/AmmoBox/texture.png', 'Parts/AntimatterTrap/texture.png', VIOLET),
     # Gravity bomb and tachyon bomb: BDArmory's Mk82.
-    ('BDA', 'Parts/mk82Bomb/model.mu', 'Parts/GravityBomb/model.mu', None),
-    ('BDA', 'Parts/mk82Bomb/texture.png', 'Parts/GravityBomb/texture.png', VIOLET),
-    ('BDA', 'Parts/mk82Bomb/model.mu', 'Parts/TachyonBomb/model.mu', None),
-    ('BDA', 'Parts/mk82Bomb/texture.png', 'Parts/TachyonBomb/texture.png', GREEN),
     # Tachyon-be-gone: BDArmory's ECM jammer pod.
     ('BDA', 'Parts/ecmJammer/model.mu', 'Parts/TachyonShield/model.mu', None),
     ('BDA', 'Parts/ecmJammer/tex_ecmj131.png', 'Parts/TachyonShield/tex_ecmj131.png', GREEN),
@@ -121,10 +117,6 @@ MANIFEST = [
     ('BDA', 'Parts/ecmJammer/model.mu', 'Parts/HopDrive/model.mu', None),
     ('BDA', 'Parts/ecmJammer/tex_ecmj131.png', 'Parts/HopDrive/tex_ecmj131.png', DARKVIOLET),
     # 0.9: Blue Rinse, seismic charge and the tracking sensors.
-    ('BDA', 'Parts/jdamMk83/model.mu', 'Parts/BlueRinseBomb/model.mu', None),
-    ('BDA', 'Parts/jdamMk83/tex_jdam.png', 'Parts/BlueRinseBomb/tex_jdam.png', ELECTRIC),
-    ('BDA', 'Parts/clusterBomb/model.mu', 'Parts/SeismicCharge/model.mu', None),
-    ('BDA', 'Parts/clusterBomb/texture.png', 'Parts/SeismicCharge/texture.png', STEEL),
     ('BDA', 'Parts/targetingCam/flirBall.mu', 'Parts/OpticalCamera/model.mu', None),
     ('BDA', 'Parts/targetingCam/texture.png', 'Parts/OpticalCamera/texture.png', CYAN),
     ('BDA', 'Parts/radarDataReceiver/model.mu', 'Parts/CommNetTracker/model.mu', None),
