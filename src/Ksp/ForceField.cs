@@ -135,6 +135,7 @@ namespace FarFutureWeaponry
         static ModuleFFWForceField FieldOn(Part p)
         {
             if (bypass > 0 || p == null || p.vessel == null) return null;
+            if (TimeStop.Stopped(p.vessel)) return null;      // (stopped in time: Chrono drops the damage; nothing to pay for)
             if (pierced.TryGetValue(p.vessel, out float until) && Time.time < until) return null;
             return fields.TryGetValue(p.vessel, out var f) && f != null && f.up ? f : null;
         }

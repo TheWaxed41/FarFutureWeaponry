@@ -94,6 +94,7 @@ namespace FarFutureWeaponry
             {
                 Flash f = flashes[i];
                 if (!f.Busy) continue;
+                if (Chrono.Active) f.Start += Time.deltaTime * (1 - Chrono.SpeedAt(Visuals.FromFrame(f.Where)));
                 float t = now - f.Start, dur = f.Def.Duration;
                 float k = FxCurves.Flash(t, dur);
                 if (t >= dur)

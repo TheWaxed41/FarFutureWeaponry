@@ -145,6 +145,12 @@ static class Program
         var cap = new TrailPoints { MinSpacing = 0.5, MaxPoints = 10 };
         for (int i = 0; i < 50; i++) cap.Add(i, 0, 0, i);
         Check(cap.Count == 10 && cap.Points[0].X == 40, "point cap keeps the newest");
+
+        // Held in stopped time: points there stay young, points outside age as usual.
+        var held = new TrailPoints { MinSpacing = 1 };
+        held.Add(0, 0, 0, 0); held.Add(100, 0, 0, 0);
+        held.Hold(p => p.X < 50 ? 0.5f : 0);
+        Check(held.Points[0].Time == 0.5f && held.Points[1].Time == 0, "hold: only points in stopped time keep young");
     }
 
     static double Rms(float[] s, int from, int to)

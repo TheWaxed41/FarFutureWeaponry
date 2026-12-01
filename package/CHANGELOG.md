@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.16.1
+
+- **Tachyon Bomb: the reformed dud is no longer solid magenta.** Its copy of the bomb shared the bomb's glow
+  materials, which are deleted with the bomb; it now has its own.
+- **The Tachyon Bomb stops everything else's time too**, not just craft and BDArmory explosions:
+  - other FFW bombs' fields (the gravity well and its pull, the Blue Rinse sphere, the warp bomb, the seismic ring),
+    along with their sounds, flashes, lenses, waves and arcs, slow and hang inside the field, then carry on;
+  - Kessler darts, missile and projectile trails, and impact flashes;
+  - BDArmory bullets and rockets in flight stop where they are, then fly on (Harmony needed, as for the force field);
+  - a craft held in stopped time takes no damage from anything: lasers, the seismic ring, darts, tachyon hits,
+    and the Blue Rinse, Kraken and Telemetry Leech effects. What was coming for it waits, frozen, and arrives once
+    time runs again. A force field on it doesn't pay for blocked hits.
+
 ## 0.16.0
 
 **Rebuild the shader bundle on Windows** (`tools/make.py`): the Gravity Bomb's new black hole is a new shader. Without

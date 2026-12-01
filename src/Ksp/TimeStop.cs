@@ -34,6 +34,10 @@ namespace FarFutureWeaponry
         public static bool Held(Vessel v) => v != null && holding.TryGetValue(v, out var t) && t != null && !t.released;
         bool released;
 
+        /// <summary>The craft is held with time stopped (Chrono: it takes no damage meanwhile).</summary>
+        public static bool Stopped(Vessel v) => v != null && holding.TryGetValue(v, out var t) && t != null && !t.released && t.speed < 0.05;
+        double speed = 1;
+
         /// <summary>
         /// Modules FFW has switched off for a while (a freeze, an antenna blackout), with their own isEnabled. KSP saves
         /// isEnabled (PartModule.Save); a prefix on it writes the module's own value instead (InstallSavePatch).
@@ -131,6 +135,7 @@ namespace FarFutureWeaponry
         /// <summary>FixedUpdate: motion and modules at this time speed.</summary>
         public void Physics(double speed)
         {
+            this.speed = speed;
             bool stop = speed < 0.01;
             float dt = TimeWarp.fixedDeltaTime;
             foreach (var kv in parts)
@@ -215,7 +220,7 @@ namespace FarFutureWeaponry
         /// <summary>Everything back to normal, at the speeds it had when caught.</summary>
         public void Release()
         {
-            released = true;
+            released = true; speed = 1;
             if (Vessel != null && holding.TryGetValue(Vessel, out var h) && h == this) holding.Remove(Vessel);
             foreach (var kv in parts)
             {

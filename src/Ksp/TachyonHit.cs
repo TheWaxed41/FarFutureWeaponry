@@ -36,6 +36,7 @@ namespace FarFutureWeaponry
             if (part == null || part.vessel == null) return;
             Vessel v = part.vessel;
             if (ModuleFFWTachyonShield.Protects(v)) return;
+            if (TimeStop.Stopped(v)) return;      // (held in stopped time: nothing reaches it)
             if (damage > 0 && part.FindModuleImplementing<ModuleFFWBomb>() == null)
             {
                 if (!broken.ContainsKey(part)) Vfxr.SetPartLook(part, "debris");

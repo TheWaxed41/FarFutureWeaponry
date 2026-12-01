@@ -53,6 +53,7 @@ namespace FarFutureWeaponry
         void LateUpdate()
         {
             float now = Time.time;
+            if (Chrono.Active) { float dt = Time.deltaTime; points.Hold(p => dt * (1 - Chrono.SpeedAt(Visuals.FromFrame(new Vector3d(p.X, p.Y, p.Z))))); }
             if (follow != null) Add(follow.position);
             points.Prune(now, Fade);
             if (follow == null && points.Faded(now, Fade)) { Destroy(gameObject); return; }

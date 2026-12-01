@@ -112,12 +112,17 @@ namespace FarFutureWeaponry
         void FixedUpdate()
         {
             if (darts.Count == 0) return;
-            float dt = Time.fixedDeltaTime, now = Time.time;
+            float dt0 = Time.fixedDeltaTime, now = Time.time;
             Transform frame = FlightGlobals.currentMainBody != null ? FlightGlobals.currentMainBody.transform : null;
             for (int i = darts.Count - 1; i >= 0; i--)
             {
                 Dart d = darts[i];
                 Vector3 a = Visuals.FromFrame(d.Pos);
+                // In a tachyon field: its clock runs at the field's speed (stopped: it hangs where it is).
+                float k = Chrono.SpeedAt(a);
+                if (k < 1) d.Born += dt0 * (1 - k);
+                if (k < 0.05f) continue;
+                float dt = dt0 * k;
                 Vector3 g = FlightGlobals.getGeeForceAtPosition(a);
                 Vector3d gFrame = frame != null ? (Vector3d)frame.InverseTransformDirection(g) : (Vector3d)g;
                 d.Vel += gFrame * dt;

@@ -44,6 +44,22 @@ namespace FarFutureWeaponry.Core
             if (points.Count > MaxPoints) points.RemoveAt(0);
         }
 
+        /// <summary>
+        /// Make points younger by what <paramref name="lost"/> says for each (time that didn't pass where it is: a trail
+        /// in a tachyon field fades at the field's speed, and not at all while time is stopped).
+        /// </summary>
+        public void Hold(System.Func<Point, float> lost)
+        {
+            for (int i = 0; i < points.Count; i++)
+            {
+                Point p = points[i];
+                float l = lost(p);
+                if (l <= 0) continue;
+                p.Time += l;
+                points[i] = p;
+            }
+        }
+
         /// <summary>Drop points older than <paramref name="fade"/> at <paramref name="now"/>, keeping one so the last segment fades smoothly.</summary>
         public void Prune(float now, float fade)
         {

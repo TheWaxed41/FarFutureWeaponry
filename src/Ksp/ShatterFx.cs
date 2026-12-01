@@ -27,6 +27,7 @@ namespace FarFutureWeaponry
         readonly GameObject whole, pieces;
         readonly List<Fragment> fragments = new List<Fragment>();
         readonly List<Mesh> meshes = new List<Mesh>();
+        readonly List<Material> materials = new List<Material>();   // (the copy's own: the part's may be destroyed with it)
         Vector3d anchor;                  // the model's position in the main body's frame
         readonly Quaternion rotation;
         float halfHeight;
@@ -35,6 +36,7 @@ namespace FarFutureWeaponry
         float reassembledAt, age;
 
         public bool Done { get; private set; }
+        public Vector3 Position => Visuals.FromFrame(anchor);
 
         public static ShatterFx Capture(Part part)
         {
@@ -58,6 +60,7 @@ namespace FarFutureWeaponry
             whole.name = "FFW tachyon bomb (copy)";
             whole.transform.localScale = model.lossyScale;
             Strip(whole);
+            OwnMaterials(whole);
             var bounds = new Bounds(model.position, Vector3.zero);
             foreach (Renderer r in whole.GetComponentsInChildren<Renderer>()) bounds.Encapsulate(r.bounds);
             halfHeight = Mathf.Max(0.2f, bounds.extents.magnitude * 0.5f);
@@ -78,6 +81,26 @@ namespace FarFutureWeaponry
             {
                 if (c == null || c is Transform || c is MeshFilter || c is MeshRenderer) continue;
                 Object.DestroyImmediate(c);
+            }
+        }
+
+        /// <summary>
+        /// Give the copy its own materials. Its renderers would otherwise share the part's, and those can be destroyed
+        /// with the part (ModuleFFWArmGlow and ModuleFFWBlackHole destroy the instances they made), leaving the dud and its
+        /// fragments drawn with no material at all: solid magenta.
+        /// </summary>
+        void OwnMaterials(GameObject go)
+        {
+            foreach (MeshRenderer r in go.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                Material[] ms = r.sharedMaterials;
+                for (int i = 0; i < ms.Length; i++)
+                {
+                    if (ms[i] == null) continue;
+                    ms[i] = new Material(ms[i]);
+                    materials.Add(ms[i]);
+                }
+                r.sharedMaterials = ms;
             }
         }
 
@@ -250,6 +273,8 @@ namespace FarFutureWeaponry
             if (pieces != null) Object.Destroy(pieces);
             foreach (Mesh m in meshes) if (m != null) Object.Destroy(m);
             meshes.Clear();
+            foreach (Material m in materials) if (m != null) Object.Destroy(m);
+            materials.Clear();
         }
     }
 }

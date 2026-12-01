@@ -90,6 +90,8 @@ namespace FarFutureWeaponry
             public readonly List<(Behaviour fx, PropertyInfo start, float at)> PausedBlasts = new List<(Behaviour, PropertyInfo, float)>();
             public ShatterFx Shatter;
             public bool Removed;
+            public float LocalSpeed = 1;      // time's speed where it is (a tachyon field over it slows or stops it: Chrono)
+            public bool AudioPaused;
             public readonly HashSet<Vessel> Rinsed = new HashSet<Vessel>();     // Blue Rinse: crews already reached
             public readonly HashSet<Part> RingHit = new HashSet<Part>();        // seismic charge: parts already cut
             public float RingDamage, RingThickness, LastRing;
@@ -273,7 +275,7 @@ namespace FarFutureWeaponry
             float reach = Mathf.Max(b.empRadius, Mathf.Max(b.killCrewRadius, b.hitRadius));
             if (reach > 0)
                 foreach (Vessel v in FlightGlobals.VesselsLoaded)
-                    if (v != null && v != b.vessel && ClosestPart(v, at) <= reach) near.Add(v);
+                    if (v != null && v != b.vessel && !TimeStop.Stopped(v) && ClosestPart(v, at) <= reach) near.Add(v);
 
             if (b.empRadius > 0)
             {
@@ -589,6 +591,7 @@ namespace FarFutureWeaponry
         {
             TachyonHit.FixedTick();
             if (fields.Count == 0) return;
+            RefreshZones();
             float now = Time.time;
             for (int i = fields.Count - 1; i >= 0; i--)
             {
@@ -596,28 +599,30 @@ namespace FarFutureWeaponry
                 float t = now - f.Start;
                 FieldLook look = Fields.At(f.Spec, t);
                 Vector3 centre = Visuals.FromFrame(f.Where);
-                if (look.Pulling || look.Destroying || look.Freezing)
+                bool running = f.LocalSpeed >= 0.05f;     // (another field stopped in a tachyon field does nothing meanwhile)
+                if (running && (look.Pulling || look.Destroying) || look.Freezing)
                 {
                     doomed.Clear();
                     foreach (Vessel v in FlightGlobals.VesselsLoaded)
                     {
                         if (v == null || v.packed) continue;
                         if (look.Freezing) { Catch(f, v, centre); continue; }
+                        if (TimeStop.Stopped(v)) continue;      // (held in another field's stopped time: untouched)
                         for (int k = 0; k < v.parts.Count; k++)
                         {
                             Part p = v.parts[k];
                             if (p == null || p.rb == null) continue;
                             Vector3 d = p.rb.worldCenterOfMass - centre;
-                            if (look.Destroying && Fields.Inside(f.Spec.InnerRadius, d.x, d.y, d.z)) { doomed.Add(p); continue; }
-                            if (look.Pulling)
+                            if (running && look.Destroying && Fields.Inside(f.Spec.InnerRadius, d.x, d.y, d.z)) { doomed.Add(p); continue; }
+                            if (running && look.Pulling)
                             {
                                 Fields.Pull(f.Spec, d.x, d.y, d.z, out double ax, out double ay, out double az);
-                                if (ax != 0 || ay != 0 || az != 0) p.rb.AddForce(new Vector3((float)ax, (float)ay, (float)az), ForceMode.Acceleration);
+                                if (ax != 0 || ay != 0 || az != 0) p.rb.AddForce(new Vector3((float)ax, (float)ay, (float)az) * f.LocalSpeed, ForceMode.Acceleration);
                             }
                         }
                     }
                     foreach (Part p in doomed) if (p != null) p.explode();
-                    if (look.Destroying && f.Buildings != null)
+                    if (running && look.Destroying && f.Buildings != null)
                         foreach (DestructibleBuilding b in f.Buildings)
                             if (b != null && !b.IsDestroyed && (b.transform.position - centre).sqrMagnitude < f.Spec.InnerRadius * f.Spec.InnerRadius) b.Demolish();
                 }
@@ -628,8 +633,8 @@ namespace FarFutureWeaponry
                     PauseBlasts(f, centre, look);
                 }
 
-                if (f.Spec.Kind == FieldKind.Rinse && look.Killing) Rinse(f, centre, Mathf.Min((float)look.SphereRadius, (float)f.Spec.Radius));
-                if (f.Spec.Kind == FieldKind.Seismic) Cut(f, centre, (float)look.RingRadius2);
+                if (f.Spec.Kind == FieldKind.Rinse && look.Killing && running) Rinse(f, centre, Mathf.Min((float)look.SphereRadius, (float)f.Spec.Radius));
+                if (f.Spec.Kind == FieldKind.Seismic && running) Cut(f, centre, (float)look.RingRadius2);
 
                 if (f.Spec.Kind == FieldKind.Gravity && !f.Blasted && t >= f.Spec.Duration)
                 {
@@ -661,6 +666,7 @@ namespace FarFutureWeaponry
             foreach (Vessel v in scratchVessels)
             {
                 if (v == null || f.Rinsed.Contains(v) || ClosestPart(v, centre) > radius) continue;
+                if (TimeStop.Stopped(v)) continue;      // (stopped in time: the rinse reaches it once time runs again)
                 f.Rinsed.Add(v);
                 int killed = KillCrew(v);
                 if (killed > 0) Log.Info($"Blue Rinse: {killed} Kerbal(s) aboard {v.vesselName} killed.");
@@ -764,6 +770,54 @@ namespace FarFutureWeaponry
         }
 
         // ---- Looks ----        // ---- Looks ----
+
+        /// <summary>
+        /// The tachyon fields' zones for Chrono (where time runs slow or stopped), from their looks now.
+        /// </summary>
+        void RefreshZones()
+        {
+            float now = Time.time;
+            foreach (Field f in fields)
+            {
+                if (f.Spec.Kind != FieldKind.Tachyon) continue;
+                FieldLook look = Fields.At(f.Spec, now - f.Start);
+                if (look.Slowed && !f.Removed) Chrono.Set(f, f.Where, f.Spec.Radius, (float)System.Math.Max(0, System.Math.Min(1, look.Speed)));
+                else Chrono.Remove(f);
+            }
+        }
+
+        /// <summary>
+        /// Everything else here runs on a clock (its start time): inside a tachyon field that clock runs at the field's
+        /// speed, done by moving its start on by the time lost. Tachyon fields themselves aren't slowed by each other (two
+        /// could hold each other stopped for ever).
+        /// </summary>
+        void Update()
+        {
+            RefreshZones();
+            float dt = Time.deltaTime;
+            bool any = Chrono.Active;
+            foreach (Field f in fields)
+            {
+                if (f.Spec.Kind == FieldKind.Tachyon) continue;
+                float s = any ? Chrono.SpeedAt(Visuals.FromFrame(f.Where), f) : 1;
+                f.Start += dt * (1 - s);
+                if (s == f.LocalSpeed) continue;
+                f.LocalSpeed = s;
+                if (f.Audio != null)
+                {
+                    if (s < 0.02f) { if (f.Audio.isPlaying) { f.Audio.Pause(); f.AudioPaused = true; } }
+                    else { if (f.AudioPaused) { f.Audio.UnPause(); f.AudioPaused = false; } f.Audio.pitch = s; }
+                }
+                if (f.Air != null) { var main = f.Air.main; main.simulationSpeed = s; }
+            }
+            if (!any) return;
+            float Lost(Vector3d where) => dt * (1 - Chrono.SpeedAt(Visuals.FromFrame(where)));
+            foreach (Flash fl in flashes) fl.Start += Lost(fl.Where);
+            foreach (PhaseLensFx l in lenses) l.Start += Lost(l.Where);
+            foreach (Ripple r in ripples) r.Start += Lost(r.Where);
+            foreach (Wave w in waves) w.Start += dt * (1 - Chrono.SpeedAt(w.Origin));
+            foreach (Arcs a in arcs) a.Start += Lost(a.Where);
+        }
 
         void LateUpdate()
         {
@@ -876,6 +930,7 @@ namespace FarFutureWeaponry
                     Destroy(a.Mat); arcs.RemoveAt(i); continue;
                 }
                 Vector3 c = Visuals.FromFrame(a.Where);
+                if (Chrono.StoppedAt(c)) continue;      // (held as they were)
                 foreach (LineRenderer lr in a.Lines)
                 {
                     // Each arc a fresh jagged bolt every frame, flickering on and off.
@@ -893,7 +948,7 @@ namespace FarFutureWeaponry
             }
             for (int i = duds.Count - 1; i >= 0; i--)
             {
-                duds[i].Tick(0, true, Time.deltaTime);
+                duds[i].Tick(0, true, Time.deltaTime * Chrono.SpeedAt(duds[i].Position));
                 if (duds[i].Done) duds.RemoveAt(i);
             }
         }
@@ -941,6 +996,7 @@ namespace FarFutureWeaponry
         void Remove(Field f)
         {
             f.Removed = true;
+            Chrono.Remove(f);
             if (f.Caught.Count > 0) ReleaseAll(f);
             ResumeBlasts(f);
             if (f.Shatter != null) { if (!SceneChanging && !f.Shatter.Done) { f.Shatter.Tick(0, true, 0); duds.Add(f.Shatter); } else f.Shatter.Clear(); f.Shatter = null; }
@@ -975,6 +1031,7 @@ namespace FarFutureWeaponry
             Targets.Clear();
             TachyonHit.Clear();
             TimeStop.ClearAll();
+            Chrono.Clear();
             Bda.ClearCaches();
             ModuleFFWForceField.ClearAll();
             ModuleFFWCloak.ClearAll();

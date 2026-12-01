@@ -132,6 +132,7 @@ namespace FarFutureWeaponry
             for (int i = trails.Count - 1; i >= 0; i--)
             {
                 Trail t = trails[i];
+                if (Chrono.Active) { float dt = Time.deltaTime; t.Points.Hold(p => dt * (1 - Chrono.SpeedAt(Visuals.FromFrame(new Vector3d(p.X, p.Y, p.Z))))); }
                 t.Points.Prune(now, t.Def.Fade);
                 if (t.Bullet == null && t.Points.Faded(now, t.Def.Fade))
                 {
