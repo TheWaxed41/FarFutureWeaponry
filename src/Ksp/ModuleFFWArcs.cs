@@ -13,6 +13,7 @@ namespace FarFutureWeaponry
         [KSPField] public string color = "120, 190, 255, 255";
         [KSPField] public float armDelay = 1;
         [KSPField] public float length = 0.45f;
+        [KSPField] public float width = 0.02f;
         [KSPField] public int arcs = 4;
 
         Transform node;
@@ -40,7 +41,7 @@ namespace FarFutureWeaponry
                 go.transform.SetParent(node, false);
                 var lr = go.AddComponent<LineRenderer>();
                 lr.useWorldSpace = false; lr.positionCount = Points; lr.sharedMaterial = mat;
-                lr.widthMultiplier = 0.02f; lr.numCapVertices = 0;
+                lr.widthMultiplier = width; lr.numCapVertices = 0;
                 lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; lr.receiveShadows = false;
                 lines.Add(lr);
             }

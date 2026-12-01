@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.16.0
+
+**Rebuild the shader bundle on Windows** (`tools/make.py`): the Gravity Bomb's new black hole is a new shader. Without
+it the core is a plain glowing violet sphere, as before. **Re-attach the Seismic Charge on existing craft** (it's
+smaller, so its attach point moved).
+
+- **Gravity Bomb**:
+  - The paint is now faded grey instead of olive drab.
+  - The window bars sit inside the opening: they no longer stick out of the shell. There are now two bars each way,
+    leaving the middle clear.
+  - The core is a tiny black hole, after Helldivers 2's Meridian: a black horizon, a thin, bright violet photon ring,
+    and a violet and blue accretion swirling in. The cavity behind it is a faint glowing nebula, which the hole bends
+    round itself (real screen-space gravitational lensing). Dim on the rail, bright once armed.
+- **Tachyon Bomb**: the clock is a proper brass alarm clock:
+  - a brass case with a domed back and a raised bezel round the dial;
+  - the bells sit on posts on the case, with the hammer between them and a carrying handle behind;
+  - feet at the bottom;
+  - a saddle block mounts it on the bomb, held by two closed metal bands.
+
+  The wire panel now follows the bomb's curve with a closed frame, and the wires end in it.
+- **Seismic Charge**: half the size (0.7 m long, 0.38 m across); its arcs are shorter and thinner to match.
+
 ## 0.15.0
 
 Every bomb now has its own model. **Craft already carrying one of these four need it re-attached** (sizes and attach

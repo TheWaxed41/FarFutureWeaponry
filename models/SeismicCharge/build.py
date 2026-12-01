@@ -1,4 +1,4 @@
-"""Seismic Charge: after Star Wars' Void-7 seismic charge: a barrel-shaped canister (1.4 m long, 0.76 m across) with a
+"""Seismic Charge: after Star Wars' Void-7 seismic charge: a barrel-shaped canister (0.7 m long, 0.38 m across: built at 1.4 m, then halved) with a
 bulging, ribbed middle in dark gunmetal-bronze, collar bands, and at each end a ring of glowing amber slots (louvre ribs
 over a glowing core) round a recessed end face; on its underside a node that crackles with blue arcs once armed
 (ModuleFFWArcs; the amber glow brightens: ModuleFFWArmGlow).
@@ -10,11 +10,13 @@ import math, os, sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 import numpy as np
+import bmesh
 from mathutils import Vector, Matrix
 
 import mulib
 from mulib import P, revolve, cap, box, tube
 
+SCALE = 0.5                      # (everything below is at full size; the finished mesh is scaled by this)
 Y_END = 0.7
 R_MID, R_SIDE, R_SLOT_IN, R_SLOT_OUT = 0.38, 0.34, 0.29, 0.33
 Y_COLLAR = (0.43, 0.47)          # a collar band either side of the middle
@@ -144,11 +146,12 @@ def main():
     mat = mulib.ksp_material('SeismicCharge', tex, nrm, glow, spec=0.6, shininess=0.45)
     model = mulib.root('model')
     b = mulib.Builder(); build(b)
+    bmesh.ops.scale(b.bm, vec=(SCALE, SCALE, SCALE), verts=list(b.bm.verts))
     print(f'Seismic charge: {b.tris()} triangles.')
     mulib.mesh_object('SeismicCharge', b.bm, mat, model)
     # The arcs leap from here (its up, Blender's +Z: pointing down, away from the hull).
-    mulib.empty('arcNode', model, (0, 0, -mid_r(0) - 0.065), (math.radians(180), 0, 0))
-    pts = [P(y, (mid_r(y) if abs(y) < Y_COLLAR[0] else R_SLOT_OUT) + 0.005, 2 * math.pi * j / 12) for y in [-Y_END + k * 2 * Y_END / 10 for k in range(11)] for j in range(12)]
+    mulib.empty('arcNode', model, (0, 0, (-mid_r(0) - 0.065) * SCALE), (math.radians(180), 0, 0))
+    pts = [P(y, (mid_r(y) if abs(y) < Y_COLLAR[0] else R_SLOT_OUT) + 0.005, 2 * math.pi * j / 12) * SCALE for y in [-Y_END + k * 2 * Y_END / 10 for k in range(11)] for j in range(12)]
     mulib.hull_collider(model, pts)
     mulib.export(model, os.path.join(out, 'model.mu'))
     if o['preview']:
@@ -156,9 +159,10 @@ def main():
         te = mat.node_tree.nodes.new('ShaderNodeTexImage'); te.image = glow
         mat.node_tree.links.new(te.outputs['Color'], bsdf.inputs['Emission Color'])
         def g(k): return lambda: bsdf.inputs['Emission Strength'].__setattr__('default_value', k)
-        mulib.render_previews(o['preview'], [('seismic-reference.png', (1.6, 1.9, 0.9), g(3), (0, 0, 0)),
-                                             ('seismic-end.png', (0.4, 2.0, 0.3), g(3), (0, 0.5, 0)),
-                                             ('seismic-under.png', (1.3, 0.6, -1.4), g(3), (0, 0, -0.2))])
+        mulib.render_previews(o['preview'], [(n, tuple(c * SCALE for c in at), f, tuple(c * SCALE for c in t)) for n, at, f, t in
+                                             (('seismic-reference.png', (1.6, 1.9, 0.9), g(3), (0, 0, 0)),
+                                              ('seismic-end.png', (0.4, 2.0, 0.3), g(3), (0, 0.5, 0)),
+                                              ('seismic-under.png', (1.3, 0.6, -1.4), g(3), (0, 0, -0.2)))])
 
 
 main()

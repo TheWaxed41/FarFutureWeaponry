@@ -18,6 +18,7 @@ public static class BuildBundle
         "Assets/Shaders/ShieldOverlay.shader",
         "Assets/Shaders/CloakOverlay.shader",
         "Assets/Shaders/Hologram.shader",
+        "Assets/Shaders/BlackHole.shader",
     };
 
     public static void Build()

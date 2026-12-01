@@ -1,10 +1,12 @@
 """Gravity Bomb, the "basement relic": an old, stubby WWII-style general-purpose bomb (after BDArmory's Mk82, fattened
-like a 1000 lb bomb of the era: 1.9 m long, 0.5 m across) in faded olive drab, rusted and dented, with a worn yellow
-nose band, a faded stencil and a box-fin tail; in a riveted cage window on each side, a dark violet sphere glows
-faintly (the gravity core), brighter once armed (ModuleFFWArmGlow).
+like a 1000 lb bomb of the era: 1.9 m long, 0.5 m across) in faded grey paint, rusted and dented, with a worn yellow
+nose band, a faded stencil and a box-fin tail; in a riveted, barred window on each side, the gravity core: a tiny
+black hole (its own object, "core", drawn by ModuleFFWBlackHole's lensing shader: a black horizon, a bright photon
+ring, a swirling violet accretion and the cavity's nebula bent round it; without the shader bundle, a glowing violet
+sphere), in a cavity painted as a faint glowing nebula. Brighter once armed (ModuleFFWArmGlow).
 
 Run with tools/model.py GravityBomb. Axes (Blender): +Y forward, +Z up (the rail). Texture (2048 x 2048): v 0-0.5 the
-body (u along it, v round it from the top), v 0.75-1 swatches in eight columns.
+body (u along it, v round it from the top), v 0.5-0.75 the cavity's nebula, v 0.75-1 swatches in eight columns.
 """
 import math, os, sys
 
@@ -21,12 +23,13 @@ Y_BOAT, Y_TAILCONE, Y_END = -0.4, -0.75, -1.0
 WIN_Y = (-0.1, 0.22)                     # the windows' extent along the body
 WIN_CELLS = 5                            # either side of each window's middle, in body segments (7.5 deg each)
 LINER = R - 0.03                         # the cavity behind the windows
-CORE_R = 0.15
+CORE_R = 0.18                            # the core's mesh (the black hole's lensing reaches its edge)
+CAV_Y = (WIN_Y[0] - 0.045, WIN_Y[1] + 0.045)     # the cavity, longer than the windows to hold the core
 Y_TEX0, L_TEX = -1.05, 2.05
 SEG = 48
 SEED = 1944
 SW = {'olive': 0, 'metal': 1, 'inside': 2, 'core': 3, 'rust': 4, 'frame': 5}
-OLIVE = np.array([0.33, 0.36, 0.24]); RUST = np.array([0.42, 0.2, 0.08]); YELLOW = np.array([0.72, 0.58, 0.16])
+OLIVE = np.array([0.38, 0.39, 0.4]); RUST = np.array([0.42, 0.2, 0.08]); YELLOW = np.array([0.72, 0.58, 0.16])   # (OLIVE: the paint, now grey)
 VIOLET = np.array([0.45, 0.18, 0.85])
 
 
@@ -85,6 +88,16 @@ def texture(out):
             d = np.sqrt(((xx[sub] - cx) / px_u) ** 2 + ((yy[sub] - cy) / px_v) ** 2)
             m = d < 0.009
             bh[sub][m] += 2; body[sub][m] *= 0.8
+    # The cavity's nebula (v 0.5-0.75): deep blue and violet clouds with specks of stars, glowing faintly.
+    nb = alb[1024 + 8:1536 - 8]; ne = em[1024 + 8:1536 - 8]
+    hh = nb.shape[0]
+    n1 = mulib.value_noise(hh, N, 10, SEED + 7) * 0.6 + mulib.value_noise(hh, N, 40, SEED + 8) * 0.4
+    n2 = mulib.value_noise(hh, N, 16, SEED + 9)
+    cloud = np.clip((n1 - 0.35) * 2, 0, 1)[..., None]
+    tint = np.array([0.12, 0.08, 0.55]) * (1 - n2[..., None]) + np.array([0.55, 0.15, 0.75]) * n2[..., None]
+    stars = (np.random.default_rng(SEED).random((hh, N)) > 0.9985).astype(np.float32)[..., None]
+    nb[:] = 0.03 + tint * cloud * 0.5
+    ne[:] = np.clip(tint * cloud * 0.6 + stars * 0.9, 0, 1)
     w = N // 8
     for name, c, g in (('olive', OLIVE, 0.2), ('metal', (0.3, 0.29, 0.27), 0.4), ('inside', (0.05, 0.04, 0.06), 0.1),
                        ('core', (0.2, 0.06, 0.35), 0.8), ('rust', RUST, 0.05), ('frame', (0.24, 0.22, 0.2), 0.3)):
@@ -131,23 +144,32 @@ def windowed_section(b):
                     into = Vector((0, 1 if edge == 'i1' else -1, 0))
                 b.face([b.v(x) for x in q], [sw('frame')] * 4, False, into)
     # The cavity: the liner (facing in) and its ends.
-    cav = revolve(b, [(WIN_Y[1], LINER), (WIN_Y[0], LINER)], lambda y, a: sw('inside', a / 6.3, (y - WIN_Y[0]) * 3), True, seg=SEG)
-    cap(b, cav[0], (0, WIN_Y[1], 0), sw('inside'), Vector((0, -1, 0)))
-    cap(b, cav[1], (0, WIN_Y[0], 0), sw('inside'), Vector((0, 1, 0)))
+    neb = lambda y, a: (0.01 + 0.98 * a / (2 * math.pi), 0.505 + 0.24 * (y - CAV_Y[0]) / (CAV_Y[1] - CAV_Y[0]))
+    cav = revolve(b, [(CAV_Y[1], LINER), (CAV_Y[0], LINER)], neb, True, seg=SEG)
+    cap(b, cav[0], (0, CAV_Y[1], 0), (0.5, 0.74), Vector((0, -1, 0)))
+    cap(b, cav[1], (0, CAV_Y[0], 0), (0.5, 0.51), Vector((0, 1, 0)))
 
 
 def cage(b):
-    """Bars across each window, and its glowing core."""
+    """Bars across each window: two along the body, two round it, leaving the middle clear. They sit inside the opening
+    (wholly below the shell's surface) and end in its walls."""
+    half = math.radians(7.5 * WIN_CELLS)
+    rb, tb = R - 0.016, 0.0075
+    mid = (WIN_Y[0] + WIN_Y[1]) / 2
     for c in (0.0, math.pi):
-        half = math.radians(7.5 * WIN_CELLS)
-        for k in (-1, 0, 1):              # along the body
-            t = c + k * half * 0.6
-            tube(b, [P(WIN_Y[0] - 0.01, R - 0.004, t), P(WIN_Y[1] + 0.01, R - 0.004, t)], 0.009, sw('metal'), 6)
-        for y in (WIN_Y[0] + 0.1, WIN_Y[1] - 0.1):   # round it
-            tube(b, [P(y, R - 0.002, c + half * (s / 6 - 1) * 1.05) for s in range(13)], 0.008, sw('metal'), 6)
-    # The core: a sphere in the middle of the cavity.
-    rings, segs = 12, 24
-    c = Vector((0, (WIN_Y[0] + WIN_Y[1]) / 2, 0))
+        for k in (-0.45, 0.45):                         # along the body
+            t = c + k * half
+            tube(b, [P(WIN_Y[0] - 0.002, rb, t), P(WIN_Y[1] + 0.002, rb, t)], tb, sw('metal'), 6)
+        for y in (mid - 0.075, mid + 0.075):            # round it (a little into the side walls at each end)
+            tube(b, [P(y, rb, c + half * (s / 6 - 1) * 1.01) for s in range(13)], tb, sw('metal'), 6)
+
+
+def core():
+    """The core: a sphere round its own origin (the shader takes the object's origin as the hole's centre), placed in
+    the middle of the cavity; its own object, so the black-hole shader can go on it in KSP."""
+    b = mulib.Builder()
+    rings, segs = 16, 32
+    c = Vector((0, 0, 0))
     pts = [[c + Vector((CORE_R * math.cos(-math.pi / 2 + math.pi * i / rings) * math.cos(2 * math.pi * j / segs), CORE_R * math.sin(-math.pi / 2 + math.pi * i / rings),
                         CORE_R * math.cos(-math.pi / 2 + math.pi * i / rings) * math.sin(2 * math.pi * j / segs))) for j in range(segs)] for i in range(1, rings)]
     rows = [[b.v(p) for p in row] for row in pts]
@@ -158,6 +180,7 @@ def cage(b):
             b.face(q, [sw('core', j / segs, i / rings)] * 4, True, sum((v.co for v in q), Vector()) / 4 - c)
     cap(b, rows[0], c - Vector((0, CORE_R, 0)), sw('core'), Vector((0, -1, 0)))
     cap(b, rows[-1], c + Vector((0, CORE_R, 0)), sw('core'), Vector((0, 1, 0)))
+    return b, Vector((0, (WIN_Y[0] + WIN_Y[1]) / 2, 0))
 
 
 def tail(b):
@@ -199,6 +222,8 @@ def main():
     b = mulib.Builder(); build(b)
     print(f'Gravity bomb: {b.tris()} triangles.')
     mulib.mesh_object('GravityBomb', b.bm, mat, model)
+    cb, centre = core()
+    mulib.mesh_object('core', cb.bm, mat, model).location = centre
     pts = [P(y, r_at(y) + 0.005, 2 * math.pi * j / 10) for y in [Y_END + k * (Y_TIP - Y_END) / 12 for k in range(13)] for j in range(10)]
     pts += [P(y, 0.34, math.radians(45 + 90 * k)) for y in (Y_END, -0.75) for k in range(4)]
     mulib.hull_collider(model, pts)

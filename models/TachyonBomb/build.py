@@ -1,5 +1,5 @@
 """Tachyon Bomb: a plain Mk82-shaped bomb (after BDArmory's, 2.3 m long, 0.34 m across) in matte black with green bands
-and fins, and a big twin-bell alarm clock strapped to its side with metal bands: a glowing green dial whose hands move
+and fins, and a big brass twin-bell alarm clock on a saddle strapped to its side: a glowing green dial whose hands move
 (ModuleFFWClock: they keep time on the rail, then run faster and faster once it's dropped), and red, blue and yellow
 wires running from the clock into an open panel in the casing.
 
@@ -19,7 +19,7 @@ R = 0.17
 Y_TIP, Y_NOSE, Y_BOAT, Y_TAIL = 1.15, 0.45, -0.45, -1.1
 Y_TEX0, L_TEX = -1.2, 2.4
 CLOCK_Y, CLOCK_R, CLOCK_D = 0.05, 0.13, 0.07     # the clock: where along the bomb, its radius, its depth
-CLOCK_X = R + 0.035 + CLOCK_D / 2                # its middle, out from the bomb's axis (+X side)
+CLOCK_X = R + 0.04 + CLOCK_D / 2                 # its middle, out from the bomb's axis (+X side)
 SEG = 40
 SW = {'black': 0, 'green': 1, 'metal': 2, 'brass': 3, 'red': 4, 'blue': 5, 'yellow': 6, 'inside': 7}
 BLACK = np.array([0.05, 0.05, 0.055]); GREEN = np.array([0.15, 0.72, 0.25])
@@ -83,11 +83,7 @@ def body(b):
     for k in range(4):
         fin(b, math.radians(45 + 90 * k), root, [(-0.85, 0.3), (-1.13, 0.3)], 0.012, lambda y, r: sw('green', (y + 1.2) * 1.5, r * 3), sw('green'))
     for y in (-0.25, 0.35): box(b, (0, y, R + 0.012), (0.05, 0.05, 0.03), sw('metal'))
-    # The open panel where the wires go in: a dark recess framed in metal, below the clock.
-    py = -0.32
-    box(b, (R - 0.004, py, -0.02), (0.012, 0.16, 0.1), sw('inside'))
-    for dy, dz, sx, sz in ((0.085, 0, 0.012, 0.12), (-0.085, 0, 0.012, 0.12), (0, 0.06, 0.18, 0.012), (0, -0.1, 0.18, 0.012)):
-        box(b, (R + 0.002, py + dy, -0.02 + dz), (0.012, sx if dz else 0.012, sz if not dz else 0.012), sw('metal'))
+    panel(b)
 
 
 def moved(b, build, matrix):
@@ -100,51 +96,90 @@ def moved(b, build, matrix):
 
 
 def clock(b):
-    """The alarm clock on the +X side: case, bezel, face, bells and hammer, feet, the straps holding it on."""
+    """
+    The alarm clock on the +X side, built in the clock's own frame (local +Y out of its face, +Z up, then turned so +Y
+    is the world's +X): a brass case with a domed back and a raised bezel round the dial; two brass bells on posts at
+    the top with the hammer between them and a carrying handle behind; two feet at the bottom. It sits on a dark
+    saddle block strapped to the bomb with two metal bands.
+    """
     cx, cy, cz = CLOCK_X, CLOCK_Y, 0.0
     place = Matrix.Translation((cx, cy, cz)) @ Matrix.Rotation(math.radians(-90), 4, 'Z')    # (local +Y -> +X)
+    D2, CR = CLOCK_D / 2, CLOCK_R
+    brass = lambda y, a: sw('brass', a / 6.3, 0.5)
 
     def case():
-        # A short drum round local Y: back, side (green), brass bezel; the face (dial) just inside the bezel.
-        prof = [(-CLOCK_D / 2, 0.0), (-CLOCK_D / 2, CLOCK_R), (CLOCK_D / 2, CLOCK_R), (CLOCK_D / 2, CLOCK_R + 0.012),
-                (CLOCK_D / 2 + 0.012, CLOCK_R + 0.012), (CLOCK_D / 2 + 0.012, CLOCK_R - 0.004)]
-        uvs = ['metal', 'green', 'brass', 'brass', 'brass']
-        for (p0, p1), name in zip(zip(prof, prof[1:]), uvs):
-            revolve(b, [p0, p1], lambda y, a, name=name: sw(name, a / 6.3, 0.5), p0[0] != p1[0], seg=32)
-        n, fy = 32, CLOCK_D / 2 + 0.004
-        ring = [b.v(P(fy, CLOCK_R - 0.004, 2 * math.pi * j / n)) for j in range(n)]
+        back = [(-D2 - 0.012, 0.025), (-D2 - 0.011, CR * 0.55), (-D2 - 0.007, CR * 0.85), (-D2 - 0.002, CR * 0.97), (-D2, CR)]
+        rings = revolve(b, back, brass, True, seg=40)
+        cap(b, rings[0], (0, -D2 - 0.0122, 0), sw('brass'), Vector((0, -1, 0)))
+        revolve(b, [(-D2, CR), (D2, CR)], brass, True, seg=40)                                   # the side
+        # The bezel: out, forward, a rounded front edge, in, and back down to the dial (its inner wall faces the axis).
+        revolve(b, [(D2, CR), (D2, CR + 0.01), (D2 + 0.01, CR + 0.01), (D2 + 0.015, CR + 0.004), (D2 + 0.014, CR - 0.008),
+                    (D2 + 0.004, CR - 0.008)], brass, False, seg=40)
+        n, fy, fr = 40, D2 + 0.004, CR - 0.008
+        ring = [b.v(P(fy, fr, 2 * math.pi * j / n)) for j in range(n)]
         c = b.v((0, fy, 0))
         # (seen from +X after the turn, local -x is the viewer's right and local z is up)
-        duv = lambda v: dial_uv(-v.co.x / CLOCK_R, v.co.z / CLOCK_R)
+        duv = lambda v: dial_uv(-v.co.x / fr, v.co.z / fr)
         for j in range(n):
             b.face([c, ring[j], ring[(j + 1) % n]], [duv(c), duv(ring[j]), duv(ring[(j + 1) % n])], False, Vector((0, 1, 0)))
+
+    def bell():
+        # Along local Y: the open rim at 0, the dome at +0.044 (closed both ends).
+        rings = revolve(b, [(0, 0.04), (0.006, 0.041), (0.02, 0.037), (0.034, 0.026), (0.042, 0.01), (0.044, 0.002)], brass, True, seg=20)
+        cap(b, rings[0], (0, 0, 0), sw('brass'), Vector((0, -1, 0)))
+        cap(b, rings[-1], (0, 0.0442, 0), sw('brass'), Vector((0, 1, 0)))
+
+    def round_bits():
+        for s in (-1, 1):
+            a = math.radians(s * 38)
+            d = Vector((math.sin(a), 0, math.cos(a)))
+            box(b, d * (CR + 0.012), (0.012, 0.012, 0.04), sw('metal'), (Vector((0, 1, 0)).cross(d), Vector((0, 1, 0)), d))    # bell post
+            moved(b, bell, Matrix.Translation(d * (CR + 0.016)) @ Matrix.Rotation(a, 4, 'Y') @ Matrix.Rotation(math.radians(90), 4, 'X'))   # (+Y -> +Z -> d)
+            f = math.radians(180 + s * 40)
+            e = Vector((math.sin(f), 0, math.cos(f)))
+            box(b, e * (CR + 0.012), (0.028, 0.04, 0.03), sw('brass'), (Vector((0, 1, 0)).cross(e), Vector((0, 1, 0)), e))   # foot
+        box(b, (0, 0, CR + 0.02), (0.008, 0.008, 0.05), sw('metal'))          # the hammer's arm
+        box(b, (0, 0, CR + 0.047), (0.022, 0.014, 0.014), sw('metal'))         # its head, between the bells
+        # The carrying handle: an arch over the top, behind the bells.
+        arch = [Vector((0.08 * math.sin(t), -D2 + 0.012, CR - 0.03 + 0.08 * math.cos(t))) for t in [math.radians(-100 + 200 * k / 14) for k in range(15)]]
+        tube(b, arch, 0.006, sw('brass'), 6)
     moved(b, case, place)
-    # Two bells on top, tilted outwards, with a hammer between them.
-    for s in (-1, 1):
-        def bell():
-            rings = revolve(b, [(0, 0.044), (0.02, 0.04), (0.035, 0.028), (0.044, 0.004)], lambda y, a: sw('brass', a / 6.3, 0.5), True, seg=20)
-            cap(b, rings[0], (0, 0, 0), sw('brass'), Vector((0, -1, 0)))
-            cap(b, rings[-1], (0, 0.046, 0), sw('brass'), Vector((0, 1, 0)))
-        # (local +Y, the bell's top, turned to point up and tilted towards +-Y)
-        moved(b, bell, Matrix.Translation((cx, cy + s * 0.075, cz + CLOCK_R + 0.02)) @ Matrix.Rotation(math.radians(90 - s * 25), 4, 'X'))
-        box(b, (cx, cy + s * 0.045, cz + CLOCK_R + 0.01), (0.012, 0.012, 0.03), sw('metal'))          # (its post)
-    box(b, (cx, cy, cz + CLOCK_R + 0.04), (0.014, 0.012, 0.035), sw('metal'))                            # hammer
-    for s in (-1, 1):
-        box(b, (cx, cy + s * 0.08, cz - CLOCK_R - 0.01), (0.03, 0.03, 0.025), sw('brass'))              # feet
-    # Two straps over the clock and round the bomb.
-    for dy in (-0.045, 0.045):
+    moved(b, round_bits, place)
+    # The saddle it sits on, and two bands round the bomb holding it (each wraps the saddle too).
+    back = cx - CLOCK_D / 2 - 0.011
+    x0 = R - 0.03
+    box(b, ((x0 + back) / 2, cy, 0), (back - x0, 0.13, 0.15), sw('metal'))
+    for dy in (-0.04, 0.04):
         y = cy + dy
-        revolve(b, [(y - 0.012, R + 0.004), (y + 0.012, R + 0.004)], lambda yy, a: sw('metal', a / 6.3, 0.5), True, seg=SEG)
-        for z in (CLOCK_R + 0.006, -CLOCK_R - 0.006):      # (over the top and bottom of the case, not across the face)
-            mulib.bar(b, (R * 0.6, y, z * 0.75), (cx + CLOCK_D / 2 + 0.008, y, z), 0.024, 0.008, sw('metal'))
+        revolve(b, [(y - 0.012, R - 0.002), (y - 0.012, R + 0.004), (y + 0.012, R + 0.004), (y + 0.012, R - 0.002)],
+                lambda yy, a: sw('metal', a / 6.3, 0.5), False, seg=SEG)        # (closed edges)
+        box(b, ((x0 + back) / 2 + 0.002, y, 0), (back - x0 + 0.004, 0.024, 0.158), sw('metal'))
+
+
+def panel(b):
+    """The open panel where the wires go in: a dark curved inset in the casing, framed with a raised metal rim."""
+    y0, y1 = -0.4, -0.24
+    t0, t1 = math.asin(-0.1 / R), math.asin(0.04 / R)
+    ny, nt = 4, 6
+    grid = [[b.v(P(y0 + (y1 - y0) * i / ny, R + 0.0015, t0 + (t1 - t0) * j / nt)) for j in range(nt + 1)] for i in range(ny + 1)]
+    for i in range(ny):
+        for j in range(nt):
+            q = [grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], grid[i][j + 1]]
+            b.face(q, [sw('inside')] * 4, False, sum((v.co for v in q), Vector()) / 4 * Vector((1, 0, 1)))
+    rr = R + 0.004
+    for t in (t0, t1):
+        tube(b, [P(y0 - 0.006, rr, t), P(y1 + 0.006, rr, t)], 0.006, sw('metal'), 6)
+    for y in (y0, y1):
+        tube(b, [P(y, rr, t0 + (t1 - t0) * j / nt) for j in range(nt + 1)], 0.006, sw('metal'), 6)
 
 
 def wires(b):
     start = Vector((CLOCK_X - 0.02, CLOCK_Y - 0.03, -CLOCK_R + 0.02))
-    end = Vector((R + 0.006, -0.3, -0.03))
     for k, colour in enumerate(('red', 'blue', 'yellow')):
         off = Vector((0.012 * (k - 1), 0.015 * (k - 1), 0))
-        a = start + off; d = end + Vector((0, 0.03 * (k - 1), 0.02 * (k - 1)))
+        a = start + off
+        z = -0.03 + 0.02 * (k - 1)
+        d = Vector((math.sqrt(R * R - z * z) - 0.002, -0.3 + 0.03 * (k - 1), z))      # (into the panel's surface)
         pts = bezier(a, a + Vector((0.08, -0.05, -0.12)), d + Vector((0.12, 0.08, -0.05)), d, 14)
         tube(b, pts, 0.008, sw(colour), 6)
 
@@ -189,6 +224,7 @@ def main():
         def g(k): return lambda: bsdf.inputs['Emission Strength'].__setattr__('default_value', k)
         mulib.render_previews(o['preview'], [('tachyon-side.png', (2.4, 0.6, 0.6), g(1.5), (0, 0, 0)),
                                              ('tachyon-clock.png', (0.9, 0.25, 0.25), g(1.5), (CLOCK_X, CLOCK_Y, 0)),
+                                             ('tachyon-clock-above.png', (0.75, -0.35, 0.55), g(1.5), (CLOCK_X, CLOCK_Y, 0.05)),
                                              ('tachyon-tail.png', (1.2, -2.2, 0.6), g(1), (0, -0.6, 0))])
 
 
