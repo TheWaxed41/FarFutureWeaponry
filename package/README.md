@@ -1,9 +1,9 @@
-# Far Future Weaponry 0.16.1
+# Far Future Weaponry 0.17.0
 
 Experimental weapons for Kerbal Space Program 1.12, built on BDArmory. Works with **BDArmory Lite** and **BDArmory**.
 
-Every weapon and countermeasure from the design is in. The models are still placeholders. The models are placeholders, retinted from BDArmory, BDArmory
-Extended and North Kerbin Dynamics parts.
+Every weapon and countermeasure from the design is in. Every bomb and missile has its own model; the guns,
+countermeasures and sensors still use placeholders, retinted from BDArmory, BDArmory Extended and North Kerbin Dynamics parts.
 
 ## Requirements
 
@@ -91,5 +91,5 @@ Without Far Future Technologies (or the Community Resource Pack), this mod defin
 
 ## Licence
 
-Code: MIT. Configs and assets: CC BY-SA 4.0. Every bomb's model, and the Kraken Missile's and Nuclear Cruise Missile's, are the mod's own; the other, placeholder models come from BDArmory (CC BY-SA 2.0), BDArmory
+Code: MIT. Configs and assets: CC BY-SA 4.0. Every bomb's and missile's model is the mod's own; the other, placeholder models come from BDArmory (CC BY-SA 2.0), BDArmory
 Extended (CC BY-SA 4.0) and North Kerbin Dynamics Renewed (CC BY-SA 4.0); see `LICENSE` and `Licences/`.

@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.17.0
+
+**Rebuild the shader bundle on Windows** (`tools/make.py`): the Phase-Shift Missile's blur is a new shader. Without it
+the missile is drawn plain. **Re-attach these four missiles on existing craft**: their models changed, so their attach
+points moved.
+
+The last four borrowed missile models are replaced by the mod's own:
+- **Chronos Rust-Dart**: a Starstreak-style dart in gunmetal and brass with a tungsten needle. Its middle is an
+  hourglass of brass plates, turned posts and glass, holding glowing green sand. The sand sits still on the rail and
+  runs out over the dart's flight once fired (new ModuleFFWHourglass).
+- **Kessler Swarm Pod**: an olive-drab cluster canister after the M26 rocket and CBU-97. It has four riveted panels
+  with red cutting cords, two steel straps, hazard stripes, a yellow live band, a small radar radome and stencils.
+- **Telemetry Leech**: a faceted JASSM-style body whose nose is a lamprey's mouth: a thick lip, a cupped disc of
+  steel teeth in four rings, and a dish antenna in the throat. Seven glowing gill pores on each side and a Wi-Fi mark
+  glow faintly on the rail and brightly once fired.
+- **Quantum Phase-Shift Missile**: an AIM-120 shape in pale grey with glowing cyan bands ("PROBABLY HERE"). The new
+  PhaseBlur shader makes it shimmer and trail faint ghost copies of its outline, which hop about it. It's faint on the
+  rail, stronger in flight, and strongest as it closes on its target, just before it phases out (new
+  ModuleFFWPhaseBlur).
+
 ## 0.16.1
 
 - **Tachyon Bomb: the reformed dud is no longer solid magenta.** Its copy of the bomb shared the bomb's glow

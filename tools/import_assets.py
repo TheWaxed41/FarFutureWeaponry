@@ -77,17 +77,6 @@ MANIFEST = [
     # Tachyon-be-gone: BDArmory's ECM jammer pod.
     ('BDA', 'Parts/ecmJammer/model.mu', 'Parts/TachyonShield/model.mu', None),
     ('BDA', 'Parts/ecmJammer/tex_ecmj131.png', 'Parts/TachyonShield/tex_ecmj131.png', GREEN),
-    # Phase 3 missiles.
-    ('BDA', 'Parts/aim-120/model.mu', 'Parts/PhaseMissile/model.mu', None),
-    ('BDA', 'Parts/aim-120/texture.png', 'Parts/PhaseMissile/texture.png', CYAN),
-    ('BDA', 'Parts/harm/model.mu', 'Parts/KesslerPod/model.mu', None),
-    ('BDA', 'Parts/harm/tex_harm.png', 'Parts/KesslerPod/tex_harm.png', ORANGE),
-    ('NKDR', 'parts/AGM 158/model.mu', 'Parts/LeechMissile/model.mu', None),
-    ('NKDR', 'parts/AGM 158/AGM 158 NEW.png', 'Parts/LeechMissile/AGM 158 NEW.png', TEAL),
-    ('NKDR', 'parts/AGM 158/smokepuff1.png', 'Parts/LeechMissile/smokepuff1.png', None),
-    ('NKDR', 'parts/AGM 158/srbsmoke.png', 'Parts/LeechMissile/srbsmoke.png', None),
-    ('BDA', 'Parts/sidewinder/model.mu', 'Parts/ChronosDart/model.mu', None),
-    ('BDA', 'Parts/sidewinder/texture.png', 'Parts/ChronosDart/texture.png', GREEN),
     # Phase 3 guns.
     ('BDAX', 'Parts/Lasers/PulseLaser/Model.mu', 'Parts/TachyonGun/Model.mu', None),
     ('BDAX', 'Parts/Lasers/PulseLaser/pulselaser.png', 'Parts/TachyonGun/pulselaser.png', GREEN),
