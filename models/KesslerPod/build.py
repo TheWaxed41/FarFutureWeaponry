@@ -2,7 +2,8 @@
 across) in olive drab. Its payload section is three long panels with grooved seams, rivet rows and red cutting cords
 along them, hazard stripes at its back end and a yellow live-munition band at its front; two steel straps with
 buckles hold it closed. A small off-white radar radome on the nose, four small canards, four swept tail fins and a
-boat-tail nozzle. Stencilled: "KESSLER SWARM POD", "500 X TUNGSTEN DARTS", "PANELS SEPARATE IN FLIGHT".
+boat-tail nozzle. Stencilled on each side, in three well-spaced lines: "KESSLER SWARM POD", "500 X TUNGSTEN DARTS", "PANELS
+SEPARATE IN FLIGHT".
 
 Run with tools/model.py KesslerPod. Writes model.mu, KesslerPod.png (+_NRM).
 
@@ -83,13 +84,14 @@ def texture(out):
             body[d < 100] = (0.12, 0.12, 0.12); bh[d < 100] += 3
     # Stencils on both sides. (+X is 3/2 pi from the top: there u runs forward and v up; on -X both run the other way,
     # so its text is turned half round.)
-    # (each side's text on the panel between two seams)
-    cu, cv = 0.0125 * px_u, 0.011 * px_v
+    # (each side's text on the panel between two seams: three lines 5.2, 3.4 and 2.4 cm tall with 2.6 cm between them,
+    # clear of the rivet rows 9 cm either side of the panel's middle)
+    cu, cv = 0.0105 * px_u, 0.00743 * px_v
     for a, flip in ((3 * math.pi / 2, False), (math.pi / 2, True)):
         s = (1 if not flip else -1) * px_v
-        mulib.stencil(body, "KESSLER SWARM POD", col(-0.85), row(a) + s * 0.045, cu, cv, STENCIL, flip)
-        mulib.stencil(body, "500 X TUNGSTEN DARTS", col(-0.85), row(a) - s * 0.025, cu * 0.7, cv * 0.7, STENCIL, flip)
-        mulib.stencil(body, "PANELS SEPARATE IN FLIGHT", col(-0.85), row(a) - s * 0.07, cu * 0.45, cv * 0.45, YELLOW, flip)
+        mulib.stencil(body, "KESSLER SWARM POD", col(-0.85), row(a) + s * 0.055, cu, cv, STENCIL, flip)
+        mulib.stencil(body, "500 X TUNGSTEN DARTS", col(-0.85), row(a) - s * 0.014, cu * 0.65, cv * 0.65, STENCIL, flip)
+        mulib.stencil(body, "PANELS SEPARATE IN FLIGHT", col(-0.85), row(a) - s * 0.069, cu * 0.46, cv * 0.46, YELLOW, flip)
     # Grime: blotches and streaks running back.
     grime = mulib.value_noise(1024, N, 24, 31) * 0.6 + mulib.value_noise(1024, N, 90, 32) * 0.4
     body *= (0.82 + 0.3 * grime)[..., None]

@@ -1,6 +1,6 @@
 """Quantum Phase-Shift Missile: an AIM-120 AMRAAM shape (3.6 m long, 0.18 m across) in pale grey with a dark grey
 radome, a yellow warhead band, four cropped-delta wings at mid-body and four tail fins, and two thin cyan bands that
-glow once it's armed (ModuleFFWArmGlow). Stencilled "QUANTUM PHASE-SHIFT" and, under it, "PROBABLY HERE".
+glow once it's armed (ModuleFFWArmGlow). No markings.
 The model is plain on purpose: in game ModuleFFWPhaseBlur lays the PhaseBlur shader over it (shimmering bands and
 rim, and faint ghost copies of its outline hopping about it, as if it were in several places at once). The previews
 fake those ghosts with two offset see-through copies.
@@ -58,13 +58,6 @@ def texture(out):
     for a, b in BANDS: body[:, col(a):col(b)] = CYAN * 0.7; em[:1024, col(a):col(b)] = CYAN
     for y in (Y_BOAT, -1.0, -0.1, 0.55, 0.75, Y_RADOME):
         c = col(y); hg[:1024, c - 1:c + 2] -= 2; body[:, c - 1:c + 2] *= 0.6
-    # (+X is 3/2 pi from the top: there u runs forward and v up; on -X both run the other way, so its text is turned
-    # half round.)
-    cu, cv = 0.0098 * px_u, 0.008 * px_v
-    for a, flip in ((3 * math.pi / 2, False), (math.pi / 2, True)):
-        s = (1 if not flip else -1) * px_v
-        mulib.stencil(body, "QUANTUM PHASE-SHIFT", col(-0.62), row(a) + s * 0.012, cu, cv, (0.2, 0.22, 0.25), flip)
-        mulib.stencil(body, "PROBABLY HERE", col(-0.62), row(a) - s * 0.03, cu * 0.6, cv * 0.6, (0.12, 0.45, 0.55), flip)
     body *= (0.95 + 0.08 * mulib.value_noise(1024, N, 40, 61))[..., None]
     w = N // 8
     for name, c, g in (('grey', GREY, 0.55), ('dark', (0.12, 0.12, 0.13), 0.4), ('radome', (0.3, 0.31, 0.33), 0.5), ('inside', (0.03, 0.03, 0.03), 0.1),

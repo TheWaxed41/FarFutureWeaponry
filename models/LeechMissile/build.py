@@ -1,8 +1,11 @@
 """Telemetry Leech Missile: a faceted JASSM-style stealth cruise missile (3.6 m long, 0.5 m wide) whose nose turns round
-into a lamprey's mouth: a thick lip, a cupped disc lined with three rings of steel teeth raked inwards, and in the
-throat a small dish antenna with a glowing feed. Dark grey-green with darker mottling and a wet sheen; seven glowing
-gill pores down each side behind the head; swept wings low on the body, a ventral tail fin, a small jet nozzle. The
-glow (the feed, the gills, a Wi-Fi mark on each side) is driven by ModuleFFWArmGlow.
+into a lamprey's mouth, made as a machine: a ribbed metal collar for a lip, a cupped disc of machined gunmetal (grooved
+rings, panel seams, glowing cyan circuit rings) lined with four rings of steel electrode teeth raked inwards, their
+tips glowing, and in the throat a small dish antenna with a glowing feed. Blue sparks jump between the teeth
+(ModuleFFWSparkGap, between the "sparkPoints" empties at the tooth tips). Dark grey-green body with darker mottling
+and a sheen; seven glowing gill pores down each side behind the head; swept wings low on the body, a ventral tail
+fin, a small jet nozzle. The glow (the circuits, tooth tips, feed, gills, a Wi-Fi mark on each side) is driven by
+ModuleFFWArmGlow.
 
 Run with tools/model.py LeechMissile. Writes model.mu, LeechMissile.png (+_NRM, _Emissive).
 
@@ -29,7 +32,7 @@ Y_DISH = 1.47
 GILLS = [0.42 + 0.075 * k for k in range(7)]
 Y_TEX0, L_TEX = -2.0, 3.8
 N = 64                                   # points round the section
-SW = {'skin': 0, 'flesh': 1, 'tooth': 2, 'inside': 3, 'metal': 4, 'glow': 5, 'fin': 6, 'dark': 7}
+SW = {'skin': 0, 'disc': 1, 'tooth': 2, 'inside': 3, 'metal': 4, 'glow': 5, 'fin': 6, 'dark': 7}
 SKIN = np.array([0.13, 0.15, 0.14]); CYAN = np.array([0.35, 0.85, 1.0])
 
 
@@ -131,12 +134,27 @@ def texture(out):
         body[mark] = CYAN * 0.5; be[mark] = CYAN
     # Swatches.
     w = S // 8
-    for name, c, g in (('skin', SKIN, 0.7), ('flesh', (0.46, 0.25, 0.29), 0.8), ('tooth', (0.78, 0.78, 0.74), 0.85), ('inside', (0.03, 0.02, 0.03), 0.2),
+    for name, c, g in (('skin', SKIN, 0.7), ('disc', (0.17, 0.18, 0.2), 0.75), ('tooth', (0.62, 0.64, 0.66), 0.9), ('inside', (0.03, 0.02, 0.03), 0.2),
                        ('metal', (0.35, 0.36, 0.37), 0.6), ('glow', CYAN, 0.5), ('fin', SKIN * 0.8, 0.6), ('dark', (0.07, 0.07, 0.07), 0.4)):
         k = SW[name]; alb[1536:, k * w:(k + 1) * w] = c; gl[1536:, k * w:(k + 1) * w] = g
     k = SW['glow']; em[1536:, k * w:(k + 1) * w] = CYAN
-    # The flesh swatch, mottled so the lip and disc aren't flat.
-    k = SW['flesh']; alb[1536:, k * w:(k + 1) * w] *= (0.75 + 0.5 * mulib.value_noise(512, w, 8, 53))[..., None]
+    # The disc swatch (s round it, t from the rim in to the throat): machined grooves in rings, a panel seam every
+    # 15 degrees, and two thin glowing circuit rings joined by short radial traces.
+    k = SW['disc']; c0 = k * w
+    tt = (np.arange(512) / 2048 - 0.02) / 0.21                       # (rows 1536.. back to t, as sw() maps it)
+    ss = ((np.arange(w) / w) - 0.1) / 0.8
+    T, Sg = np.meshgrid(tt, ss, indexing='ij')
+    disc = alb[1536:, c0:c0 + w]; dh = hg[1536:, c0:c0 + w]; de = em[1536:, c0:c0 + w]
+    groove = (np.abs(((T * 14) % 1) - 0.5) > 0.44)
+    disc[groove] *= 0.55; dh[groove] -= 1.5
+    seam = np.abs(((Sg * 24) % 1) - 0.5) > 0.47
+    disc[seam] *= 0.45; dh[seam] -= 2
+    circuit = (np.abs(T - 0.33) < 0.012) | (np.abs(T - 0.66) < 0.012) | ((T > 0.33) & (T < 0.66) & (np.abs(((Sg * 48) % 1) - 0.5) > 0.46))
+    disc[circuit] = CYAN * 0.55; de[circuit] = CYAN
+    # The metal swatch (the collar, the nozzle): ribs round it every 360/40 degrees.
+    k = SW['metal']; c0 = k * w
+    rib = np.abs(((ss[None, :].repeat(512, 0) * 40) % 1) - 0.5) > 0.4
+    alb[1536:, c0:c0 + w][rib] *= 0.55; hg[1536:, c0:c0 + w][rib] -= 2
     main = mulib.save_png('LeechMissile', np.clip(alb, 0, 1), out, alpha=gl)
     nrm = mulib.save_png('LeechMissile_NRM', mulib.normal_map(hg, 0.35), out, data=True)
     glow = mulib.save_png('LeechMissile_Emissive', em, out, shrink_by=2)
@@ -160,11 +178,12 @@ def body(b):
 
 def head(b):
     """The lip round the mouth, the cupped disc, the throat; the dish antenna and its feed inside."""
-    flesh = lambda y, a: sw('flesh', a / (2 * math.pi), (y - Y_HEAD1) / 0.2)
-    revolve(b, [(Y_HEAD1, RM), (1.56, 0.178), (1.615, 0.184), (1.648, 0.178), (Y_RIM, R_RIM)], lambda y, a: body_uv(y, a), True, seg=N)
+    disc_uv = lambda y, a: sw('disc', a / (2 * math.pi), ((Y_RIM - y) / (Y_RIM - Y_DISC)) ** (1 / 0.8))
+    collar = lambda y, a: sw('metal', a / (2 * math.pi), (y - Y_HEAD1) / (Y_RIM - Y_HEAD1))
+    revolve(b, [(Y_HEAD1, RM), (Y_HEAD1, RM + 0.004), (1.56, 0.182), (1.615, 0.186), (1.648, 0.18), (Y_RIM, R_RIM)], collar, True, seg=N)
     k = 6
     disc = [(Y_RIM - (Y_RIM - Y_DISC) * (i / k) ** 0.8, R_RIM - (R_RIM - R_THROAT) * i / k) for i in range(k + 1)]
-    revolve(b, [(Y_RIM, R_RIM)] + disc[1:], flesh, True, seg=N)
+    revolve(b, [(Y_RIM, R_RIM)] + disc[1:], disc_uv, True, seg=N)
     revolve(b, [(Y_DISC, R_THROAT), (Y_DISC - 0.012, R_THROAT - 0.006), (Y_THROAT, R_THROAT - 0.008)], sw_any('inside'), True, seg=N)
     cap(b, [b.v(P(Y_THROAT, R_THROAT - 0.008, 2 * math.pi * j / N)) for j in range(N)], (0, Y_THROAT, 0), sw('inside'), Vector((0, 1, 0)))
     # The dish (its front face, concave forward) on a short mast, the feed out in front of it on three struts.
@@ -189,8 +208,9 @@ def disc_at(r):
 
 
 def teeth(b):
-    """Three rings of steel teeth on the disc, raked forward and in towards the throat (bigger nearer it)."""
-    up = Vector((0, 1, 0))
+    """Four rings of steel electrode teeth on the disc, raked forward and in towards the throat (bigger nearer it),
+    their tips glowing. Returns the tips of the inner three rings (where the sparks jump)."""
+    up = Vector((0, 1, 0)); tips = []
     for r, n, h, w, off in ((0.088, 12, 0.036, 0.017, 0.0), (0.111, 18, 0.025, 0.012, 0.5), (0.134, 24, 0.017, 0.009, 0.25),
                             (0.153, 30, 0.011, 0.0065, 0.75)):
         for k in range(n):
@@ -201,10 +221,16 @@ def teeth(b):
             corners = [base + radial * (w / 2) + tang * (w / 2), base + tang * (w / 2) - radial * (w / 2),
                        base - radial * (w / 2) - tang * (w / 2), base - tang * (w / 2) + radial * (w / 2)]
             centre = (base + apex) / 2
+            mid = base + (apex - base) * 0.65            # (steel to here, then the glowing tip)
             for i in range(4):
-                tri = [corners[i], corners[(i + 1) % 4], apex]
-                b.face([b.v(p) for p in tri], [sw('tooth', 0.2, 0.2), sw('tooth', 0.8, 0.2), sw('tooth', 0.5, 0.9)], False,
-                       sum(tri, Vector()) / 3 - centre)
+                c1, c2 = corners[i], corners[(i + 1) % 4]
+                m1, m2 = c1 + (apex - c1) * 0.65, c2 + (apex - c2) * 0.65
+                b.face([b.v(p) for p in (c1, c2, m2, m1)], [sw('tooth', 0.2, 0.2), sw('tooth', 0.8, 0.2), sw('tooth', 0.8, 0.8), sw('tooth', 0.2, 0.8)],
+                       False, (c1 + c2 + m1 + m2) / 4 - centre)
+                b.face([b.v(p) for p in (m1, m2, apex)], [sw('glow', 0.3, 0.3), sw('glow', 0.7, 0.3), sw('glow', 0.5, 0.7)], False,
+                       (m1 + m2 + apex) / 3 - mid)
+            if r < 0.15: tips.append(apex)
+    return tips
 
 
 def bottom_r(y):
@@ -237,9 +263,11 @@ def main():
     tex, nrm, glow = texture(out)
     mat = mulib.ksp_material('LeechMissile', tex, nrm, glow, spec=0.6, shininess=0.55)
     model = mulib.root('model')
-    b = mulib.Builder(); body(b); head(b); teeth(b); fins(b)
+    b = mulib.Builder(); body(b); head(b); tips = teeth(b); fins(b)
     print(f'Leech missile: {b.tris()} triangles.')
     mulib.mesh_object('LeechMissile', b.bm, mat, model)
+    sparks = mulib.empty('sparkPoints', model, (0, 0, 0))
+    for p in tips: mulib.empty('sparkPoint', sparks, p)
     for name in ('boostTransform', 'exhaustTransform'):
         mulib.empty(name, model, (0, Y_TAIL - 0.06, 0), (math.radians(90), 0, 0))
     pts = [P(y, r + 0.002, th) for y in [Y_TAIL + k * (Y_RIM - Y_TAIL) / 16 for k in range(17)]

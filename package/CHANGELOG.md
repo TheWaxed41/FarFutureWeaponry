@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.17.1
+
+- **Chronos Rust-Dart**:
+  - The hourglass glass is darker, smoky and more opaque, with an inner wall so it reads as thick glass.
+  - The sand now fills each bulb out to the glass at any level, and moves from the top bulb to the bottom by volume.
+    Before, it was shrunk as a whole, which left the bottom pile small and oddly shaped.
+  - The sand texture is 4 times sharper: fine grains of mixed greens, a few of them sparkling.
+  - A fine, clearly visible stream of sand falls through the neck onto the pile, its grains moving. It shows on the
+    rail and in the editor too.
+  - No more markings.
+- **Kessler Swarm Pod**: its three lines of text are spaced further apart.
+- **Quantum Phase-Shift Missile**: no more markings.
+- **Telemetry Leech**: the mouth is a machine now rather than flesh:
+  - a ribbed metal collar for a lip;
+  - a machined gunmetal disc with grooves, panel seams and glowing cyan circuit rings;
+  - steel electrode teeth with glowing tips;
+  - electric-blue sparks jumping between the teeth: a few on the rail and in the editor, many once fired (new
+    ModuleFFWSparkGap).
+
 ## 0.17.0
 
 **Rebuild the shader bundle on Windows** (`tools/make.py`): the Phase-Shift Missile's blur is a new shader. Without it
