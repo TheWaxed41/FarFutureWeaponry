@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.17.2
+
+- **Chronos Rust-Dart**: the hourglass glass is much darker and more opaque (smoked glass), so its shape stands out
+  from a distance; the glowing sand still shows through.
+
 ## 0.17.1
 
 - **Chronos Rust-Dart**:

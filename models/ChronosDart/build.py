@@ -261,7 +261,7 @@ def main():
     m_body = mulib.ksp_material('ChronosDart', tex, nrm, spec=0.6, shininess=0.5)
     m_sand = mulib.ksp_material('ChronosSand', s_tex, s_nrm, s_glow, spec=0.35, shininess=0.35)
     m_stream = mulib.ksp_material('ChronosStream', st_tex, None, st_glow, spec=0.2, shininess=0.2)
-    m_glass = mulib.glass_material('ChronosGlass', g_tex, (0.3, 0.38, 0.35), 0.45)       # (smoky: dark, half see-through)
+    m_glass = mulib.glass_material('ChronosGlass', g_tex, (0.14, 0.19, 0.17), 0.62)       # (dark smoky glass: its shape reads from afar, the glowing sand still shows)
     model = mulib.root('model')
     b = mulib.Builder(); body(b); posts(b); fins(b)
     tris = b.tris()
