@@ -55,6 +55,10 @@ namespace FarFutureWeaponry
         // Living Flesh: the craft nearest the hit, within fleshRadius, gets the red wave and then the flesh grows over it
         // (FleshScenario: growths, drag, choked engines, seized control surfaces, leaks, possessed Kerbals).
         [KSPField] public float fleshRadius = 0;
+        // Small parts broken at the hit (the Living Flesh's only damage; its BDArmory blast is a token): every part
+        // lighter than breakMass tonnes (fuel included) within breakRadius m of the hit, except the root and crewed parts.
+        [KSPField] public float breakRadius = 0;
+        [KSPField] public float breakMass = 0.05f;
         // Chronos Rust-Dart: the craft whose part is nearest, within hitRadius, slows to slowFactor of normal time for
         // slowSeconds, rusting all over by rustAmount meanwhile; hitDamage to that part.
         [KSPField] public float hitRadius = 0;

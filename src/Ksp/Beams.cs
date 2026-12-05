@@ -1,4 +1,6 @@
+using Type = System.Type;
 using System.Collections.Generic;
+using System.Reflection;
 using UnityEngine;
 
 namespace FarFutureWeaponry
@@ -47,6 +49,7 @@ namespace FarFutureWeaponry
             muzzle = part.FindModelTransform(muzzleTransform) ?? part.transform;
             colour = Core.Rgba.Parse(color, new Core.Rgba(0.55f, 0.78f, 1, 1)).ToColor();
             MakeCone();
+            Unsmoke();
             hum = gameObject.AddComponent<AudioSource>();
             hum.clip = Hum(); hum.loop = true; hum.playOnAwake = false; hum.spatialBlend = 1;
             hum.rolloffMode = AudioRolloffMode.Linear; hum.minDistance = 10; hum.maxDistance = 600; hum.dopplerLevel = 0; hum.volume = 0;
@@ -100,6 +103,50 @@ namespace FarFutureWeaponry
                     if (p != null && p.Rigidbody != null && !p.Rigidbody.isKinematic) p.Rigidbody.AddForce(a, ForceMode.Acceleration);
                 holding++;
             }
+        }
+
+        // ---- No BDArmory effects ----
+
+        /// <summary>
+        /// The (placeholder) model's own smoke and flash emitters go: BDArmory puts a model's world-space emitters on its
+        /// "gapless" list and puffs them on every shot, whatever muzzleTransformName says.
+        /// </summary>
+        void Unsmoke()
+        {
+            int n = 0;
+            foreach (MonoBehaviour m in part.FindModelComponents<MonoBehaviour>())
+                if (m != null && m.GetType().Name == "BDAGaplessParticleEmitter") { Destroy(m); n++; }     // (its OnDestroy unregisters the emitter)
+            foreach (KSPParticleEmitter e in part.FindModelComponents<KSPParticleEmitter>())
+                if (e != null) { e.emit = false; EffectBehaviour.RemoveParticleEmitter(e); Destroy(e); n++; }
+            if (n > 0) Log.Info($"{part.partInfo.title}: removed {n} of the model's particle emitter(s).");
+        }
+
+        // BDArmory makes its bullet-hit effect (sparks, smoke, a hit sound) wherever any laser touches a part, heat rays
+        // included: skipped while a tractor beam's LaserBeam runs.
+        // (Remembered with the frame, so a LaserBeam that throws can't leave it set for anyone else's hits.)
+        static bool inTractorBeam;
+        static int tractorFrame = -1;
+        static void LaserBeamPrefix(PartModule __instance)
+        {
+            inTractorBeam = __instance != null && __instance.part != null && __instance.part.FindModuleImplementing<ModuleFFWTractor>() != null;
+            tractorFrame = Time.frameCount;
+        }
+        static void LaserBeamPostfix() => inTractorBeam = false;
+        static bool BulletHitPrefix() => !(inTractorBeam && tractorFrame == Time.frameCount);
+
+        static bool patched;
+        internal static void InstallPatch()
+        {
+            if (patched) return;
+            patched = true;
+            const BindingFlags Any = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+            Type weapon = Bda.FindType("BDArmory.Weapons.ModuleWeapon"), hitFx = Bda.FindType("BDArmory.FX.BulletHitFX");
+            MethodInfo beam = weapon?.GetMethod("LaserBeam", Any, null, new[] { typeof(string) }, null);
+            MethodInfo hit = hitFx?.GetMethod("CreateBulletHit", Any);
+            if (beam == null || hit == null) { Log.Warn("BDArmory's ModuleWeapon.LaserBeam or BulletHitFX.CreateBulletHit not found: tractor beams make hit sparks and sounds."); return; }
+            const BindingFlags S = BindingFlags.Static | BindingFlags.NonPublic;
+            if (HarmonyBridge.Patch(beam, typeof(ModuleFFWTractor).GetMethod(nameof(LaserBeamPrefix), S), typeof(ModuleFFWTractor).GetMethod(nameof(LaserBeamPostfix), S)))
+                HarmonyBridge.Prefix(hit, typeof(ModuleFFWTractor).GetMethod(nameof(BulletHitPrefix), S));
         }
 
         // ---- Looks ----

@@ -16,7 +16,9 @@ namespace FarFutureWeaponry
         public override bool HasPresets => false;
 
         [GameParameters.CustomFloatParameterUI("Possession chance", toolTip = "The chance that each Kerbal aboard a craft hit by a Living Flesh Missile is taken over",
-            minValue = 0, maxValue = 1, stepCount = 21, asPercentage = true)]
+            minValue = 0, maxValue = 1, stepCount = 21, displayFormat = "P0")]
+        // (KSP rounds a float setting through displayFormat on every change: its default "N0" left only 0 or 1. "P0" keeps
+        // whole percents and shows "25 %"; asPercentage would multiply by 100 again.)
         public float possessionChance = 0.25f;
 
         public static float PossessionChance
@@ -48,7 +50,11 @@ namespace FarFutureWeaponry
         {
             public uint Id; public int Seed; public double Born; public float Strength;
             public bool Applied; public string Leak = "";
+            // The slime's front: the hit (UT; -1 for growths saved before 0.25.0, which get the settled film), where it
+            // was in this part's frame, and how fast the front spreads (m/s).
+            public double Hit = -1; public Vector3 From; public float Speed;
             public Part P; public FleshGrowth Visual;
+            public PartOverlay Slime; public Part SlimeOn; public float SlimeReach; public bool SlimeDone;
         }
 
         public static FleshScenario Instance { get; private set; }
@@ -75,6 +81,9 @@ namespace FarFutureWeaponry
                 if (!float.TryParse(g.GetValue("strength"), out x.Strength)) x.Strength = 1;
                 bool.TryParse(g.GetValue("applied"), out x.Applied);
                 x.Leak = g.GetValue("leak") ?? "";
+                if (!double.TryParse(g.GetValue("hit"), out x.Hit)) x.Hit = -1;
+                if (g.HasValue("from")) x.From = ConfigNode.ParseVector3(g.GetValue("from"));
+                float.TryParse(g.GetValue("speed"), out x.Speed);
                 growths[x.Id] = x;
             }
             foreach (string n in node.GetValues("possessed")) possessed.Add(n);
@@ -89,6 +98,7 @@ namespace FarFutureWeaponry
                 ConfigNode g = node.AddNode("GROWTH");
                 g.AddValue("part", x.Id); g.AddValue("seed", x.Seed); g.AddValue("born", x.Born.ToString("R"));
                 g.AddValue("strength", x.Strength.ToString("0.###")); g.AddValue("applied", x.Applied); g.AddValue("leak", x.Leak);
+                if (x.Hit >= 0) { g.AddValue("hit", x.Hit.ToString("R")); g.AddValue("from", ConfigNode.WriteVector(x.From)); g.AddValue("speed", x.Speed.ToString("R")); }
             }
             foreach (string n in possessed) node.AddValue("possessed", n);
         }
@@ -129,7 +139,8 @@ namespace FarFutureWeaponry
                 Instance.growths[p.flightID] = new Growth
                 {
                     Id = p.flightID, Seed = Random.Range(1, int.MaxValue), Born = now + k * SpreadSeconds,
-                    Strength = Mathf.Lerp(1, 0.5f, k)
+                    Strength = Mathf.Lerp(1, 0.5f, k),
+                    Hit = now, From = p.transform.InverseTransformPoint(at), Speed = far / SpreadSeconds
                 };
                 added++;
             }
@@ -172,6 +183,55 @@ namespace FarFutureWeaponry
                 }
             }
             foreach (var kv in pilots) kv.Value.Hold();
+        }
+
+        // ---- The slime ----
+
+        const int SlimesPerFrame = 20;
+        static readonly int FrontId = Shader.PropertyToID("_Front"), SlimeId = Shader.PropertyToID("_Slime");
+        const float EdgeBand = 0.9f, FingerDepth = 1.2f, VeinLead = 0.8f;
+
+        /// <summary>
+        /// The slime film over each infected part (with the plugin's shaders): its front spreads from the hit at the speed
+        /// that brings it to each part as that part's flesh is born, then a faint film stays. Overlays are built a few
+        /// dozen a frame; the front is moved on every frame until it has passed the whole part.
+        /// </summary>
+        void LateUpdate()
+        {
+            if (!HighLogic.LoadedSceneIsFlight || active.Count == 0) return;
+            if (FfwShaders.Slime == null) return;
+            double now = Planetarium.GetUniversalTime();
+            int built = 0;
+            foreach (Growth g in active)
+            {
+                Part p = g.P;
+                if (p == null || p.vessel == null) continue;
+                if (g.Slime == null || g.SlimeOn != p || g.Slime.Destroyed)
+                {
+                    if (built++ >= SlimesPerFrame) continue;
+                    g.Slime = new PartOverlay(p, FfwShaders.Slime, "FFW slime");
+                    g.SlimeOn = p; g.SlimeDone = false;
+                    g.SlimeReach = Vector3.Distance(p.transform.position, p.transform.TransformPoint(g.From)) + PartRadius(p) + FingerDepth + VeinLead + 1;
+                    g.Slime.Block.SetVector(SlimeId, new Vector4((g.Seed % 997) * 0.37f, EdgeBand, FingerDepth, VeinLead));
+                }
+                if (g.SlimeDone) continue;
+                float r = g.Hit < 0 ? float.MaxValue : (float)(now - g.Hit) * g.Speed;
+                Vector3 from = p.transform.TransformPoint(g.From);
+                if (r > g.SlimeReach) { r = 1e6f; g.SlimeDone = true; }       // (settled: nothing more to move)
+                g.Slime.Block.SetVector(FrontId, new Vector4(from.x, from.y, from.z, Mathf.Max(0, r)));
+                g.Slime.Apply();
+            }
+        }
+
+        static float PartRadius(Part p)
+        {
+            Bounds b = new Bounds(p.transform.position, Vector3.zero); bool any = false;
+            foreach (Collider c in p.GetComponentsInChildren<Collider>())
+            {
+                if (c == null || !c.enabled || c.isTrigger || Visuals.OnCamera(c)) continue;
+                if (!any) { b = c.bounds; any = true; } else b.Encapsulate(c.bounds);
+            }
+            return any ? Vector3.Distance(p.transform.position, b.center) + b.extents.magnitude : 1;
         }
 
         /// <summary>The growths of loaded parts, and which loaded craft are flown by the flesh.</summary>

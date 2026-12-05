@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.25.0
+
+- **Living Flesh Missile**: a thin layer of slime now creeps over the hull from the hit, just ahead of the growths:
+  a nearly clear wet film laced with fine dark-red veins, the veins reaching a little ahead of it and its advancing
+  edge a little brighter. Behind the front a faint film stays for good, pulsing slowly. (Needs the shader bundle:
+  build on Windows with `py tools\make.py --deploy`.)
+- **Living Flesh Missile**: no real blast any more. It breaks only small parts (under 50 kg, fuel included) within
+  3 m of the hit, such as antennas, solar panels and small control surfaces, never the root part or crewed parts.
+- **Living Flesh possession chance**: the slider in the difficulty settings now moves in steps of 5% (it could
+  only be set to 0% or 100%).
+- **B.U.T.T.O.N.**: the warning box is twice as large, and the beeps speed up as the count runs down (a second apart
+  at first, a tenth of a second at the end) instead of once a second.
+- **Tractor Beam**: no more hit sparks, smoke or hit sounds where the beam touches a craft (BDArmory makes its
+  bullet-hit effect for every laser, heat rays included; it's now skipped for tractor beams, needs Harmony), and
+  no more smoke at the muzzle (the placeholder model's own smoke emitters are removed).
+
 ## 0.24.0
 
 Kinetic Rod fixes.

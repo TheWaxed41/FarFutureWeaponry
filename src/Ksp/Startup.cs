@@ -15,7 +15,7 @@ namespace FarFutureWeaponry
             ("BDArmory", "BDArmory or BDArmory Lite", "every weapon is a BDArmory weapon"),
             ("VolumetricFXReconfigured", "VFX Reconfigured", "explosions and antimatter effects"),
             ("PhysicsRangeExtender", "Physics Range Extender", "long-range weapons"),
-            ("0Harmony", "Harmony (HarmonyKSP)", "the force field, the cloak's radar hiding and CommNet blackouts"),
+            ("0Harmony", "Harmony (HarmonyKSP)", "the force field, the cloak's radar hiding, CommNet blackouts and quiet tractor beams"),
         };
 
         void Start()
@@ -27,6 +27,7 @@ namespace FarFutureWeaponry
             ModuleFFWCloak.InstallPatch();
             TimeStop.InstallSavePatch();
             Targets.InstallCommPatch();
+            ModuleFFWTractor.InstallPatch();
             var missing = new List<string>();
             foreach (var (assembly, name, why) in Required)
             {

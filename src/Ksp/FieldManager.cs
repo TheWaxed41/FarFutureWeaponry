@@ -274,7 +274,7 @@ namespace FarFutureWeaponry
         void WarheadEffects(ModuleFFWBomb b, Vector3 at)
         {
             var near = new List<Vessel>();
-            float reach = Mathf.Max(Mathf.Max(Mathf.Max(b.empRadius, b.krakenRadius), Mathf.Max(b.killCrewRadius, b.hitRadius)), b.fleshRadius);
+            float reach = Mathf.Max(Mathf.Max(Mathf.Max(b.empRadius, b.krakenRadius), Mathf.Max(b.killCrewRadius, b.hitRadius)), Mathf.Max(b.fleshRadius, b.breakRadius));
             if (reach > 0)
                 foreach (Vessel v in FlightGlobals.VesselsLoaded)
                     if (v != null && v != b.vessel && !TimeStop.Stopped(v) && ClosestPart(v, at) <= reach) near.Add(v);
@@ -336,6 +336,20 @@ namespace FarFutureWeaponry
                 }
             }
 
+            if (b.breakRadius > 0)
+            {
+                var broken = new List<Part>();
+                foreach (Vessel v in near)
+                    foreach (Part p in v.parts)
+                    {
+                        if (p == null || p == v.rootPart || p.protoModuleCrew.Count > 0) continue;
+                        if (p.mass + p.GetResourceMass() >= b.breakMass) continue;
+                        if (NearestOnPart(p, at) <= b.breakRadius) broken.Add(p);
+                    }
+                foreach (Part p in broken) if (p != null) p.explode();
+                if (broken.Count > 0) Log.Info($"{b.part.partInfo.title}: broke {broken.Count} small part(s) at the hit.");
+            }
+
             if (b.hitRadius > 0 && (b.slowFactor < 1 || b.rustAmount > 0 || b.hitDamage > 0))
                 foreach (Vessel v in near)
                 {
@@ -376,6 +390,15 @@ namespace FarFutureWeaponry
                 if (v.rootPart != null) { w.Anchor = v.rootPart.transform; w.Local = w.Anchor.InverseTransformPoint(v.CoM); }
             }
             waves.Add(w);
+        }
+
+        /// <summary>How far a point is from a part: from its colliders' boxes (its centre if it has none).</summary>
+        static float NearestOnPart(Part p, Vector3 at)
+        {
+            float best = float.MaxValue;
+            foreach (Collider c in p.GetComponentsInChildren<Collider>())
+                if (c != null && c.enabled && !c.isTrigger && !Visuals.OnCamera(c)) best = Mathf.Min(best, Vector3.Distance(c.bounds.ClosestPoint(at), at));
+            return best < float.MaxValue ? best : Vector3.Distance(p.transform.position, at);
         }
 
         static float ClosestPart(Vessel v, Vector3 at)

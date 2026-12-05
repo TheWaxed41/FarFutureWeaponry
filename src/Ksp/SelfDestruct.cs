@@ -113,9 +113,9 @@ namespace FarFutureWeaponry
         Vessel vessel;
         string shipName;
         readonly List<Part> ship = new List<Part>();
-        float end, spread;
+        float end, total, spread;
         bool cancellable = true, blowing;
-        int beeps;
+        float lastBeep = -10, nextBeep, beatLength = 1;
         AudioSource audio;
         readonly List<(Part part, float at)> queue = new List<(Part, float)>();
         GUIStyle style, shadow;
@@ -145,7 +145,8 @@ namespace FarFutureWeaponry
             r.button = b; r.from = b.part; r.vessel = b.vessel; r.shipName = b.vessel.vesselName;
             r.ship.AddRange(b.vessel.parts);
             r.end = Time.time + b.countdown; r.spread = Mathf.Max(0.01f, b.spread); r.cancellable = cancellable;
-            r.beeps = int.MaxValue;
+            r.total = Mathf.Max(0.1f, b.countdown);
+            r.nextBeep = Time.time;
             go.transform.position = b.part.transform.position;
             r.audio = go.AddComponent<AudioSource>();
             r.audio.spatialBlend = 0.7f; r.audio.rolloffMode = AudioRolloffMode.Linear; r.audio.minDistance = 20; r.audio.maxDistance = 1500;
@@ -200,15 +201,19 @@ namespace FarFutureWeaponry
             if (from != null) transform.position = from.transform.position;
             if (blowing) return;
             float left = Left;
-            // A beep each second, and four a second in the last (counting down: each new count is a beep).
-            int due = left > 1 ? Mathf.CeilToInt(left) + 3 : Mathf.CeilToInt(left * 4);
-            if (due < beeps)
+            // Beeps that come faster and faster: a second apart at the start, a tenth of a second at the end.
+            if (left > 0 && Time.time >= nextBeep)
             {
-                beeps = due;
-                if (audio != null) { audio.volume = GameSettings.SHIP_VOLUME; audio.PlayOneShot(Beep(), left <= 1 ? 1.2f : 1); }
+                beatLength = BeepInterval(left / total);
+                lastBeep = Time.time;
+                nextBeep = Time.time + beatLength;
+                if (audio != null) { audio.volume = GameSettings.SHIP_VOLUME; audio.PlayOneShot(Beep(), Mathf.Lerp(1.25f, 1, left / total)); }
             }
             if (left <= 0) Blow();
         }
+
+        /// <summary>Seconds to the next beep, for the share of the countdown left (1 at the start, 0 at the end).</summary>
+        static float BeepInterval(float share) => Mathf.Lerp(0.1f, 1, Mathf.Pow(Mathf.Clamp01(share), 1.4f));
 
         /// <summary>Time's up: queue every part of the ship, link by link outwards from where it starts.</summary>
         void Blow()
@@ -272,8 +277,8 @@ namespace FarFutureWeaponry
         static Texture2D black;
 
         /// <summary>
-        /// The warning: a small dark box at the bottom right, just left of the Kerbal portraits, with the count in red
-        /// that flares brighter on each beep (once a second, four times in the last).
+        /// The warning: a dark box at the bottom right, just left of the Kerbal portraits, with the count in red that
+        /// flares brighter on each beep.
         /// </summary>
         void OnGUI()
         {
@@ -283,8 +288,8 @@ namespace FarFutureWeaponry
             bool ours = active == vessel || (button != null && active == button.vessel);
             if (!ours && Vector3.Distance(active.CoM, transform.position) > 3000) return;
             float left = Mathf.Max(0, Left);
-            float phase = left > 1 ? 1 - left % 1 : 1 - (left * 4) % 1;      // 0 at each beep, rising to 1
-            float flare = Mathf.Clamp01(1 - phase / 0.35f);
+            float phase = Mathf.Clamp01((Time.time - lastBeep) / Mathf.Max(0.05f, beatLength));   // 0 at each beep, rising to 1
+            float flare = left <= 0 ? 1 : Mathf.Clamp01(1 - phase / 0.35f);
             float ui = Mathf.Max(0.5f, GameSettings.UI_SCALE);
             if (style == null)
             {
@@ -292,17 +297,17 @@ namespace FarFutureWeaponry
                 shadow = new GUIStyle(style) { alignment = TextAnchor.LowerCenter };
                 black = new Texture2D(1, 1); black.SetPixel(0, 0, Color.white); black.Apply();
             }
-            style.fontSize = Mathf.RoundToInt(12 * ui);
-            shadow.fontSize = Mathf.RoundToInt(26 * ui);
-            float w = 170 * ui, h = 62 * ui, pad = 8 * ui;
-            float right = PortraitsLeft() - pad;
-            var box = new Rect(right - w, Screen.height - h - pad, w, h);
+            style.fontSize = Mathf.RoundToInt(24 * ui);
+            shadow.fontSize = Mathf.RoundToInt(52 * ui);
+            float w = 340 * ui, h = 124 * ui, pad = 16 * ui;
+            float right = PortraitsLeft() - 8 * ui;
+            var box = new Rect(right - w, Screen.height - h - 8 * ui, w, h);
             Color was = GUI.color;
             GUI.color = new Color(0, 0, 0, 0.55f);
             GUI.DrawTexture(box, black);
             // a thin red edge, brighter on the beat
             GUI.color = new Color(1, 0.15f, 0.1f, 0.35f + 0.65f * flare);
-            float e = Mathf.Max(1, 1.5f * ui);
+            float e = Mathf.Max(1, 3 * ui);
             GUI.DrawTexture(new Rect(box.x, box.y, box.width, e), black);
             GUI.DrawTexture(new Rect(box.x, box.yMax - e, box.width, e), black);
             GUI.DrawTexture(new Rect(box.x, box.y, e, box.height), black);

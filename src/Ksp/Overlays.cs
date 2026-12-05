@@ -12,7 +12,7 @@ namespace FarFutureWeaponry
     internal static class FfwShaders
     {
         static bool loaded;
-        public static Shader Rust, Wave, PhaseLens, Shield, Cloak, Hologram, BlackHole, PhaseBlur;
+        public static Shader Rust, Wave, PhaseLens, Shield, Cloak, Hologram, BlackHole, PhaseBlur, Slime;
 
         public static void Load()
         {
@@ -36,10 +36,12 @@ namespace FarFutureWeaponry
                     case "FarFutureWeaponry/Hologram": Hologram = s; break;
                     case "FarFutureWeaponry/BlackHole": BlackHole = s; break;
                     case "FarFutureWeaponry/PhaseBlur": PhaseBlur = s; break;
+                    case "FarFutureWeaponry/FleshSlime": Slime = s; break;
                 }
             }
             Log.Info($"Shaders: rust {(Rust != null ? "ok" : "MISSING")}, contour wave {(Wave != null ? "ok" : "MISSING")}, phase lens {(PhaseLens != null ? "ok" : "MISSING")}, " +
-                     $"shield {(Shield != null ? "ok" : "MISSING")}, cloak {(Cloak != null ? "ok" : "MISSING")}, hologram {(Hologram != null ? "ok" : "MISSING")}, black hole {(BlackHole != null ? "ok" : "MISSING")}, phase blur {(PhaseBlur != null ? "ok" : "MISSING")}.");
+                     $"shield {(Shield != null ? "ok" : "MISSING")}, cloak {(Cloak != null ? "ok" : "MISSING")}, hologram {(Hologram != null ? "ok" : "MISSING")}, black hole {(BlackHole != null ? "ok" : "MISSING")}, phase blur {(PhaseBlur != null ? "ok" : "MISSING")}, " +
+                     $"flesh slime {(Slime != null ? "ok" : "MISSING")}.");
         }
     }
 
@@ -98,6 +100,8 @@ namespace FarFutureWeaponry
         }
 
         public bool Empty => renderers.Count == 0;
+        /// <summary>Its objects are gone (destroyed with the part's model, such as when the craft was unloaded).</summary>
+        public bool Destroyed => objects.Count > 0 && objects[0] == null;
 
         static readonly string[] EffectShaders = { "Waterfall", "Firefly", "Particles", "Particle", "Additive", "Unlit", "Plume", "Smoke", "FX/" };
 

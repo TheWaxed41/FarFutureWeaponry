@@ -20,6 +20,7 @@ public static class BuildBundle
         "Assets/Shaders/Hologram.shader",
         "Assets/Shaders/BlackHole.shader",
         "Assets/Shaders/PhaseBlur.shader",
+        "Assets/Shaders/FleshSlime.shader",
     };
 
     public static void Build()
