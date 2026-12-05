@@ -38,6 +38,7 @@ namespace FarFutureWeaponry
         [KSPField] public bool heatImmune = false;          // no heating at all (re-entry at 15 km/s): its temperatures held down every step
         [KSPField] public string boosterTransformName = "boosterTransform";   // BDArmory's dropped boosters (its boostTransformName)
         [KSPField] public float boosterDrag = 20;           // m/s^2 slowing them once dropped, so they fall behind (they have no drag of their own)
+        [KSPField] public float boosterEject = 8;           // m/s pushing each dropped booster out sideways, away from the rod
 
         PartModule missile;
         FieldInfo gpsField;
@@ -88,15 +89,27 @@ namespace FarFutureWeaponry
 
         readonly List<Transform> boosters = new List<Transform>();
 
-        /// <summary>Its boosters, once BDArmory has dropped them (unparented, each given a rigidbody of its own): slowed
-        /// by <see cref="boosterDrag"/>, so they fall behind the rod instead of riding along beside it.</summary>
+        /// <summary>Its boosters, once BDArmory has dropped them (unparented, each given a rigidbody of its own): pushed out
+        /// sideways (<see cref="boosterEject"/>) and slowed by <see cref="boosterDrag"/>, so they fall away from the rod.</summary>
         void Update()
         {
             for (int i = boosters.Count - 1; i >= 0; i--)
             {
                 Transform b = boosters[i];
                 if (b == null) { boosters.RemoveAt(i); continue; }
-                if (b.parent != null || b.GetComponent<Rigidbody>() == null) continue;
+                if (b.parent != null) continue;
+                Rigidbody brb = b.GetComponent<Rigidbody>();
+                if (brb == null) continue;
+                // Out to the side, away from the rod's axis, tumbling a little (BDArmory throws them only along their own
+                // forward, so they kept pace beside it).
+                Vector3 axis = part.transform.forward;
+                Vector3 outward = Vector3.ProjectOnPlane(b.position - part.transform.position, axis);
+                if (outward.sqrMagnitude > 1e-4f)
+                {
+                    outward.Normalize();
+                    brb.velocity += outward * boosterEject;
+                    brb.angularVelocity += Vector3.Cross(axis, outward) * 0.8f;
+                }
                 b.gameObject.AddComponent<DroppedBoosterDrag>().Decel = boosterDrag;
                 boosters.RemoveAt(i);
             }

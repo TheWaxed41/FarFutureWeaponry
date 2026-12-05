@@ -26,8 +26,8 @@ namespace FarFutureWeaponry
     /// </summary>
     public class ModuleFFWInterceptor : PartModule
     {
-        [KSPField] public float boostSeconds = 45;      // = the MissileLauncher's boostTime
-        [KSPField] public float boostDv = 4500;         // m/s the booster can give
+        [KSPField] public float boostSeconds = 40;      // = the MissileLauncher's boostTime
+        [KSPField] public float boostDv = 6000;         // m/s the booster can give (150 m/s^2: 15 g)
         [KSPField] public float clearSeconds = 2;       // straight along the launch line first (off the pad)
         [KSPField] public float divertAccel = 30;       // m/s^2, the kill vehicle's thrusters
         [KSPField] public float divertDv = 600;         // m/s of corrections in all
@@ -50,7 +50,8 @@ namespace FarFutureWeaponry
         Vessel target, source;
         Orbit known;                    // the target's orbit, as last tracked
         double meetUT = -1;
-        Vector3d vReq;                  // the velocity it needs now (orbit frame: KSP's xzy-swizzled body-relative axes)
+        Vector3d vReq;
+        Vector3 launchDir;                  // the velocity it needs now (orbit frame: KSP's xzy-swizzled body-relative axes)
         float firedAt = -1, dvBoost, dvDivert;
         bool done, fairingGone, approaching, unreachable, planned;
         float missedAt = -1;
@@ -166,6 +167,7 @@ namespace FarFutureWeaponry
                 if (!Bda.MissileFired(missile)) return;
                 firedAt = Time.time;
                 source = Bda.MissileSource(missile);
+                launchDir = part.transform.forward;
             }
             if (!planned && (seeker == null || seeker.Target != null || Time.time - firedAt > 0.25f))
             {
@@ -176,12 +178,18 @@ namespace FarFutureWeaponry
                 if (target == null) why = "no target";
                 else if (target.mainBody != vessel.mainBody) why = $"{target.vesselName} isn't orbiting {vessel.mainBody.bodyName}";
                 else if (seeker != null && !seeker.Tracking) why = $"no CommNet link to {target.vesselName}";
-                else if (!Plan()) why = $"no intercept found for {target.vesselName}";
+                else
+                {
+                    bool ok = false;
+                    try { ok = Plan(); }
+                    catch (System.Exception e) { Log.Warn($"{part.partInfo.title}: intercept planning failed: {e.Message}"); }
+                    if (!ok) why = $"no intercept found for {target.vesselName}";
+                }
                 if (why != null)
                 {
                     status = why;
-                    Log.Info($"{part.partInfo.title}: {why}.");
-                    if (source != null && source.isActiveVessel) ScreenMessages.PostScreenMessage($"{part.partInfo.title}: {why}.", 4, ScreenMessageStyle.UPPER_CENTER);
+                    Log.Info($"{part.partInfo.title}: {why}; flying straight up the launch line.");
+                    if (source != null && source.isActiveVessel) ScreenMessages.PostScreenMessage($"{part.partInfo.title}: {why}. Flying unguided.", 4, ScreenMessageStyle.UPPER_CENTER);
                 }
                 else if (unreachable && source != null && source.isActiveVessel)
                     ScreenMessages.PostScreenMessage($"{part.partInfo.title}: {target.vesselName} is out of reach; it will fall short.", 4, ScreenMessageStyle.UPPER_CENTER);
@@ -195,11 +203,20 @@ namespace FarFutureWeaponry
                 // The burn: along the velocity it still needs (straight off the pad first).
                 Vector3d need = vReq = Lambert(MyPos(), TargetOrbit().getRelativePositionAtUT(meetUT), System.Math.Max(1, meetUT - Now), vReq, out _);
                 Vector3d vg = need - MyVel();
-                Vector3 dir = t < clearSeconds ? face : (Vector3)vg.xzy.normalized;
+                if (double.IsNaN(vg.x) || double.IsInfinity(vg.x)) { vg = Vector3d.zero; vReq = Vector3d.zero; }   // (no solution this step: hold the burn's line)
+                Vector3 dir = t < clearSeconds || vg.sqrMagnitude < 1e-6 ? face : (Vector3)vg.xzy.normalized;
                 float step = Mathf.Min(boostDv / boostSeconds * dt, boostDv - dvBoost, t < clearSeconds ? float.MaxValue : (float)vg.magnitude);
                 if (step > 0) { rb.AddForce(dir * step, ForceMode.VelocityChange); dvBoost += step; }
                 face = dir;
                 status = $"boost: {vg.magnitude:0} m/s to go, meeting in {meetUT - Now:0} s";
+            }
+            else if (t < boostSeconds)
+            {
+                // No plan (yet, or at all): the booster still burns, straight along the launch line.
+                float step = Mathf.Min(boostDv / boostSeconds * dt, boostDv - dvBoost);
+                if (step > 0) { rb.AddForce(launchDir * step, ForceMode.VelocityChange); dvBoost += step; }
+                face = launchDir;
+                if (planned) status = $"boost (unguided): {boostDv - dvBoost:0} m/s left";
             }
             else if (meetUT > 0)
             {

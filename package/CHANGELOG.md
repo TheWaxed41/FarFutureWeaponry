@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.29.1
+
+- **Satellite Intercept Missile**: its booster always burns now (it only did once it had planned an intercept: if
+  the plan failed, it sat on the pad on BDArmory's token thrust), straight up the launch line when there's no plan.
+  More thrust: 6 km/s over 40 s (15 g). Planning errors are caught and logged.
+- **Orbital Kinetic Rod (Antimatter Boosted)**: dropped boosters are pushed out sideways, away from the rod, and
+  tumble as they fall behind.
+- **Orbital Camera**: a stack node on its back (the base plate), so it can go on a node as well as on a surface.
+- **Sensors and cameras** are in BDArmory's Radars tab with the targeting pods (they were in a "Targeting" tab that
+  BDArmory doesn't have).
+
 ## 0.29.0
 
 - **Orbital Camera** (new): a long-range targeting camera for looking down from orbit. A big white telescope with a
@@ -10,7 +21,7 @@
   antialiasing. Not a tracking sensor for FFW missiles.
 - **Satellite Intercept Missile** (new): a 1.25 m, 9.5 m direct-ascent anti-satellite missile, CommNet-tracked.
   Stands on its tail; fire it from the ground or a ship at a satellite up to about 300 km up. It plans where to meet
-  the satellite, its booster (4.5 km/s over 45 s) puts it on a coast that crosses the satellite's orbit as the
+  the satellite, its booster (6 km/s over 40 s since 0.29.1) puts it on a coast that crosses the satellite's orbit as the
   satellite gets there, the booster drops and the fairing splits off, and the gold-foil kill vehicle's thrusters
   (four divert jets and four attitude jets, 600 m/s) null the last of the miss. Hit-to-kill at several km/s; a miss
   within 5 m sets off a small fragmentation charge. It keeps itself and its target loaded out to 450 km while it flies.
