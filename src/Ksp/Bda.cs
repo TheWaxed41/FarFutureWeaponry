@@ -36,7 +36,7 @@ namespace FarFutureWeaponry
         static PropertyInfo explosionHitPartProp;
         static Type missileType, wmType, cloakType;
         static PropertyInfo missileHasFired, missileTargetPosition, missileTargetVelocity, missileTargetAcquired, missileSourceVessel;
-        static MethodInfo missileDetonate, addDamage;
+        static MethodInfo missileDetonate, missileDetonateForce, addDamage;
         static FieldInfo wmCurrentTarget, cloakEnabled, cloakOptical;
 
         static readonly HashSet<string> warned = new HashSet<string>();
@@ -82,6 +82,7 @@ namespace FarFutureWeaponry
             missileTargetAcquired = missile?.GetProperty("TargetAcquired", Any);
             missileSourceVessel = missile?.GetProperty("SourceVessel", Any);
             missileDetonate = missile?.GetMethod("Detonate", BindingFlags.Public | BindingFlags.Instance, null, Type.EmptyTypes, null);
+            missileDetonateForce = missile?.GetMethod("Detonate", BindingFlags.Public | BindingFlags.Instance, null, new[] { typeof(bool) }, null);
             Type wm = bda.GetType("BDArmory.Control.MissileFire");
             wmType = wm;
             wmCurrentTarget = wm?.GetField("currentTarget", Any);
@@ -248,6 +249,16 @@ namespace FarFutureWeaponry
             missileTargetPosition.SetValue(missile, position, null);
             missileTargetVelocity?.SetValue(missile, velocity, null);
             missileTargetAcquired?.SetValue(missile, acquired, null);
+        }
+
+        /// <summary>Set off a missile's warhead now, whatever its arming and fuse state (BDArmory Lite's Detonate(true);
+        /// without it, the ordinary Detonate()).</summary>
+        public static void ForceDetonateMissile(PartModule missile)
+        {
+            if (missile == null) return;
+            if (missileDetonateForce == null) { DetonateMissile(missile); return; }
+            try { missileDetonateForce.Invoke(missile, new object[] { true }); }
+            catch (Exception e) { WarnOnce("detonate", "BDArmory missile detonation failed: " + (e.InnerException ?? e).Message); }
         }
 
         public static void DetonateMissile(PartModule missile)

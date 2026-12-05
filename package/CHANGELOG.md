@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.28.1
+
+- **Quantum Phase-Shift Missile**: fixed it falling out of the sky after phasing out instead of reappearing inside
+  its target. BDArmory let go of the hidden missile every physics step (and then counted it as a miss), so it
+  dropped. While it's out of phase, BDArmory's flight step for it is now skipped, and the missile is carried along
+  with its target until it reappears inside the hull. It then detonates at once, whatever its arming state, and if
+  the part somehow survives that, it's blown up the next step. Each step (phasing out, back in phase) is logged to
+  KSP.log.
+
 ## 0.28.0
 
 - **Optical Tracking Camera**: now has a camera view in the weapon manager's modules list, like BDArmory's targeting

@@ -5,9 +5,12 @@ namespace FarFutureWeaponry
 {
     /// <summary>
     /// The Quantum Phase-Shift Missile: <see cref="teleportRange"/> from its target (ModuleFFWSeeker's) it goes out of
-    /// phase and vanishes (hidden, its collisions off, held where it was), stays gone for <see cref="phaseDelay"/> seconds,
-    /// then reappears inside the target's hull and detonates there on the next physics step. Each end gets a flash of
-    /// bent space with the colours torn apart (the phase lens).
+    /// phase and vanishes (hidden, its collisions off, carried along with the target at the same offset), stays gone for
+    /// <see cref="phaseDelay"/> seconds, then reappears inside the target's hull and detonates there. Each end gets a
+    /// flash of bent space with the colours torn apart (the phase lens).
+    /// While it's gone, BDArmory's own flight step for the missile (thrust, guidance, gravity's pull through its
+    /// un-held rigidbody, the miss check and its timed self-destruct) is skipped (a Harmony prefix): before that, BDArmory
+    /// let go of it every step and it dropped out of the sky.
     /// </summary>
     public class ModuleFFWPhase : PartModule
     {
@@ -21,7 +24,23 @@ namespace FarFutureWeaponry
         Phase phase;
         float goneAt;
         Vessel target;
+        Vector3 offset;     // (from the target's centre of mass while gone)
         Color colour;
+
+        // Missiles out of phase: BDArmory's MissileLauncher.OnFixedUpdate is skipped for them.
+        static readonly HashSet<PartModule> gone = new HashSet<PartModule>();
+        static bool patched, patchOk;
+        static bool OnFixedUpdatePrefix(PartModule __instance) => !gone.Contains(__instance);
+
+        static void InstallPatch()
+        {
+            if (patched) return;
+            patched = true;
+            var t = Bda.FindType("BDArmory.Weapons.Missiles.MissileLauncher");
+            var m = t?.GetMethod("OnFixedUpdate", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.DeclaredOnly);
+            patchOk = m != null && HarmonyBridge.Prefix(m, typeof(ModuleFFWPhase).GetMethod(nameof(OnFixedUpdatePrefix), System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic));
+            if (!patchOk) Log.Warn("Couldn't patch BDArmory's MissileLauncher.OnFixedUpdate: a phase-shift missile out of phase is only held by its own step.");
+        }
 
         public override void OnStart(StartState state)
         {
@@ -31,7 +50,10 @@ namespace FarFutureWeaponry
             missile = Bda.FindMissile(part);
             seeker = part.FindModuleImplementing<ModuleFFWSeeker>();
             colour = Core.Rgba.Parse(flashColor, new Core.Rgba(0.35f, 0.9f, 1, 1)).ToColor();
+            if (missile != null) InstallPatch();
         }
+
+        void OnDestroy() { if (missile != null) gone.Remove(missile); }
 
         public override string GetInfo() =>
             $"<b>Phase shift:</b> {teleportRange:0} m from its target it vanishes, and {phaseDelay:0.#} s later reappears inside the hull and goes off there.";
@@ -48,47 +70,89 @@ namespace FarFutureWeaponry
                     Vector3 me = part.transform.position;
                     if ((me - t.CoM).sqrMagnitude > teleportRange * teleportRange) return;
                     target = t;
-                    FieldManager.Instance?.PhaseFlash(me, colour);
-                    Vanish();
+                    offset = me - t.CoM;
                     goneAt = Time.time;
                     phase = Phase.Gone;
-                    Log.Info($"{part.partInfo.title}: phased out {Vector3.Distance(me, t.CoM):0} m from {t.vesselName}.");
+                    gone.Add(missile);
+                    Log.Info($"{part.partInfo.title}: phased out {offset.magnitude:0} m from {t.vesselName}.");
+                    try { FieldManager.Instance?.PhaseFlash(me, colour); }
+                    catch (System.Exception e) { Log.Warn($"Phase flash failed: {e.Message}"); }
+                    Vanish();
+                    Hold();
                     return;
                 }
                 case Phase.Gone:
                 {
-                    if (Time.time - goneAt < phaseDelay) return;
-                    if (target == null || !target.loaded) { phase = Phase.Done; Bda.DetonateMissile(missile); return; }
-                    // Back in phase in the middle of the target (its collisions with the target ignored).
-                    var mine = part.GetComponentsInChildren<Collider>(true);
-                    foreach (Part p in target.parts)
-                        foreach (Collider c in p.GetComponentsInChildren<Collider>())
-                            foreach (Collider m in mine)
-                                if (c != null && m != null) Physics.IgnoreCollision(m, c, true);
+                    if (target == null || !target.loaded)
+                    {
+                        Log.Info($"{part.partInfo.title}: its target is gone; detonating where it is.");
+                        Finish();
+                        return;
+                    }
+                    if (Time.time - goneAt < phaseDelay) { Hold(); return; }
+                    // Back in phase in the middle of the target (its own colliders are still off, so it can't bump the hull).
                     Vector3 inside = target.CoM;
-                    vessel.SetPosition(inside, false);
+                    MoveTo(inside, target.rb_velocity);
                     ModuleFFWForceField.Pierce(target, 3);   // (it passes through force fields too)
-                    FieldManager.Instance?.PhaseFlash(inside, colour);
-                    phase = Phase.Back;
+                    try { FieldManager.Instance?.PhaseFlash(inside, colour); }
+                    catch (System.Exception e) { Log.Warn($"Phase flash failed: {e.Message}"); }
+                    Log.Info($"{part.partInfo.title}: back in phase inside {target.vesselName}, detonating.");
+                    Finish();
                     return;
                 }
                 case Phase.Back:
+                    // Still here a step after its detonation: BDArmory didn't destroy it. Blow it up anyway.
                     phase = Phase.Done;
-                    Log.Info($"{part.partInfo.title}: back in phase inside {(target != null ? target.vesselName : "its target")}, detonating.");
-                    Bda.DetonateMissile(missile);
+                    Log.Warn($"{part.partInfo.title}: survived its detonation; exploding the part.");
+                    gone.Remove(missile);
+                    part.explode();
                     return;
             }
         }
 
-        /// <summary>Out of phase: unseen, unheard, touching nothing, held still (it stays clear of BDArmory's miss logic: its target stays ahead).</summary>
+        void Finish()
+        {
+            gone.Remove(missile);    // (BDArmory's step runs again: it wants the missile un-held to blow it up)
+            if (part.rb != null) part.rb.isKinematic = false;
+            phase = Phase.Back;
+            Bda.ForceDetonateMissile(missile);
+        }
+
+        /// <summary>Keep it where it went out of phase, relative to the target (so floating-origin shifts and the target's
+        /// own motion don't matter), moving with it.</summary>
+        void Hold()
+        {
+            if (target == null) return;
+            MoveTo(target.CoM + offset, target.rb_velocity);
+        }
+
+        void MoveTo(Vector3 where, Vector3 velocity)
+        {
+            if (part.rb != null)
+            {
+                part.rb.isKinematic = true;
+                part.rb.velocity = Vector3.zero;
+                part.rb.angularVelocity = Vector3.zero;
+                part.rb.position = where;
+            }
+            part.transform.position = where;
+            if (part.rb != null && !patchOk)
+            {
+                // (unpatched, BDArmory lets go of it again before the next step: give it the target's velocity so it keeps up)
+                part.rb.isKinematic = false;
+                part.rb.velocity = velocity;
+            }
+        }
+
+        /// <summary>Out of phase: unseen, unheard, touching nothing.</summary>
         void Vanish()
         {
-            part.FindModuleImplementing<ModuleFFWTrail>()?.Hide();
+            try { part.FindModuleImplementing<ModuleFFWTrail>()?.Hide(); }
+            catch (System.Exception e) { Log.Warn($"Phase trail hide failed: {e.Message}"); }
             bool Mine(Component c) => !Visuals.OnCamera(c) && c.GetComponentInParent<Part>() == part;
             foreach (Renderer r in part.GetComponentsInChildren<Renderer>(true)) if (Mine(r)) r.enabled = false;
             foreach (Collider c in part.GetComponentsInChildren<Collider>(true)) if (Mine(c)) c.enabled = false;
             foreach (AudioSource a in part.GetComponentsInChildren<AudioSource>(true)) if (Mine(a)) a.mute = true;
-            if (part.rb != null) { part.rb.velocity = Vector3.zero; part.rb.angularVelocity = Vector3.zero; part.rb.isKinematic = true; }
         }
     }
 
