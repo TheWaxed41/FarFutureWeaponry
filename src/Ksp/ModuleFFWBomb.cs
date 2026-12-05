@@ -52,6 +52,9 @@ namespace FarFutureWeaponry
         [KSPField] public float krakenDetach = 0.2f;
         [KSPField] public float krakenAngle = 180;
         [KSPField] public float krakenShift = 0.5f;
+        // Living Flesh: the craft nearest the hit, within fleshRadius, gets the red wave and then the flesh grows over it
+        // (FleshScenario: growths, drag, choked engines, seized control surfaces, leaks, possessed Kerbals).
+        [KSPField] public float fleshRadius = 0;
         // Chronos Rust-Dart: the craft whose part is nearest, within hitRadius, slows to slowFactor of normal time for
         // slowSeconds, rusting all over by rustAmount meanwhile; hitDamage to that part.
         [KSPField] public float hitRadius = 0;

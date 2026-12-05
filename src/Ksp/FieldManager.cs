@@ -268,12 +268,13 @@ namespace FarFutureWeaponry
         ///   with an electric arc burst;
         /// - Anti-Personnel: every Kerbal aboard a craft within killCrewRadius dies, as a wave of red light passes over it;
         /// - K.R.A.K.E.N.: the craft nearest, within krakenRadius, gets the red wave and then a Kraken attack (KrakenGlitch);
+        /// - Living Flesh: the craft nearest, within fleshRadius, gets the red wave and then the flesh (FleshScenario.Infect);
         /// - Chronos Rust-Dart: parts within hitRadius rust (rustAmount) and their craft slow (slowPerHit).
         /// </summary>
         void WarheadEffects(ModuleFFWBomb b, Vector3 at)
         {
             var near = new List<Vessel>();
-            float reach = Mathf.Max(Mathf.Max(b.empRadius, b.krakenRadius), Mathf.Max(b.killCrewRadius, b.hitRadius));
+            float reach = Mathf.Max(Mathf.Max(Mathf.Max(b.empRadius, b.krakenRadius), Mathf.Max(b.killCrewRadius, b.hitRadius)), b.fleshRadius);
             if (reach > 0)
                 foreach (Vessel v in FlightGlobals.VesselsLoaded)
                     if (v != null && v != b.vessel && !TimeStop.Stopped(v) && ClosestPart(v, at) <= reach) near.Add(v);
@@ -321,6 +322,17 @@ namespace FarFutureWeaponry
                 {
                     ContourWave(hit, at, Rgba.Parse(b.waveColor, new Rgba(1, 0.1f, 0.1f, 1)).ToColor());
                     KrakenGlitch.Start(hit, at, 1.2f, b.krakenSeconds, b.krakenDetach, b.krakenAngle, b.krakenShift);
+                }
+            }
+
+            if (b.fleshRadius > 0)
+            {
+                Vessel hit = null; float best = float.MaxValue;
+                foreach (Vessel v in near) { float d = ClosestPart(v, at); if (d <= b.fleshRadius && d < best) { best = d; hit = v; } }
+                if (hit != null)
+                {
+                    ContourWave(hit, at, Rgba.Parse(b.waveColor, new Rgba(1, 0.1f, 0.1f, 1)).ToColor());
+                    FleshScenario.Infect(hit, at);
                 }
             }
 

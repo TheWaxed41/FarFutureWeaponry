@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.22.0
+
+- **Living Flesh Missile** (new, consciousness-tracked): the Telemetry Leech's body grown over in wet red flesh,
+  its veins pulsing dark red once fired. A medium blast and a red wave over the craft it hits; then lumps of flesh
+  and swaying tentacles grow out of its parts, spreading from the hit over 20 seconds, throbbing, and staying for
+  good (they're kept in the save). Each grown part drags in air; some engines are choked to 0–25% thrust, some
+  control surfaces seize, and some tanks leak 1% a second (never ElectricCharge).
+- Each Kerbal aboard has a chance of being taken over (25%; a new setting under Settings → Difficulty Options →
+  Far Future Weaponry). Possessed Kerbals who aren't flying do nothing, but if one sits in the part the craft is
+  controlled from, the flesh takes the controls (over the player and BDArmory's AI pilot) and flies it at full
+  throttle into the nearest water: the closest sea on worlds with one, the nearest pole on icy Duna, Vall, Eeloo
+  and Minmus, and straight into the ground elsewhere. In air it cruises about 1500 m up until it's close, then dives.
+
 ## 0.21.0
 
 - **K.R.A.K.E.N. Missile** (new, consciousness-tracked; placeholder model): no real blast. A wave of red light

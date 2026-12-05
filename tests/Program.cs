@@ -15,6 +15,27 @@ static class Program
 
     static bool Near(double a, double b, double tol = 1e-6) => Math.Abs(a - b) <= tol * Math.Max(1, Math.Abs(b));
 
+    static void FleshTests()
+    {
+        Check(Flesh.GoalFor("Kerbin", true) == FleshGoal.Ocean && Flesh.GoalFor("Laythe", true) == FleshGoal.Ocean, "seas: Kerbin, Laythe");
+        Check(Flesh.GoalFor("Duna", false) == FleshGoal.Pole && Flesh.GoalFor("eeloo", false) == FleshGoal.Pole, "icy worlds: their poles");
+        Check(Flesh.GoalFor("Mun", false) == FleshGoal.Ground && Flesh.GoalFor("Moho", false) == FleshGoal.Ground, "no water: the ground");
+        Flesh.Destination(0, 0, 90, Math.PI / 2, out double la, out double lo);
+        Check(Math.Abs(la) < 1e-9 && Math.Abs(lo - 90) < 1e-9, "a quarter of the way round, east along the equator");
+        Flesh.Destination(10, 20, 0, 0.5, out la, out lo);
+        Check(Math.Abs(la - (10 + 0.5 * 180 / Math.PI)) < 1e-9 && Math.Abs(lo - 20) < 1e-9, "due north keeps the longitude");
+        Flesh.Destination(0, 170, 90, 20 * Math.PI / 180, out la, out lo);
+        Check(Math.Abs(lo + 170) < 1e-9, "longitude wraps past 180 (" + lo + ")");
+        Check(Math.Abs(Flesh.Angle(0, 0, 0, 90) - Math.PI / 2) < 1e-9, "haversine: a quarter turn");
+        Check(Math.Abs(Flesh.Angle(-90, 0, 90, 0) - Math.PI) < 1e-9, "haversine: pole to pole");
+        // A sea east of 5 degrees longitude: the nearest water from (0, 0) is due east, about 5 degrees off.
+        bool ok = Flesh.NearestWater(0, 0, 600000, (a, o) => o > 5, out la, out lo);
+        double off = Flesh.Angle(0, 0, la, lo) * 180 / Math.PI;
+        Check(ok && lo > 5 && off < 8, "finds the sea to the east (" + la + ", " + lo + ", " + off + " deg)");
+        Check(Flesh.NearestWater(1, 2, 600000, (a, o) => true, out la, out lo) && la == 1 && lo == 2, "already over water: right here");
+        Check(!Flesh.NearestWater(0, 0, 600000, (a, o) => false, out _, out _), "no water anywhere: none");
+    }
+
     static void KineticsTests()
     {
         double kt = Kinetics.RodTntKg(1000, 10000, 200) / 1e6;
@@ -399,6 +420,7 @@ static class Program
         ChargeSoundTests();
         AntimatterTests();
         KineticsTests();
+        FleshTests();
         ContainmentTests();
         CurveTests();
         ColourTests();
