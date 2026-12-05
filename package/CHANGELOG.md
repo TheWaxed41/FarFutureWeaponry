@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.29.0
+
+- **Orbital Camera** (new): a long-range targeting camera for looking down from orbit. A big white telescope with a
+  slanted sunshade, laser rangefinder and finder camera, on a yoke over a turntable with star trackers, a radar dish
+  and radiator fins. Its full-colour camera view (the weapon manager's modules, like BDArmory's targeting pod) sees
+  and locks GPS points on the ground up to 500 km away (beyond where the terrain has colliders: it reads the
+  terrain's heights), zooms to 0.02°, and renders at twice your BDArmory camera resolution (up to 2048) with
+  antialiasing. Not a tracking sensor for FFW missiles.
+- **Satellite Intercept Missile** (new): a 1.25 m, 9.5 m direct-ascent anti-satellite missile, CommNet-tracked.
+  Stands on its tail; fire it from the ground or a ship at a satellite up to about 300 km up. It plans where to meet
+  the satellite, its booster (4.5 km/s over 45 s) puts it on a coast that crosses the satellite's orbit as the
+  satellite gets there, the booster drops and the fairing splits off, and the gold-foil kill vehicle's thrusters
+  (four divert jets and four attitude jets, 600 m/s) null the last of the miss. Hit-to-kill at several km/s; a miss
+  within 5 m sets off a small fragmentation charge. It keeps itself and its target loaded out to 450 km while it flies.
+- **CommNet tracking** now follows craft beyond physics range (it rides their radio link, not their physics).
+
 ## 0.28.3
 
 - **Orbital Kinetic Rods**: fixed a rod hitting land vanishing without a blast (or, slow, without leaving its dud).

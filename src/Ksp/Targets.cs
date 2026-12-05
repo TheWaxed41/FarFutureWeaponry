@@ -22,7 +22,7 @@ namespace FarFutureWeaponry
         {
             var s = new TargetSense();
             if (target == null) return s;
-            s.Distance = Vector3.Distance(from, target.CoM);
+            s.Distance = Vector3.Distance(from, Position(target));
             s.Cloaked = Bda.Cloaked(target) || ModuleFFWCloak.IsCloaked(target);
             s.Scrambled = Hidden(target);
             s.Connected = Connected(target);
@@ -30,8 +30,13 @@ namespace FarFutureWeaponry
             return s;
         }
 
+        /// <summary>Where a craft is now, loaded or not (an unloaded craft's CoM isn't kept up to date: its orbit is).</summary>
+        public static Vector3 Position(Vessel v) => v == null ? Vector3.zero : v.loaded && !v.packed ? v.CoM : (Vector3)v.GetWorldPos3D();
+
+        /// <summary>Whether a tracker can follow the target now. CommNet tracking rides the target's radio link, so it
+        /// follows craft beyond physics range too (unloaded); the others need it loaded.</summary>
         public static bool CanSee(TrackerKind kind, Vector3 from, Vessel target) =>
-            target != null && target.loaded && Tracking.CanSee(kind, Sense(from, target));
+            target != null && (target.loaded || kind == TrackerKind.CommNet) && Tracking.CanSee(kind, Sense(from, target));
 
         /// <summary>
         /// On the CommNet: connected (with CommNet off in the difficulty settings: has a working antenna). Never while its

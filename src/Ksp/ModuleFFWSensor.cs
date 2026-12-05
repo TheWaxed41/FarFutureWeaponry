@@ -141,7 +141,7 @@ namespace FarFutureWeaponry
             seeing = target != null && Targets.CanSee(kind, part.transform.position, target);
             if (target == null) status = name + ": no target";
             else if (!seeing) status = $"{name}: can't see {target.vesselName}";
-            else status = $"{name}: tracking {target.vesselName} ({Vector3.Distance(part.transform.position, target.CoM) / 1000:0.0} km)";
+            else status = $"{name}: tracking {target.vesselName} ({Vector3.Distance(part.transform.position, Targets.Position(target)) / 1000:0.0} km)";
         }
 
         void LateUpdate()
@@ -160,13 +160,13 @@ namespace FarFutureWeaponry
             Vector3 look = Vector3.zero;
             if (seeing && target != null)
             {
-                Vector3 to = target.CoM - pivot.position;
+                Vector3 to = Targets.Position(target) - pivot.position;
                 Transform gimbal = aim != null ? aim.parent : null;
                 bool inView = aim == null || gimbal == null || Vector3.Angle(gimbal.forward, to) <= aimLimit;
                 Vector3 flat = Vector3.ProjectOnPlane(to, mount.up);
                 if (inView && flat.sqrMagnitude > 1 && Vector3.Angle(rest * Vector3.forward, flat) <= gimbalLimit)
                     want = Quaternion.LookRotation(flat, mount.up);
-                if (inView && aim != null) look = target.CoM - aim.position;
+                if (inView && aim != null) look = Targets.Position(target) - aim.position;
             }
             pivot.rotation = Quaternion.RotateTowards(pivot.rotation, want, traverseRate * Time.deltaTime);
             if (aim == null || aim.parent == null) return;

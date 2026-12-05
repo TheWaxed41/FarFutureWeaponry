@@ -122,7 +122,7 @@ namespace FarFutureWeaponry
         /// <summary>BDArmory Lite is BDArmory renamed in GameData (same assembly), so tell them apart by folder.</summary>
         public static bool Lite => System.IO.Directory.Exists(System.IO.Path.Combine(KSPUtil.ApplicationRootPath, "GameData/BDArmoryLite"));
 
-        static void WarnOnce(string key, string msg)
+        internal static void WarnOnce(string key, string msg)
         {
             if (warned.Add(key)) Log.Warn(msg);
         }

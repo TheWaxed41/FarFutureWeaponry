@@ -15,6 +15,7 @@ namespace FarFutureWeaponry
     {
         [KSPField] public string tracker = "optical";
         [KSPField] public float leadSeconds = 30;     // the furthest ahead it aims
+        [KSPField] public bool steer = true;          // false: only finds and follows the target (another module flies the missile)
 
         [KSPField(guiActive = true, guiName = "Seeker")] public string status = "";
 
@@ -89,7 +90,7 @@ namespace FarFutureWeaponry
                 Tracking = true;
             }
             // Holograms: optical tracking is likely to take one for the real craft (decided once, when it first sees them).
-            Vector3 aimAt = Tracking ? Target.CoM : Vector3.zero;
+            Vector3 aimAt = Tracking ? Targets.Position(Target) : Vector3.zero;
             if (Tracking && kind == TrackerKind.Optical)
             {
                 Vector3? h0 = Targets.Hologram(Target, 0);
@@ -112,12 +113,12 @@ namespace FarFutureWeaponry
                 Vector3 aim = me + new Vector3((float)ax, (float)ay, (float)az);
                 lastSeen = Visuals.ToFrame(aim);
                 seen = true;
-                Bda.SteerMissile(missile, aim, Vector3.zero, true);
+                if (steer) Bda.SteerMissile(missile, aim, Vector3.zero, true);
                 status = Core.Tracking.Name(kind) + ": tracking " + Target.vesselName;
             }
             else if (seen)
             {
-                Bda.SteerMissile(missile, Visuals.FromFrame(lastSeen), Vector3.zero, true);
+                if (steer) Bda.SteerMissile(missile, Visuals.FromFrame(lastSeen), Vector3.zero, true);
                 status = Core.Tracking.Name(kind) + ": lost, last known position";
             }
             else status = Core.Tracking.Name(kind) + (noSensor ? ": no lock (no sensor aboard)" : ": no target");
