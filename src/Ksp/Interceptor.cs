@@ -66,6 +66,7 @@ namespace FarFutureWeaponry
             if (!HighLogic.LoadedSceneIsFlight) return;
             Bda.Init(); Vfxr.Init();
             missile = Bda.FindMissile(part);
+            ModuleFFWRamjet.NeverMiss(missile);     // (BDArmory's ceiling check blew it up a few km up)
             seeker = part.FindModuleImplementing<ModuleFFWSeeker>();
             kv = part.FindModelTransform(killVehicleName);
             puffs.Make(part.FindModelTransforms(portName));
@@ -392,7 +393,7 @@ namespace FarFutureWeaponry
             rangedTarget = null; savedTargetRanges = null;
         }
 
-        void OnDestroy() => RestoreRanges();
+        void OnDestroy() { RestoreRanges(); ModuleFFWRamjet.ForgetMiss(missile); }
     }
 
     /// <summary>A loose piece (a fairing half) falling under gravity until it's removed.</summary>

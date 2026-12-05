@@ -205,6 +205,11 @@ namespace FarFutureWeaponry
                 Log.Warn("Couldn't patch BDArmory's MissileLauncher.CheckMiss: cruise missiles may still self-destruct as a \"miss\".");
         }
 
+        /// <summary>BDArmory never calls this missile a "miss" (its CheckMiss self-destructs one 1.5 s after it climbs past
+        /// a ceiling a few km over its launch height, or loses its target): for FFW missiles that fly themselves.</summary>
+        internal static void NeverMiss(PartModule missile) { if (missile == null) return; InstallMissPatch(); noMiss.Add(missile); }
+        internal static void ForgetMiss(PartModule missile) { if (missile != null) noMiss.Remove(missile); }
+
         void OnDestroy() { if (missile != null) noMiss.Remove(missile); }
 
         [KSPField(guiActive = true, guiName = "Ramjet")] public string status = "";

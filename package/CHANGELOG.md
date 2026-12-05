@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.30.1
+
+- **Satellite Intercept Missile**:
+  - No longer blows itself up a few seconds after launch. BDArmory counted it as a "miss" once it climbed past a
+    ceiling a few km over its launch height, and self-destructed it 1.5 s later; it now skips that check, as the
+    Nuclear Cruise Missile does.
+  - 20% smaller: 1 m across and about 7.6 m tall (it was 1.25 m). Mass scaled to match; the same 6 km/s boost.
+- **Living Flesh**:
+  - Possessed Kerbals look it: raw red skin, glowing red pupils, bloodshot eyes, throbbing lumps of flesh on their
+    head and body, and a third eye on their forehead. It shows in their portrait, in IVA and on EVA.
+  - You can't see through a possessed Kerbal's eyes: IVA moves on to a healthy crewmate, or stays outside if there's
+    none.
+  - If a possessed Kerbal is flying the craft and a probe core aboard can control it, the probe core takes over (or
+    else a command part with healthy crew), and the flesh doesn't get the controls.
+
 ## 0.30.0
 
 - **Countermeasures have their own models** (they were retinted BDArmory parts). All are radial, with a stack node on

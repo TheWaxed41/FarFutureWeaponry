@@ -67,7 +67,7 @@ namespace FarFutureWeaponry
 
         public static bool Possessed(string kerbal) => Instance != null && kerbal != null && Instance.possessed.Contains(kerbal);
 
-        public override void OnAwake() { Instance = this; }
+        public override void OnAwake() { Instance = this; if (HighLogic.LoadedSceneIsFlight) FleshEyes.Patch(); }
 
         public override void OnLoad(ConfigNode node)
         {
@@ -245,8 +245,11 @@ namespace FarFutureWeaponry
                 if (growths.Count > 0)
                     foreach (Part p in v.parts)
                         if (p != null && growths.TryGetValue(p.flightID, out Growth g)) { g.P = p; active.Add(g); }
-                if (possessed.Count > 0 && !v.isEVA && PossessedPilot(v)) flown.Add(v);
+                if (possessed.Count == 0) continue;
+                Looks(v);
+                if (!v.isEVA && PossessedPilot(v) && !TakeOver(v)) flown.Add(v);
             }
+            if (possessed.Count > 0) FleshEyes.Check();
             var stop = new List<Vessel>();
             foreach (var kv in pilots) if (kv.Key == null || !flown.Contains(kv.Key)) stop.Add(kv.Key);
             foreach (Vessel v in stop) { pilots[v].Release(); pilots.Remove(v); }
@@ -259,6 +262,57 @@ namespace FarFutureWeaponry
                     Log.Info($"{v.vesselName}: flown by the Living Flesh.");
                 }
         }
+
+        /// <summary>Possessed Kerbals aboard look it (their IVA model, which their portrait films, or their EVA model).</summary>
+        void Looks(Vessel v)
+        {
+            if (v.isEVA)
+            {
+                ProtoCrewMember c = v.GetVesselCrew().Count > 0 ? v.GetVesselCrew()[0] : null;
+                if (c != null && possessed.Contains(c.name) && v.rootPart != null) FleshKerbal.Mark(v.rootPart.gameObject, c.name, null);
+                return;
+            }
+            foreach (ProtoCrewMember c in v.GetVesselCrew())
+                if (c != null && c.KerbalRef != null && possessed.Contains(c.name)) FleshKerbal.Mark(c.KerbalRef.gameObject, c.name, c.KerbalRef);
+        }
+
+        /// <summary>
+        /// The possessed Kerbal is flying it: if a probe core aboard can take control (or else a command part crewed by
+        /// Kerbals who aren't possessed), it's made the control point, and the flesh doesn't get the controls. Done on
+        /// every scan, so switching control back to the possessed Kerbal's part doesn't stick.
+        /// </summary>
+        bool TakeOver(Vessel v)
+        {
+            Part best = null; int bestRank = 0;
+            foreach (Part p in v.parts)
+            {
+                if (p == null) continue;
+                ModuleCommand cmd = p.FindModuleImplementing<ModuleCommand>();
+                if (cmd == null) continue;
+                bool tainted = false;
+                if (p.protoModuleCrew != null) foreach (ProtoCrewMember c in p.protoModuleCrew) if (c != null && possessed.Contains(c.name)) tainted = true;
+                if (tainted) continue;
+                var st = cmd.ModuleState;
+                int rank = 0;
+                if (cmd.minimumCrew == 0)
+                    rank = st == ModuleCommand.ModuleControlState.Nominal ? 4 : st == ModuleCommand.ModuleControlState.PartialProbe ? 3 : 0;
+                else
+                    rank = st == ModuleCommand.ModuleControlState.Nominal ? 2 : st == ModuleCommand.ModuleControlState.PartialManned ? 1 : 0;
+                if (rank > bestRank) { bestRank = rank; best = p; }
+            }
+            if (best == null) return false;
+            v.SetReferenceTransform(best);
+            if (!handedOver.Contains(v))
+            {
+                handedOver.Add(v);
+                if (v == FlightGlobals.ActiveVessel)
+                    ScreenMessages.PostScreenMessage($"<color=#ff5040>The pilot has been taken over by the Living Flesh.</color> {best.partInfo?.title ?? "Another part"} has taken control.", 6, ScreenMessageStyle.UPPER_CENTER);
+                Log.Info($"{v.vesselName}: control handed to {best.partInfo?.title} (its pilot is possessed).");
+            }
+            return true;
+        }
+
+        readonly HashSet<Vessel> handedOver = new HashSet<Vessel>();
 
         /// <summary>A possessed Kerbal sits in the part the craft is controlled from.</summary>
         bool PossessedPilot(Vessel v)
@@ -410,10 +464,10 @@ namespace FarFutureWeaponry
     internal sealed class FleshGrowth : MonoBehaviour
     {
         internal static Material material;         // (shared with ModuleFFWTendrils, as are blobs, segment and Prepare)
-        static Material eyeMaterial;
+        internal static Material eyeMaterial;
         internal static Mesh[] blobs;
         internal static Mesh segment;
-        static Mesh eyeball, lid;
+        internal static Mesh eyeball, lid;
         static readonly int EmissiveId = Shader.PropertyToID("_EmissiveColor");
         static readonly Color Glow = new Color(0.4f, 0.03f, 0.05f, 1);
 
