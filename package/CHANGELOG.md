@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.28.0
+
+- **Optical Tracking Camera**: now has a camera view in the weapon manager's modules list, like BDArmory's targeting
+  ball and pod, but in full colour. While you have a target the camera slews onto it and follows it, and the target is
+  marked in red in the camera view (only there, not in the main view). With no target it works as BDArmory's
+  targeting pod does: slew, lock and send GPS coordinates. Target selection for FFW missiles is unchanged. (The red
+  mark needs the shader bundle: build on Windows with `py tools\make.py --deploy`.)
+- **K.R.A.K.E.N. Missile**: much more glitching: the sections jerk three times as far and twist more than twice as
+  much, several at once, many times a second once fired (and a few times a second on the rail and in the editor); the
+  red and cyan ghosts stray further and jump more than twice as often. Its colours are now black and blood red
+  (bands, glowing core and seeker, lettering, glass, glow and trail) instead of Jool green.
+- **Consciousness Field Sensor**: a larger, redder brain, glowing red, with six fleshy tendrils trailing from its
+  underside and snaking over the floor of the jar; bubbles rise through the fluid beside it.
+- Note: the camera's ball moved in its model (it now hangs where BDArmory's camera expects it); craft keep the part,
+  but its ball starts out looking straight away from the hull.
+
 ## 0.27.0
 
 New looks for the Living Flesh Missile and the boosted rod's nozzles, more glitching on the K.R.A.K.E.N., and models

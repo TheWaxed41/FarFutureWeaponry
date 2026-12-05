@@ -502,5 +502,55 @@ namespace FarFutureWeaponry
             perShot = (float)weaponAmmoPerShot.GetValue(weapon);
             return !string.IsNullOrEmpty(resource);
         }
+
+        // ---- BDArmory's targeting camera (ModuleTargetingCamera), for the Optical Tracking Camera ----
+
+        static bool camLooked;
+        static Type camType;
+        static FieldInfo camEnabled, camLockedVessel, camSlewing;
+        static MethodInfo camPointTo, camStopPointing;
+
+        static void LookCamera()
+        {
+            if (camLooked) return;
+            camLooked = true;
+            camType = FindType("BDArmory.Targeting.ModuleTargetingCamera");
+            camEnabled = camType?.GetField("cameraEnabled", Any);
+            camLockedVessel = camType?.GetField("lockedVessel", Any);
+            camSlewing = camType?.GetField("slewingToPosition", Any);
+            camPointTo = camType?.GetMethod("PointToPositionRoutine", Any);
+            camStopPointing = camType?.GetMethod("StopPointToPosRoutine", Any);
+            if (camType != null && (camEnabled == null || camLockedVessel == null || camSlewing == null || camPointTo == null))
+                WarnOnce("tgp", "BDArmory's targeting camera has changed: the Optical Tracking Camera won't follow its target in the camera view.");
+        }
+
+        /// <summary>The part's BDArmory targeting camera module, or null.</summary>
+        public static PartModule FindTargetingCamera(Part part)
+        {
+            LookCamera();
+            if (camType == null || part == null) return null;
+            for (int i = 0; i < part.Modules.Count; i++)
+                if (camType.IsInstanceOfType(part.Modules[i])) return part.Modules[i];
+            return null;
+        }
+
+        public static bool CameraEnabled(PartModule cam) => cam != null && camEnabled != null && (bool)camEnabled.GetValue(cam);
+        public static Vessel CameraLockedVessel(PartModule cam) => cam != null ? camLockedVessel?.GetValue(cam) as Vessel : null;
+        public static bool CameraSlewing(PartModule cam) => cam != null && camSlewing != null && (bool)camSlewing.GetValue(cam);
+        public static bool CameraCanFollow => camPointTo != null && camSlewing != null && camLockedVessel != null;
+
+        /// <summary>Slew the camera onto a vessel and keep it there (BDArmory's own "point to position", given the vessel:
+        /// it follows the vessel until it locks onto it, and then its own tracking keeps it locked).</summary>
+        public static void CameraFollow(PartModule cam, Vessel v)
+        {
+            if (cam == null || v == null || camPointTo == null) return;
+            var routine = camPointTo.Invoke(cam, new object[] { v.CoM, -1f, v, true, null }) as IEnumerator;
+            if (routine != null) cam.StartCoroutine(routine);
+        }
+
+        public static void CameraStopFollowing(PartModule cam)
+        {
+            if (cam != null) camStopPointing?.Invoke(cam, null);
+        }
     }
 }

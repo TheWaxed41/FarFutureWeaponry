@@ -1,9 +1,9 @@
 """K.R.A.K.E.N. Missile, "Glitched Maverick": BDArmory's AGM-65 Maverick (2.5 m long, 0.3 m across: a round glass
-seeker dome, long-chord delta wings over the rear body, small tail fins) caught mid-glitch. Black with Jool-green
+seeker dome, long-chord delta wings over the rear body, small tail fins) caught mid-glitch. Black with blood-red
 bands; the body is cut into four sections (motor with the wings and fins, warhead, guidance, seeker), each knocked a few
-degrees and a centimetre or two out of line, with gaps between them through which a Jool-green glowing core shows.
+degrees and a centimetre or two out of line, with gaps between them through which a red glowing core shows.
 Once fired, ModuleFFWGlitch makes the sections jerk about their skewed rest (each "glitch" transform); the core glows
-brighter (ModuleFFWArmGlow). Stencilled "KRAKEN" in green on both sides, and a few blocks of colour-shifted "glitch"
+brighter (ModuleFFWArmGlow). Stencilled "KRAKEN" in red on both sides, and a few blocks of colour-shifted "glitch"
 paint.
 
 Run with tools/model.py KrakenGlitchMissile. Writes model.mu, KrakenGlitch.png (+_NRM, _Emissive, KrakenGlass.png).
@@ -35,8 +35,8 @@ SECTIONS = [
 CORE = (-0.37, 0.76, 0.118)               # the glowing core inside: from, to, radius
 Y_TEX0, L_TEX = -1.3, 2.6
 SEG = 40
-SW = {'black': 0, 'seam': 1, 'green': 2, 'inside': 3, 'eye': 4, 'fin': 5, 'core': 6, 'metal': 7}
-BLACK = np.array([0.07, 0.075, 0.08]); JOOL = np.array([0.42, 0.78, 0.22]); CORE_GLOW = np.array([0.45, 1.0, 0.35])
+SW = {'black': 0, 'seam': 1, 'red': 2, 'inside': 3, 'eye': 4, 'fin': 5, 'core': 6, 'metal': 7}
+BLACK = np.array([0.07, 0.075, 0.08]); RED = np.array([0.72, 0.1, 0.09]); CORE_GLOW = np.array([1.0, 0.22, 0.15])
 
 
 def body_uv(y, a): return ((y - Y_TEX0) / L_TEX, 0.01 + a / (2 * math.pi) * 0.47)
@@ -54,9 +54,9 @@ def texture(out):
         a = (theta - math.pi / 2) % (2 * math.pi)
         return int(round((0.01 + a / (2 * math.pi) * 0.47) * N))
     body = alb[:1024]; body[:] = BLACK; gl[:1024] = 0.5
-    # Jool-green bands: round the warhead, behind the seeker, and the tail ring.
+    # Red bands: round the warhead, behind the seeker, and the tail ring.
     for a, b in ((-0.06, 0.04), (0.78, 0.83), (-1.24, -1.2)):
-        body[:, col(a):col(b)] = JOOL
+        body[:, col(a):col(b)] = RED
     # Panel joints (grooves) on the motor and guidance sections.
     for y in (-0.9, -0.6, 0.47):
         c = col(y); hg[:1024, c - 1:c + 2] -= 2; body[:, c - 1:c + 2] *= 0.55
@@ -70,20 +70,20 @@ def texture(out):
         for k in range(lines):
             a = r0 + k * hgt // lines; b = r0 + (k + 1) * hgt // lines
             shift = int(rng.integers(-wid // 4, wid // 4))
-            tint = [JOOL, np.array([0.75, 0.15, 0.7]), np.array([0.2, 0.25, 0.28]), JOOL * 0.6][int(rng.integers(0, 4))]
+            tint = [RED, np.array([0.15, 0.7, 0.8]), np.array([0.2, 0.25, 0.28]), RED * 0.6][int(rng.integers(0, 4))]
             body[max(a, 0):b, max(c0 + shift, 0):c0 + shift + wid] = tint
-    # The name in green, on each side, on the guidance section; the maker small on the motor.
+    # The name in red, on each side, on the guidance section; the maker small on the motor.
     for theta, flip in ((0.0, False), (math.pi, True)):
-        mulib.stencil(body, 'KRAKEN', col(0.27), row(theta), 0.012 * px_u, 0.011 * px_v, JOOL, flip)
+        mulib.stencil(body, 'KRAKEN', col(0.27), row(theta), 0.012 * px_u, 0.011 * px_v, RED, flip)
         mulib.stencil(body, 'BOBRIGH', col(-0.55), row(theta), 0.006 * px_u, 0.0055 * px_v, (0.55, 0.57, 0.6), flip)
     body *= (0.93 + 0.12 * mulib.value_noise(1024, N, 36, 65))[..., None]
     # Swatches.
     w = N // 8
-    for name, c, g in (('black', BLACK, 0.5), ('seam', (0.16, 0.17, 0.18), 0.6), ('green', JOOL, 0.45), ('inside', (0.02, 0.02, 0.02), 0.1),
+    for name, c, g in (('black', BLACK, 0.5), ('seam', (0.16, 0.17, 0.18), 0.6), ('red', RED, 0.45), ('inside', (0.02, 0.02, 0.02), 0.1),
                        ('eye', (0.03, 0.04, 0.03), 0.8), ('fin', BLACK * 1.15, 0.45), ('core', CORE_GLOW * 0.6, 0.3), ('metal', (0.35, 0.36, 0.37), 0.6)):
         k = SW[name]; alb[1536:, k * w:(k + 1) * w] = c; gl[1536:, k * w:(k + 1) * w] = g
     k = SW['core']; em[1536:, k * w:(k + 1) * w] = CORE_GLOW
-    # The seeker's eye: dark at the back, a glowing green lens at the front (t runs back to front).
+    # The seeker's eye: dark at the back, a glowing red lens at the front (t runs back to front).
     k = SW['eye']; t = np.linspace(0, 1, 512)[:, None]
     lens = np.clip((t - 0.55) / 0.25, 0, 1)
     alb[1536:, k * w:(k + 1) * w] = (0.03 + lens * 0.4)[..., None] * np.array([0.5, 1.0, 0.45])
@@ -160,7 +160,7 @@ def main():
     mulib.reset()
     tex, nrm, glow, glass_tex = texture(out)
     mat = mulib.ksp_material('KrakenGlitch', tex, nrm, glow, spec=0.5, shininess=0.4)
-    glass = mulib.glass_material('KrakenGlass', glass_tex, (0.2, 0.42, 0.18), 0.5)
+    glass = mulib.glass_material('KrakenGlass', glass_tex, (0.45, 0.14, 0.12), 0.5)
     model = mulib.root('model')
     tris = 0
     seeker_ob = None

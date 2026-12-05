@@ -8,10 +8,12 @@ namespace FarFutureWeaponry
     /// A tracking sensor (optical camera, CommNet signal tracker, consciousness field sensor). An FFW-guided missile can
     /// only lock on if the craft firing it carries a working sensor of the same kind (ModuleFFWSeeker). The sensor follows
     /// the craft's target (its KSP target, or the weapon manager's) and shows what it makes of it in its part menu; a
-    /// camera turns its head (<see cref="pivotTransform"/>) to follow it and tilts its ball (<see cref="tiltTransform"/>)
-    /// up and down, a dish (<see cref="spinTransform"/>) keeps turning while it runs. A sensor with emissive parts (the
-    /// consciousness sensor's brain) glows <see cref="glowColor"/>: faint while it stands by, brighter while it sees its
-    /// target, pulsing slowly; <see cref="pulseTransform"/> swells and shrinks a little with the pulse.
+    /// camera turns its head (<see cref="pivotTransform"/>) to follow it and points its ball (<see cref="aimTransform"/>)
+    /// at it, a dish (<see cref="spinTransform"/>) keeps turning while it runs. With BDArmory's targeting camera on the same
+    /// part and its window open, BDArmory turns the model instead, and this sends the camera onto the target and marks
+    /// the target red in its view (<see cref="CameraHighlight"/>). A sensor with emissive parts (the consciousness
+    /// sensor's brain) glows <see cref="glowColor"/>: faint while it stands by, brighter while it sees its target,
+    /// pulsing slowly; <see cref="pulseTransform"/> swells and shrinks a little with the pulse.
     /// </summary>
     public class ModuleFFWSensor : PartModule
     {
@@ -22,9 +24,9 @@ namespace FarFutureWeaponry
         [KSPField] public float traverseRate = 180;      // degrees per second
         [KSPField] public string spinTransform = "";
         [KSPField] public float spinRate = 60;           // degrees per second, round the transform's own up axis
-        [KSPField] public string tiltTransform = "";     // a child of the pivot: pitches round its own x to look up/down
-        [KSPField] public float tiltMin = -15;           // degrees (up: away from the mount)
-        [KSPField] public float tiltMax = 90;
+        [KSPField] public string aimTransform = "";      // turned to look straight at the target (its forward), like
+                                                          // BDArmory's camTransform; within aimLimit of its parent's forward
+        [KSPField] public float aimLimit = 100;           // degrees
         [KSPField] public string glowColor = "";         // empty: no glow
         [KSPField] public float idleGlow = 0.25f;        // share of the colour while powered but not seeing the target
         [KSPField] public float seeingGlow = 1;
@@ -37,8 +39,11 @@ namespace FarFutureWeaponry
 
         TrackerKind kind;
         bool powered = true;
-        Transform pivot, spin, tilt, swell;
-        Quaternion pivotRest, tiltRest;
+        Transform pivot, spin, aim, swell;
+        Quaternion pivotRest;
+        PartModule tgp;                    // BDArmory's targeting camera on the same part, if any
+        Vessel followed;
+        float nextFollow;
         Vector3 swellRest;
         readonly List<Material> glowMats = new List<Material>();
         Color glow;
@@ -66,8 +71,8 @@ namespace FarFutureWeaponry
             if (!string.IsNullOrEmpty(pivotTransform)) pivot = part.FindModelTransform(pivotTransform);
             if (pivot != null) pivotRest = pivot.localRotation;
             if (!string.IsNullOrEmpty(spinTransform)) spin = part.FindModelTransform(spinTransform);
-            if (!string.IsNullOrEmpty(tiltTransform)) tilt = part.FindModelTransform(tiltTransform);
-            if (tilt != null) tiltRest = tilt.localRotation;
+            if (!string.IsNullOrEmpty(aimTransform)) aim = part.FindModelTransform(aimTransform);
+            if (HighLogic.LoadedSceneIsFlight) { Bda.Init(); tgp = Bda.FindTargetingCamera(part); }
             if (!string.IsNullOrEmpty(pulseTransform)) swell = part.FindModelTransform(pulseTransform);
             if (swell != null) swellRest = swell.localScale;
             if (!string.IsNullOrEmpty(glowColor))
@@ -144,33 +149,54 @@ namespace FarFutureWeaponry
             Pulse();
             if (!HighLogic.LoadedSceneIsFlight || vessel == null) return;
             if (spin != null && powered) spin.Rotate(Vector3.up, spinRate * Time.deltaTime, Space.Self);
+            if (Bda.CameraEnabled(tgp)) { DriveCamera(); return; }      // (BDArmory's camera turns the model itself)
+            followed = null;
             if (pivot == null) return;
-            // The head turns round its mount's up axis (like BDArmory's targeting ball), to face the target.
+            // The head turns round its mount's up axis (like BDArmory's targeting ball), to face the target; the aim
+            // transform (the ball) looks straight at it.
             Transform mount = pivot.parent != null ? pivot.parent : part.transform;
             Quaternion rest = mount.rotation * pivotRest;
             Quaternion want = rest;
+            Vector3 look = Vector3.zero;
             if (seeing && target != null)
             {
-                Vector3 flat = Vector3.ProjectOnPlane(target.CoM - pivot.position, mount.up);
-                if (flat.sqrMagnitude > 1 && Vector3.Angle(rest * Vector3.forward, flat) <= gimbalLimit)
+                Vector3 to = target.CoM - pivot.position;
+                Transform gimbal = aim != null ? aim.parent : null;
+                bool inView = aim == null || gimbal == null || Vector3.Angle(gimbal.forward, to) <= aimLimit;
+                Vector3 flat = Vector3.ProjectOnPlane(to, mount.up);
+                if (inView && flat.sqrMagnitude > 1 && Vector3.Angle(rest * Vector3.forward, flat) <= gimbalLimit)
                     want = Quaternion.LookRotation(flat, mount.up);
+                if (inView && aim != null) look = target.CoM - aim.position;
             }
             pivot.rotation = Quaternion.RotateTowards(pivot.rotation, want, traverseRate * Time.deltaTime);
-            if (tilt == null) return;
-            // The ball pitches round its own x (in the pivot's frame) to look up or down at the target.
-            Quaternion tiltWant = tiltRest;
-            if (seeing && target != null && tilt.parent != null)
+            if (aim == null || aim.parent == null) return;
+            Quaternion aimWant = look.sqrMagnitude > 1
+                ? Quaternion.LookRotation(look, Vector3.Cross(look, pivot.right))         // (as BDArmory points its camera)
+                : aim.parent.rotation;
+            aim.rotation = Quaternion.RotateTowards(aim.rotation, aimWant, traverseRate * Time.deltaTime);
+        }
+
+        /// <summary>
+        /// BDArmory's targeting camera is on (its window open): it turns the model. While this sensor sees its target, the
+        /// camera is sent onto it and follows it (BDArmory's own lock then keeps it there), and the target is marked red
+        /// in the camera's view. With no target the camera is the player's, as BDArmory's own (GPS lock and all).
+        /// </summary>
+        void DriveCamera()
+        {
+            if (!seeing || target == null)
             {
-                Vector3 to = tilt.parent.InverseTransformDirection(target.CoM - tilt.position);
-                Vector3 restFwd = tiltRest * Vector3.forward;
-                float flat = new Vector2(to.x, to.z).magnitude;
-                if (to.sqrMagnitude > 1 && Vector3.Dot(new Vector3(to.x, 0, to.z), new Vector3(restFwd.x, 0, restFwd.z)) > 0)
-                {
-                    float up = Mathf.Clamp(Mathf.Atan2(to.y, flat) * Mathf.Rad2Deg, tiltMin, tiltMax);
-                    tiltWant = Quaternion.Euler(-up, 0, 0) * tiltRest;
-                }
+                if (followed != null) { Bda.CameraStopFollowing(tgp); followed = null; }
+                return;
             }
-            tilt.localRotation = Quaternion.RotateTowards(tilt.localRotation, tiltWant, traverseRate * Time.deltaTime);
+            if (vessel.isActiveVessel) CameraHighlight.Mark(target);
+            if (!Bda.CameraCanFollow) return;
+            if (target != followed) nextFollow = 0;
+            if (Bda.CameraLockedVessel(tgp) != target && !Bda.CameraSlewing(tgp) && Time.time >= nextFollow)
+            {
+                Bda.CameraFollow(tgp, target);
+                followed = target;
+                nextFollow = Time.time + 1;
+            }
         }
     }
 }

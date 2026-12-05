@@ -1,12 +1,15 @@
 """Optical Tracking Camera, after Raytheon's MTS-B (the MQ-9 Reaper's sensor ball): a grey ball on a short yoke under a
 round radial mount. The ball's face is a flat dark window panel with one big lens, two medium lenses and a small laser
-rangefinder. ModuleFFWSensor turns the yoke ("camPivot", round the mount's axis) and pitches the ball ("camTilt") to
-follow the target.
+rangefinder. Built as BDArmory's FLIR ball is, so its targeting camera (ModuleTargetingCamera, in colour) can drive
+it: "camPivot" (the yoke: the camera's eyeHolderTransform) turns round the mount's axis; "camGimbal" (static, at the
+ball's centre, its forward out of the hull: the camera's gimbal reference) holds "camTransform" (the ball: the
+camera's cameraTransform), which looks where the camera looks. Without the camera window open, ModuleFFWSensor turns
+the same two to follow the target.
 
 Run with tools/model.py OpticalCamera. Writes model.mu, OpticalCamera.png (+_NRM).
 
-Axes (Blender): the part stands out of the hull along +Z (it attaches by its base, at the origin); the ball looks along
-+Y at rest. Texture (1024 x 1024): u 0-0.5, v 0.5-1 the window panel (painted, the face disc mapped onto it);
+Axes (Blender): the part stands out of the hull along +Z (it attaches by its base, at the origin). The ball's mesh
+looks along its own +Y (Unity's forward), and at rest straight out of the hull. Texture (1024 x 1024): u 0-0.5, v 0.5-1 the window panel (painted, the face disc mapped onto it);
 u 0.5-1, v 0.5-1 a lens (painted, each lens's glass mapped onto it); v 0-0.25 swatches in eight columns (see SW).
 """
 import math, os, sys
@@ -188,9 +191,10 @@ def main():
     pivot = mulib.empty('camPivot', model, (0, 0, 0))
     y = yoke(); tris += y.tris()
     mulib.mesh_object('yoke', y.bm, mat, pivot)
-    tilt = mulib.empty('camTilt', pivot, (0, 0, BALL_Z))
+    gimbal = mulib.empty('camGimbal', model, (0, 0, BALL_Z), (math.radians(90), 0, 0))    # (its +Y, Unity's forward, along +Z)
+    aim = mulib.empty('camTransform', gimbal, (0, 0, 0))
     bl = ball(); tris += bl.tris()
-    mulib.mesh_object('ball', bl.bm, mat, tilt)
+    mulib.mesh_object('ball', bl.bm, mat, aim)
     print(f'Optical camera: {tris} triangles; {BALL_Z + BALL_R:.3f} m tall.')
     # The collider: the plate, the stem, the housing and the ball (a hull round them).
     pts = [Vector((BASE_R * math.cos(a), BASE_R * math.sin(a), z)) for a in [2 * math.pi * k / 12 for k in range(12)] for z in (0, BASE_H)]
@@ -199,9 +203,9 @@ def main():
     mulib.hull_collider(model, pts)
     mulib.export(model, os.path.join(out, 'model.mu'))
     if o['preview']:
-        # (preview: turned round to face the light, which comes from -Y, and pitched a little)
-        pivot.rotation_euler = (0, 0, math.radians(160))
-        tilt.rotation_euler = (math.radians(12), 0, 0)
+        # (preview: turned to look towards the light, which comes from -Y, and a little up)
+        pivot.rotation_euler = (0, 0, math.radians(180))
+        aim.rotation_euler = (math.radians(78), 0, 0)
         mulib.render_previews(o['preview'], [
             ('camera-front.png', (0.6, -1.6, 0.8), None, (0, 0, 0.22)),
             ('camera-side.png', (1.7, -0.4, 0.45), None, (0, 0, 0.22)),

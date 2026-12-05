@@ -12,7 +12,7 @@ namespace FarFutureWeaponry
     internal static class FfwShaders
     {
         static bool loaded;
-        public static Shader Rust, Wave, PhaseLens, Shield, Cloak, Hologram, BlackHole, PhaseBlur, Slime, Glitch;
+        public static Shader Rust, Wave, PhaseLens, Shield, Cloak, Hologram, BlackHole, PhaseBlur, Slime, Glitch, Highlight;
 
         public static void Load()
         {
@@ -38,11 +38,12 @@ namespace FarFutureWeaponry
                     case "FarFutureWeaponry/PhaseBlur": PhaseBlur = s; break;
                     case "FarFutureWeaponry/FleshSlime": Slime = s; break;
                     case "FarFutureWeaponry/KrakenGlitch": Glitch = s; break;
+                    case "FarFutureWeaponry/TargetHighlight": Highlight = s; break;
                 }
             }
             Log.Info($"Shaders: rust {(Rust != null ? "ok" : "MISSING")}, contour wave {(Wave != null ? "ok" : "MISSING")}, phase lens {(PhaseLens != null ? "ok" : "MISSING")}, " +
                      $"shield {(Shield != null ? "ok" : "MISSING")}, cloak {(Cloak != null ? "ok" : "MISSING")}, hologram {(Hologram != null ? "ok" : "MISSING")}, black hole {(BlackHole != null ? "ok" : "MISSING")}, phase blur {(PhaseBlur != null ? "ok" : "MISSING")}, " +
-                     $"flesh slime {(Slime != null ? "ok" : "MISSING")}, kraken glitch {(Glitch != null ? "ok" : "MISSING")}.");
+                     $"flesh slime {(Slime != null ? "ok" : "MISSING")}, kraken glitch {(Glitch != null ? "ok" : "MISSING")}, target highlight {(Highlight != null ? "ok" : "MISSING")}.");
         }
     }
 
@@ -132,6 +133,13 @@ namespace FarFutureWeaponry
                 r.enabled = !follow || src == null || src.enabled;
                 r.SetPropertyBlock(Block);
             }
+        }
+
+        /// <summary>Show or hide its renderers (for overlays only some cameras should see: set before each one culls).</summary>
+        public void SetVisible(bool on)
+        {
+            for (int i = 0; i < renderers.Count; i++)
+                if (renderers[i] != null) renderers[i].enabled = on && (!follow || sources[i] == null || sources[i].enabled);
         }
 
         public void Destroy()

@@ -22,6 +22,7 @@ namespace FarFutureWeaponry
         [KSPField] public float maxGap = 0.35f;
         [KSPField] public float minHold = 0.03f;       // s each jerk is held
         [KSPField] public float maxHold = 0.12f;
+        [KSPField] public float burst = 0.3f;          // chance that a jerk throws more than one piece (each further one: half that)
         [KSPField] public float idleScale = 0.4f;      // the jerks' size on the rail and in the editor
         [KSPField] public float idleMinGap = 0.5f;     // s between them there
         [KSPField] public float idleMaxGap = 2.5f;
@@ -72,7 +73,8 @@ namespace FarFutureWeaponry
             if (now < next) return;
             float size = fired ? 1 : idleScale;
             next = now + (fired ? Random.Range(minGap, maxGap) : Random.Range(idleMinGap, idleMaxGap));
-            int count = Random.value < 0.3f ? 2 : 1;
+            int count = 1;
+            for (float chance = burst; count < pieces.Count && Random.value < chance; chance *= 0.5f) count++;
             for (int i = 0; i < count; i++)
             {
                 Piece p = pieces[Random.Range(0, pieces.Count)];
