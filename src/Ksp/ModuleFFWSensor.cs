@@ -8,8 +8,10 @@ namespace FarFutureWeaponry
     /// A tracking sensor (optical camera, CommNet signal tracker, consciousness field sensor). An FFW-guided missile can
     /// only lock on if the craft firing it carries a working sensor of the same kind (ModuleFFWSeeker). The sensor follows
     /// the craft's target (its KSP target, or the weapon manager's) and shows what it makes of it in its part menu; a
-    /// camera turns its head (<see cref="pivotTransform"/>) to follow it, a dish (<see cref="spinTransform"/>) keeps
-    /// turning while it runs.
+    /// camera turns its head (<see cref="pivotTransform"/>) to follow it and tilts its ball (<see cref="tiltTransform"/>)
+    /// up and down, a dish (<see cref="spinTransform"/>) keeps turning while it runs. A sensor with emissive parts (the
+    /// consciousness sensor's brain) glows <see cref="glowColor"/>: faint while it stands by, brighter while it sees its
+    /// target, pulsing slowly; <see cref="pulseTransform"/> swells and shrinks a little with the pulse.
     /// </summary>
     public class ModuleFFWSensor : PartModule
     {
@@ -20,13 +22,28 @@ namespace FarFutureWeaponry
         [KSPField] public float traverseRate = 180;      // degrees per second
         [KSPField] public string spinTransform = "";
         [KSPField] public float spinRate = 60;           // degrees per second, round the transform's own up axis
+        [KSPField] public string tiltTransform = "";     // a child of the pivot: pitches round its own x to look up/down
+        [KSPField] public float tiltMin = -15;           // degrees (up: away from the mount)
+        [KSPField] public float tiltMax = 90;
+        [KSPField] public string glowColor = "";         // empty: no glow
+        [KSPField] public float idleGlow = 0.25f;        // share of the colour while powered but not seeing the target
+        [KSPField] public float seeingGlow = 1;
+        [KSPField] public float pulseRate = 0.4f;        // Hz
+        [KSPField] public float pulseDepth = 0.35f;
+        [KSPField] public string pulseTransform = "";
+        [KSPField] public float pulseScale = 0.04f;      // how much it swells
 
         [KSPField(guiActive = true, guiActiveEditor = false, guiName = "Sensor")] public string status = "";
 
         TrackerKind kind;
         bool powered = true;
-        Transform pivot, spin;
-        Quaternion pivotRest;
+        Transform pivot, spin, tilt, swell;
+        Quaternion pivotRest, tiltRest;
+        Vector3 swellRest;
+        readonly List<Material> glowMats = new List<Material>();
+        Color glow;
+        float glowLevel;
+        static readonly int EmissiveId = Shader.PropertyToID("_EmissiveColor");
         Vessel target;
         bool seeing;
         float nextLook;
@@ -49,10 +66,46 @@ namespace FarFutureWeaponry
             if (!string.IsNullOrEmpty(pivotTransform)) pivot = part.FindModelTransform(pivotTransform);
             if (pivot != null) pivotRest = pivot.localRotation;
             if (!string.IsNullOrEmpty(spinTransform)) spin = part.FindModelTransform(spinTransform);
+            if (!string.IsNullOrEmpty(tiltTransform)) tilt = part.FindModelTransform(tiltTransform);
+            if (tilt != null) tiltRest = tilt.localRotation;
+            if (!string.IsNullOrEmpty(pulseTransform)) swell = part.FindModelTransform(pulseTransform);
+            if (swell != null) swellRest = swell.localScale;
+            if (!string.IsNullOrEmpty(glowColor))
+            {
+                glow = Core.Rgba.Parse(glowColor, new Core.Rgba(0.4f, 1, 0.5f, 1)).ToColor();
+                foreach (Renderer r in part.FindModelComponents<Renderer>())
+                    foreach (Material m in r.materials)          // (instances: only this part glows; destroyed with it)
+                        if (m != null && m.HasProperty(EmissiveId)) glowMats.Add(m);
+                glowLevel = idleGlow;
+                SetGlow(idleGlow);
+            }
             if (HighLogic.LoadedSceneIsFlight) all.Add(this);
         }
 
-        void OnDestroy() => all.Remove(this);
+        void OnDestroy()
+        {
+            all.Remove(this);
+            foreach (Material m in glowMats) if (m != null) Destroy(m);
+        }
+
+        void SetGlow(float k)
+        {
+            Color c = glow * k; c.a = 1;
+            foreach (Material m in glowMats) if (m != null) m.SetColor(EmissiveId, c);
+        }
+
+        /// <summary>The glow and the swelling: a slow pulse, brighter while it sees its target (and in the editor, faint).</summary>
+        void Pulse()
+        {
+            if (glowMats.Count == 0 && swell == null) return;
+            bool flight = HighLogic.LoadedSceneIsFlight;
+            float want = flight && !powered ? 0 : flight && seeing ? seeingGlow : idleGlow;
+            glowLevel = Mathf.MoveTowards(glowLevel, want, Time.deltaTime * 0.8f);
+            float rate = pulseRate * (flight && seeing ? 2 : 1);
+            float w = Mathf.Sin(Time.time * 2 * Mathf.PI * rate);
+            if (glowMats.Count > 0) SetGlow(glowLevel * (1 - pulseDepth + pulseDepth * (0.5f + 0.5f * w)));
+            if (swell != null) swell.localScale = swellRest * (1 + pulseScale * w * Mathf.Clamp01(glowLevel * 2));
+        }
 
         public override string GetInfo()
         {
@@ -88,6 +141,7 @@ namespace FarFutureWeaponry
 
         void LateUpdate()
         {
+            Pulse();
             if (!HighLogic.LoadedSceneIsFlight || vessel == null) return;
             if (spin != null && powered) spin.Rotate(Vector3.up, spinRate * Time.deltaTime, Space.Self);
             if (pivot == null) return;
@@ -102,6 +156,21 @@ namespace FarFutureWeaponry
                     want = Quaternion.LookRotation(flat, mount.up);
             }
             pivot.rotation = Quaternion.RotateTowards(pivot.rotation, want, traverseRate * Time.deltaTime);
+            if (tilt == null) return;
+            // The ball pitches round its own x (in the pivot's frame) to look up or down at the target.
+            Quaternion tiltWant = tiltRest;
+            if (seeing && target != null && tilt.parent != null)
+            {
+                Vector3 to = tilt.parent.InverseTransformDirection(target.CoM - tilt.position);
+                Vector3 restFwd = tiltRest * Vector3.forward;
+                float flat = new Vector2(to.x, to.z).magnitude;
+                if (to.sqrMagnitude > 1 && Vector3.Dot(new Vector3(to.x, 0, to.z), new Vector3(restFwd.x, 0, restFwd.z)) > 0)
+                {
+                    float up = Mathf.Clamp(Mathf.Atan2(to.y, flat) * Mathf.Rad2Deg, tiltMin, tiltMax);
+                    tiltWant = Quaternion.Euler(-up, 0, 0) * tiltRest;
+                }
+            }
+            tilt.localRotation = Quaternion.RotateTowards(tilt.localRotation, tiltWant, traverseRate * Time.deltaTime);
         }
     }
 }

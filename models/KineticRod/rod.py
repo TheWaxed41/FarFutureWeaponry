@@ -8,8 +8,9 @@ when it corrects its course. The tip carries faint temper colours (straw to blue
 
 The boosted rod adds four antimatter boosters between the fins (top, bottom and both sides), in Far Future
 Technologies' antimatter-tank look (light grey panels, crinkled gold foil, not the Antimatter Bomb's dark version),
-each with a long magnetic-confinement nozzle: coil rings on spars round a violet throat that glows while it burns
-(ModuleFFWArmGlow). Each is its own "boosterTransform" with a "boostExhaust" point: BDArmory drops them when the
+each with a long magnetic-confinement nozzle in Sterling Systems' Immolator style: a light grey collar with bronze
+coil blocks, six dark grey angular vanes in an open cage, two thick rings round them with ribbed bronze edges, and a
+violet bell inside that glows while it burns (ModuleFFWArmGlow). Each is its own "boosterTransform" with a "boostExhaust" point: BDArmory drops them when the
 burn ends. The rail lugs sit on the top booster.
 
 Axes (Blender): +Y forward, +Z up (the rail). Texture (2048 x 2048): v 0-0.5 the rod (u along it, v round it from the
@@ -34,10 +35,14 @@ RCS_Y = (1.0, -1.72)                      # the two rings of thruster blocks
 X = [math.radians(45 + 90 * k) for k in range(4)]
 # Boosters.
 BR = 0.075
-BD = R + BR + 0.012                       # their axes from the rod's
-BY_NOSE, BY_BODY, BY_AFT, BY_THROAT, BY_EXIT = 0.05, -0.1, -1.75, -1.85, -2.53
+BD = R + BR + 0.02                        # their axes from the rod's (the nozzle cages clear the rod by 5 mm)
+BY_NOSE, BY_BODY, BY_AFT, BY_THROAT, BY_EXIT = 0.05, -0.1, -1.75, -1.88, -2.56
+# The Immolator-style nozzle (after Sterling Systems'): a light grey collar with coil blocks, six dark angular vanes
+# in an open cage, two thick rings round them with ribbed bronze edges, a violet bell inside.
+NSEG = 18                                 # segments round every nozzle part
+RINGS = (-2.08, -2.38)                    # the rings' centres
+RING_RI, RING_RO, RING_H = 0.073, 0.09, 0.028
 BY0, BL = -1.9, 2.0                       # the booster texture's start and length
-COILS = [(-1.95, 0.045), (-2.15, 0.057), (-2.35, 0.067), (-2.52, 0.075)]
 SEG = 40
 SW = {'dark': 0, 'fin': 1, 'rcs': 2, 'port': 3, 'coil': 4, 'nozzle': 5, 'glow': 6, 'metal': 7}
 TUNGSTEN = np.array([0.2, 0.21, 0.23]); PANEL = np.array([0.8, 0.81, 0.82]); GOLD = np.array([0.78, 0.58, 0.2])
@@ -111,6 +116,10 @@ def texture(out, name, designation):
     d = np.sqrt(((xx - w / 2) / 68) ** 2 + ((yy - 256) / 86) ** 2)
     port = alb[1536:, kk * w:(kk + 1) * w]
     port[d < 1] = (0.05, 0.05, 0.05); port[(d >= 1) & (d < 1.25)] = (0.16, 0.16, 0.17)
+    # The bronze: ribbed round (the swatch's u is the angle round a ring: 36 ribs).
+    kk = SW['coil']; x = np.arange(w)
+    rib = 0.5 + 0.5 * np.cos(2 * np.pi * 36 * (x / w - 0.1) / 0.8)
+    alb[1536:, kk * w:(kk + 1) * w] *= (0.7 + 0.4 * rib)[None, :, None]; hg[1536:, kk * w:(kk + 1) * w] += rib[None, :] * 3
     kk = SW['glow']; em[1536:, kk * w:(kk + 1) * w] = VIOLET
     main = mulib.save_png(name, np.clip(alb, 0, 1), out, alpha=gl)
     nrm = mulib.save_png(name + '_NRM', mulib.normal_map(hg, 0.3), out, data=True)
@@ -163,25 +172,41 @@ def booster(th):
     b = mulib.Builder()
     cx, cz = BD * math.cos(th), BD * math.sin(th)
     nose = [(BY_BODY + (BY_NOSE - BY_BODY) * math.sin(math.pi / 2 * k / 6), BR * (0.25 + 0.75 * math.cos(math.pi / 2 * k / 6))) for k in range(7)]
-    prof = [(BY_THROAT, 0.035), (BY_AFT, BR)] + [(BY_AFT + (BY_BODY - BY_AFT) * k / 8, BR) for k in range(1, 9)] + nose[1:]
+    prof = [(BY_AFT, BR)] + [(BY_AFT + (BY_BODY - BY_AFT) * k / 8, BR) for k in range(1, 9)] + nose[1:]
     rings = revolve(b, prof, booster_uv, True, cx, cz, 20)
     cap(b, rings[-1], (cx, BY_NOSE, cz), booster_uv(BY_NOSE, 0.1), Vector((0, 1, 0)))
-    cap(b, rings[0], (cx, BY_THROAT, cz), sw('nozzle'), Vector((0, -1, 0)))
-    # The magnetic nozzle: a violet throat flaring back (seen from outside between the coils, and from behind)...
-    glow = [(BY_THROAT, 0.03), (BY_EXIT, 0.065)]
-    revolve(b, glow, sw_any('glow', BY_EXIT, BY_THROAT), True, cx, cz, 14)
-    revolve(b, glow[::-1], sw_any('glow', BY_EXIT, BY_THROAT), True, cx, cz, 14)
-    # ...coil rings round it (a short band each, outside and in)...
-    for y, r in COILS:
-        revolve(b, [(y - 0.02, r), (y + 0.02, r)][::-1], sw_any('coil', y - 0.02, y + 0.02), True, cx, cz, 16)
-        revolve(b, [(y - 0.02, r - 0.012), (y + 0.02, r - 0.012)], sw_any('coil', y - 0.02, y + 0.02), True, cx, cz, 16)
-        revolve(b, [(y - 0.02, r - 0.012), (y - 0.02, r)], sw_any('coil'), False, cx, cz, 16)
-        revolve(b, [(y + 0.02, r), (y + 0.02, r - 0.012)], sw_any('coil'), False, cx, cz, 16)
-    # ...held on four spars from the booster's tail to the last ring.
-    for k in range(4):
-        a = th + math.radians(45 + 90 * k)
-        p0 = P(BY_AFT - 0.02, 0.06, a, cx, cz); p1 = P(COILS[-1][0], COILS[-1][1] - 0.006, a, cx, cz)
-        mulib.bar(b, p0, p1, 0.014, 0.014, sw('nozzle'))
+    # The collar: light grey, a step out from the body, its aft face dark round the throat.
+    metal = sw_any('metal', BY_THROAT, BY_AFT)
+    revolve(b, [(BY_THROAT, 0.062), (BY_THROAT, 0.081), (BY_AFT, 0.081), (BY_AFT, BR - 0.002)], metal, False, cx, cz, NSEG)
+    revolve(b, [(BY_THROAT, 0.03), (BY_THROAT, 0.062)], sw_any('nozzle'), False, cx, cz, NSEG)
+    # Coil blocks round it, between the vanes.
+    for k in range(6):
+        a = th + math.radians(30 + 60 * k)
+        out = Vector((math.cos(a), 0, math.sin(a))); along = Vector((0, 1, 0)); across = out.cross(along).normalized()
+        box(b, P((BY_AFT + BY_THROAT) / 2, 0.089, a, cx, cz), (0.018, 0.09, 0.034), sw('coil', 0.5, 0.5), (out, along, across))
+    # The bell: violet, flaring back from the throat (both faces), closed at the throat.
+    bell = [(BY_THROAT, 0.03), (-2.1, 0.036), (-2.45, 0.046)]
+    glow = sw_any('glow', -2.45, BY_THROAT)
+    rings = revolve(b, bell, glow, True, cx, cz, NSEG)
+    revolve(b, bell[::-1], glow, True, cx, cz, NSEG)
+    cap(b, rings[0], (cx, BY_THROAT - 0.002, cz), sw('glow'), Vector((0, -1, 0)))
+    # Six long angular vanes, their inner edges clear of the bell, their outer edges sunk into the rings.
+    for k in range(6):
+        a = th + math.radians(60 * k)
+        fin(b, a, [(BY_EXIT, 0.052), (BY_THROAT, 0.052)],
+            [(BY_THROAT, 0.07), (-1.98, 0.08), (-2.48, 0.08), (BY_EXIT, 0.066)], 0.016,
+            lambda y, r: sw('nozzle', (y - BY_EXIT) / (BY_THROAT - BY_EXIT), (r - 0.05) / 0.03), sw('nozzle'), cx, cz)
+    # Two thick rings round them: dark, with ribbed bronze rims and faces.
+    for yc in RINGS:
+        y0, y1 = yc - RING_H, yc + RING_H
+        bronze = sw_any('coil', y0, y1); dark = sw_any('nozzle', y0, y1)
+        e = 0.006
+        revolve(b, [(y0, RING_RO - e), (y0 + e, RING_RO), (y0 + 0.012, RING_RO)], bronze, False, cx, cz, NSEG)
+        revolve(b, [(y0 + 0.012, RING_RO), (y1 - 0.012, RING_RO)], dark, True, cx, cz, NSEG)
+        revolve(b, [(y1 - 0.012, RING_RO), (y1 - e, RING_RO), (y1, RING_RO - e)], bronze, False, cx, cz, NSEG)
+        revolve(b, [(y1, RING_RO - e), (y1, RING_RI)], bronze, False, cx, cz, NSEG)          # front face
+        revolve(b, [(y0, RING_RI), (y0, RING_RO - e)], bronze, False, cx, cz, NSEG)          # back face
+        revolve(b, [(y1, RING_RI), (y0, RING_RI)], dark, True, cx, cz, NSEG)                 # inside
     # Struts to the rod.
     toward = Vector((-cx, 0, -cz)).normalized()
     for y in (-1.4, -0.4):

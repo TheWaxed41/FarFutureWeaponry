@@ -21,6 +21,7 @@ public static class BuildBundle
         "Assets/Shaders/BlackHole.shader",
         "Assets/Shaders/PhaseBlur.shader",
         "Assets/Shaders/FleshSlime.shader",
+        "Assets/Shaders/KrakenGlitch.shader",
     };
 
     public static void Build()

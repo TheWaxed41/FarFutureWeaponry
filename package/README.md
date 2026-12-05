@@ -3,7 +3,7 @@
 Experimental weapons for Kerbal Space Program 1.12, built on BDArmory. Works with **BDArmory Lite** and **BDArmory**.
 
 Every weapon and countermeasure from the first design round is in, and the second round has begun (CommNet Manager,
-B.U.T.T.O.N., Tractor Beam, Heavy Laser Cannon, Orbital Kinetic Rods, K.R.A.K.E.N., Living Flesh). Every bomb and missile has its own model (the Orbital Kinetic Rods and the K.R.A.K.E.N. since 0.26.0); the guns, turrets, countermeasures, sensors and the B.U.T.T.O.N. still use placeholders, retinted from BDArmory, BDArmory Extended and North Kerbin Dynamics parts.
+B.U.T.T.O.N., Tractor Beam, Heavy Laser Cannon, Orbital Kinetic Rods, K.R.A.K.E.N., Living Flesh). Every bomb and missile has its own model (the Orbital Kinetic Rods and the K.R.A.K.E.N. since 0.26.0), and so do the three tracking sensors (since 0.27.0); the Living Flesh Missile is North Kerbin Dynamics' Exocet in living flesh. The guns, turrets, countermeasures and the B.U.T.T.O.N. still use placeholders, retinted from BDArmory, BDArmory Extended and North Kerbin Dynamics parts.
 
 ## Requirements
 
@@ -46,8 +46,8 @@ FFW's own trackers go for your KSP target (right-click a craft, Set as Target), 
 | **Chronos Rust-Dart** | Optical | Little damage; time on the craft it hits runs at half speed for 10 s while rust creeps over the whole craft, then speeds back up. |
 | **Orbital Kinetic Rod** | GPS | Drop it from orbit or a high, fast trajectory: no drag, small thrusters steer it onto the target. It hits like 1000 t: about 12 kt at 10 km/s, growing with the square of its speed relative to what it hits. Under 200 m/s no blast: it buries itself as a dud. Can't be armed or set off by hand. |
 | **Orbital Kinetic Rod (Antimatter Boosted)** | GPS | The same, with antimatter boosters burning at release (3000 m/s² for 5 s, 15 km/s) aimed at the target (with no GPS target it flies perfectly straight along the way it was pointing). The plumes wreck anything 50 m behind it; destroyed before they're spent, it makes a small antimatter blast. |
-| **K.R.A.K.E.N. Missile** | Consciousness | No real blast: a red wave over the craft it hits, 3 s of every part of the craft jerking and spinning about (nothing breaks meanwhile), then a fifth of its parts fly off and the rest snap to new angles and places, worst near the hit, and are joined fast in their new shape (autostruts and joint-reinforcement mods included). |
-| **Living Flesh Missile** | Consciousness | A plain AMRAAM-style missile skinned in living flesh. No real blast: it breaks only small parts at the hit (antennas, solar panels, small control surfaces). A red wave, then a thin, nearly clear film of veined slime creeps over the hull from the hit, and lumps, cords, tentacles and a few blinking eyes (they watch the camera) grow over the craft it hits, spreading from the hit over 20 s and staying; the tentacles stream out in the wind and under acceleration. Some extra drag, choked engines, seized control surfaces and leaking tanks. Each Kerbal aboard may be taken over (25% by default: Settings → Difficulty Options → Far Future Weaponry); if a possessed Kerbal sits in the part the craft is flown from, the flesh takes the controls and flies it into the nearest water (the sea; the poles of Duna, Vall, Eeloo and Minmus; elsewhere the ground). |
+| **K.R.A.K.E.N. Missile** | Consciousness | A "glitched" Maverick whose sections jerk about and whose red and cyan ghosts jump round it (more once fired). No real blast: a red wave over the craft it hits, 3 s of every part of the craft jerking and spinning about (nothing breaks meanwhile), then a fifth of its parts fly off and the rest snap to new angles and places, worst near the hit, and are joined fast in their new shape (autostruts and joint-reinforcement mods included). |
+| **Living Flesh Missile** | Consciousness | An Exocet-style missile in living flesh, long tendrils trailing off it that hang and sway on the rail and stream back and writhe once it's fired. No real blast: it breaks only small parts at the hit (antennas, solar panels, small control surfaces). A red wave, then a thin, nearly clear film of veined slime creeps over the hull from the hit, and lumps, cords, tentacles and a few blinking eyes (they watch the camera) grow over the craft it hits, spreading from the hit over 20 s and staying; the tentacles stream out in the wind and under acceleration. Some extra drag, choked engines, seized control surfaces and leaking tanks. Each Kerbal aboard may be taken over (25% by default: Settings → Difficulty Options → Far Future Weaponry); if a possessed Kerbal sits in the part the craft is flown from, the flesh takes the controls and flies it into the nearest water (the sea; the poles of Duna, Vall, Eeloo and Minmus; elsewhere the ground). |
 | **Anti-Personnel Missile** | Consciousness (crewed craft within 5 km) | Next to no blast; every Kerbal aboard the craft it hits dies, as a thin red wave crawls over its hull. A lump of living flesh throbs in its glass nose. |
 
 ### Bombs
@@ -82,9 +82,9 @@ FFW's missiles need a matching sensor on the craft that fires them. Each sensor 
 
 | Part | What it does |
 |---|---|
-| **Optical Tracking Camera** | For optically tracked missiles (Quantum Phase-Shift, Chronos Rust-Dart). Sees the target out to 20 km unless it's cloaked, and turns its head to follow it. |
-| **CommNet Signal Tracker** | For CommNet-tracked missiles (Telemetry Leech). Follows any target with a CommNet link. |
-| **Consciousness Field Sensor** | For consciousness-tracked missiles (Anti-Personnel, K.R.A.K.E.N., Living Flesh). Finds crewed craft within 5 km. |
+| **Optical Tracking Camera** | For optically tracked missiles (Quantum Phase-Shift, Chronos Rust-Dart). Sees the target out to 20 km unless it's cloaked. A grey sensor ball (after the MTS-B) that turns and tilts to follow it. |
+| **CommNet Signal Tracker** | For CommNet-tracked missiles (Telemetry Leech). Follows any target with a CommNet link. A rugged field radio whose little Yagi turns to point at the target. |
+| **Consciousness Field Sensor** | For consciousness-tracked missiles (Anti-Personnel, K.R.A.K.E.N., Living Flesh). Finds crewed craft within 5 km. A brain in a jar of green fluid that pulses slowly, brighter while it tracks. |
 
 ### Other
 
@@ -104,5 +104,5 @@ Without Far Future Technologies (or the Community Resource Pack), this mod defin
 
 ## Licence
 
-Code: MIT. Configs and assets: CC BY-SA 4.0. Every bomb's and missile's model is the mod's own; the other, placeholder models come from BDArmory (CC BY-SA 2.0), BDArmory
+Code: MIT. Configs and assets: CC BY-SA 4.0. Every bomb's, missile's and sensor's model is the mod's own, except the Living Flesh Missile's (North Kerbin Dynamics' Exocet, by Harpwner, re-skinned); the other, placeholder models come from BDArmory (CC BY-SA 2.0), BDArmory
 Extended (CC BY-SA 4.0) and North Kerbin Dynamics Renewed (CC BY-SA 4.0); see `LICENSE` and `Licences/`.

@@ -409,9 +409,11 @@ namespace FarFutureWeaponry
     /// </summary>
     internal sealed class FleshGrowth : MonoBehaviour
     {
-        static Material material, eyeMaterial;
-        static Mesh[] blobs;
-        static Mesh segment, eyeball, lid;
+        internal static Material material;         // (shared with ModuleFFWTendrils, as are blobs, segment and Prepare)
+        static Material eyeMaterial;
+        internal static Mesh[] blobs;
+        internal static Mesh segment;
+        static Mesh eyeball, lid;
         static readonly int EmissiveId = Shader.PropertyToID("_EmissiveColor");
         static readonly Color Glow = new Color(0.4f, 0.03f, 0.05f, 1);
 
@@ -675,7 +677,7 @@ namespace FarFutureWeaponry
             e.Ball.localRotation = Quaternion.Slerp(e.Ball.localRotation, Quaternion.LookRotation(want, Vector3.up), Mathf.Clamp01(Time.deltaTime * 8));
         }
 
-        static void Prepare()
+        internal static void Prepare()
         {
             if (material == null)
             {

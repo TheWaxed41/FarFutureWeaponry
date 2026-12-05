@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.27.0
+
+New looks for the Living Flesh Missile and the boosted rod's nozzles, more glitching on the K.R.A.K.E.N., and models
+for the three tracking sensors.
+
+- **Living Flesh Missile**: now North Kerbin Dynamics' MM-40 Exocet model (by Harpwner, CC BY-SA 4.0) in living
+  flesh, with five long fleshy tendrils (1.5-2.5 m) trailing off its tail and from under its wing roots. On the rail
+  and in the editor they hang and sway slowly (blown back by the airflow in flight); once it's fired they stream
+  back and writhe, the tips lagging like whips, their veins beating with the missile's dark red heartbeat. Its
+  flight is unchanged.
+- **K.R.A.K.E.N. Missile**: its sections now jerk about a little on the rail and in the editor too (small and every
+  second or two), and much harder once fired. Red and cyan ghost copies of it jump about a few cm to either side in
+  glitchy steps, torn into slices (chromatic aberration): faint on the rail, strong once fired. (The ghosts need the
+  shader bundle: build on Windows with `py tools\make.py --deploy`.)
+- **Orbital Kinetic Rod (Antimatter Boosted)**: new nozzles after Sterling Systems' Immolator: a light grey collar
+  with bronze coil blocks, six dark grey angular vanes in an open cage, two thick rings round them with ribbed bronze
+  rims, and a violet bell inside that glows while it burns. No more overlapping faces (the orange triangles) in the
+  nozzles. The boosters sit 8 mm further out, so the rail point moved up a little.
+- **Optical Tracking Camera**: a model after Raytheon's MTS-B (the MQ-9 Reaper's sensor ball): a grey ball on a short
+  yoke under a round mount, its flat window with one big lens, two medium lenses and a laser rangefinder. The yoke
+  turns and the ball tilts to follow the target.
+- **CommNet Signal Tracker**: a model after an AN/PRC-style field radio: an olive-grey ruggedised box with rubber
+  corner guards, two knobs and a glowing green screen, a folding whip antenna and a small Yagi on top that turns to
+  point at the target.
+- **Consciousness Field Sensor**: a brain in a jar: a tall glass cylinder with a rounded top, full of faintly green
+  fluid, on a dark metal base with thick cables. The brain glows and pulses slowly, brighter and faster while it
+  tracks, and swells a little with each pulse.
+- Note: the sensors now attach by their bases, standing out from the hull; the Living Flesh Missile's and the boosted
+  rod's rail points moved with their models. Craft saved with the old ones may need these parts re-attached.
+
 ## 0.26.0
 
 Models for the last three missiles.

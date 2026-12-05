@@ -1,13 +1,16 @@
-"""Living Flesh Missile: a plain missile, BDArmory Lite's AIM-120 AMRAAM (its model unchanged), skinned in living
-flesh, as the design asks ("the same model from another missile; make all the textures look like living flesh"):
-wet dark-red skin with paler patches, dark purple veins that glow faintly (the emissive map), pores and bumps. A
-little of the AMRAAM's own shading (its panel lines and bands) shows through, so it still reads as a missile.
+"""Living Flesh Missile: the MM-40 Exocet anti-ship missile from North Kerbin Dynamics Renewed (model by Harpwner,
+CC BY-SA 4.0; its shape unchanged), skinned in living flesh, as the design asks ("the same model from another
+missile; make all the textures look like living flesh"): wet dark-red skin with paler patches, dark purple veins that
+glow faintly (the emissive map), pores and bumps. A little of the Exocet's own shading (its panel lines and bands)
+shows through, so it still reads as a missile. Five "tendril" points (three round the tail, two under the wing
+roots) are where ModuleFFWTendrils grows its long trailing tendrils; its old particle exhaust is replaced by
+boostTransform and exhaustTransform points at the tail.
 
-Run with tools/model.py LivingFleshMissile. Needs BDArmory 1.13.1 unpacked next to BDArmory Lite (as
+Run with tools/model.py LivingFleshMissile. Needs NKDR 0.1.1 unpacked next to BDArmory Lite (as
 tools/import_assets.py). Writes model.mu, LivingFlesh.png (+_NRM, _Emissive): the growths the missile leaves on
-craft use the same textures.
+craft and the tendrils use the same textures.
 """
-import os, sys
+import math, os, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..'))
@@ -15,8 +18,20 @@ import bpy
 import numpy as np
 import mulib
 
-AMRAAM = os.path.normpath(os.path.join(HERE, '..', '..', '..', '..', 'BDArmory Lite', 'BDArmory-1.13.1', 'BDArmory',
-                                       'Distribution', 'GameData', 'BDArmory', 'Parts', 'aim-120'))
+EXOCET = os.path.normpath(os.path.join(HERE, '..', '..', '..', '..', 'BDArmory Lite', 'North_Kerbin_Dynamic_Renewed-0.1.1',
+                                       'gameData', 'NKDR', 'parts', 'Exocet'))
+# The tendrils' roots (Blender: +Y forward, +Z up): (y, r, angle from +X towards +Z, degrees). The tail between the
+# fins (both sides and underneath: none on top, where the rail is), and under the body by the lower wings' roots.
+TENDRILS = [(-2.2, 0.17, 0), (-2.2, 0.17, 180), (-2.2, 0.17, 270), (-1.35, 0.16, 250), (-1.35, 0.16, 290)]
+Y_TAIL = -2.335
+
+
+def read_mbm(path):
+    """KSP's own texture format: a 20-byte header (magic, width, height, type, bits), then the pixels, bottom row first."""
+    raw = np.fromfile(path, np.uint8)
+    w, h, bits = (int(x) for x in np.frombuffer(raw[4:20].tobytes(), '<u4')[[0, 1, 3]])
+    ch = bits // 8
+    return raw[20:20 + w * h * ch].reshape(h, w, ch).astype(np.float32) / 255
 
 
 def blur(a, k):
@@ -61,23 +76,34 @@ def flesh_texture(out, detail=None):
 def main():
     o = mulib.args(); out = os.path.abspath(o['out']); os.makedirs(out, exist_ok=True)
     mulib.reset()
-    src = bpy.data.images.load(os.path.join(AMRAAM, 'texture.png'))
-    w, h = src.size
-    px = np.array(src.pixels[:], np.float32).reshape(h, w, 4)
+    px = read_mbm(os.path.join(EXOCET, 'Exocet.mbm'))
     luma = px[..., 0] * 0.3 + px[..., 1] * 0.59 + px[..., 2] * 0.11
     plain, skin, nrm, glow = flesh_texture(out, luma)
     mat = mulib.ksp_material('LivingFleshMissile', skin, nrm, glow, spec=0.6, shininess=0.55)
 
     from io_object_mu.import_mu import import_mu
     collection = bpy.context.view_layer.active_layer_collection.collection
-    model, _ = import_mu(collection, os.path.join(AMRAAM, 'model.mu'), True, False, False)
+    model, _ = import_mu(collection, os.path.join(EXOCET, 'model.mu'), True, False, False)
+    model.location = (0, 0, 0)          # (the importer puts it off to one side)
+    # Its own exhaust (old-style particles) and node marker go: FFW's exhaust points take their place.
+    gone = {c.name for ob in model.children_recursive if ob.name.startswith(('exhaust', 'GameObject'))
+            for c in [ob] + list(ob.children_recursive)}
+    for nm in gone: bpy.data.objects.remove(bpy.data.objects[nm], do_unlink=True)
     meshes = 0
     for ob in [model] + list(model.children_recursive):
         if ob.type == 'MESH' and len(ob.data.materials) > 0:      # (renderers only: colliders have none)
             ob.data.materials.clear(); ob.data.materials.append(mat); meshes += 1
-    print(f'Living Flesh: AMRAAM model, {meshes} mesh(es) re-skinned.')
+        elif ob.type == 'MESH':
+            ob.hide_render = True                                         # (its collider: not in the previews)
+    print(f'Living Flesh: Exocet model, {meshes} mesh(es) re-skinned.')
+    for nm in ('boostTransform', 'exhaustTransform'):
+        mulib.empty(nm, model, (0, Y_TAIL - 0.02, 0), (math.radians(90), 0, 0))
+    for y, r, a in TENDRILS:
+        a = math.radians(a)
+        # (its up, Unity's, along Blender's +Z turned outward)
+        mulib.empty('tendril', model, (r * math.cos(a), y, r * math.sin(a)), (0, math.pi / 2 - a, 0))
     mulib.export(model, os.path.join(out, 'model.mu'))
-    for leftover in ('texture',):
+    for leftover in ('texture', 'Exocet', 'ExpTex2', 'srbsmoke'):
         p = os.path.join(out, leftover + '.png')
         if os.path.exists(p): os.remove(p)
     if o['preview']:
@@ -85,10 +111,24 @@ def main():
         te = mat.node_tree.nodes.new('ShaderNodeTexImage'); te.image = glow
         mat.node_tree.links.new(te.outputs['Color'], bsdf.inputs['Emission Color'])
         bsdf.inputs['Emission Strength'].default_value = 2.0
+        # (preview only, after the export: the tendrils as they stream back in flight, ModuleFFWTendrils' work in game)
+        from mathutils import Vector
+        for k, (y, r, a) in enumerate(TENDRILS):
+            a = math.radians(a); out_ = Vector((math.cos(a), 0, math.sin(a)))
+            length = 1.5 + (k * 0.37) % 1.0
+            pts = [Vector((r * math.cos(a), y, r * math.sin(a))) + out_ * 0.05]
+            for i in range(1, 16):
+                s_ = i / 15
+                pts.append(pts[0] + Vector((0, -length * s_, 0)) + out_ * 0.25 * s_ +
+                           Vector((math.sin(a) * -1, 0, math.cos(a))) * 0.18 * math.sin(s_ * 6 + k) * s_)
+            for i in range(len(pts) - 1):
+                tb = mulib.Builder()
+                mulib.tube(tb, [pts[i], pts[i + 1]], 0.05 * (1 - 0.72 * i / 14), (0.3, 0.3), sides=10)
+                mulib.mesh_object('tendril preview', tb.bm, mat, model)
         mulib.render_previews(o['preview'], [
-            ('flesh-side.png', (5.0, 0.0, 1.0), None, (0, 0, 0)),
-            ('flesh-front.png', (1.4, 2.6, 0.7), None, (0, 1.0, 0)),
-            ('flesh-rear.png', (-1.4, -2.8, 0.8), None, (0, -1.0, 0)),
+            ('flesh-side.png', (12.0, -0.6, 1.5), None, (0, -0.6, 0)),
+            ('flesh-front.png', (1.8, 3.2, 0.9), None, (0, 1.0, 0)),
+            ('flesh-rear.png', (-3.0, -6.0, 1.2), None, (0, -2.4, -0.2)),
         ])
 
 

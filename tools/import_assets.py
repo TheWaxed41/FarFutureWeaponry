@@ -105,13 +105,6 @@ MANIFEST = [
     ('BDA', 'Parts/radarDataReceiver/tex_dataReceiver.png', 'Parts/SignalScrambler/tex_dataReceiver.png', MAGENTA),
     ('BDA', 'Parts/ecmJammer/model.mu', 'Parts/HopDrive/model.mu', None),
     ('BDA', 'Parts/ecmJammer/tex_ecmj131.png', 'Parts/HopDrive/tex_ecmj131.png', DARKVIOLET),
-    # 0.9: Blue Rinse, seismic charge and the tracking sensors.
-    ('BDA', 'Parts/targetingCam/flirBall.mu', 'Parts/OpticalCamera/model.mu', None),
-    ('BDA', 'Parts/targetingCam/texture.png', 'Parts/OpticalCamera/texture.png', CYAN),
-    ('BDA', 'Parts/radarDataReceiver/model.mu', 'Parts/CommNetTracker/model.mu', None),
-    ('BDA', 'Parts/radarDataReceiver/tex_dataReceiver.png', 'Parts/CommNetTracker/tex_dataReceiver.png', TEAL),
-    ('BDA', 'Parts/SonarPod/BDAsonarPod1A.mu', 'Parts/ConsciousnessSensor/model.mu', None),
-    ('BDA', 'Parts/SonarPod/BDAsonarpodA.png', 'Parts/ConsciousnessSensor/BDAsonarpodA.png', RED),
     # 0.18: CommNet Manager (BDArmory's AI pilot box) and B.U.T.T.O.N. (its weapon manager box).
     ('BDA', 'Parts/aiPilot/model.mu', 'Parts/CommNetManager/model.mu', None),
     ('BDA', 'Parts/aiPilot/texture.png', 'Parts/CommNetManager/texture.png', TEAL),
