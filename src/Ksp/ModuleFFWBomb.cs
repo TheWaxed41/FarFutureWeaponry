@@ -44,6 +44,14 @@ namespace FarFutureWeaponry
         // Kraken: every Kerbal aboard craft within killCrewRadius dies; a wave of red light passes over the craft.
         [KSPField] public float killCrewRadius = 0;
         [KSPField] public string waveColor = "255, 30, 30, 255";
+        // K.R.A.K.E.N.: the craft nearest the hit, within krakenRadius, gets the red wave, then glitches for
+        // krakenSeconds and comes apart: krakenDetach of its parts fly off, the rest are bent (krakenAngle degrees,
+        // krakenShift m per axis at most, strongest near the hit).
+        [KSPField] public float krakenRadius = 0;
+        [KSPField] public float krakenSeconds = 3;
+        [KSPField] public float krakenDetach = 0.2f;
+        [KSPField] public float krakenAngle = 180;
+        [KSPField] public float krakenShift = 0.5f;
         // Chronos Rust-Dart: the craft whose part is nearest, within hitRadius, slows to slowFactor of normal time for
         // slowSeconds, rusting all over by rustAmount meanwhile; hitDamage to that part.
         [KSPField] public float hitRadius = 0;

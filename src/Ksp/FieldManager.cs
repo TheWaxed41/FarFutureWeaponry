@@ -266,13 +266,14 @@ namespace FarFutureWeaponry
         /// What a warhead does besides its blast (ModuleFFWBomb):
         /// - Telemetry Leech: craft within empRadius lose their antennas for antennaSeconds and ecDrain ElectricCharge,
         ///   with an electric arc burst;
-        /// - Kraken: every Kerbal aboard a craft within killCrewRadius dies, as a wave of red light passes over it;
+        /// - Anti-Personnel: every Kerbal aboard a craft within killCrewRadius dies, as a wave of red light passes over it;
+        /// - K.R.A.K.E.N.: the craft nearest, within krakenRadius, gets the red wave and then a Kraken attack (KrakenGlitch);
         /// - Chronos Rust-Dart: parts within hitRadius rust (rustAmount) and their craft slow (slowPerHit).
         /// </summary>
         void WarheadEffects(ModuleFFWBomb b, Vector3 at)
         {
             var near = new List<Vessel>();
-            float reach = Mathf.Max(b.empRadius, Mathf.Max(b.killCrewRadius, b.hitRadius));
+            float reach = Mathf.Max(Mathf.Max(b.empRadius, b.krakenRadius), Mathf.Max(b.killCrewRadius, b.hitRadius));
             if (reach > 0)
                 foreach (Vessel v in FlightGlobals.VesselsLoaded)
                     if (v != null && v != b.vessel && !TimeStop.Stopped(v) && ClosestPart(v, at) <= reach) near.Add(v);
@@ -309,6 +310,17 @@ namespace FarFutureWeaponry
                     int killed = KillCrew(v);
                     if (killed > 0) Log.Info($"{b.part.partInfo.title}: {killed} Kerbal(s) aboard {v.vesselName} killed.");
                     ContourWave(v, at, Rgba.Parse(b.waveColor, new Rgba(1, 0.1f, 0.1f, 1)).ToColor());
+                }
+            }
+
+            if (b.krakenRadius > 0)
+            {
+                Vessel hit = null; float best = float.MaxValue;
+                foreach (Vessel v in near) { float d = ClosestPart(v, at); if (d <= b.krakenRadius && d < best) { best = d; hit = v; } }
+                if (hit != null)
+                {
+                    ContourWave(hit, at, Rgba.Parse(b.waveColor, new Rgba(1, 0.1f, 0.1f, 1)).ToColor());
+                    KrakenGlitch.Start(hit, at, 1.2f, b.krakenSeconds, b.krakenDetach, b.krakenAngle, b.krakenShift);
                 }
             }
 

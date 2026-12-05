@@ -155,7 +155,11 @@ namespace FarFutureWeaponry
             HarmonyBridge.Prefix(hitpoints.GetMethod("AddDamageToKerbal", new[] { typeof(KerbalEVA), typeof(float) }), typeof(Chrono).GetMethod(nameof(KerbalDamagePrefix), S));
         }
 
-        static bool DamagePrefix(Component __instance) => !TimeStop.Stopped((__instance as PartModule)?.part?.vessel);
+        static bool DamagePrefix(Component __instance)
+        {
+            Part p = (__instance as PartModule)?.part;
+            return !TimeStop.Stopped(p?.vessel) && !KrakenGlitch.Invincible(p);     // (K.R.A.K.E.N.: glitching parts can't be hurt)
+        }
         static bool KerbalDamagePrefix(KerbalEVA kerbal) => kerbal == null || !TimeStop.Stopped(kerbal.vessel);
     }
 }

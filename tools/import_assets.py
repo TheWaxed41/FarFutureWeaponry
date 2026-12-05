@@ -141,6 +141,9 @@ MANIFEST = [
     ('BDA', 'Parts/harm/tex_harm.png', 'Parts/KineticRod/tex_harm.png', '#3c3f44'),
     ('BDA', 'Parts/harm/model.mu', 'Parts/KineticRodThrust/model.mu', None),
     ('BDA', 'Parts/harm/tex_harm.png', 'Parts/KineticRodThrust/tex_harm.png', VIOLET),
+    # 0.21: K.R.A.K.E.N. (BDArmory's Maverick, Jool green).
+    ('BDA', 'Parts/maverick/model.mu', 'Parts/KrakenGlitchMissile/model.mu', None),
+    ('BDA', 'Parts/maverick/texture.png', 'Parts/KrakenGlitchMissile/texture.png', '#3f8a4a'),
     # Missile exhaust and engine sounds (BDArmory's: their paths differ between BDArmory and BDArmory Lite).
     ('BDA', 'Models/exhaust/smallExhaust.mu', 'FX/Exhaust/smallExhaust.mu', None),
     ('BDA', 'Models/exhaust/mediumExhaust.mu', 'FX/Exhaust/mediumExhaust.mu', None),

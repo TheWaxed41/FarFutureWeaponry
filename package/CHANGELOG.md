@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.21.0
+
+- **K.R.A.K.E.N. Missile** (new, consciousness-tracked; placeholder model): no real blast. A wave of red light
+  passes over the craft it hits, then the whole craft glitches out of control for 3 seconds, every part jerking
+  and twisting on its own, nothing breaking or taking damage meanwhile. Then it comes apart: a random fifth of its
+  parts tear off and fly away, and every other part is left bent at a new angle (up to 180° about each axis) and
+  shifted (up to 0.5 m along each), worst near the hit. The new shape holds, and is kept if the craft is saved.
+
 ## 0.20.0
 
 The Orbital Kinetic Rods (placeholder models for now).
