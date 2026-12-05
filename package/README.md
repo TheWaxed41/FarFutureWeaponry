@@ -1,9 +1,9 @@
-# Far Future Weaponry 0.25.0
+# Far Future Weaponry 0.26.0
 
 Experimental weapons for Kerbal Space Program 1.12, built on BDArmory. Works with **BDArmory Lite** and **BDArmory**.
 
 Every weapon and countermeasure from the first design round is in, and the second round has begun (CommNet Manager,
-B.U.T.T.O.N., Tractor Beam, Heavy Laser Cannon, Orbital Kinetic Rods, K.R.A.K.E.N., Living Flesh). Every bomb and missile has its own model; the guns, countermeasures, sensors and new parts still use placeholders, retinted from BDArmory, BDArmory Extended and North Kerbin Dynamics parts.
+B.U.T.T.O.N., Tractor Beam, Heavy Laser Cannon, Orbital Kinetic Rods, K.R.A.K.E.N., Living Flesh). Every bomb and missile has its own model (the Orbital Kinetic Rods and the K.R.A.K.E.N. since 0.26.0); the guns, turrets, countermeasures, sensors and the B.U.T.T.O.N. still use placeholders, retinted from BDArmory, BDArmory Extended and North Kerbin Dynamics parts.
 
 ## Requirements
 

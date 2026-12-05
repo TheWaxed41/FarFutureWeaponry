@@ -16,6 +16,7 @@ namespace FarFutureWeaponry
         [KSPField] public float pulseRate = 0.8f;      // Hz
         [KSPField] public float pulseDepth = 0.25f;
         [KSPField] public float idleGlow = 0;          // glow before it's armed (0: dark), as a share of the colour
+        [KSPField] public float offAfter = 0;          // s after it lights: then it fades out over rampSeconds (0: never)
 
         static readonly int EmissiveId = Shader.PropertyToID("_EmissiveColor");
         readonly List<Material> mats = new List<Material>();
@@ -43,7 +44,13 @@ namespace FarFutureWeaponry
             float t = Time.time - firedAt - armDelay;
             if (t < 0) return;
             float full = 1 - pulseDepth + pulseDepth * Mathf.Sin(2 * Mathf.PI * pulseRate * t);
-            SetGlow(Mathf.Lerp(idleGlow, full, Mathf.Clamp01(t / Mathf.Max(0.01f, rampSeconds))));
+            float k = Mathf.Lerp(idleGlow, full, Mathf.Clamp01(t / Mathf.Max(0.01f, rampSeconds)));
+            if (offAfter > 0 && t > offAfter)
+            {
+                k *= 1 - Mathf.Clamp01((t - offAfter) / Mathf.Max(0.01f, rampSeconds));
+                if (t > offAfter + rampSeconds) { SetGlow(0); mats.Clear(); return; }      // (out for good)
+            }
+            SetGlow(k);
         }
 
         void SetGlow(float k)

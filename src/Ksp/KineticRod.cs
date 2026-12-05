@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Reflection;
 using UnityEngine;
 
@@ -33,6 +34,7 @@ namespace FarFutureWeaponry
         [KSPField] public string blastModelPath = "FarFutureWeaponry/FX/Hits/rodBlast";
         [KSPField] public string blastSoundPath = "FarFutureWeaponry/Sounds/explode1";
         [KSPField(guiActive = true, guiName = "Rod")] public string status = "";
+        [KSPField] public string rcsPortName = "rcsPort";   // the attitude thrusters' ports: white puffs as it corrects
 
         PartModule missile;
         FieldInfo gpsField;
@@ -55,6 +57,7 @@ namespace FarFutureWeaponry
             reachPad = Mathf.Max(3, b.extents.magnitude + 2);
             part.OnJustAboutToBeDestroyed += Destroyed;
             status = burnSeconds > 0 ? "boosters full" : "ready";
+            MakePuffs();
         }
 
         public override string GetInfo() =>
@@ -142,6 +145,7 @@ namespace FarFutureWeaponry
                 {
                     rb.AddForce(a, ForceMode.Acceleration);
                     dvLeft -= a.magnitude * dt;
+                    Puff(a, dt);
                 }
                 status = $"{v.magnitude:0} m/s, {to.magnitude / 1000:0.0} km to go";
             }
@@ -259,6 +263,71 @@ namespace FarFutureWeaponry
         {
             if (part != null) part.OnJustAboutToBeDestroyed -= Destroyed;
         }
+
+        // ---- The attitude thrusters' puffs ----
+
+        readonly List<(Transform port, ParticleSystem ps)> puffs = new List<(Transform, ParticleSystem)>();
+        float[] puffDue;
+        static Material puffMat;
+
+        /// <summary>A small particle system on each thruster port, pointing out of it (in the rod's own space, so the puffs
+        /// keep up with it as they would in vacuum).</summary>
+        void MakePuffs()
+        {
+            if (puffMat == null) puffMat = Visuals.AlphaBlended(Visuals.Glow, new Color(0.5f, 0.5f, 0.5f, 0.5f));
+            foreach (Transform t in part.FindModelTransforms(rcsPortName))
+            {
+                var go = new GameObject("FFW rcs puff");
+                go.transform.SetParent(t, false);
+                Vector3 outward = Vector3.ProjectOnPlane(t.position - part.transform.position, part.transform.forward);
+                if (outward.sqrMagnitude < 1e-6f) continue;
+                go.transform.rotation = Quaternion.LookRotation(outward.normalized, part.transform.forward);
+                var ps = go.AddComponent<ParticleSystem>();
+                ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                var main = ps.main;
+                main.playOnAwake = false; main.loop = true; main.duration = 1;
+                main.startLifetime = new ParticleSystem.MinMaxCurve(0.35f, 0.6f);
+                main.startSpeed = new ParticleSystem.MinMaxCurve(3, 6);
+                main.startSize = new ParticleSystem.MinMaxCurve(0.08f, 0.16f);
+                main.startColor = new Color(0.95f, 0.96f, 1, 0.55f);
+                main.simulationSpace = ParticleSystemSimulationSpace.Local;
+                main.maxParticles = 60;
+                var em = ps.emission; em.rateOverTime = 0;
+                var shape = ps.shape; shape.enabled = true; shape.shapeType = ParticleSystemShapeType.Cone; shape.angle = 12; shape.radius = 0.01f;
+                var size = ps.sizeOverLifetime; size.enabled = true; size.size = new ParticleSystem.MinMaxCurve(1, AnimationCurve.Linear(0, 1, 1, 3.5f));
+                var col = ps.colorOverLifetime; col.enabled = true;
+                var g = new Gradient();
+                g.SetKeys(new[] { new GradientColorKey(Color.white, 0), new GradientColorKey(Color.white, 1) },
+                          new[] { new GradientAlphaKey(1, 0), new GradientAlphaKey(0.5f, 0.3f), new GradientAlphaKey(0, 1) });
+                col.color = g;
+                var r = go.GetComponent<ParticleSystemRenderer>();
+                r.sharedMaterial = puffMat;
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false;
+                ps.Play();
+                puffs.Add((t, ps));
+            }
+            puffDue = new float[puffs.Count];
+        }
+
+        /// <summary>The thrusters pushing the rod along a: puffs from the ports facing the other way, more the harder they push.</summary>
+        void Puff(Vector3 a, float dt)
+        {
+            float mag = a.magnitude;
+            if (puffs.Count == 0 || mag < 0.15f) return;
+            Vector3 dir = a / mag;
+            float strength = Mathf.Clamp01(2 * mag / Mathf.Max(0.1f, correctionAccel));
+            for (int i = 0; i < puffs.Count; i++)
+            {
+                var (port, ps) = puffs[i];
+                if (port == null || ps == null) continue;
+                Vector3 outward = Vector3.ProjectOnPlane(port.position - part.transform.position, part.transform.forward).normalized;
+                float w = -Vector3.Dot(outward, dir);
+                if (w < 0.35f) continue;
+                puffDue[i] += 30 * w * strength * dt;
+                int n = (int)puffDue[i];
+                if (n > 0) { ps.Emit(n); puffDue[i] -= n; }
+            }
+        }
     }
 
     /// <summary>A rod that came down too slowly: a copy of its model buried a third of its length in the ground, for a while.</summary>
@@ -274,6 +343,7 @@ namespace FarFutureWeaponry
             CelestialBody body = FlightGlobals.currentMainBody;
             if (model == null || body == null) return;
             GameObject copy = Instantiate(model.gameObject);
+            foreach (ParticleSystem ps in copy.GetComponentsInChildren<ParticleSystem>(true)) DestroyImmediate(ps);   // (first: their renderers depend on them)
             foreach (Component c in copy.GetComponentsInChildren<Component>(true))
                 if (c != null && !(c is Transform) && !(c is MeshFilter) && !(c is MeshRenderer)) DestroyImmediate(c);
             var dud = copy.AddComponent<RodDud>();

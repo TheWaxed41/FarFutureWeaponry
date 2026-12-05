@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.26.0
+
+Models for the last three missiles.
+
+- **Orbital Kinetic Rod**: a dark grey tungsten rod, 5 m long and 0.25 m across, with a long sharp cone (faint
+  temper colours at the tip from re-entry heat), four small swept fins in an X, faint Bobrigh markings, and two rings
+  of small attitude-thruster blocks that puff white as it steers onto its target.
+- **Orbital Kinetic Rod (Antimatter Boosted)**: the same rod with four antimatter boosters between the fins, in Far
+  Future Technologies' antimatter-tank look (light grey panels, crinkled gold foil), each with a long magnetic nozzle
+  of copper coils round a throat that glows violet while it burns. They fall away when the burn ends. It now hangs
+  from its top booster on the rail.
+- **K.R.A.K.E.N. Missile**: a "glitched" Maverick, black with Jool-green bands. Its four sections are knocked out of
+  line round a glowing green core, with a green-eyed glass seeker and torn, colour-shifted paint. Once fired the
+  sections jerk about and the core glows brighter.
+- Note: the rods' attachment points moved with the new models; craft saved with the old placeholders may need the
+  rods re-attached.
+
 ## 0.25.0
 
 - **Living Flesh Missile**: a thin layer of slime now creeps over the hull from the hit, just ahead of the growths:
