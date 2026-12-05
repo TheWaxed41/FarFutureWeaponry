@@ -112,6 +112,11 @@ MANIFEST = [
     ('BDA', 'Parts/radarDataReceiver/tex_dataReceiver.png', 'Parts/CommNetTracker/tex_dataReceiver.png', TEAL),
     ('BDA', 'Parts/SonarPod/BDAsonarPod1A.mu', 'Parts/ConsciousnessSensor/model.mu', None),
     ('BDA', 'Parts/SonarPod/BDAsonarpodA.png', 'Parts/ConsciousnessSensor/BDAsonarpodA.png', RED),
+    # 0.18: CommNet Manager (BDArmory's AI pilot box) and B.U.T.T.O.N. (its weapon manager box).
+    ('BDA', 'Parts/aiPilot/model.mu', 'Parts/CommNetManager/model.mu', None),
+    ('BDA', 'Parts/aiPilot/texture.png', 'Parts/CommNetManager/texture.png', TEAL),
+    ('BDA', 'Parts/weaponManager/model.mu', 'Parts/SelfDestructButton/model.mu', None),
+    ('BDA', 'Parts/weaponManager/texture.png', 'Parts/SelfDestructButton/texture.png', RED),
     # Missile exhaust and engine sounds (BDArmory's: their paths differ between BDArmory and BDArmory Lite).
     ('BDA', 'Models/exhaust/smallExhaust.mu', 'FX/Exhaust/smallExhaust.mu', None),
     ('BDA', 'Models/exhaust/mediumExhaust.mu', 'FX/Exhaust/mediumExhaust.mu', None),

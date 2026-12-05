@@ -46,7 +46,7 @@ class Node:
 
 
 def parse(path):
-    """KSP ConfigNode text -> root Node. Reports "//" inside quoted-looking text and unbalanced braces."""
+    """KSP ConfigNode text -> root Node. Reports "//" inside quoted-looking text, unbalanced braces and stray text."""
     root = Node('root')
     stack, pending = [root], None
     for no, raw in enumerate(path.read_text(encoding='utf-8-sig').splitlines(), 1):
@@ -62,6 +62,9 @@ def parse(path):
                 pending = None
                 line = line[1:].strip()
             elif line.startswith('}'):
+                if pending:
+                    problem(f'{path.name}:{no}: stray text "{pending}" (not a key = value, and no "{{" follows it)')
+                    pending = None
                 if len(stack) == 1:
                     problem(f'{path.name}:{no}: unbalanced "}}"')
                 else:
@@ -70,6 +73,9 @@ def parse(path):
             elif '=' in line.split('{')[0].split('}')[0]:
                 seg = re.split(r'[{}]', line, 1)[0]
                 k, v = seg.split('=', 1)
+                if pending:
+                    problem(f'{path.name}:{no}: stray text "{pending}" (not a key = value, and no "{{" follows it)')
+                    pending = None
                 stack[-1].values.append((k.strip(), v.strip()))
                 line = line[len(seg):].strip()
             else:

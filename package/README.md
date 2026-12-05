@@ -1,16 +1,16 @@
-# Far Future Weaponry 0.17.2
+# Far Future Weaponry 0.18.0
 
 Experimental weapons for Kerbal Space Program 1.12, built on BDArmory. Works with **BDArmory Lite** and **BDArmory**.
 
-Every weapon and countermeasure from the design is in. Every bomb and missile has its own model; the guns,
-countermeasures and sensors still use placeholders, retinted from BDArmory, BDArmory Extended and North Kerbin Dynamics parts.
+Every weapon and countermeasure from the first design round is in, and the second round has begun (CommNet Manager,
+B.U.T.T.O.N.). Every bomb and missile has its own model; the guns, countermeasures, sensors and new parts still use placeholders, retinted from BDArmory, BDArmory Extended and North Kerbin Dynamics parts.
 
 ## Requirements
 
 - BDArmory Lite, or BDArmory (Continued)
 - VFX Reconfigured 0.11.0 or newer
 - Physics Range Extender
-- Harmony (HarmonyKSP): for the force field and the cloak's radar hiding
+- Harmony (HarmonyKSP): for the force field, the cloak's radar hiding and CommNet blackouts
 - ModuleManager
 
 Optional: Far Future Technologies (its antimatter tanks feed the Antimatter-ial Rifle).
@@ -28,7 +28,7 @@ All of them are in the Utility category and in BDArmory's own part filter.
 | **Point-Defense Laser Array** | Shoots down incoming missiles and bombs within 2.5 km with rapid magenta heat pulses. It also engages craft when nothing is incoming. 160 EC/s while firing. |
 | **Antimatter Containment Trap** | Holds 0.2 units of antimatter (about 570 rifle rounds). |
 
-| **Tachyon Gun** | Rapid thin green pulses. Each hit slows time on the target by 10% for 2 seconds, rusts the whole craft a little and damages the part it hits, with a burst of green sparkles. Rust spreads in patches and is saved with the craft. Parts it destroys break apart rather than explode (unless they hold something like antimatter). No effect on craft with an active Tachyon-be-gone. |
+| **Tachyon Gun** | Rapid thin green pulses. Each hit slows time on the target by 10% for 2 seconds, rusts the whole craft a little and damages the part it hits, with a burst of green sparkles. Rust spreads in patches and is saved with the craft. Parts it destroys break apart rather than explode (unless they hold something like antimatter). No effect on craft with an active Tachyon-B-Gone. |
 | **Gravitolium Repulsor Beam** | A dark violet beam of bent space that pushes (or pulls: switch it in the part's window) whatever it holds, hard. Barely any damage. |
 
 ### Missiles
@@ -42,7 +42,7 @@ FFW's own trackers go for your KSP target (right-click a craft, Set as Target), 
 | **Kessler Swarm Pod** | Radar (lock the target first) | 50 m out (or at its closest pass) it splits into 500 hypervelocity darts aimed where the target will be; each goes through up to three parts and shreds solar panels, radiators, wings and engines. |
 | **Telemetry Leech Missile** | CommNet (craft with a CommNet link) | An explosion, then 30 s without antennas and 2000 ElectricCharge drained. |
 | **Chronos Rust-Dart** | Optical | Little damage; time on the craft it hits runs at half speed for 10 s while rust creeps over the whole craft, then speeds back up. |
-| **Kraken Missile** | Consciousness (crewed craft within 5 km) | Next to no blast; every Kerbal aboard the craft it hits dies, as a thin red wave crawls over its hull. A lump of living flesh throbs in its glass nose. |
+| **Anti-Personnel Missile** | Consciousness (crewed craft within 5 km) | Next to no blast; every Kerbal aboard the craft it hits dies, as a thin red wave crawls over its hull. A lump of living flesh throbs in its glass nose. |
 
 ### Bombs
 
@@ -62,11 +62,12 @@ Drop them like any BDArmory bomb.
 
 | Part | What it does |
 |---|---|
-| **Tachyon-be-gone** | While it's on, the craft is immune to tachyon weapons (Tachyon Bomb, Tachyon Gun, Chronos Rust-Dart). |
+| **Tachyon-B-Gone** | While it's on, the craft is immune to tachyon weapons (Tachyon Bomb, Tachyon Gun, Chronos Rust-Dart). |
 | **Cloaking Device** | Light ripples over the craft and each part vanishes as the ripple reaches it; engine plumes vanish at once. A faint blue outline is all that's left. Fools optical, infrared and anti-radiation tracking. 10 EC/s. |
 | **Force Field Generator** | A shimmer, then a steady electric-blue outline. Blocks incoming damage, each hit flashing blue, paid for in ElectricCharge (2 EC per point of damage). Collapses when the charge runs out. Tachyon weapons and phase-shifted missiles get through. |
 | **Hologram Generator** | Press its button: six glitchy, semi-transparent copies of the craft (its own colours, tinted a little blue) fly round it for 30 s. Optical tracking likely follows one of them. They stay visible while you're cloaked. 1500 EC, 60 s recharge. |
 | **Signal Scrambler** | Craft within 5 km lose radar and CommNet for 20 s, and remotely flown ones can't be controlled. Hides you from CommNet tracking. Your screen and interface glitch. 2000 EC, 60 s recharge. |
+| **CommNet Manager** | Shows the craft's CommNet link and its strength, and switches CommNet on and off (PAW or action group). Off, the craft drops off CommNet: it can't be CommNet-tracked, transmit science, or be flown without Kerbals aboard. |
 | **Alcubierre Micro-Hop Drive** | Jumps the craft 500 m along its way, with space imploding where it left and arrived, and breaks every lock on it. 5000 EC, 45 s recharge. |
 
 ### Sensors
@@ -77,7 +78,13 @@ FFW's missiles need a matching sensor on the craft that fires them. Each sensor 
 |---|---|
 | **Optical Tracking Camera** | For optically tracked missiles (Quantum Phase-Shift, Chronos Rust-Dart). Sees the target out to 20 km unless it's cloaked, and turns its head to follow it. |
 | **CommNet Signal Tracker** | For CommNet-tracked missiles (Telemetry Leech). Follows any target with a CommNet link. |
-| **Consciousness Field Sensor** | For consciousness-tracked missiles (Kraken). Finds crewed craft within 5 km. |
+| **Consciousness Field Sensor** | For consciousness-tracked missiles (Anti-Personnel). Finds crewed craft within 5 km. |
+
+### Other
+
+| Part | What it does |
+|---|---|
+| **B.U.T.T.O.N.** | Self-destruct. Press it (PAW, action group, or a Kerbal on EVA): a 5-second countdown beeps and flashes on screen (it can be cancelled), then explosions spread from the button through every part of the ship. Shooting it starts the countdown; shooting it to pieces means nothing can stop it. |
 
 ## Antimatter
 

@@ -709,7 +709,7 @@ namespace FarFutureWeaponry
                 }
         }
 
-        /// <summary>A craft whose centre is inside the field is caught (unless it has an active Tachyon-be-gone).</summary>
+        /// <summary>A craft whose centre is inside the field is caught (unless it has an active Tachyon-B-Gone).</summary>
         void Catch(Field f, Vessel v, Vector3 centre)
         {
             if (f.CaughtVessels.Contains(v)) return;

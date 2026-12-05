@@ -11,7 +11,7 @@ namespace FarFutureWeaponry
     /// <summary>
     /// What FFW's trackers sense about craft (Core/Tracking decides), and which craft a weapon goes for: the KSP target
     /// of the craft that fired it, or, in guard mode, its weapon manager's target.
-    /// Also the antenna blackouts of the Telemetry Leech (and later the signal scrambler).
+    /// Also the antenna blackouts of the Telemetry Leech and the signal scrambler, and CommNet Managers switched off.
     /// </summary>
     internal static class Targets
     {
@@ -60,15 +60,45 @@ namespace FarFutureWeaponry
 
         // ---- Antenna blackouts ----
 
-        public static bool BlackedOut(Vessel v) => v != null && blackoutUntil.TryGetValue(v, out float until) && Time.time < until;
+        /// <summary>
+        /// Its antennas are off: blacked out for a while (Telemetry Leech, signal scrambler) or switched off by a CommNet
+        /// Manager aboard. KSP's CommNet then gets nothing from them (a Harmony postfix on ModuleDataTransmitter.CanComm).
+        /// </summary>
+        public static bool BlackedOut(Vessel v) => v != null && (blackoutUntil.TryGetValue(v, out float until) && Time.time < until || SwitchedOff(v));
 
         /// <summary>Switch a craft's antennas off for a while (the Telemetry Leech): no CommNet link, can't be CommNet-tracked.</summary>
         public static void Blackout(Vessel v, float seconds)
         {
             if (v == null || seconds <= 0) return;
             bool already = BlackedOut(v);
-            blackoutUntil[v] = Mathf.Max(Time.time + seconds, already ? blackoutUntil[v] : 0);
-            if (already) return;
+            blackoutUntil[v] = Mathf.Max(Time.time + seconds, blackoutUntil.TryGetValue(v, out float was) ? was : 0);
+            if (!already) Silence(v);
+            Log.Info($"{v.vesselName}: antennas blacked out for {seconds:0} s.");
+        }
+
+        // ---- CommNet Managers switched off ----
+
+        static readonly HashSet<PartModule> switchedOff = new HashSet<PartModule>();
+
+        /// <summary>A CommNet Manager switching its craft's CommNet off (until switched back on, or the manager's gone).</summary>
+        public static void SwitchOff(PartModule manager, bool off)
+        {
+            if (manager == null) return;
+            if (!off) { switchedOff.Remove(manager); return; }     // (Tick gives the antennas back)
+            bool already = BlackedOut(manager.vessel);
+            switchedOff.Add(manager);
+            if (!already && manager.vessel != null) Silence(manager.vessel);
+        }
+
+        public static bool SwitchedOff(Vessel v)
+        {
+            if (v == null || switchedOff.Count == 0) return false;
+            foreach (PartModule m in switchedOff) if (m != null && m.vessel == v) return true;
+            return false;
+        }
+
+        static void Silence(Vessel v)
+        {
             foreach (Part p in v.parts)
                 foreach (PartModule m in p.Modules)
                     if (m is ModuleDataTransmitter t)
@@ -77,13 +107,30 @@ namespace FarFutureWeaponry
                         TimeStop.Suppressed[t] = t.isEnabled;     // (saved as it was, not switched off)
                         t.isEnabled = false; t.enabled = false;
                     }
-            Log.Info($"{v.vesselName}: antennas blacked out for {seconds:0} s.");
+        }
+
+        static bool commPatched;
+
+        /// <summary>No CommNet link through a blacked-out craft's antennas (KSP's CommNet ignores their isEnabled).</summary>
+        public static void InstallCommPatch()
+        {
+            if (commPatched) return;
+            commPatched = true;
+            MethodInfo canComm = typeof(ModuleDataTransmitter).GetMethod("CanComm", BindingFlags.Instance | BindingFlags.Public, null, Type.EmptyTypes, null);
+            if (!HarmonyBridge.Patch(canComm, null, typeof(Targets).GetMethod(nameof(CanCommPostfix), BindingFlags.Static | BindingFlags.NonPublic)))
+                Log.Warn("CommNet blackouts only hide craft from FFW's CommNet tracking (no Harmony): KSP's own CommNet link stays up.");
+        }
+
+        static void CanCommPostfix(PartModule __instance, ref bool __result)
+        {
+            if (__result && __instance != null && BlackedOut(__instance.vessel)) __result = false;
         }
 
         /// <summary>Each frame (FieldManager): give antennas back when their blackout ends.</summary>
         public static void Tick()
         {
             float now = Time.time;
+            if (switchedOff.Count > 0) switchedOff.RemoveWhere(m => m == null);
             for (int i = radarsOff.Count - 1; i >= 0; i--)
             {
                 if (radarsOff[i].radar != null && now < radarsOff[i].until) continue;
@@ -207,6 +254,7 @@ namespace FarFutureWeaponry
             foreach (var (m, en, isEn, _) in silenced) if (m != null) { m.enabled = en; m.isEnabled = isEn; TimeStop.Suppressed.Remove(m); }
             silenced.Clear();
             blackoutUntil.Clear();
+            switchedOff.Clear();
         }
     }
 }

@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.18.0
+
+The first parts of the second design round, and changes from the updated design document.
+
+- **CommNet Manager** (new, Countermeasures): shows the craft's CommNet link (where it goes, how many hops) and its
+  strength, and switches CommNet on and off from the PAW or an action group (remembered in the save). Switched off,
+  the craft drops off CommNet: CommNet tracking (Telemetry Leech, CommNet Signal Tracker) can't follow it, it can't
+  transmit science, and a craft with no Kerbals aboard can't be flown (including by BDArmory's AI pilot).
+  Placeholder model.
+- **B.U.T.T.O.N.** (new, Control): a self-destruct button. Press it from the PAW, an action group, or as a Kerbal on
+  EVA beside it: a 5-second countdown beeps and flashes on screen (it can be cancelled), then explosions spread from
+  the button through every part of the ship, about 0.15 s per joint. The parts are destroyed as normal, so whatever
+  they do when destroyed, they do. Shooting the button starts the countdown (it can still be cancelled); shooting it
+  to pieces means nothing can stop it. Placeholder model.
+- **CommNet blackouts are real now** (needs Harmony): the Telemetry Leech's and the Signal Scrambler's blackouts used
+  to hide a craft only from FFW's CommNet tracking; KSP's own CommNet link stayed up. Now the craft's antennas give
+  CommNet nothing while blacked out, so it really loses its link (and, if CommNet requires a signal for control, its
+  probe control).
+- The **Kraken Missile** is now the **Anti-Personnel Missile** (only its name: craft that carry it keep it).
+- **Tachyon-be-gone** is now spelled **Tachyon-B-Gone**, and has its quote from Bobrigh Inc.
+- **Kessler Swarm Pod**: its quote says 500 lawn darts, as many as it fires.
+- **Point-Defense Laser Array**: its quote is a little cleaner.
+- Fixed: a stray line at the end of the three sensors' configs (Optical Tracking Camera, CommNet Signal Tracker,
+  Consciousness Field Sensor). The validator now catches stray text in configs.
+
 ## 0.17.2
 
 - **Chronos Rust-Dart**: the hourglass glass is much darker and more opaque (smoked glass), so its shape stands out

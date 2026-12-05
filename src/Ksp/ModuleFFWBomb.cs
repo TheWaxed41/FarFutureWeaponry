@@ -87,7 +87,7 @@ namespace FarFutureWeaponry
                 case FieldKind.Seismic:
                     return $"<b>Seismic charge:</b> a flat ring of energy spreads out to {radius:0} m, doing {ringDamage:0} damage to everything it passes through, and nothing above or below it.";
                 case FieldKind.Tachyon:
-                    return $"<b>Tachyon field:</b> time stops for every craft within {radius:0} m for {freezeSeconds:0} s (5 to 60, set in the part's window), then gives each its speed back. Craft with an active Tachyon-be-gone are immune.";
+                    return $"<b>Tachyon field:</b> time stops for every craft within {radius:0} m for {freezeSeconds:0} s (5 to 60, set in the part's window), then gives each its speed back. Craft with an active Tachyon-B-Gone are immune.";
             }
             return "";
         }
@@ -122,7 +122,7 @@ namespace FarFutureWeaponry
         }
     }
 
-    /// <summary>Tachyon-be-gone: while on, the craft is immune to tachyon weapons (not frozen, not slowed).</summary>
+    /// <summary>Tachyon-B-Gone: while on, the craft is immune to tachyon weapons (not frozen, not slowed).</summary>
     public class ModuleFFWTachyonShield : PartModule
     {
         [KSPField(isPersistant = true, guiActive = true, guiActiveEditor = true, guiName = "Tachyon shield"),

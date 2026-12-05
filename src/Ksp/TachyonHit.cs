@@ -8,7 +8,7 @@ namespace FarFutureWeaponry
     /// A tachyon weapon's hit (the Tachyon Gun's pulses, the Chronos Rust-Dart). Time on the whole craft slows (like the
     /// Tachyon Bomb, but slowed instead of stopped: its motion, sounds, plumes and animations; Core/Slow's profile) for a
     /// while and then speeds back up; the whole craft rusts (at once per hit, or creeping up while it's slowed); the part
-    /// that was hit takes the damage. A craft with an active Tachyon-be-gone shrugs all of it off.
+    /// that was hit takes the damage. A craft with an active Tachyon-B-Gone shrugs all of it off.
     /// </summary>
     internal static class TachyonHit
     {
