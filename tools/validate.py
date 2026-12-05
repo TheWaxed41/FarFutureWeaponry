@@ -146,10 +146,11 @@ def main():
                 mname = m.get('name')
                 if mname not in KNOWN_MODULES and mname not in ffw_modules:
                     problem(f'{rel}: unknown module {mname}')
-                for key in ('fireTransformName', 'pitchTransformName', 'yawTransformName', 'sparkTransformName'):
-                    t = m.get(key)
-                    if t and t not in names:
-                        problem(f'{rel}: {mname}.{key} = {t}: no such transform in {model.name}')
+                for key in ('fireTransformName', 'pitchTransformName', 'yawTransformName', 'sparkTransformName',
+                            'glowTransforms', 'spinTransform', 'swingTransform'):
+                    for t in (x.strip() for x in (m.get(key) or '').split(',') if x.strip()):
+                        if t not in names:
+                            problem(f'{rel}: {mname}.{key} = {t}: no such transform in {model.name}')
                 for key in ('fireAnimName', 'reloadAnimName', 'deployAnimName'):
                     if m.get(key):
                         for anim in (a.strip() for a in m.get(key).split(';') if a.strip()):

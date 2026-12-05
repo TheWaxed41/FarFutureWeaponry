@@ -73,10 +73,6 @@ MANIFEST = [
     # Antimatter containment trap: BDArmory's ammo box.
     ('BDA', 'Parts/AmmoBox/model.mu', 'Parts/AntimatterTrap/model.mu', None),
     ('BDA', 'Parts/AmmoBox/texture.png', 'Parts/AntimatterTrap/texture.png', VIOLET),
-    # Gravity bomb and tachyon bomb: BDArmory's Mk82.
-    # Tachyon-be-gone: BDArmory's ECM jammer pod.
-    ('BDA', 'Parts/ecmJammer/model.mu', 'Parts/TachyonShield/model.mu', None),
-    ('BDA', 'Parts/ecmJammer/tex_ecmj131.png', 'Parts/TachyonShield/tex_ecmj131.png', GREEN),
     # Phase 3 guns.
     ('BDAX', 'Parts/Lasers/PulseLaser/Model.mu', 'Parts/TachyonGun/Model.mu', None),
     ('BDAX', 'Parts/Lasers/PulseLaser/pulselaser.png', 'Parts/TachyonGun/pulselaser.png', GREEN),
@@ -93,21 +89,7 @@ MANIFEST = [
     ('BDAX', 'Parts/Lasers/TorsionCannon/Beam4.png', 'Parts/RepulsorBeam/Beam4.png', None),
     ('BDAX', 'Parts/Lasers/TorsionCannon/TorsionFire.ogg', 'Parts/RepulsorBeam/fire.ogg', None),
     ('BDAX', 'Parts/Lasers/TorsionCannon/BeamEnd.ogg', 'Parts/RepulsorBeam/end.ogg', None),
-    # Phase 4 countermeasures.
-    ('BDAX', 'Parts/CloakingDevice/model.mu', 'Parts/CloakingDevice/model.mu', None),
-    ('BDAX', 'Parts/CloakingDevice/cloakmodule.png', 'Parts/CloakingDevice/cloakmodule.png', BLUE),
-    ('BDAX', 'Parts/CloakingDevice/cloakmodule_E.png', 'Parts/CloakingDevice/cloakmodule_E.png', None),
-    ('BDAX', 'Parts/Repulsor/Model.mu', 'Parts/ForceField/Model.mu', None),
-    ('BDAX', 'Parts/Repulsor/EnergyCoupling.png', 'Parts/ForceField/EnergyCoupling.png', CYAN),
-    ('BDA', 'Parts/IRSTPod/model.mu', 'Parts/HologramGenerator/model.mu', None),
-    ('BDA', 'Parts/IRSTPod/irst.png', 'Parts/HologramGenerator/irst.png', TEAL),
-    ('BDA', 'Parts/radarDataReceiver/model.mu', 'Parts/SignalScrambler/model.mu', None),
-    ('BDA', 'Parts/radarDataReceiver/tex_dataReceiver.png', 'Parts/SignalScrambler/tex_dataReceiver.png', MAGENTA),
-    ('BDA', 'Parts/ecmJammer/model.mu', 'Parts/HopDrive/model.mu', None),
-    ('BDA', 'Parts/ecmJammer/tex_ecmj131.png', 'Parts/HopDrive/tex_ecmj131.png', DARKVIOLET),
-    # 0.18: CommNet Manager (BDArmory's AI pilot box) and B.U.T.T.O.N. (its weapon manager box).
-    ('BDA', 'Parts/aiPilot/model.mu', 'Parts/CommNetManager/model.mu', None),
-    ('BDA', 'Parts/aiPilot/texture.png', 'Parts/CommNetManager/texture.png', TEAL),
+    # 0.18: B.U.T.T.O.N. (BDArmory's weapon manager box).
     ('BDA', 'Parts/weaponManager/model.mu', 'Parts/SelfDestructButton/model.mu', None),
     ('BDA', 'Parts/weaponManager/texture.png', 'Parts/SelfDestructButton/texture.png', RED),
     # 0.19: Tractor Beam (BDArmory Extended's 57 mm Bofors turret) and Heavy Laser Cannon (its 130 mm turret, with the

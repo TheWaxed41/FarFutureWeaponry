@@ -8,7 +8,7 @@ namespace FarFutureWeaponry
     /// <see cref="seconds"/>, and those flown remotely (no Kerbals aboard) can't be controlled meanwhile; the craft running it
     /// can't be followed by CommNet tracking. The screen glitches as it fires.
     /// </summary>
-    public class ModuleFFWScrambler : PartModule
+    public class ModuleFFWScrambler : PartModule, IFFWActivity
     {
         [KSPField] public float radius = 5000;
         [KSPField] public float seconds = 20;
@@ -16,7 +16,9 @@ namespace FarFutureWeaponry
         [KSPField] public float cooldown = 60;
         [KSPField(guiActive = true, guiName = "Scrambler")] public string status = "ready";
 
-        float readyAt;
+        float readyAt, scrambledAt = -1000;
+        public float Activity => Time.time < scrambledAt + seconds ? 1 : 0;     // (jamming)
+        public float LastEvent => scrambledAt;
 
         [KSPEvent(guiActive = true, guiName = "Scramble signals")]
         public void Scramble()
@@ -24,6 +26,7 @@ namespace FarFutureWeaponry
             if (Time.time < readyAt) return;
             if (!ModuleFFWHologram.PayEc(part, ec)) { ScreenMessages.PostScreenMessage($"Scrambler: need {ec:0} ElectricCharge.", 3, ScreenMessageStyle.UPPER_CENTER); return; }
             readyAt = Time.time + cooldown;
+            scrambledAt = Time.time;
             Bda.Init();
             int hit = 0;
             foreach (Vessel v in FlightGlobals.VesselsLoaded)
@@ -56,14 +59,17 @@ namespace FarFutureWeaponry
     /// further along its way (along its velocity; its nose when barely moving), keeping its speed. Every lock on it breaks:
     /// FFW trackers, BDArmory radars and the missiles going for it. Space implodes where it left and where it arrives.
     /// </summary>
-    public class ModuleFFWHopDrive : PartModule
+    public class ModuleFFWHopDrive : PartModule, IFFWActivity
     {
         [KSPField] public float distance = 500;
         [KSPField] public float ec = 5000;
         [KSPField] public float cooldown = 45;
         [KSPField(guiActive = true, guiName = "Hop drive")] public string status = "ready";
 
-        float readyAt;
+        float readyAt, hoppedAt = -10;
+        /// <summary>How charged it is: 1 ready, rising from 0 over the cooldown after a hop.</summary>
+        public float Activity => cooldown <= 0 ? 1 : Mathf.Clamp01(1 - (readyAt - Time.time) / cooldown);
+        public float LastEvent => hoppedAt;
 
         [KSPEvent(guiActive = true, guiName = "Micro-hop")]
         public void Hop()
@@ -83,6 +89,7 @@ namespace FarFutureWeaponry
             }
             if (!ModuleFFWHologram.PayEc(part, ec)) { ScreenMessages.PostScreenMessage($"Micro-hop: need {ec:0} ElectricCharge.", 3, ScreenMessageStyle.UPPER_CENTER); return; }
             readyAt = Time.time + cooldown;
+            hoppedAt = Time.time;
             FieldManager.Instance?.HopFlash(from);
             vessel.SetPosition(vessel.transform.position + dir * distance, false);
             FieldManager.Instance?.HopFlash(to);

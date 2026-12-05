@@ -10,12 +10,15 @@ namespace FarFutureWeaponry
     /// transmissions, and a craft with no Kerbals aboard can't be flown (its controls are held neutral, throttle cut, as
     /// if out of signal; that includes BDArmory's AI pilot).
     /// </summary>
-    public class ModuleFFWCommNetManager : PartModule
+    public class ModuleFFWCommNetManager : PartModule, IFFWActivity
     {
         [KSPField(isPersistant = true)] public bool commsOn = true;
         [KSPField(guiActive = true, guiName = "CommNet")] public string state = "on";
         [KSPField(guiActive = true, guiName = "Link")] public string link = "";
         [KSPField(guiActive = true, guiName = "Signal")] public string signal = "";
+
+        public float Activity => commsOn ? 1 : 0;
+        public float LastEvent => -10;
 
         Vessel held;
         FlightInputCallback hold;

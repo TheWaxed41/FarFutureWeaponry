@@ -11,7 +11,7 @@ namespace FarFutureWeaponry
     /// tracking will likely take one of them for the real craft (ModuleFFWSeeker). They stay fully visible while the craft
     /// itself is cloaked.
     /// </summary>
-    public class ModuleFFWHologram : PartModule
+    public class ModuleFFWHologram : PartModule, IFFWActivity
     {
         [KSPField] public float seconds = 30;
         [KSPField] public float cooldown = 60;
@@ -34,7 +34,9 @@ namespace FarFutureWeaponry
             $"<b>Holograms:</b> six copies of the craft round it for {seconds:0} s ({ec:0} EC, {cooldown:0} s cooldown). Optical tracking is likely to follow one instead. They show even while the craft is cloaked.";
 
         bool running;
-        float startedAt, readyAt;
+        float startedAt = -10, readyAt;
+        public float Activity => running ? 1 : 0;
+        public float LastEvent => startedAt;
         readonly List<GameObject> copies = new List<GameObject>();
         readonly Dictionary<Material, Material> mats = new Dictionary<Material, Material>();
         Vector3[] offsets = new Vector3[6];

@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.30.0
+
+- **Countermeasures have their own models** (they were retinted BDArmory parts). All are radial, with a stack node on
+  the back as well, and show what they're doing:
+  - **Cloaking Device**: a hex base with eight crystal prisms round a lens emitter. The prisms glow blue and the
+    emitter pulses while it's on.
+  - **Force Field Generator**: a faceted blue crystal held in three prongs over a drum. It turns slowly, glows while
+    the field is up and flares with each blocked hit.
+  - **Hologram Generator**: a box with a glass dome over a turning head of five projector lenses, which glow (and turn
+    faster) while the holograms are out.
+  - **Signal Scrambler**: an olive box with a phased-array face and three stubby antennas. Its amber lamps blink and
+    the array glows while it jams.
+  - **Alcubierre Micro-Hop Drive**: a dark pod on a pylon with a violet warp ring. The ring spins faster and glows
+    brighter as the drive recharges, and flares when it hops.
+  - **Tachyon-B-Gone**: a cream-and-lime canister with a green coil glowing in its window while it's on, and a big
+    orange sticker.
+  - **CommNet Manager**: a little switch box with an antenna. Its lever flips up and its lamp turns green when CommNet
+    is on; down and red when it's off.
+
 ## 0.29.1
 
 - **Satellite Intercept Missile**: its booster always burns now (it only did once it had planned an intercept: if

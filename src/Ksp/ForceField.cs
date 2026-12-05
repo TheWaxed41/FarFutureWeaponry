@@ -13,7 +13,7 @@ namespace FarFutureWeaponry
     /// Looks: a shimmer sweeps over the hull as it comes up, then a steady electric-blue layer over the part contours;
     /// each blocked hit flashes bright blue.
     /// </summary>
-    public class ModuleFFWForceField : PartModule
+    public class ModuleFFWForceField : PartModule, IFFWActivity
     {
         [KSPField(isPersistant = true, guiActive = true, guiActiveEditor = true, guiName = "Force field"),
          UI_Toggle(disabledText = "Off", enabledText = "On", scene = UI_Scene.All, affectSymCounterparts = UI_Scene.All)]
@@ -34,6 +34,9 @@ namespace FarFutureWeaponry
             $"<b>Force field:</b> blocks incoming damage while on, paid for in ElectricCharge ({ecPerDamage:0.#} EC per point of damage; {idleEc:0.#} EC/s idle). Tachyon weapons and phase-shifted missiles get through. Needs Harmony.";
 
         bool up;                    // powered and on
+        float lastHit = -10;
+        public float Activity => up ? 1 : 0;
+        public float LastEvent => lastHit;     // (the generator flares with each blocked hit)
         float upSince;
         readonly OverlaySet overlays = new OverlaySet();
         readonly Vector4[] hits = new Vector4[4];           // (world position, age) for the shader
@@ -162,6 +165,7 @@ namespace FarFutureWeaponry
             hits[nextHit] = new Vector4(at.x, at.y, at.z, 0);
             hitPart[nextHit] = p; hitLocal[nextHit] = p.transform.InverseTransformPoint(at);
             nextHit = (nextHit + 1) % 4;
+            lastHit = Time.time;
             FieldManager.Instance?.SmallFlash(at, colour, 4, 0.2f);
         }
 

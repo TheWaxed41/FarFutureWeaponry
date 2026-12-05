@@ -1,9 +1,9 @@
-# Far Future Weaponry 0.29.1
+# Far Future Weaponry 0.30.0
 
 Experimental weapons for Kerbal Space Program 1.12, built on BDArmory. Works with **BDArmory Lite** and **BDArmory**.
 
 Every weapon and countermeasure from the first design round is in, and the second round has begun (CommNet Manager,
-B.U.T.T.O.N., Tractor Beam, Heavy Laser Cannon, Orbital Kinetic Rods, K.R.A.K.E.N., Living Flesh). Every bomb and missile has its own model (the Orbital Kinetic Rods and the K.R.A.K.E.N. since 0.26.0), and so do the three tracking sensors (since 0.27.0); the Living Flesh Missile is North Kerbin Dynamics' Exocet in living flesh. The guns, turrets, countermeasures and the B.U.T.T.O.N. still use placeholders, retinted from BDArmory, BDArmory Extended and North Kerbin Dynamics parts.
+B.U.T.T.O.N., Tractor Beam, Heavy Laser Cannon, Orbital Kinetic Rods, K.R.A.K.E.N., Living Flesh). Every bomb and missile has its own model (the Orbital Kinetic Rods and the K.R.A.K.E.N. since 0.26.0), and so do the three tracking sensors (since 0.27.0) and the countermeasures (since 0.30.0); the Living Flesh Missile is North Kerbin Dynamics' Exocet in living flesh. The guns, turrets and the B.U.T.T.O.N. still use placeholders, retinted from BDArmory, BDArmory Extended and North Kerbin Dynamics parts.
 
 ## Requirements
 
@@ -106,5 +106,5 @@ Without Far Future Technologies (or the Community Resource Pack), this mod defin
 
 ## Licence
 
-Code: MIT. Configs and assets: CC BY-SA 4.0. Every bomb's, missile's and sensor's model is the mod's own, except the Living Flesh Missile's (North Kerbin Dynamics' Exocet, by Harpwner, re-skinned); the other, placeholder models come from BDArmory (CC BY-SA 2.0), BDArmory
+Code: MIT. Configs and assets: CC BY-SA 4.0. Every bomb's, missile's, sensor's and countermeasure's model is the mod's own, except the Living Flesh Missile's (North Kerbin Dynamics' Exocet, by Harpwner, re-skinned); the other, placeholder models come from BDArmory (CC BY-SA 2.0), BDArmory
 Extended (CC BY-SA 4.0) and North Kerbin Dynamics Renewed (CC BY-SA 4.0); see `LICENSE` and `Licences/`.

@@ -138,11 +138,14 @@ namespace FarFutureWeaponry
     }
 
     /// <summary>Tachyon-B-Gone: while on, the craft is immune to tachyon weapons (not frozen, not slowed).</summary>
-    public class ModuleFFWTachyonShield : PartModule
+    public class ModuleFFWTachyonShield : PartModule, IFFWActivity
     {
         [KSPField(isPersistant = true, guiActive = true, guiActiveEditor = true, guiName = "Tachyon shield"),
          UI_Toggle(disabledText = "Off", enabledText = "On", scene = UI_Scene.All, affectSymCounterparts = UI_Scene.All)]
         public bool shieldOn = true;
+
+        public float Activity => shieldOn ? 1 : 0;
+        public float LastEvent => -10;
 
         [KSPAction("Toggle tachyon shield")]
         public void ToggleAction(KSPActionParam param) => shieldOn = !shieldOn;

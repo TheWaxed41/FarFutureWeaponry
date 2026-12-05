@@ -15,7 +15,7 @@ namespace FarFutureWeaponry
     /// - anti-radiation missiles get no radar pings from it (a Harmony prefix on MissileBase.ReceiveRadarPing).
     /// It draws ElectricCharge while on.
     /// </summary>
-    public class ModuleFFWCloak : PartModule
+    public class ModuleFFWCloak : PartModule, IFFWActivity
     {
         [KSPField(isPersistant = true, guiActive = true, guiActiveEditor = false, guiName = "Cloak"),
          UI_Toggle(disabledText = "Off", enabledText = "On", scene = UI_Scene.Flight)]
@@ -42,6 +42,8 @@ namespace FarFutureWeaponry
         public static bool IsCloaked(Vessel v) => v != null && cloaked.Contains(v);
 
         bool active;            // powered and on
+        public float Activity => active ? 1 : 0;
+        public float LastEvent => switchedAt;
         float switchedAt = -10;
         readonly OverlaySet overlays = new OverlaySet();
 
