@@ -132,6 +132,9 @@ namespace FarFutureWeaponry
         /// <summary>The Phase-Shift Missile is inside: the field doesn't stop its blast for a moment.</summary>
         public static void Pierce(Vessel v, float seconds) { if (v != null) pierced[v] = Time.time + seconds; }
 
+        /// <summary>The craft's force field is up (the Heavy Laser's heating stops at it).</summary>
+        internal static bool Shields(Vessel v) => v != null && fields.TryGetValue(v, out var f) && f != null && f.up;
+
         static ModuleFFWForceField FieldOn(Part p)
         {
             if (bypass > 0 || p == null || p.vessel == null) return null;

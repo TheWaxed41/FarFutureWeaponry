@@ -1,9 +1,9 @@
-# Far Future Weaponry 0.18.0
+# Far Future Weaponry 0.19.0
 
 Experimental weapons for Kerbal Space Program 1.12, built on BDArmory. Works with **BDArmory Lite** and **BDArmory**.
 
 Every weapon and countermeasure from the first design round is in, and the second round has begun (CommNet Manager,
-B.U.T.T.O.N.). Every bomb and missile has its own model; the guns, countermeasures, sensors and new parts still use placeholders, retinted from BDArmory, BDArmory Extended and North Kerbin Dynamics parts.
+B.U.T.T.O.N., Tractor Beam, Heavy Laser Cannon). Every bomb and missile has its own model; the guns, countermeasures, sensors and new parts still use placeholders, retinted from BDArmory, BDArmory Extended and North Kerbin Dynamics parts.
 
 ## Requirements
 
@@ -26,6 +26,8 @@ All of them are in the Utility category and in BDArmory's own part filter.
 | **Gauss Cannon** | Charges for 2 s (sparks crackle along the barrel), then fires a 6 kg slug at 4.5 km/s that punches through several parts. No splash. Leaves a blue beam in the air that slowly fades. 800 EC per shot. |
 | **Gauss Cannon Turret** | The same gun on a fast 360° turret. |
 | **Point-Defense Laser Array** | Shoots down incoming missiles and bombs within 2.5 km with rapid magenta heat pulses. It also engages craft when nothing is incoming. 160 EC/s while firing. |
+| **Tractor Beam** | Turret. Pulls everything in its thin cone (out to 250 m) in and holds it 5 m in front of the muzzle. No damage; 200 ElectricCharge a second while it fires. |
+| **Heavy Laser Cannon** | Slow, heavy turret with a huge continuous orange beam out to 5 km: extremely high damage, next to no splash, and the craft it burns slowly heats up all over. Heavy ElectricCharge draw. |
 | **Antimatter Containment Trap** | Holds 0.2 units of antimatter (about 570 rifle rounds). |
 
 | **Tachyon Gun** | Rapid thin green pulses. Each hit slows time on the target by 10% for 2 seconds, rusts the whole craft a little and damages the part it hits, with a burst of green sparkles. Rust spreads in patches and is saved with the craft. Parts it destroys break apart rather than explode (unless they hold something like antimatter). No effect on craft with an active Tachyon-B-Gone. |

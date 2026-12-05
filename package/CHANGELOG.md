@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.19.0
+
+Two new turrets from the second design round (placeholder models for now).
+
+- **Tractor Beam**: a turret that pulls everything in its thin cone (out to 250 m) in and holds it 5 m in front of
+  the muzzle, steady however you fly. No damage. 200 ElectricCharge a second while it fires. It aims and fires like
+  any BDArmory weapon (by hand, or the weapon manager in guard mode). Drawn as a faint blue cone that fades with
+  distance, its bands drifting inwards, with space bent slightly inside it, and a low hum.
+- **Heavy Laser Cannon**: a slow, heavy turret firing a huge continuous orange beam out to 5 km, aimed by the weapon
+  manager or by hand. Extremely high damage, next to no splash, and the craft it burns slowly heats up all over
+  (unless its force field is up). Twisting strands of plasma round the beam, a hot glow and sparks where it hits.
+  Heavy ElectricCharge draw.
+
 ## 0.18.0
 
 The first parts of the second design round, and changes from the updated design document.
