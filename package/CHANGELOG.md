@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.28.2
+
+- **Orbital Kinetic Rod (Antimatter Boosted)**: now immune to heat, so it survives a 15 km/s re-entry. Its temperatures
+  are held down every step and it takes no convective heating.
+- **Orbital Kinetic Rod (Antimatter Boosted)**: the dropped boosters now slow down (20 m/s², like drag) and fall
+  behind the rod instead of riding along beside it until they're removed.
+- **Missile exhaust in orbit**: fixed a second trail that rode along with the firing craft (and, once you switched to
+  the missile, beside the missile). It was the exhaust smoke: BDArmory never hands a missile's exhaust particles to
+  KSP's floating-origin shifting, so in orbit, where KSP moves the world past the active craft every step, the smoke
+  stayed with whichever craft was active. FFW missiles now register their exhaust when fired.
+
 ## 0.28.1
 
 - **Quantum Phase-Shift Missile**: fixed it falling out of the sky after phasing out instead of reappearing inside

@@ -151,6 +151,7 @@ namespace FarFutureWeaponry
             if (trail != null && seconds > 0 && Time.time - firedAt > seconds) { trail.Detach(); trail = null; ended = true; }
             if (hidden || ended || trail != null || missile == null || !Bda.MissileFired(missile)) return;
             firedAt = Time.time;
+            Visuals.KeepParticlesInFrame(part);     // (its exhaust smoke: see there)
             Transform from = string.IsNullOrEmpty(trailTransform) ? null : part.FindModelTransform(trailTransform);
             trail = RibbonTrail.Create(from != null ? from : part.transform, Rgba.Parse(color, new Rgba(1, 1, 1, 1)).ToColor(), width, fade, spacing, flicker, crackle);
         }

@@ -204,6 +204,20 @@ namespace FarFutureWeaponry
         public static Camera Camera => FlightCamera.fetch != null ? FlightCamera.fetch.mainCamera : Camera.main;
 
         /// <summary>
+        /// Hand a part's particle emitters (a BDArmory missile's exhaust prefabs, smoke included) to KSP's floating-origin
+        /// shifting, as BDArmory does with its own loose effects. World-space particles nobody registers aren't moved when
+        /// KSP shifts the world: in orbit (Krakensbane moves the world past the active craft every step) the smoke stayed
+        /// with whichever craft was active, a second trail riding along beside it. Safe to call again (KSP skips repeats;
+        /// destroyed emitters drop out of its list by themselves).
+        /// </summary>
+        public static void KeepParticlesInFrame(Part p)
+        {
+            if (p == null) return;
+            foreach (KSPParticleEmitter e in p.GetComponentsInChildren<KSPParticleEmitter>(true))
+                if (e != null) EffectBehaviour.AddParticleEmitter(e);
+        }
+
+        /// <summary>
         /// Whether an object belongs to a camera rig rather than the craft. In flight KSP parents the flight camera
         /// ("main camera pivot") under the active vessel's root part, and mods hang helpers on it (Deferred's forward
         /// quad, EVE's screen-space shadow manager): anything that walks a part's children must leave those alone.

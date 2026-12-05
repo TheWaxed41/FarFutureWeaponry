@@ -35,6 +35,9 @@ namespace FarFutureWeaponry
         [KSPField] public string blastSoundPath = "FarFutureWeaponry/Sounds/explode1";
         [KSPField(guiActive = true, guiName = "Rod")] public string status = "";
         [KSPField] public string rcsPortName = "rcsPort";   // the attitude thrusters' ports: white puffs as it corrects
+        [KSPField] public bool heatImmune = false;          // no heating at all (re-entry at 15 km/s): its temperatures held down every step
+        [KSPField] public string boosterTransformName = "boosterTransform";   // BDArmory's dropped boosters (its boostTransformName)
+        [KSPField] public float boosterDrag = 20;           // m/s^2 slowing them once dropped, so they fall behind (they have no drag of their own)
 
         PartModule missile;
         FieldInfo gpsField;
@@ -58,6 +61,9 @@ namespace FarFutureWeaponry
             part.OnJustAboutToBeDestroyed += Destroyed;
             status = burnSeconds > 0 ? "boosters full" : "ready";
             MakePuffs();
+            if (burnSeconds > 0 && boosterDrag > 0 && !string.IsNullOrEmpty(boosterTransformName))
+                boosters.AddRange(part.FindModelTransforms(boosterTransformName));
+            if (heatImmune) { part.maxTemp = part.skinMaxTemp = 1e7; part.heatConvectiveConstant = 0; }
         }
 
         public override string GetInfo() =>
@@ -80,8 +86,36 @@ namespace FarFutureWeaponry
             return null;
         }
 
+        readonly List<Transform> boosters = new List<Transform>();
+
+        /// <summary>Its boosters, once BDArmory has dropped them (unparented, each given a rigidbody of its own): slowed
+        /// by <see cref="boosterDrag"/>, so they fall behind the rod instead of riding along beside it.</summary>
+        void Update()
+        {
+            for (int i = boosters.Count - 1; i >= 0; i--)
+            {
+                Transform b = boosters[i];
+                if (b == null) { boosters.RemoveAt(i); continue; }
+                if (b.parent != null || b.GetComponent<Rigidbody>() == null) continue;
+                b.gameObject.AddComponent<DroppedBoosterDrag>().Decel = boosterDrag;
+                boosters.RemoveAt(i);
+            }
+        }
+
+        void KeepCool()
+        {
+            // (KSP's heating can't be turned off per part: hold its temperatures down every step instead, under a
+            // maximum it could never reach in one step)
+            if (part.maxTemp < 1e7) { part.maxTemp = part.skinMaxTemp = 1e7; part.heatConvectiveConstant = 0; }
+            const double cool = 250;
+            if (part.temperature > cool) part.temperature = cool;
+            if (part.skinTemperature > cool) part.skinTemperature = cool;
+            if (part.skinUnexposedTemperature > cool) part.skinUnexposedTemperature = cool;
+        }
+
         public void FixedUpdate()
         {
+            if (heatImmune && HighLogic.LoadedSceneIsFlight && part != null) KeepCool();
             if (!HighLogic.LoadedSceneIsFlight || done || missile == null || vessel == null || part.Rigidbody == null) return;
             if (firedAt < 0)
             {
@@ -331,6 +365,24 @@ namespace FarFutureWeaponry
     }
 
     /// <summary>A rod that came down too slowly: a copy of its model buried a third of its length in the ground, for a while.</summary>
+    /// <summary>A dropped booster slowing down (as drag would, by a set deceleration against its true velocity), so it
+    /// falls behind the rod. BDArmory destroys it 5 s after the drop.</summary>
+    internal sealed class DroppedBoosterDrag : MonoBehaviour
+    {
+        public float Decel = 20;
+        Rigidbody rb;
+
+        void FixedUpdate()
+        {
+            if (rb == null) rb = GetComponent<Rigidbody>();
+            if (rb == null) return;
+            Vector3 v = rb.velocity + (Vector3)Krakensbane.GetFrameVelocity();   // (its velocity in the world, not the floating frame)
+            float speed = v.magnitude;
+            if (speed < 0.01f) return;
+            rb.AddForce(-v / speed * Mathf.Min(Decel * Time.fixedDeltaTime, speed), ForceMode.VelocityChange);
+        }
+    }
+
     internal sealed class RodDud : MonoBehaviour
     {
         const float Lifetime = 300;
