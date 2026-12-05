@@ -112,7 +112,7 @@ namespace FarFutureWeaponry
         }
     }
 
-    /// <summary>A trail behind a missile once it's fired (until it's gone, then it fades where it was).</summary>
+    /// <summary>A trail behind a missile once it's fired (until it's gone, or for <see cref="seconds"/>; then it fades where it was).</summary>
     public class ModuleFFWTrail : PartModule
     {
         [KSPField] public string color = "255, 255, 255, 255";
@@ -122,9 +122,12 @@ namespace FarFutureWeaponry
         [KSPField] public float flicker = 0;
         [KSPField] public float crackle = 0;
         [KSPField] public string trailTransform = "exhaustTransform";   // where the trail comes from (the engine), else the part's centre
+        [KSPField] public float seconds = 0;                             // how long after firing it's laid (0: the whole flight)
 
         PartModule missile;
         RibbonTrail trail;
+        float firedAt = -1;
+        bool ended;
 
         public override void OnStart(StartState state)
         {
@@ -145,7 +148,9 @@ namespace FarFutureWeaponry
 
         void Update()
         {
-            if (hidden || trail != null || missile == null || !Bda.MissileFired(missile)) return;
+            if (trail != null && seconds > 0 && Time.time - firedAt > seconds) { trail.Detach(); trail = null; ended = true; }
+            if (hidden || ended || trail != null || missile == null || !Bda.MissileFired(missile)) return;
+            firedAt = Time.time;
             Transform from = string.IsNullOrEmpty(trailTransform) ? null : part.FindModelTransform(trailTransform);
             trail = RibbonTrail.Create(from != null ? from : part.transform, Rgba.Parse(color, new Rgba(1, 1, 1, 1)).ToColor(), width, fade, spacing, flicker, crackle);
         }

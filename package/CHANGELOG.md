@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.20.0
+
+The Orbital Kinetic Rods (placeholder models for now).
+
+- **Orbital Kinetic Rod**: a GPS-guided rod to drop from orbit or a high, fast trajectory. No drag, and it shrugs off
+  re-entry heat (10,000 K). It keeps pointed along its flight while small attitude thrusters nudge it onto the GPS
+  target (250 m/s of corrections). It hits like 1000 tonnes: the blast is the kinetic energy of that mass at its
+  speed relative to what it hits, about 12 kilotons at 10 km/s, a quarter of that at 5 km/s. Under 200 m/s there's
+  no blast at all: it buries itself in the ground as a harmless dud for a few minutes. It looks ahead each physics
+  step, so it can't pass through a target or the ground between steps at these speeds. It can't be armed or set off
+  from its window or an action group.
+- **Orbital Kinetic Rod (Antimatter Boosted)**: as the plain rod, plus antimatter boosters that burn the moment it's
+  released: 3000 m/s² for 5 seconds (15 km/s), aimed so it ends up flying at the target, with a violet glow left
+  behind while they burn. Their plumes wreck anything within 50 m behind it (except the craft that fired it).
+  Destroyed before the boosters are spent (even on the rail), it goes up in a small antimatter blast.
+- Missile and bomb trails can now be limited to part of the flight (`seconds` on ModuleFFWTrail).
+
 ## 0.19.0
 
 Two new turrets from the second design round (placeholder models for now).

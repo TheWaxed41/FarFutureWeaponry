@@ -1,9 +1,9 @@
-# Far Future Weaponry 0.19.0
+# Far Future Weaponry 0.20.0
 
 Experimental weapons for Kerbal Space Program 1.12, built on BDArmory. Works with **BDArmory Lite** and **BDArmory**.
 
 Every weapon and countermeasure from the first design round is in, and the second round has begun (CommNet Manager,
-B.U.T.T.O.N., Tractor Beam, Heavy Laser Cannon). Every bomb and missile has its own model; the guns, countermeasures, sensors and new parts still use placeholders, retinted from BDArmory, BDArmory Extended and North Kerbin Dynamics parts.
+B.U.T.T.O.N., Tractor Beam, Heavy Laser Cannon, Orbital Kinetic Rods). Every bomb and missile has its own model; the guns, countermeasures, sensors and new parts still use placeholders, retinted from BDArmory, BDArmory Extended and North Kerbin Dynamics parts.
 
 ## Requirements
 
@@ -44,6 +44,8 @@ FFW's own trackers go for your KSP target (right-click a craft, Set as Target), 
 | **Kessler Swarm Pod** | Radar (lock the target first) | 50 m out (or at its closest pass) it splits into 500 hypervelocity darts aimed where the target will be; each goes through up to three parts and shreds solar panels, radiators, wings and engines. |
 | **Telemetry Leech Missile** | CommNet (craft with a CommNet link) | An explosion, then 30 s without antennas and 2000 ElectricCharge drained. |
 | **Chronos Rust-Dart** | Optical | Little damage; time on the craft it hits runs at half speed for 10 s while rust creeps over the whole craft, then speeds back up. |
+| **Orbital Kinetic Rod** | GPS | Drop it from orbit or a high, fast trajectory: no drag, small thrusters steer it onto the target. It hits like 1000 t: about 12 kt at 10 km/s, growing with the square of its speed relative to what it hits. Under 200 m/s no blast: it buries itself as a dud. Can't be armed or set off by hand. |
+| **Orbital Kinetic Rod (Antimatter Boosted)** | GPS | The same, with antimatter boosters burning at release (3000 m/s² for 5 s, 15 km/s) aimed at the target. The plumes wreck anything 50 m behind it; destroyed before they're spent, it makes a small antimatter blast. |
 | **Anti-Personnel Missile** | Consciousness (crewed craft within 5 km) | Next to no blast; every Kerbal aboard the craft it hits dies, as a thin red wave crawls over its hull. A lump of living flesh throbs in its glass nose. |
 
 ### Bombs

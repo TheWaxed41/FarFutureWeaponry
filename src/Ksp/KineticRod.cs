@@ -1,0 +1,261 @@
+using System.Reflection;
+using UnityEngine;
+
+namespace FarFutureWeaponry
+{
+    /// <summary>
+    /// Orbital Kinetic Rod: a GPS-guided BDArmory bomb (no warhead, no drag) that steers itself. Once released it keeps
+    /// pointed along its flight and its small attitude thrusters nudge its path towards the GPS target (up to
+    /// <see cref="correctionAccel"/>, <see cref="correctionDv"/> in all). The thrust version's antimatter boosters burn
+    /// at release (BDArmory's boost, <see cref="burnSeconds"/>) and are aimed so the rod ends up flying at the target;
+    /// their plumes tear up anything within <see cref="plumeLength"/> m behind it (not the craft that fired it).
+    /// <para>It hits as a mass of <see cref="virtualTons"/> tonnes would: the blast is the kinetic energy of that mass at
+    /// its speed relative to what it hits (12 kt at 10 km/s), found by looking ahead each physics step (at these speeds
+    /// it would pass through anything between two steps). Below <see cref="minSpeed"/> there's no blast at all: it
+    /// buries itself, a harmless dud. It can't be armed or set off by hand. Destroyed before its boosters are spent, the
+    /// thrust version goes up in a small antimatter blast.</para>
+    /// </summary>
+    public class ModuleFFWRod : PartModule
+    {
+        [KSPField] public float virtualTons = 1000;
+        [KSPField] public float minSpeed = 200;             // m/s relative to what it hits: below this, a dud
+        [KSPField] public float correctionAccel = 5;        // m/s^2 from the attitude thrusters
+        [KSPField] public float correctionDv = 250;         // m/s of corrections in all
+        [KSPField] public float burnSeconds = 0;            // the antimatter boosters (0: none)
+        [KSPField] public float plumeLength = 50;
+        [KSPField] public float plumeDamage = 4000;         // per second, to each part in the plume
+        [KSPField] public float boosterTnt = 400;           // kg: the antimatter blast if it's destroyed before they're spent
+        [KSPField] public string blastModelPath = "FarFutureWeaponry/FX/Hits/rodBlast";
+        [KSPField] public string blastSoundPath = "FarFutureWeaponry/Sounds/explode1";
+        [KSPField(guiActive = true, guiName = "Rod")] public string status = "";
+
+        PartModule missile;
+        FieldInfo gpsField;
+        float firedAt = -1, dvLeft;
+        bool done;
+        Vessel source;
+        const int Mask = (1 << 0) | (1 << 15) | (1 << 17) | (1 << 19) | (1 << 23);
+
+        public override void OnStart(StartState state)
+        {
+            if (!HighLogic.LoadedSceneIsFlight) return;
+            Bda.Init(); Vfxr.Init();
+            missile = Bda.FindMissile(part);
+            gpsField = missile?.GetType().GetField("targetGPSCoords", BindingFlags.Instance | BindingFlags.Public);
+            dvLeft = correctionDv;
+            part.OnJustAboutToBeDestroyed += Destroyed;
+            status = burnSeconds > 0 ? "boosters full" : "ready";
+        }
+
+        public override string GetInfo() =>
+            $"<b>Kinetic rod:</b> hits like {virtualTons:0} t: about {Yield(10000) / 1e6:0.#} kt at 10 km/s (it grows with the square of the speed it hits at). " +
+            $"Below {minSpeed:0} m/s it buries itself as a dud. No drag; steers towards its GPS target with small thrusters ({correctionDv:0} m/s)." +
+            (burnSeconds > 0 ? $" Antimatter boosters burn for {burnSeconds:0} s at release; their plumes wreck anything within {plumeLength:0} m behind it." : "");
+
+        /// <summary>The blast, in kg of TNT, at a speed: the kinetic energy of the virtual mass (4.184 MJ a kg of TNT).</summary>
+        public double Yield(double speed) => Core.Kinetics.RodTntKg(virtualTons, speed, 0);
+
+        bool Burning => burnSeconds > 0 && firedAt >= 0 && Time.time - firedAt < burnSeconds;
+        bool BoostersLeft => burnSeconds > 0 && (firedAt < 0 || Time.time - firedAt < burnSeconds);
+
+        Vector3? Target()
+        {
+            if (missile == null) return null;
+            if (gpsField != null && gpsField.GetValue(missile) is Vector3d gps && gps != Vector3d.zero && vessel != null)
+                return vessel.mainBody.GetWorldSurfacePosition(gps.x, gps.y, gps.z);
+            Vector3 t = Bda.MissileTargetPosition(missile);
+            return t != Vector3.zero ? t : (Vector3?)null;
+        }
+
+        public void FixedUpdate()
+        {
+            if (!HighLogic.LoadedSceneIsFlight || done || missile == null || vessel == null || part.Rigidbody == null) return;
+            if (firedAt < 0)
+            {
+                if (!Bda.MissileFired(missile)) return;
+                firedAt = Time.time; source = Bda.MissileSource(missile);
+            }
+            Rigidbody rb = part.Rigidbody;
+            float dt = TimeWarp.fixedDeltaTime;
+            Vector3 v = rb.velocity;
+            if (LookAhead(v, dt)) return;
+            Vector3 pos = part.transform.position, g = FlightGlobals.getGeeForceAtPosition(pos);
+            Vector3? target = Target();
+            Vector3 forward = v.sqrMagnitude > 1 ? v.normalized : part.transform.forward;     // (a BDArmory missile's axis is its +z)
+            if (Burning)
+            {
+                // The boosters push along the rod: point it so the burn leaves it flying at the target (dropping under
+                // gravity on the way), i.e. along the velocity it should have minus the velocity it has.
+                float left = burnSeconds - (Time.time - firedAt);
+                if (target is Vector3 t)
+                {
+                    Vector3 to = t - pos;
+                    float speed = v.magnitude + 3000 * left;
+                    float tGo = to.magnitude / Mathf.Max(500, speed);
+                    Vector3 aim = (to - 0.5f * g * tGo * tGo).normalized;
+                    Vector3 want = aim * speed - v;
+                    if (want.sqrMagnitude > 1) forward = want.normalized;
+                }
+                else forward = part.transform.forward;
+                Plume(pos, -forward, dt);
+                status = $"burning ({left:0.0} s)";
+            }
+            else if (target is Vector3 t && dvLeft > 0)
+            {
+                // Coasting: small sideways nudges to null the predicted miss (constant gravity over the time to go).
+                Vector3 to = t - pos;
+                float closing = Mathf.Max(50, Vector3.Dot(v, to.normalized));
+                float tGo = Mathf.Clamp(to.magnitude / closing, 0.5f, 600);
+                Vector3 miss = to - v * tGo - 0.5f * g * tGo * tGo;
+                Vector3 a = Vector3.ClampMagnitude(3 * miss / (tGo * tGo), correctionAccel);
+                if (a.sqrMagnitude > 0.0001f)
+                {
+                    rb.AddForce(a, ForceMode.Acceleration);
+                    dvLeft -= a.magnitude * dt;
+                }
+                status = $"{v.magnitude:0} m/s, {to.magnitude / 1000:0.0} km to go";
+            }
+            else status = $"{v.magnitude:0} m/s";
+            // Attitude: held along its flight (or the burn).
+            Quaternion want2 = Quaternion.FromToRotation(part.transform.forward, forward) * rb.rotation;
+            rb.MoveRotation(Quaternion.RotateTowards(rb.rotation, want2, (Burning ? 720 : 360) * dt));
+            rb.angularVelocity = Vector3.zero;
+        }
+
+        /// <summary>Will it hit something before the next step? Ground, sea, or a craft: then it hits there.</summary>
+        bool LookAhead(Vector3 v, float dt)
+        {
+            Vector3 pos = part.transform.position;
+            float reach = v.magnitude * dt * 2 + 3;
+            if (v.sqrMagnitude < 1) return false;
+            Vector3 dir = v.normalized;
+            RaycastHit[] hits = Physics.RaycastAll(pos - dir * 1, dir, reach + 1, Mask, QueryTriggerInteraction.Ignore);
+            float best = float.MaxValue; RaycastHit? first = null; Part firstPart = null;
+            foreach (RaycastHit h in hits)
+            {
+                Part p = h.collider != null ? h.collider.GetComponentInParent<Part>() : null;
+                if (p != null && (p.vessel == vessel || (p.vessel == source && Time.time - firedAt < 2))) continue;
+                if (h.distance < best) { best = h.distance; first = h; firstPart = p; }
+            }
+            if (first is RaycastHit hit)
+            {
+                // Speed relative to what it hits: a craft's velocity, or the ground's.
+                float speed = firstPart != null ? (v - (firstPart.Rigidbody != null ? firstPart.Rigidbody.velocity : Vector3.zero)).magnitude : (float)vessel.srf_velocity.magnitude;
+                if (firstPart != null && speed < minSpeed) return false;      // (a slow bump into a craft: physics has it)
+                Impact(hit.point, dir, speed, firstPart);
+                return true;
+            }
+            // The sea has no collider.
+            CelestialBody body = vessel.mainBody;
+            if (body != null && body.ocean && body.GetAltitude(pos + v * dt * 2) < 0)
+            {
+                Impact(pos, dir, (float)vessel.srf_velocity.magnitude, null);
+                return true;
+            }
+            return false;
+        }
+
+        void Impact(Vector3 at, Vector3 dir, float speed, Part hit)
+        {
+            if (done) return;
+            done = true;
+            string who = source != null ? source.vesselName : vessel.vesselName;
+            if (speed < minSpeed)
+            {
+                Log.Info($"{part.partInfo.title}: hit at {speed:0} m/s, under {minSpeed:0}: a dud.");
+                if (hit == null) RodDud.Bury(part, at, dir);
+                part.Die();
+                return;
+            }
+            float tnt = (float)Yield(speed);
+            Log.Info($"{part.partInfo.title}: hit {(hit != null ? hit.vessel?.vesselName : "the ground")} at {speed:0} m/s: {tnt / 1000:0.#} t of TNT.");
+            Bda.CreateExplosion(at, tnt, blastModelPath, blastSoundPath, who, part.partInfo.title);
+            part.Die();
+        }
+
+        /// <summary>The boosters' plumes: anything just behind the rod is torn up (and heated).</summary>
+        void Plume(Vector3 from, Vector3 back, float dt)
+        {
+            foreach (Vessel v in FlightGlobals.VesselsLoaded)
+            {
+                if (v == null || v == vessel || v == source || v.packed) continue;
+                if ((v.CoM - from).sqrMagnitude > (plumeLength + 50) * (plumeLength + 50)) continue;
+                foreach (Part p in v.parts)
+                {
+                    if (p == null) continue;
+                    Vector3 d = p.transform.position - from;
+                    float along = Vector3.Dot(d, back);
+                    if (along < 0 || along > plumeLength) continue;
+                    float width = 1 + along * 0.15f;                      // (the plume spreads: 1 m wide at the nozzles, 8.5 m at 50 m)
+                    if ((d - back * along).sqrMagnitude > width * width) continue;
+                    float k = 1 - along / plumeLength;
+                    Bda.AddDamage(p, plumeDamage * k * dt);
+                    p.AddThermalFlux(800 * k * p.thermalMass);
+                }
+            }
+        }
+
+        void Destroyed()
+        {
+            if (FieldManager.SceneChanging || !HighLogic.LoadedSceneIsFlight || !BoostersLeft) return;
+            float share = firedAt < 0 ? 1 : Mathf.Clamp01(1 - (Time.time - firedAt) / burnSeconds);
+            Vector3 at = part.transform.position;
+            Log.Info($"{part.partInfo.title}: destroyed with its boosters {share * 100:0}% full: antimatter blast.");
+            Vfxr.SetLookAt(at, 40, "antimatter", 2);
+            Bda.CreateExplosion(at, boosterTnt * Mathf.Max(0.2f, share), "FarFutureWeaponry/FX/Hits/antimatterHit", blastSoundPath,
+                                source != null ? source.vesselName : vessel?.vesselName, part.partInfo.title);
+        }
+
+        void OnDestroy()
+        {
+            if (part != null) part.OnJustAboutToBeDestroyed -= Destroyed;
+        }
+    }
+
+    /// <summary>A rod that came down too slowly: a copy of its model buried a third of its length in the ground, for a while.</summary>
+    internal sealed class RodDud : MonoBehaviour
+    {
+        const float Lifetime = 300;
+        float until;
+        readonly System.Collections.Generic.List<Material> mats = new System.Collections.Generic.List<Material>();
+
+        public static void Bury(Part part, Vector3 at, Vector3 dir)
+        {
+            Transform model = part.transform.Find("model");
+            CelestialBody body = FlightGlobals.currentMainBody;
+            if (model == null || body == null) return;
+            GameObject copy = Instantiate(model.gameObject);
+            foreach (Component c in copy.GetComponentsInChildren<Component>(true))
+                if (c != null && !(c is Transform) && !(c is MeshFilter) && !(c is MeshRenderer)) DestroyImmediate(c);
+            var dud = copy.AddComponent<RodDud>();
+            foreach (MeshRenderer r in copy.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                Material[] ms = r.sharedMaterials;
+                for (int i = 0; i < ms.Length; i++) if (ms[i] != null) { ms[i] = new Material(ms[i]); dud.mats.Add(ms[i]); }
+                r.sharedMaterials = ms;
+            }
+            // Point first, a third of its length into the ground; fixed to the planet from then on.
+            Bounds b = new Bounds(part.transform.position, Vector3.zero);
+            foreach (Renderer r in part.GetComponentsInChildren<Renderer>()) b.Encapsulate(r.bounds);
+            float length = Mathf.Max(1, b.size.magnitude);
+            Quaternion turn = Quaternion.FromToRotation(part.transform.forward, dir);
+            copy.transform.SetPositionAndRotation(at + dir * length * 0.3f + (turn * (model.position - part.transform.position)), turn * model.rotation);
+            copy.transform.SetParent(body.transform, true);
+            dud.until = Time.time + Lifetime;
+            GameEvents.onGameSceneLoadRequested.Add(dud.Leaving);
+        }
+
+        void Leaving(GameScenes s) { if (this != null) Destroy(gameObject); }
+
+        void Update()
+        {
+            if (Time.time > until || !HighLogic.LoadedSceneIsFlight) Destroy(gameObject);
+        }
+
+        void OnDestroy()
+        {
+            GameEvents.onGameSceneLoadRequested.Remove(Leaving);
+            foreach (Material m in mats) if (m != null) Destroy(m);
+        }
+    }
+}

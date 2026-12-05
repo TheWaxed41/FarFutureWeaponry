@@ -136,6 +136,11 @@ MANIFEST = [
     ('BDAX', 'Parts/Lasers/PlasmaBeam/pBeam4.png', 'Parts/HeavyLaser/pBeam4.png', ORANGE),
     ('BDAX', 'Parts/Lasers/PlasmaBeam/Plasmabeam.ogg', 'Parts/HeavyLaser/fire.ogg', None),
     ('BDAX', 'Parts/Lasers/beamLaser/BeamLaser.ogg', 'Parts/HeavyLaser/beam.ogg', None),
+    # 0.20: the Orbital Kinetic Rods (BDArmory's HARM, dark grey; the thrust rod's violet for its antimatter boosters).
+    ('BDA', 'Parts/harm/model.mu', 'Parts/KineticRod/model.mu', None),
+    ('BDA', 'Parts/harm/tex_harm.png', 'Parts/KineticRod/tex_harm.png', '#3c3f44'),
+    ('BDA', 'Parts/harm/model.mu', 'Parts/KineticRodThrust/model.mu', None),
+    ('BDA', 'Parts/harm/tex_harm.png', 'Parts/KineticRodThrust/tex_harm.png', VIOLET),
     # Missile exhaust and engine sounds (BDArmory's: their paths differ between BDArmory and BDArmory Lite).
     ('BDA', 'Models/exhaust/smallExhaust.mu', 'FX/Exhaust/smallExhaust.mu', None),
     ('BDA', 'Models/exhaust/mediumExhaust.mu', 'FX/Exhaust/mediumExhaust.mu', None),
@@ -150,6 +155,7 @@ MANIFEST = [
     ('BDA', 'Models/explosion/30mmExplosion.mu', 'FX/Hits/neutronHit.mu', None),
     ('BDA', 'Models/explosion/explosion.mu', 'FX/Hits/gravityBlast.mu', None),
     ('BDA', 'Models/explosion/30mmExplosion.mu', 'FX/Hits/tachyonHit.mu', None),
+    ('BDA', 'Models/explosion/explosionLarge.mu', 'FX/Hits/rodBlast.mu', None),
     ('BDA', 'Models/explosion/ExpTex2.png', 'FX/Hits/ExpTex2.png', None),
     ('BDA', 'Models/explosion/ExpTex4.png', 'FX/Hits/ExpTex4.png', None),
     ('BDA', 'Models/explosion/smokeCm.png', 'FX/Hits/smokeCm.png', None),

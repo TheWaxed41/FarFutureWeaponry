@@ -15,6 +15,16 @@ static class Program
 
     static bool Near(double a, double b, double tol = 1e-6) => Math.Abs(a - b) <= tol * Math.Max(1, Math.Abs(b));
 
+    static void KineticsTests()
+    {
+        double kt = Kinetics.RodTntKg(1000, 10000, 200) / 1e6;
+        Check(Math.Abs(kt - 12) < 0.1, "a 1000 t rod at 10 km/s is about 12 kt (" + kt + ")");
+        Check(Near(Kinetics.RodTntKg(1000, 5000, 200), Kinetics.RodTntKg(1000, 10000, 200) / 4), "yield goes with the square of the speed");
+        Check(Kinetics.RodTntKg(1000, 199.9, 200) == 0, "under 200 m/s: no blast at all");
+        Check(Kinetics.RodTntKg(1000, 200, 200) > 4000, "at 200 m/s: a few tonnes of TNT (the hard cut-off)");
+        Check(Kinetics.RodTntKg(0, 10000, 200) == 0, "no mass, no blast");
+    }
+
     static void AntimatterTests()
     {
         // FFT: 36,000,000 kJ per unit; 4,184 kJ per kg TNT.
@@ -388,6 +398,7 @@ static class Program
         FieldSoundTests();
         ChargeSoundTests();
         AntimatterTests();
+        KineticsTests();
         ContainmentTests();
         CurveTests();
         ColourTests();
