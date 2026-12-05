@@ -9,6 +9,10 @@ namespace FarFutureWeaponry
     /// <see cref="correctionAccel"/>, <see cref="correctionDv"/> in all). The thrust version's antimatter boosters burn
     /// at release (BDArmory's boost, <see cref="burnSeconds"/>) and are aimed so the rod ends up flying at the target;
     /// their plumes tear up anything within <see cref="plumeLength"/> m behind it (not the craft that fired it).
+    /// <para>The burn's delta-v (<see cref="burnDv"/>) is applied by this module itself, step by step, so it doesn't
+    /// depend on BDArmory's thrust, fuel mass or timing (the part's own BDArmory thrust is a token one, for the
+    /// plume and sound). With no GPS target the boosted rod flies perfectly straight along the way it was pointing
+    /// when released: gravity cancelled, sideways speed (relative to the ground) removed.</para>
     /// <para>It hits as a mass of <see cref="virtualTons"/> tonnes would: the blast is the kinetic energy of that mass at
     /// its speed relative to what it hits (12 kt at 10 km/s), found by looking ahead each physics step (at these speeds
     /// it would pass through anything between two steps). Below <see cref="minSpeed"/> there's no blast at all: it
@@ -22,6 +26,7 @@ namespace FarFutureWeaponry
         [KSPField] public float correctionAccel = 5;        // m/s^2 from the attitude thrusters
         [KSPField] public float correctionDv = 250;         // m/s of corrections in all
         [KSPField] public float burnSeconds = 0;            // the antimatter boosters (0: none)
+        [KSPField] public float burnDv = 0;                 // m/s of delta-v they give in all (0: 3000 m/s per second)
         [KSPField] public float plumeLength = 50;
         [KSPField] public float plumeDamage = 4000;         // per second, to each part in the plume
         [KSPField] public float boosterTnt = 400;           // kg: the antimatter blast if it's destroyed before they're spent
@@ -31,8 +36,9 @@ namespace FarFutureWeaponry
 
         PartModule missile;
         FieldInfo gpsField;
-        float firedAt = -1, dvLeft;
-        bool done;
+        float firedAt = -1, dvLeft, dvBurned, reachPad = 3;
+        Vector3 launchDir;
+        bool done, quiet;
         Vessel source;
         const int Mask = (1 << 0) | (1 << 15) | (1 << 17) | (1 << 19) | (1 << 23);
 
@@ -43,6 +49,10 @@ namespace FarFutureWeaponry
             missile = Bda.FindMissile(part);
             gpsField = missile?.GetType().GetField("targetGPSCoords", BindingFlags.Instance | BindingFlags.Public);
             dvLeft = correctionDv;
+            if (burnSeconds > 0 && burnDv <= 0) burnDv = 3000 * burnSeconds;
+            Bounds b = new Bounds(part.transform.position, Vector3.zero);
+            foreach (Renderer r in part.GetComponentsInChildren<Renderer>()) b.Encapsulate(r.bounds);
+            reachPad = Mathf.Max(3, b.extents.magnitude + 2);
             part.OnJustAboutToBeDestroyed += Destroyed;
             status = burnSeconds > 0 ? "boosters full" : "ready";
         }
@@ -50,21 +60,21 @@ namespace FarFutureWeaponry
         public override string GetInfo() =>
             $"<b>Kinetic rod:</b> hits like {virtualTons:0} t: about {Yield(10000) / 1e6:0.#} kt at 10 km/s (it grows with the square of the speed it hits at). " +
             $"Below {minSpeed:0} m/s it buries itself as a dud. No drag; steers towards its GPS target with small thrusters ({correctionDv:0} m/s)." +
-            (burnSeconds > 0 ? $" Antimatter boosters burn for {burnSeconds:0} s at release; their plumes wreck anything within {plumeLength:0} m behind it." : "");
+            (burnSeconds > 0 ? $" Antimatter boosters burn for {burnSeconds:0} s at release ({burnDv:0} m/s of delta-v); their plumes wreck anything within {plumeLength:0} m behind it. With no GPS target it flies perfectly straight." : "");
 
         /// <summary>The blast, in kg of TNT, at a speed: the kinetic energy of the virtual mass (4.184 MJ a kg of TNT).</summary>
         public double Yield(double speed) => Core.Kinetics.RodTntKg(virtualTons, speed, 0);
 
-        bool Burning => burnSeconds > 0 && firedAt >= 0 && Time.time - firedAt < burnSeconds;
-        bool BoostersLeft => burnSeconds > 0 && (firedAt < 0 || Time.time - firedAt < burnSeconds);
+        bool Burning => burnSeconds > 0 && firedAt >= 0 && dvBurned < burnDv - 0.01f;
+        bool BoostersLeft => burnSeconds > 0 && dvBurned < burnDv - 0.01f;
 
         Vector3? Target()
         {
             if (missile == null) return null;
+            // Only a real GPS target counts: BDArmory's own target position holds an arbitrary point when there is none.
             if (gpsField != null && gpsField.GetValue(missile) is Vector3d gps && gps != Vector3d.zero && vessel != null)
                 return vessel.mainBody.GetWorldSurfacePosition(gps.x, gps.y, gps.z);
-            Vector3 t = Bda.MissileTargetPosition(missile);
-            return t != Vector3.zero ? t : (Vector3?)null;
+            return null;
         }
 
         public void FixedUpdate()
@@ -74,6 +84,8 @@ namespace FarFutureWeaponry
             {
                 if (!Bda.MissileFired(missile)) return;
                 firedAt = Time.time; source = Bda.MissileSource(missile);
+                launchDir = part.transform.forward;
+                part.crashTolerance = 1e9f;       // (KSP's own crash must not break it first: LookAhead decides what a hit is)
             }
             Rigidbody rb = part.Rigidbody;
             float dt = TimeWarp.fixedDeltaTime;
@@ -82,23 +94,41 @@ namespace FarFutureWeaponry
             Vector3 pos = part.transform.position, g = FlightGlobals.getGeeForceAtPosition(pos);
             Vector3? target = Target();
             Vector3 forward = v.sqrMagnitude > 1 ? v.normalized : part.transform.forward;     // (a BDArmory missile's axis is its +z)
+            bool straight = burnSeconds > 0 && target == null;
+            if (straight)
+            {
+                // No target: perfectly straight along the way it was pointing. Gravity cancelled; speed across that line
+                // (relative to the ground) removed, so nothing bends it.
+                forward = launchDir;
+                rb.AddForce(-g, ForceMode.Acceleration);
+                Vector3 srf = vessel.srf_velocity;
+                rb.velocity -= srf - launchDir * Vector3.Dot(srf, launchDir);
+            }
             if (Burning)
             {
-                // The boosters push along the rod: point it so the burn leaves it flying at the target (dropping under
-                // gravity on the way), i.e. along the velocity it should have minus the velocity it has.
-                float left = burnSeconds - (Time.time - firedAt);
+                // The boosters push the same delta-v each step whatever BDArmory does: along the launch line with no
+                // target, otherwise along the velocity it should have minus the velocity it has, so the burn leaves it
+                // flying at the target (dropping under gravity on the way).
+                float accel = burnDv / burnSeconds;
+                float left = (burnDv - dvBurned) / accel;
+                Vector3 dir = forward;
                 if (target is Vector3 t)
                 {
                     Vector3 to = t - pos;
-                    float speed = v.magnitude + 3000 * left;
+                    float speed = v.magnitude + (burnDv - dvBurned);
                     float tGo = to.magnitude / Mathf.Max(500, speed);
                     Vector3 aim = (to - 0.5f * g * tGo * tGo).normalized;
                     Vector3 want = aim * speed - v;
-                    if (want.sqrMagnitude > 1) forward = want.normalized;
+                    if (want.sqrMagnitude > 1) dir = want.normalized;
+                    forward = dir;
                 }
-                else forward = part.transform.forward;
-                Plume(pos, -forward, dt);
+                float step = Mathf.Min(accel * dt, burnDv - dvBurned);
+                rb.AddForce(dir * step, ForceMode.VelocityChange);
+                dvBurned += step;
+                Plume(pos, -dir, dt);
                 status = $"burning ({left:0.0} s)";
+                if (dvBurned >= burnDv - 0.01f)
+                    Log.Info($"{part.partInfo.title}: burn done: {burnDv:0} m/s applied, now {(rb.velocity + (Vector3)Krakensbane.GetFrameVelocity()).magnitude:0} m/s (relative to the planet's centre), {vessel.srf_velocity.magnitude:0} m/s over the surface.");
             }
             else if (target is Vector3 t && dvLeft > 0)
             {
@@ -126,7 +156,7 @@ namespace FarFutureWeaponry
         bool LookAhead(Vector3 v, float dt)
         {
             Vector3 pos = part.transform.position;
-            float reach = v.magnitude * dt * 2 + 3;
+            float reach = v.magnitude * dt * 2 + reachPad;
             if (v.sqrMagnitude < 1) return false;
             Vector3 dir = v.normalized;
             RaycastHit[] hits = Physics.RaycastAll(pos - dir * 1, dir, reach + 1, Mask, QueryTriggerInteraction.Ignore);
@@ -163,13 +193,32 @@ namespace FarFutureWeaponry
             if (speed < minSpeed)
             {
                 Log.Info($"{part.partInfo.title}: hit at {speed:0} m/s, under {minSpeed:0}: a dud.");
-                if (hit == null) RodDud.Bury(part, at, dir);
-                part.Die();
+                CelestialBody body = vessel.mainBody;
+                bool sea = hit == null && body != null && body.ocean && body.GetAltitude(at) < 1;
+                if (hit == null && !sea) RodDud.Bury(part, at, dir);
+                RemoveQuietly();
                 return;
             }
             float tnt = (float)Yield(speed);
             Log.Info($"{part.partInfo.title}: hit {(hit != null ? hit.vessel?.vesselName : "the ground")} at {speed:0} m/s: {tnt / 1000:0.#} t of TNT.");
             Bda.CreateExplosion(at, tnt, blastModelPath, blastSoundPath, who, part.partInfo.title);
+            part.Die();
+        }
+
+        /// <summary>
+        /// A dud goes without a sound: no part-death event (VFX Reconfigured would draw the part breaking up). The rod is a
+        /// craft of its own, so its vessel is removed whole; if the player is flying it, they're moved to the craft that
+        /// fired it first.
+        /// </summary>
+        void RemoveQuietly()
+        {
+            quiet = true;
+            Vessel v = vessel;
+            if (v != null && v.parts.Count == 1)
+            {
+                if (v == FlightGlobals.ActiveVessel && source != null && source != v && source.loaded) FlightGlobals.ForceSetActiveVessel(source);
+                if (v != FlightGlobals.ActiveVessel) { v.Die(); return; }
+            }
             part.Die();
         }
 
@@ -197,8 +246,8 @@ namespace FarFutureWeaponry
 
         void Destroyed()
         {
-            if (FieldManager.SceneChanging || !HighLogic.LoadedSceneIsFlight || !BoostersLeft) return;
-            float share = firedAt < 0 ? 1 : Mathf.Clamp01(1 - (Time.time - firedAt) / burnSeconds);
+            if (quiet || FieldManager.SceneChanging || !HighLogic.LoadedSceneIsFlight || !BoostersLeft) return;
+            float share = firedAt < 0 ? 1 : Mathf.Clamp01(1 - dvBurned / burnDv);
             Vector3 at = part.transform.position;
             Log.Info($"{part.partInfo.title}: destroyed with its boosters {share * 100:0}% full: antimatter blast.");
             Vfxr.SetLookAt(at, 40, "antimatter", 2);

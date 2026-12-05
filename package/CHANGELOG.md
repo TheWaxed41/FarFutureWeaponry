@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.24.0
+
+Kinetic Rod fixes.
+
+- **Boosted rod, no target**: it now flies perfectly straight along the way it was pointing when released. (It was
+  steering at a stray point BDArmory leaves in its target field when there is no GPS target.) Gravity is cancelled
+  and any sideways speed over the ground is removed. With a GPS target it still aims the burn at the target.
+- **Boosted rod, delta-v**: the full 15 km/s (3000 m/s² for 5 s) is now applied by the mod itself, step by step,
+  instead of relying on BDArmory's thrust and fuel-mass handling. The speed reached is written to KSP.log when
+  the burn ends.
+- **Duds**: a rod hitting the ground or sea under 200 m/s now disappears quietly (no part-breaking effect from VFX
+  Reconfigured) and a copy of it stays buried in the ground for five minutes. KSP's own crash damage can no longer
+  break it first, and the impact check looks further ahead, based on the rod's length.
+
 ## 0.23.0
 
 Fixes and changes from the first in-game test of the second round.
