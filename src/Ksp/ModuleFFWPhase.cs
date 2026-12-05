@@ -25,6 +25,7 @@ namespace FarFutureWeaponry
         float goneAt;
         Vessel target;
         Vector3 offset;     // (from the target's centre of mass while gone)
+        int finishFrame;
         Color colour;
 
         // Missiles out of phase: BDArmory's MissileLauncher.OnFixedUpdate is skipped for them.
@@ -101,7 +102,9 @@ namespace FarFutureWeaponry
                     return;
                 }
                 case Phase.Back:
-                    // Still here a step after its detonation: BDArmory didn't destroy it. Blow it up anyway.
+                    // Still here after its detonation: BDArmory didn't destroy it. Blow it up anyway. (Not in the frame
+                    // it went off: Unity destroys the part at the frame's end, and a frame can hold several physics steps.)
+                    if (Time.frameCount <= finishFrame) return;
                     phase = Phase.Done;
                     Log.Warn($"{part.partInfo.title}: survived its detonation; exploding the part.");
                     gone.Remove(missile);
@@ -115,6 +118,7 @@ namespace FarFutureWeaponry
             gone.Remove(missile);    // (BDArmory's step runs again: it wants the missile un-held to blow it up)
             if (part.rb != null) part.rb.isKinematic = false;
             phase = Phase.Back;
+            finishFrame = Time.frameCount;
             Bda.ForceDetonateMissile(missile);
         }
 
@@ -130,9 +134,8 @@ namespace FarFutureWeaponry
         {
             if (part.rb != null)
             {
+                if (!part.rb.isKinematic) { part.rb.velocity = Vector3.zero; part.rb.angularVelocity = Vector3.zero; }
                 part.rb.isKinematic = true;
-                part.rb.velocity = Vector3.zero;
-                part.rb.angularVelocity = Vector3.zero;
                 part.rb.position = where;
             }
             part.transform.position = where;

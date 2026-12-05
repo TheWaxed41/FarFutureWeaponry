@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.28.3
+
+- **Orbital Kinetic Rods**: fixed a rod hitting land vanishing without a blast (or, slow, without leaving its dud).
+  It found the ground by raycasting against terrain colliders, which KSP only builds near the active craft, and
+  too late for something this fast; missing them, the rod went under the surface and KSP deleted it. It now checks
+  its path against the terrain's own heights each step, as it already did for the sea.
+- **Orbital Kinetic Rod** (plain): now immune to heat too.
+- **Quantum Phase-Shift Missile**: its fallback (blowing the part up if it survives its detonation) can no longer go
+  off in the same frame as the detonation, which could have made a second explosion.
+
 ## 0.28.2
 
 - **Orbital Kinetic Rod (Antimatter Boosted)**: now immune to heat, so it survives a 15 km/s re-entry. Its temperatures

@@ -205,6 +205,14 @@ namespace FarFutureWeaponry
                 if (p != null && (p.vessel == vessel || (p.vessel == source && Time.time - firedAt < 2))) continue;
                 if (h.distance < best) { best = h.distance; first = h; firstPart = p; }
             }
+            // The ground, from the terrain's own heights: its colliders only exist near the active craft (and are built
+            // too late for something this fast), so a rod falling where they aren't went through the surface and was
+            // deleted under it: no blast, no dud.
+            if (GroundAhead(pos, dir, first.HasValue ? best : reach, out Vector3 ground))
+            {
+                Impact(ground, dir, (float)vessel.srf_velocity.magnitude, null);
+                return true;
+            }
             if (first is RaycastHit hit)
             {
                 // Speed relative to what it hits: a craft's velocity, or the ground's.
@@ -218,6 +226,43 @@ namespace FarFutureWeaponry
             if (body != null && body.ocean && body.GetAltitude(pos + v * dt * 2) < 0)
             {
                 Impact(pos, dir, (float)vessel.srf_velocity.magnitude, null);
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>Height above the terrain (PQS) at a world point; over the sea, above the sea surface (Impact tells
+        /// the two apart: no dud in the sea).</summary>
+        double AboveGround(CelestialBody body, Vector3 p)
+        {
+            body.GetLatLonAlt(p, out double lat, out double lon, out double alt);
+            double ground = body.TerrainAltitude(lat, lon, true);
+            if (body.ocean && ground < 0) ground = 0;
+            return alt - ground;
+        }
+
+        /// <summary>Does its path cross the terrain within <paramref name="reach"/> m? If so, where (to about a metre).</summary>
+        bool GroundAhead(Vector3 pos, Vector3 dir, float reach, out Vector3 at)
+        {
+            at = pos;
+            CelestialBody body = vessel.mainBody;
+            if (body == null || body.pqsController == null) return false;
+            if (vessel.altitude - reach > body.pqsController.mapMaxHeight + 200) return false;   // (far above the highest peak)
+            double h0 = AboveGround(body, pos);
+            if (h0 <= 0) { at = pos; return true; }                                                // (already under it)
+            int n = Mathf.Clamp(Mathf.CeilToInt(reach / 10), 2, 64);
+            float lo = 0;
+            for (int i = 1; i <= n; i++)
+            {
+                float d = reach * i / n;
+                if (AboveGround(body, pos + dir * d) > 0) { lo = d; continue; }
+                float hi = d;
+                for (int k = 0; k < 10 && hi - lo > 0.5f; k++)
+                {
+                    float mid = (lo + hi) * 0.5f;
+                    if (AboveGround(body, pos + dir * mid) > 0) lo = mid; else hi = mid;
+                }
+                at = pos + dir * hi;
                 return true;
             }
             return false;
