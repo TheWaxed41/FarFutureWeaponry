@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using UnityEngine;
+using Random = UnityEngine.Random;
 
 namespace FarFutureWeaponry
 {
@@ -18,7 +19,7 @@ namespace FarFutureWeaponry
     public class ModuleFFWSelfDestruct : PartModule
     {
         [KSPField] public float countdown = 5;
-        [KSPField] public float spread = 0.15f;      // s per link from part to part
+        [KSPField] public float spread = 0.075f;      // s per link from part to part
         [KSPField(guiActive = true, guiName = "Self-destruct")] public string status = "ready";
 
         PartModule hp;
@@ -262,13 +263,18 @@ namespace FarFutureWeaponry
                 if (now < at) continue;
                 queue.RemoveAt(i);
                 if (p == null || p.State == PartStates.DEAD) continue;
-                Vector3 pos = p.transform.position;
-                Visuals.Sparkle(pos, 14, new Color(1, 0.55f, 0.15f), 0.35f, 9);
+                Firecracker.Bang(p.transform.position, Mathf.Clamp(p.GetPartRendererBound().extents.magnitude, 0.4f, 2.5f));
                 p.explode();
             }
             if (queue.Count == 0) Destroy(gameObject);
         }
 
+        static Texture2D black;
+
+        /// <summary>
+        /// The warning: a small dark box at the bottom right, just left of the Kerbal portraits, with the count in red
+        /// that flares brighter on each beep (once a second, four times in the last).
+        /// </summary>
         void OnGUI()
         {
             if (blowing || Event.current.type != EventType.Repaint) return;
@@ -277,21 +283,163 @@ namespace FarFutureWeaponry
             bool ours = active == vessel || (button != null && active == button.vessel);
             if (!ours && Vector3.Distance(active.CoM, transform.position) > 3000) return;
             float left = Mathf.Max(0, Left);
-            // Flashing: on for the first part of each second (each quarter in the last).
-            float phase = left > 1 ? left % 1 : (left * 4) % 1;
-            if (phase < 0.45f) return;
+            float phase = left > 1 ? 1 - left % 1 : 1 - (left * 4) % 1;      // 0 at each beep, rising to 1
+            float flare = Mathf.Clamp01(1 - phase / 0.35f);
+            float ui = Mathf.Max(0.5f, GameSettings.UI_SCALE);
             if (style == null)
             {
-                style = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold, fontSize = Mathf.RoundToInt(Screen.height * 0.06f) };
-                style.normal.textColor = new Color(1, 0.12f, 0.08f);
-                shadow = new GUIStyle(style); shadow.normal.textColor = new Color(0, 0, 0, 0.8f);
+                style = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.UpperCenter, fontStyle = FontStyle.Bold, wordWrap = false };
+                shadow = new GUIStyle(style) { alignment = TextAnchor.LowerCenter };
+                black = new Texture2D(1, 1); black.SetPixel(0, 0, Color.white); black.Apply();
             }
-            string text = (ours ? "SELF-DESTRUCT" : shipName.ToUpperInvariant() + ": SELF-DESTRUCT") + $"\n{Mathf.CeilToInt(left)}";
-            var r = new Rect(0, Screen.height * 0.18f, Screen.width, Screen.height * 0.2f);
-            GUI.Label(new Rect(r.x + 3, r.y + 3, r.width, r.height), text, shadow);
-            GUI.Label(r, text, style);
+            style.fontSize = Mathf.RoundToInt(12 * ui);
+            shadow.fontSize = Mathf.RoundToInt(26 * ui);
+            float w = 170 * ui, h = 62 * ui, pad = 8 * ui;
+            float right = PortraitsLeft() - pad;
+            var box = new Rect(right - w, Screen.height - h - pad, w, h);
+            Color was = GUI.color;
+            GUI.color = new Color(0, 0, 0, 0.55f);
+            GUI.DrawTexture(box, black);
+            // a thin red edge, brighter on the beat
+            GUI.color = new Color(1, 0.15f, 0.1f, 0.35f + 0.65f * flare);
+            float e = Mathf.Max(1, 1.5f * ui);
+            GUI.DrawTexture(new Rect(box.x, box.y, box.width, e), black);
+            GUI.DrawTexture(new Rect(box.x, box.yMax - e, box.width, e), black);
+            GUI.DrawTexture(new Rect(box.x, box.y, e, box.height), black);
+            GUI.DrawTexture(new Rect(box.xMax - e, box.y, e, box.height), black);
+            GUI.color = was;
+            Color dim = new Color(0.7f, 0.1f, 0.07f), bright = new Color(1, 0.55f, 0.45f);
+            style.normal.textColor = shadow.normal.textColor = Color.Lerp(dim, bright, flare);
+            string title = ours ? "SELF-DESTRUCT" : shipName.ToUpperInvariant() + ": SELF-DESTRUCT";
+            var inner = new Rect(box.x + pad * 0.5f, box.y + pad * 0.6f, box.width - pad, box.height - pad * 1.1f);
+            GUI.Label(inner, title, style);
+            GUI.Label(inner, $"{left:0.0}", shadow);
+        }
+
+        /// <summary>The screen x of the left edge of the Kerbal portraits (the right edge of the screen without them).</summary>
+        static float PortraitsLeft()
+        {
+            var g = KSP.UI.Screens.Flight.KerbalPortraitGallery.Instance;
+            Camera cam = KSP.UI.UIMasterController.Instance != null ? KSP.UI.UIMasterController.Instance.uiCamera : null;
+            if (g != null && g.isActiveAndEnabled && cam != null && g.transform is RectTransform rt && g.ActiveCrewItems != null && g.ActiveCrewItems.Count > 0)
+            {
+                var c = new Vector3[4];
+                rt.GetWorldCorners(c);
+                float x = RectTransformUtility.WorldToScreenPoint(cam, c[0]).x;
+                if (x > Screen.width * 0.3f && x < Screen.width) return x;
+            }
+            return Screen.width;
         }
 
         void OnDestroy() => runs.Remove(this);
+    }
+
+    /// <summary>
+    /// A small, sharp bang: a white-hot flash and light, a spray of sparks, a crack and a little grey smoke. The
+    /// B.U.T.T.O.N.'s explosions, one per part.
+    /// </summary>
+    internal sealed class Firecracker : MonoBehaviour
+    {
+        static AudioClip crack;
+        static Mesh quad;
+        static Material flashMat, smokeMat;
+        const float Life = 1.6f;
+
+        Vector3d where;
+        float start, size;
+        Transform flash;
+        Light light;
+        Material flashInst;
+        readonly List<(Transform t, Material m, Vector3 drift, float grow)> puffs = new List<(Transform, Material, Vector3, float)>();
+
+        public static void Bang(Vector3 at, float size)
+        {
+            var go = new GameObject("FFW firecracker");
+            var f = go.AddComponent<Firecracker>();
+            f.where = Visuals.ToFrame(at); f.start = Time.time; f.size = size;
+            go.transform.position = at;
+            if (quad == null) quad = Visuals.Quad();
+            if (flashMat == null) flashMat = Visuals.Additive(Visuals.Glow, new Color(1, 0.85f, 0.6f, 1));
+            if (smokeMat == null) smokeMat = Visuals.AlphaBlended(Visuals.Glow, new Color(0.25f, 0.24f, 0.23f, 0.5f));
+
+            f.flash = Piece(go.transform, flashMat, out f.flashInst);
+            f.light = go.AddComponent<Light>();
+            f.light.type = LightType.Point; f.light.color = new Color(1, 0.75f, 0.45f); f.light.range = 12 + size * 8; f.light.intensity = 6;
+            for (int i = 0; i < 3; i++)
+            {
+                Transform t = Piece(go.transform, smokeMat, out Material m);
+                f.puffs.Add((t, m, Random.insideUnitSphere * 0.8f + Vector3.up * 0.3f, Random.Range(1.2f, 2.2f)));
+            }
+            Visuals.Sparkle(at, 18, new Color(1, 0.7f, 0.3f), 0.12f * size + 0.05f, 10 + 6 * size);
+            Visuals.Sparkle(at, 6, Color.white, 0.2f * size, 4);
+
+            var a = go.AddComponent<AudioSource>();
+            a.spatialBlend = 1; a.rolloffMode = AudioRolloffMode.Logarithmic; a.minDistance = 8; a.maxDistance = 2000;
+            a.dopplerLevel = 0; a.playOnAwake = false; a.pitch = Random.Range(0.85f, 1.2f);
+            a.volume = GameSettings.SHIP_VOLUME;
+            a.PlayOneShot(Crack());
+        }
+
+        static Transform Piece(Transform parent, Material shared, out Material inst)
+        {
+            var g = new GameObject("quad");
+            g.transform.SetParent(parent, false);
+            g.AddComponent<MeshFilter>().sharedMesh = quad;
+            var r = g.AddComponent<MeshRenderer>();
+            inst = new Material(shared);
+            r.sharedMaterial = inst;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false;
+            return g.transform;
+        }
+
+        static AudioClip Crack()
+        {
+            if (crack != null) return crack;
+            const int rate = 44100;
+            var s = new float[(int)(rate * 0.35f)];
+            var rng = new System.Random(7);
+            float lp = 0;
+            for (int i = 0; i < s.Length; i++)
+            {
+                float t = i / (float)rate;
+                float n = (float)(rng.NextDouble() * 2 - 1);
+                lp += (n - lp) * Mathf.Lerp(0.9f, 0.08f, Mathf.Clamp01(t / 0.12f));     // bright crack, then a dull tail
+                float env = Mathf.Min(1, t / 0.0008f) * Mathf.Exp(-t / 0.045f);
+                s[i] = Mathf.Clamp(lp * env * 1.6f, -1, 1);
+            }
+            crack = AudioClip.Create("FFW crack", s.Length, 1, rate, false);
+            crack.SetData(s, 0);
+            crack.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            return crack;
+        }
+
+        void LateUpdate()
+        {
+            float t = Time.time - start;
+            if (t > Life) { Destroy(gameObject); return; }
+            transform.position = Visuals.FromFrame(where);
+            Camera cam = Visuals.Camera;
+            Quaternion face = cam != null ? cam.transform.rotation : Quaternion.identity;
+            float k = Mathf.Clamp01(t / 0.18f);
+            flash.rotation = face;
+            flash.localScale = Vector3.one * size * Mathf.Lerp(2.6f, 3.4f, k);
+            flashInst.SetColor("_TintColor", new Color(1, 0.85f, 0.6f, 1) * (1 - k) * (1 - k));
+            light.intensity = 6 * (1 - Mathf.Clamp01(t / 0.25f));
+            foreach (var p in puffs)
+            {
+                float s = Mathf.Clamp01((t - 0.05f) / (Life - 0.05f));
+                p.t.rotation = face;
+                p.t.localPosition = p.drift * size * s * 2;
+                p.t.localScale = Vector3.one * size * (0.6f + p.grow * s * 1.6f);
+                float a = t < 0.05f ? 0 : Mathf.Sin(Mathf.PI * Mathf.Sqrt(s)) * 0.45f;
+                p.m.SetColor("_TintColor", new Color(0.25f, 0.24f, 0.23f, a));
+            }
+        }
+
+        void OnDestroy()
+        {
+            if (flashInst != null) Destroy(flashInst);
+            foreach (var p in puffs) if (p.m != null) Destroy(p.m);
+        }
     }
 }

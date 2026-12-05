@@ -5,12 +5,15 @@ namespace FarFutureWeaponry
 {
     /// <summary>
     /// The K.R.A.K.E.N. missile's hit: a Kraken attack on a whole craft, strongest near where it hit.
-    /// <para>For <see cref="glitchSeconds"/> every part shakes and jerks about, unbreakable and immune to damage (joints
-    /// can't break, crashes and BDArmory damage do nothing). Then a random share of the parts (<see cref="detachShare"/>)
-    /// come off and fly away, and every other part is left attached at a new angle (up to <c>maxAngle</c> degrees about
-    /// each axis) and place (up to <c>maxShift</c> m along each), scaled by how near the hit it is. The new shape is
-    /// held by the parts' own joints (their drive targets) and kept in the craft's saved part positions; after a moment
-    /// to settle the parts are breakable again.</para>
+    /// <para>For <see cref="glitchSeconds"/> every part glitches: its model jerks and spins about on its own while the
+    /// craft is held together, unbreakable and immune to damage (joints can't break, crashes and BDArmory damage do
+    /// nothing). Then a random share of the parts (<see cref="detachShare"/>) come off and fly away, and every other part
+    /// snaps to a new angle (up to <c>maxAngle</c> degrees about each axis) and place (up to <c>maxShift</c> m along each)
+    /// about its attachment, scaled by how near the hit it is.</para>
+    /// <para>The new shape is made by moving the parts there outright, then building fresh joints where they now are
+    /// (KSP's attach joints and autostruts rebuilt; any other mod's joints, e.g. joint reinforcement, re-anchored and
+    /// told the craft changed), so nothing is left straining to pull back. They stay unbreakable for a moment to settle,
+    /// and the shape is kept in the craft's saved part positions.</para>
     /// </summary>
     internal sealed class KrakenGlitch : MonoBehaviour
     {
@@ -24,7 +27,9 @@ namespace FarFutureWeaponry
         {
             public Part P; public float S;                // the part; how hard it's hit (1 at the hit, less further off)
             public float[] BreakF, BreakT; public float Crash;
-            public Vector3 Push, Twist; public float NextKick;
+            public Vector3 Push; public float NextKick;
+            public Transform Model; public Vector3 ModelPos; public Quaternion ModelRot;
+            public Vector3 JitPos, JitRot, JitPosTo, JitRotTo;
         }
 
         readonly List<Item> items = new List<Item>();
@@ -72,7 +77,9 @@ namespace FarFutureWeaponry
                     for (int i = 0; i < js.Count; i++)
                         if (js[i] != null) { it.BreakF[i] = js[i].breakForce; it.BreakT[i] = js[i].breakTorque; js[i].breakForce = js[i].breakTorque = float.PositiveInfinity; }
                 }
-                p.ReleaseAutoStruts();       // (they'd hold the old shape)
+                p.ReleaseAutoStruts();       // (rebuilt at the new shape)
+                it.Model = p.partTransform != null ? p.partTransform.Find("model") : null;
+                if (it.Model != null) { it.ModelPos = it.Model.localPosition; it.ModelRot = it.Model.localRotation; }
             }
             if (vessel == FlightGlobals.ActiveVessel) ScreenGlitch.Play(glitchSeconds, 0.7f, true);
         }
@@ -95,23 +102,40 @@ namespace FarFutureWeaponry
             if (stage == 2 && Time.time >= settleUntil) { Release(); stage = 3; Destroy(gameObject); }
         }
 
-        /// <summary>Each part jerked about on its own: random shoves and twists, a new one every few frames.</summary>
+        /// <summary>
+        /// Each part jerked about on its own: its model (not its physics) thrown to a new offset and twist every few
+        /// frames, and the whole craft shoved about a little.
+        /// </summary>
         void Shake()
         {
             float now = Time.time;
             foreach (Item it in items)
             {
                 Part p = it.P;
-                if (p == null || p.Rigidbody == null) continue;
+                if (p == null) continue;
                 if (now >= it.NextKick)
                 {
-                    it.NextKick = now + Random.Range(0.04f, 0.15f);
-                    it.Push = Random.onUnitSphere * Random.Range(10f, 40f) * it.S;
-                    it.Twist = Random.onUnitSphere * Random.Range(5f, 25f) * it.S;
+                    it.NextKick = now + Random.Range(0.05f, 0.2f);
+                    float r = Mathf.Max(0.3f, p.GetPartRendererBound().extents.magnitude);
+                    it.JitPosTo = Random.insideUnitSphere * Mathf.Min(0.6f, 0.25f * r) * it.S;
+                    it.JitRotTo = Random.insideUnitSphere * 45 * it.S;
+                    it.Push = Random.onUnitSphere * Random.Range(2f, 6f) * it.S;
                 }
-                p.Rigidbody.AddForce(it.Push, ForceMode.Acceleration);
-                p.Rigidbody.AddTorque(it.Twist, ForceMode.Acceleration);
+                it.JitPos = Vector3.Lerp(it.JitPos, it.JitPosTo, 0.5f);
+                it.JitRot = Vector3.Lerp(it.JitRot, it.JitRotTo, 0.5f);
+                if (it.Model != null)
+                {
+                    it.Model.localPosition = it.ModelPos + it.JitPos;
+                    it.Model.localRotation = Quaternion.Euler(it.JitRot) * it.ModelRot;
+                }
+                if (p.Rigidbody != null) p.Rigidbody.AddForce(it.Push, ForceMode.Acceleration);
             }
+        }
+
+        void Unshake()
+        {
+            foreach (Item it in items)
+                if (it.Model != null) { it.Model.localPosition = it.ModelPos; it.Model.localRotation = it.ModelRot; }
         }
 
         /// <summary>The end of the glitch: some parts fly off, the rest are bent into a new shape.</summary>
@@ -126,6 +150,7 @@ namespace FarFutureWeaponry
                 int i = Random.Range(0, candidates.Count);
                 leaving.Add(candidates[i]); candidates.RemoveAt(i);
             }
+            Unshake();
             Vector3 centre = vessel != null ? vessel.CoM : Vector3.zero;
             foreach (Item it in leaving)
             {
@@ -137,37 +162,119 @@ namespace FarFutureWeaponry
                 p.Rigidbody.AddForce((away + Random.insideUnitSphere * 0.7f).normalized * Random.Range(15f, 45f), ForceMode.VelocityChange);
                 p.Rigidbody.AddTorque(Random.onUnitSphere * Random.Range(2f, 6f), ForceMode.VelocityChange);
             }
-            foreach (Item it in candidates) Repose(it);
-            Log.Info($"K.R.A.K.E.N.: {leaving.Count} part(s) torn off, {candidates.Count} bent out of shape.");
+            int bent = Reshape(candidates);
+            Log.Info($"K.R.A.K.E.N.: {leaving.Count} part(s) torn off, {bent} bent out of shape.");
         }
 
-        /// <summary>Its joint's drive targets set to a new angle and place: the joint pulls it there and holds it.</summary>
-        void Repose(Item it)
+        /// <summary>
+        /// The parts still on moved straight to their new poses (top down from the root, each turned about where it's
+        /// attached and carried along by everything above it), then joined afresh where they are.
+        /// </summary>
+        int Reshape(List<Item> bend)
         {
-            PartJoint pj = it.P.attachJoint;
-            if (pj == null || pj.joints == null || pj.joints.Count == 0 || pj.Joint == null) return;
-            // Big nodes have several joints, each about its own anchor: one alone can take a new pose.
-            for (int i = pj.joints.Count - 1; i >= 1; i--) { if (pj.joints[i] != null) Destroy(pj.joints[i]); pj.joints.RemoveAt(i); }
-            ConfigurableJoint j = pj.Joint;
-            if (j.angularXMotion == ConfigurableJointMotion.Locked || j.xMotion == ConfigurableJointMotion.Locked)
+            var twist = new Dictionary<Part, Item>();
+            foreach (Item it in bend) if (it.P != null) twist[it.P] = it;
+            var touched = new HashSet<Vessel>();
+            foreach (Item it in bend) if (it.P != null && it.P.vessel != null) touched.Add(it.P.vessel);
+            int count = 0;
+            foreach (Vessel v in touched)
             {
-                // A rigid attachment can't move at all: free it within limits (the drives still hold it firm).
-                j.xMotion = j.yMotion = j.zMotion = ConfigurableJointMotion.Limited;
-                j.angularXMotion = j.angularYMotion = j.angularZMotion = ConfigurableJointMotion.Limited;
-                j.linearLimit = new SoftJointLimit { limit = 1 };
-                j.lowAngularXLimit = new SoftJointLimit { limit = -177 };
-                j.highAngularXLimit = new SoftJointLimit { limit = 177 };
-                j.angularYLimit = new SoftJointLimit { limit = 177 };
-                j.angularZLimit = new SoftJointLimit { limit = 177 };
+                if (v == null || v.rootPart == null) continue;
+                // Old poses, and the point each part turns about (its joint's anchor).
+                var order = new List<Part>();
+                var open = new Queue<Part>(); open.Enqueue(v.rootPart);
+                while (open.Count > 0) { Part p = open.Dequeue(); if (p == null) continue; order.Add(p); foreach (Part c in p.children) if (c != null && c.vessel == v) open.Enqueue(c); }
+                var oldPos = new Dictionary<Part, Vector3>(); var oldRot = new Dictionary<Part, Quaternion>();
+                var pivot = new Dictionary<Part, Vector3>();
+                var newPos = new Dictionary<Part, Vector3>(); var newRot = new Dictionary<Part, Quaternion>();
+                foreach (Part p in order)
+                {
+                    oldPos[p] = p.transform.position; oldRot[p] = p.transform.rotation;
+                    ConfigurableJoint j = p.attachJoint != null ? p.attachJoint.Joint : null;
+                    pivot[p] = j != null ? j.transform.TransformPoint(j.anchor) : p.transform.position;
+                }
+                Vector3 vel = v.rootPart.Rigidbody != null ? v.rootPart.Rigidbody.velocity : Vector3.zero;
+                foreach (Part p in order)
+                {
+                    Part up = p.parent;
+                    if (up == null || !newPos.ContainsKey(up)) { newPos[p] = oldPos[p]; newRot[p] = oldRot[p]; continue; }
+                    Quaternion carry = newRot[up] * Quaternion.Inverse(oldRot[up]);
+                    Vector3 pos = newPos[up] + carry * (oldPos[p] - oldPos[up]);
+                    Quaternion rot = carry * oldRot[p];
+                    Vector3 piv = newPos[up] + carry * (pivot[p] - oldPos[up]);
+                    if (twist.TryGetValue(p, out Item it) && !Docked(p))
+                    {
+                        float a = maxAngle * it.S, sh = maxShift * it.S;
+                        Quaternion t = Quaternion.Euler(Random.Range(-a, a), Random.Range(-a, a), Random.Range(-a, a));
+                        pos = piv + t * (pos - piv) + new Vector3(Random.Range(-sh, sh), Random.Range(-sh, sh), Random.Range(-sh, sh));
+                        rot = t * rot;
+                        count++;
+                    }
+                    newPos[p] = pos; newRot[p] = rot;
+                }
+                // Move them (in order, so each lands where it should whatever its transform parent did).
+                foreach (Part p in order)
+                {
+                    p.transform.SetPositionAndRotation(newPos[p], newRot[p]);
+                    if (p.Rigidbody != null)
+                    {
+                        p.Rigidbody.position = newPos[p]; p.Rigidbody.rotation = newRot[p];
+                        p.Rigidbody.velocity = vel; p.Rigidbody.angularVelocity = Vector3.zero;
+                    }
+                }
+                Physics.SyncTransforms();
+                Rejoin(v, order);
             }
-            float a = maxAngle * it.S, s = maxShift * it.S;
-            j.targetRotation = Quaternion.Euler(Random.Range(-a, a), Random.Range(-a, a), Random.Range(-a, a));
-            j.targetPosition = new Vector3(Random.Range(-s, s), Random.Range(-s, s), Random.Range(-s, s));
+            return count;
         }
 
-        /// <summary>Settled: breakable again, and the new shape kept in the craft's part positions.</summary>
+        static bool Docked(Part p) =>
+            p.FindModuleImplementing<ModuleDockingNode>() != null || (p.parent != null && p.parent.FindModuleImplementing<ModuleDockingNode>() != null);
+
+        /// <summary>
+        /// Fresh joints at the parts' present poses: KSP's attach joints rebuilt (unbreakable for now), autostruts
+        /// rebuilt, and any other joint between the craft's parts (another mod's) re-anchored where it is.
+        /// </summary>
+        void Rejoin(Vessel v, List<Part> order)
+        {
+            var own = new HashSet<Joint>();
+            foreach (Part p in order)
+            {
+                if (p == null || p.parent == null || p.attachJoint == null) continue;
+                if (Docked(p)) { foreach (ConfigurableJoint j in p.attachJoint.joints) if (j != null) own.Add(j); continue; }
+                PartJoint old = p.attachJoint;
+                foreach (ConfigurableJoint j in old.joints) if (j != null) DestroyImmediate(j);     // (no break event: not a decoupling)
+                DestroyImmediate(old);
+                p.attachJoint = null;
+                p.CreateAttachJoint(p.attachMode);
+                if (p.attachJoint == null) continue;
+                foreach (ConfigurableJoint j in p.attachJoint.joints)
+                    if (j != null) { j.breakForce = j.breakTorque = float.PositiveInfinity; own.Add(j); }
+            }
+            foreach (Part p in order) if (p != null && p.attachJoint != null) foreach (ConfigurableJoint j in p.attachJoint.joints) if (j != null) own.Add(j);
+            // Everything else joining two of the craft's parts: anchored again where it is now.
+            var parts = new HashSet<Rigidbody>();
+            foreach (Part p in order) if (p != null && p.Rigidbody != null) parts.Add(p.Rigidbody);
+            foreach (Part p in order)
+            {
+                if (p == null) continue;
+                foreach (Joint j in p.GetComponents<Joint>())
+                {
+                    if (j == null || own.Contains(j) || j.connectedBody == null || !parts.Contains(j.connectedBody)) continue;
+                    Rigidbody other = j.connectedBody;
+                    if (!j.autoConfigureConnectedAnchor) j.connectedAnchor = other.transform.InverseTransformPoint(j.transform.TransformPoint(j.anchor));
+                    j.connectedBody = null; j.connectedBody = other;      // (re-captures its starting pose)
+                    if (j is ConfigurableJoint cj) { cj.targetRotation = Quaternion.identity; cj.targetPosition = Vector3.zero; }
+                }
+            }
+            v.CycleAllAutoStrut();
+            GameEvents.onVesselWasModified.Fire(v);      // (joint mods such as KJR rebuild theirs)
+        }
+
+        /// <summary>Settled: breakable again (KSP's own break forces for the new joints), and the new shape kept in the craft's part positions.</summary>
         void Release()
         {
+            Unshake();
             var vessels = new HashSet<Vessel>();
             foreach (Item it in items)
             {
@@ -175,10 +282,15 @@ namespace FarFutureWeaponry
                 invincible.Remove(p);
                 if (p == null) continue;
                 p.crashTolerance = it.Crash;
-                var js = p.attachJoint != null ? p.attachJoint.joints : null;
-                if (js != null && it.BreakF != null)
-                    for (int i = 0; i < js.Count && i < it.BreakF.Length; i++)
-                        if (js[i] != null) { js[i].breakForce = it.BreakF[i]; js[i].breakTorque = it.BreakT[i]; }
+                if (stage >= 2 && p.attachJoint != null && !Docked(p))
+                    p.attachJoint.SetUnbreakable(CheatOptions.UnbreakableJoints, p.rigidAttachment);    // (stage 2: rebuilt joints, nothing re-posed by drive targets)
+                else
+                {
+                    var js = p.attachJoint != null ? p.attachJoint.joints : null;
+                    if (js != null && it.BreakF != null)
+                        for (int i = 0; i < js.Count && i < it.BreakF.Length; i++)
+                            if (js[i] != null) { js[i].breakForce = it.BreakF[i]; js[i].breakTorque = it.BreakT[i]; }
+                }
                 if (p.vessel != null) vessels.Add(p.vessel);
             }
             foreach (Vessel v in vessels)

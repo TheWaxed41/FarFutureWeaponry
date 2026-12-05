@@ -117,7 +117,7 @@ namespace FarFutureWeaponry
     {
         [KSPField] public string color = "255, 255, 255, 255";
         [KSPField] public float width = 1;
-        [KSPField] public float fade = 3;
+        [KSPField] public float fade = 1.5f;
         [KSPField] public float spacing = 5;
         [KSPField] public float flicker = 0;
         [KSPField] public float crackle = 0;

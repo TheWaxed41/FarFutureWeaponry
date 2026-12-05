@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.23.0
+
+Fixes and changes from the first in-game test of the second round.
+
+- **Living Flesh Missile**: now a plain missile, BDArmory Lite's AMRAAM (model, mass and motor), skinned in flesh,
+  so it can launch from the ground. Much less damage: a small blast (1.5 kg), less drag from the growths (at most
+  about 3 kN a part at 25 kPa), and fewer choked engines (30%), seized control surfaces (30%) and leaks (25%).
+  The growths are more varied (lumps in many shapes, clusters, cords along the hull, longer and shorter
+  tentacles), each lump and tentacle pulses to its own heartbeat, a few blinking eyes appear that follow the
+  camera, and the tentacles stream out behind in the airflow and against the craft's acceleration (hanging down
+  at rest).
+- **K.R.A.K.E.N.**: the 3 s glitch is now visible (each part's model jerks and spins on its own; the old forces
+  were held still by autostruts and rigid attachment). The new shape is made by moving the parts there and then
+  building fresh joints where they are, so nothing strains back and they stay locked together; autostruts are
+  rebuilt and joint-reinforcement mods are told the craft changed.
+- **B.U.T.T.O.N.**: the warning is a small translucent black box at the bottom right, next to the Kerbal
+  portraits; the count flares brighter on each beep instead of blinking out. Parts go twice as fast (0.075 s per
+  link), each with a firecracker bang: a bright flash, sparks, a crack and a little smoke.
+- **Tractor Beam**: no more muzzle flash, bullet-hit sparks or hit sounds.
+- Missile and bomb trails fade about twice as fast.
+
 ## 0.22.0
 
 - **Living Flesh Missile** (new, consciousness-tracked): the Telemetry Leech's body grown over in wet red flesh,
