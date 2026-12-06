@@ -5,7 +5,8 @@ namespace FarFutureWeaponry
 {
     /// <summary>
     /// Electric sparks crackling along a barrel while its BDArmory weapon charges (ChargeTime), building up to the
-    /// shot, with a flickering light and a charge-up sound made in code that lasts the whole charge (BDArmory plays
+    /// shot: they start on a cylinder of <see cref="radius"/> round the barrel's axis (just outside its surface, so the
+    /// gun's own geometry doesn't hide them) over <see cref="barrelLength"/> behind the transform, and fly outwards; with a flickering light and a charge-up sound made in code that lasts the whole charge (BDArmory plays
     /// its charge clip once, so a short clip goes quiet partway through; give the weapon a silent chargeSoundPath).
     /// Reads the weapon's charging state; adds nothing to the weapon itself.
     /// </summary>
@@ -15,7 +16,7 @@ namespace FarFutureWeaponry
         [KSPField] public string color = "110, 170, 255, 255";
         [KSPField] public float rate = 160;            // sparks per second just before the shot
         [KSPField] public float barrelLength = 1.5f;   // m behind the transform the sparks spread along
-        [KSPField] public float radius = 0.15f;        // m round the barrel's axis
+        [KSPField] public float radius = 0.15f;        // m round the barrel's axis: just outside the barrel
         [KSPField] public float sparkSpeed = 5;
         [KSPField] public float sparkLife = 0.22f;
         [KSPField] public float sparkSize = 0.04f;
@@ -63,11 +64,7 @@ namespace FarFutureWeaponry
             main.simulationSpace = ParticleSystemSimulationSpace.Local;
             main.maxParticles = 400;
             var shape = sparks.shape;
-            shape.enabled = true;
-            shape.shapeType = ParticleSystemShapeType.Box;
-            shape.position = new Vector3(0, 0, -barrelLength * 0.5f);
-            shape.scale = new Vector3(radius * 2, radius * 2, barrelLength);
-            shape.randomDirectionAmount = 1;
+            shape.enabled = false;                 // (emitted by hand: see Emit)
             var fade = sparks.colorOverLifetime;
             fade.enabled = true;
             var g = new Gradient();
@@ -125,6 +122,21 @@ namespace FarFutureWeaponry
 
         bool active;
         int logged;
+        float owed;
+
+        /// <summary>Sparks off the barrel's surface: a random point on the cylinder, flying outwards and a little along.</summary>
+        void Emit(int n)
+        {
+            var ep = new ParticleSystem.EmitParams();
+            for (int i = 0; i < n; i++)
+            {
+                float a = Random.value * Mathf.PI * 2;
+                Vector3 radial = new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0);
+                ep.position = radial * radius + new Vector3(0, 0, -Random.value * barrelLength);
+                ep.velocity = (radial + Random.insideUnitSphere * 0.6f).normalized * sparkSpeed * Random.Range(0.3f, 1f);
+                sparks.Emit(ep, 1);
+            }
+        }
 
         void Update()
         {
@@ -157,8 +169,9 @@ namespace FarFutureWeaponry
                 }
             }
             float level = active ? FxCurves.ChargeSparks(now - chargeStart, chargeTime) : 0;
-            var emission = sparks.emission;
-            emission.rateOverTime = rate * level;
+            owed = active ? owed + rate * level * Time.deltaTime : 0;
+            int n = Mathf.Min(50, (int)owed);
+            if (n > 0) { owed -= n; Emit(n); }
             glow.enabled = active && level > 0;     // (an idle light at intensity 0 still costs in culling)
             glow.intensity = active ? lightIntensity * level * Random.Range(0.4f, 1.2f) : 0;
         }

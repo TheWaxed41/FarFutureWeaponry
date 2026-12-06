@@ -1,48 +1,42 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace FarFutureWeaponry
 {
     /// <summary>
     /// See-through glass in the part list icons. KSP makes each part's icon by swapping every material for one of its
-    /// "ScreenSpaceMask" icon shaders (PartLoader.SetPartIconMaterials), and only "KSP/Bumped Specular (Transparent)"
-    /// gets a transparent one: our glass (KSP/Alpha/Translucent*) came out opaque. Once at the main menu, every FFW
-    /// part's icon material whose part material (matched by name) is translucent gets the transparent icon shader, with
-    /// the part material's colour and alpha.
+    /// "ScreenSpaceMask" icon shaders (PartLoader.SetPartIconMaterials), and our glass (KSP/Alpha/Translucent*) gets an
+    /// opaque one. Giving it the transparent icon shader didn't work (0.32.0): the editor rewrites every icon
+    /// material's colour, alpha included, when it tints the icons (EditorPartIcon.SetPartColor), so the glass flipped
+    /// between solid and black. So once at the main menu, the glass is left out of FFW parts' icons: each icon renderer
+    /// whose materials are all glass (matched by name with the part's translucent materials) is switched off, and
+    /// what's inside shows. Icons are cloned from the icon prefab, so the change carries over.
     /// </summary>
     internal static class IconGlass
     {
-        const string IconShader = "KSP/ScreenSpaceMaskBumpedSpecular(Transparent)";
-        static readonly int ColorId = Shader.PropertyToID("_Color"), BumpId = Shader.PropertyToID("_BumpMap");
-
         public static void Fix()
         {
-            Shader icon = Shader.Find(IconShader);
-            if (icon == null) { Log.Warn($"No {IconShader} shader: glass stays opaque in part icons."); return; }
-            int fixedCount = 0;
+            int hidden = 0;
+            var glass = new HashSet<string>();
             foreach (AvailablePart ap in PartLoader.LoadedPartsList)
             {
                 if (ap?.partPrefab == null || ap.iconPrefab == null || ap.partUrl == null || !ap.partUrl.StartsWith("FarFutureWeaponry/")) continue;
+                glass.Clear();
                 foreach (Renderer pr in ap.partPrefab.GetComponentsInChildren<Renderer>(true))
                     foreach (Material pm in pr.sharedMaterials)
-                    {
-                        if (pm == null || pm.shader == null || !pm.shader.name.Contains("Alpha/Translucent")) continue;
-                        foreach (Renderer ir in ap.iconPrefab.GetComponentsInChildren<Renderer>(true))
-                        {
-                            Material[] ms = ir.sharedMaterials;
-                            bool changed = false;
-                            for (int i = 0; i < ms.Length; i++)
-                            {
-                                if (ms[i] == null || ms[i].name != pm.name || ms[i].shader == icon) continue;
-                                ms[i].shader = icon;
-                                if (pm.HasProperty(ColorId)) ms[i].SetColor(ColorId, pm.GetColor(ColorId));
-                                if (ms[i].HasProperty(BumpId) && ms[i].GetTexture(BumpId) == null) ms[i].SetTexture(BumpId, Texture2D.normalTexture);
-                                changed = true; fixedCount++;
-                            }
-                            if (changed) ir.sharedMaterials = ms;
-                        }
-                    }
+                        if (pm != null && pm.shader != null && pm.shader.name.Contains("Alpha/Translucent")) glass.Add(pm.name);
+                if (glass.Count == 0) continue;
+                foreach (Renderer ir in ap.iconPrefab.GetComponentsInChildren<Renderer>(true))
+                {
+                    Material[] ms = ir.sharedMaterials;
+                    bool all = ms.Length > 0;
+                    foreach (Material m in ms) if (m == null || !glass.Contains(m.name)) { all = false; break; }
+                    if (!all || !ir.enabled) continue;
+                    ir.enabled = false;
+                    hidden++;
+                }
             }
-            if (fixedCount > 0) Log.Info($"Part icons: {fixedCount} glass material(s) made see-through.");
+            if (hidden > 0) Log.Info($"Part icons: {hidden} glass renderer(s) left out (see-through).");
         }
     }
 }

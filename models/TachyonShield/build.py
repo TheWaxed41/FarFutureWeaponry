@@ -1,7 +1,7 @@
 """Tachyon Shield, the "Tachyon-B-Gone": a cheap and slightly tacky consumer canister lying along the hull on a low
 grey saddle. All in greys: a mid-grey body, two darker grey end caps with knobs, and a sunken window band round its
 middle where a glowing green coil ("coil", lit by ModuleFFWStateGlow) is wound on a dark grey core, packed between two
-dark flanges (the coil sits on the core and butts against the flanges: nothing floats). A light grey sticker wrapped
+dark flanges (the coil sits on the core; its ends run smoothly into the flanges: nothing floats, no cut ends). A light grey sticker wrapped
 round one side (+X), across the window band, reads TACHYON / B-GONE in big dark letters.
 
 Run with tools/model.py TachyonShield. Writes model.mu, TachyonShield.png (+_NRM, _Emissive).
@@ -163,12 +163,29 @@ def saddle(b):
 
 def coil():
     """The coil (frame: origin on the axis at the canister's middle; the axis along +Y): a helix whose wire sits on the
-    core (inner radius COIL_R - COIL_T just inside CORE_R) and whose ends butt into the flanges."""
+    core (inner radius COIL_R - COIL_T just inside CORE_R). At each end the last part of the helix steepens and runs
+    smoothly into the flange's face and on through it, so its capped end lies hidden inside the canister's body (past
+    the flange and the band's wall, under the body's shell): no cut end shows anywhere."""
     b = mulib.Builder()
-    half = FLANGE_Y0 - COIL_T + 0.002
+    half = FLANGE_Y0 - COIL_T + 0.002          # the helix proper: y from -half to +half
+    turn = 2 * math.pi * COIL_TURNS
+    dy = 2 * half / turn                       # (y per radian along the helix)
+    da, y_end = 0.45 * math.pi, WIN_Y + 0.017   # the run-in at each end: angle swept, end's |y| (inside the body)
+    m = 9
+    def run(u):
+        """(angle past the helix's end, y past it) at u in 0-1: the helix's slope at u = 0, steepening to the end."""
+        return da * u, dy * da * u + (y_end - half - dy * da) * u * u
     n = int(COIL_TURNS * 20)
-    pts = [Vector((COIL_R * math.cos(2 * math.pi * COIL_TURNS * k / n), -half + 2 * half * k / n,
-                   COIL_R * math.sin(2 * math.pi * COIL_TURNS * k / n))) for k in range(n + 1)]
+    pts = []
+    for i in range(m, 0, -1):                  # (the -Y run-in, from its buried end)
+        a, y = run(i / m)
+        pts.append(Vector((COIL_R * math.cos(-a), -half - y, COIL_R * math.sin(-a))))
+    for k in range(n + 1):
+        a = turn * k / n
+        pts.append(Vector((COIL_R * math.cos(a), -half + 2 * half * k / n, COIL_R * math.sin(a))))
+    for i in range(1, m + 1):                  # (the +Y run-in)
+        a, y = run(i / m)
+        pts.append(Vector((COIL_R * math.cos(turn + a), half + y, COIL_R * math.sin(turn + a))))
     mulib.tube(b, pts, COIL_T, sw('coil'), sides=8)
     return b
 

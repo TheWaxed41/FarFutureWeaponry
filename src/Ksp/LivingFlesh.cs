@@ -471,7 +471,7 @@ namespace FarFutureWeaponry
         internal static Material eyeMaterial;
         internal static Mesh[] blobs;
         internal static Mesh segment;
-        internal static Mesh eyeball, lid;
+        internal static Mesh eyeball, lid, knuckle;
         static readonly int EmissiveId = Shader.PropertyToID("_EmissiveColor");
         static readonly Color Glow = new Color(0.4f, 0.03f, 0.05f, 1);
 
@@ -490,7 +490,7 @@ namespace FarFutureWeaponry
         }
         sealed class Giant
         {
-            public Transform[] Joints, Segs; public Renderer[] Rs; public float[] Len; public float Radius;
+            public Transform[] Joints, Segs, Knuckles; public Renderer[] Rs, KRs; public float[] Len; public float Radius;
             public Quaternion Root; public float Phase, Speed, Swing, Coil, NextLash, LashStart = -100, LashSign = 1, Swallow;
         }
         readonly List<Giant> giants = new List<Giant>();
@@ -705,7 +705,8 @@ namespace FarFutureWeaponry
             float r = Mathf.Clamp(length * 0.035f, 0.12f, 1.6f);
             var g = new Giant
             {
-                Joints = new Transform[n], Segs = new Transform[n], Rs = new Renderer[n], Len = new float[n], Radius = r, Root = rot,
+                Joints = new Transform[n], Segs = new Transform[n], Rs = new Renderer[n], Knuckles = new Transform[n + 1], KRs = new Renderer[n + 1],
+                Len = new float[n], Radius = r, Root = rot,
                 Phase = Range(rng, 0, 6.3f), Speed = Range(rng, 0.7f, 1.1f), Swing = Range(rng, 5, 8), Coil = Range(rng, 0.25f, 0.45f),
                 NextLash = Time.time + Range(rng, 3, 9), Swallow = Range(rng, 0, 1)
             };
@@ -724,8 +725,12 @@ namespace FarFutureWeaponry
                 g.Joints[i] = j;
                 g.Segs[i] = Piece("giant seg", segment, j).transform;
                 g.Rs[i] = g.Segs[i].GetComponent<Renderer>();
+                // A ball at each joint closing the segment before it (no gaps on the outside of a bend, no open end
+                // to see into while it grows), and one at the tip.
+                if (i > 0) { g.Knuckles[i] = Piece("giant knuckle", knuckle, j).transform; g.KRs[i] = g.Knuckles[i].GetComponent<Renderer>(); }
                 parent = j;
             }
+            g.Knuckles[n] = Piece("giant tip", knuckle, g.Joints[n - 1]).transform; g.KRs[n] = g.Knuckles[n].GetComponent<Renderer>();
             giants.Add(g);
             Area += r * length * 0.3f;
         }
@@ -768,13 +773,17 @@ namespace FarFutureWeaponry
                 float sw = i - swallow;
                 float bulge = Mathf.Exp(-sw * sw / 2);
                 float taper = Mathf.Lerp(1, 0.12f, u) * (1 + 0.45f * bulge) * Mathf.Sqrt(vis);
-                gt.Segs[i].localScale = new Vector3(gt.Radius * taper * 2, Mathf.Max(0.001f, gt.Len[i] * vis), gt.Radius * taper * 2);
-                if (gt.Rs[i] != null)
-                {
-                    float glow = 0.3f + 0.35f * Mathf.Max(0, Mathf.Sin(t * 2.2f - i * 0.5f + gt.Phase)) + 1.2f * bulge;
-                    gt.Rs[i].enabled = vis > 0.001f;
-                    mpb.SetColor(EmissiveId, Glow * glow); gt.Rs[i].SetPropertyBlock(mpb);
-                }
+                float width = gt.Radius * taper * 2;
+                gt.Segs[i].localScale = new Vector3(width, Mathf.Max(0.001f, gt.Len[i] * vis), width);
+                // the ball that closes this segment's far end: the next joint's, or the tip
+                Transform k = gt.Knuckles[i + 1];
+                if (i == n - 1 && k != null) k.localPosition = new Vector3(0, gt.Len[i] * vis, 0);
+                if (k != null) k.localScale = Vector3.one * Mathf.Max(0.001f, width * (i == n - 1 ? 0.9f : 1));
+                float glow = 0.3f + 0.35f * Mathf.Max(0, Mathf.Sin(t * 2.2f - i * 0.5f + gt.Phase)) + 1.2f * bulge;
+                mpb.SetColor(EmissiveId, Glow * glow);
+                if (gt.Rs[i] != null) { gt.Rs[i].enabled = vis > 0.001f; gt.Rs[i].SetPropertyBlock(mpb); }
+                Renderer kr = gt.KRs[i + 1];
+                if (kr != null) { kr.enabled = vis > 0.001f; kr.SetPropertyBlock(mpb); }
             }
         }
 
@@ -909,6 +918,7 @@ namespace FarFutureWeaponry
             if (segment == null) segment = SegmentMesh();
             if (eyeball == null) eyeball = Ball(16, 12, 1, out _);
             if (lid == null) lid = Ball(16, 6, 0.5f, out _);
+            if (knuckle == null) knuckle = Ball(12, 8, 1, out _);
         }
 
         /// <summary>

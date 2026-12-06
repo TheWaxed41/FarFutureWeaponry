@@ -107,14 +107,15 @@ def base():
 
 
 def cables(b):
-    """Three thick cables from plugs on the base's sides, curving down onto the hull and away."""
+    """Three thick cables from plugs on the base's sides: out sideways, then bending down to the hull the part sits on,
+    the ends going straight down a little below z = 0 (as if plugged into the hull)."""
     for k in range(3):
         a = math.radians(90 + 120 * k)
         out = Vector((math.cos(a), math.sin(a), 0)); side = Vector((-math.sin(a), math.cos(a), 0))
         p0 = out * (BASE_R - 0.002) + Vector((0, 0, 0.052))
         box(b, p0 + out * 0.01, (0.03, 0.04, 0.04), sw('plug'), (out, side, Vector((0, 0, 1))))
-        pts = mulib.bezier(p0 + out * 0.02, p0 + out * 0.1, out * 0.2 + side * 0.03 + Vector((0, 0, 0.02)),
-                           out * 0.32 + side * 0.07 + Vector((0, 0, 0.02)), 10)
+        end = out * 0.245 + side * 0.035 + Vector((0, 0, -0.035))
+        pts = mulib.bezier(p0 + out * 0.02, p0 + out * 0.085, end + Vector((0, 0, 0.075)), end, 12)
         mulib.tube(b, pts, 0.019, sw('cable'), sides=10)
 
 

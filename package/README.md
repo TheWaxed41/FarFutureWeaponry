@@ -1,4 +1,4 @@
-# Far Future Weaponry 0.32.0
+# Far Future Weaponry 0.33.0
 
 Experimental weapons for Kerbal Space Program 1.12, built on BDArmory. Works with **BDArmory Lite** and **BDArmory**.
 
@@ -36,12 +36,12 @@ All of them are in the Utility category and in BDArmory's own part filter.
 The guns' looks (their glows come up while they fire):
 - **Antimatter-ial Rifle**: a caged antimatter cell (after Far Future Technologies' antimatter tanks: a dark tank in a braced silver cage, foil patches, a magenta window band and status lights, lit while it holds any antimatter and flickering if its power fails) behind a chunky breech, and a long barrel through four accelerator collars that flash with each shot, ending in a muzzle brake; a scope on top. The **Containment Trap** is the same cell, a little bigger, on a cradle.
 - **Neutron Gun**: a linac gun in clinical white: an electron-gun housing, a klystron feeding a waveguide, and a stack of ten accelerating cavities whose windows and beam port glow blue.
-- **Gauss Cannon**: twin rails with a glowing gap that builds up blue as it charges; bare, or in a smooth fairing (part variants). The **turret** is the same cannon in a pair of gyro rings.
+- **Gauss Cannon**: a breech with a bank of navy capacitor cans and copper bus bars, and two copper rails in windowed covers whose gap builds up blue as it charges; bare, or in a faceted fairing (part variants). The **turret** is the same cannon in a pair of gyro rings on an armoured base.
 - **Point-Defense Laser Array**: a box of 20 magenta emitters (5 x 4), taped together, on a swivel and hinge, with 20 steady beams.
 - **Tractor Beam**: a yellow emitter dish on a yoke, three prongs holding a pale blue lens.
 - **Heavy Laser Cannon**: after the Exodus laser on Star Citizen's Idris-K: a long stepped charcoal housing on side trunnions, with glowing orange capacitor slots, vents and emitter.
 - **Tachyon Gun**: a chronometer rifle: a long octagonal gunmetal shroud with brass bands and rails, green emitter slots and a green crystal at the muzzle, and a chronometer dial on the receiver whose hands race while it fires.
-- **Gravitolium Repulsor Beam**: a caged tiny black hole behind a pair of curved horns.
+- **Gravitolium Repulsor Beam**: a tiny black hole in a faceted containment cage with field coils, a receiver with capacitor cans behind it, and a pair of segmented, collared horns in front.
 
 ### Missiles
 
@@ -80,12 +80,12 @@ Drop them like any BDArmory bomb.
 | Part | What it does |
 |---|---|
 | **Tachyon-B-Gone** | A grey canister round a green coil that glows while it's on. While it's on, the craft is immune to tachyon weapons (Tachyon Bomb, Tachyon Gun, Chronos Rust-Dart). |
-| **Cloaking Device** | BDArmory Extended's cloaking device (an inline 1.25 m part; it also fits on a surface): its panels glow and its rings spin while it's on. Light ripples over the craft and each part vanishes as the ripple reaches it; engine plumes vanish at once. A faint blue outline is all that's left. Fools optical, infrared and anti-radiation tracking. 10 EC/s. |
+| **Cloaking Device** | BDArmory Extended's cloaking device (an inline 1.25 m part; it also fits on a surface): its panels glow and its rings spin, brighter and faster while it's on. Light ripples over the craft and each part vanishes as the ripple reaches it; engine plumes vanish at once. A faint blue outline is all that's left. Fools optical, infrared and anti-radiation tracking. 10 EC/s. |
 | **Force Field Generator** | A ribbed grey generator (after the old radial repulsorlift) with a bowl of glowing blue field liquid and a turning crystal. A shimmer, then a steady electric-blue outline. Blocks incoming damage, each hit flashing blue, paid for in ElectricCharge (2 EC per point of damage). Collapses when the charge runs out. Tachyon weapons and phase-shifted missiles get through. |
 | **Hologram Generator** | Press its button: six glitchy, semi-transparent copies of the craft (its own colours, tinted a little blue) fly round it for 30 s. Optical tracking likely follows one of them. They stay visible while you're cloaked. 1500 EC, 60 s recharge. |
 | **Signal Scrambler** | Craft within 5 km lose radar and CommNet for 20 s, and remotely flown ones can't be controlled. Hides you from CommNet tracking. Your screen and interface glitch. 2000 EC, 60 s recharge. |
 | **CommNet Manager** | Shows the craft's CommNet link and its strength, and switches CommNet on and off (PAW or action group). Off, the craft drops off CommNet: it can't be CommNet-tracked, transmit science, or be flown without Kerbals aboard. |
-| **Alcubierre Micro-Hop Drive** | A twelve-sided gravimetric generator (after Blueshift's) with violet coil bays and a warp ring that spins up as it charges. Jumps the craft 500 m along its way, with space imploding where it left and arrived, and breaks every lock on it. 5000 EC, 45 s recharge. |
+| **Alcubierre Micro-Hop Drive** | A twelve-sided gravimetric generator (after Blueshift's) with electric-blue coil bays and a warp ring that spins up as it charges. Jumps the craft 500 m along its way, with space imploding where it left and arrived, and breaks every lock on it. 5000 EC, 45 s recharge. |
 
 ### Sensors
 

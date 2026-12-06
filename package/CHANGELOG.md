@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.33.0
+
+- **More detailed models:**
+  - **Gauss Cannon**: a capacitor bank with copper bus bars on the breech, copper rails in windowed covers (the
+    charging glow shows through from every side), clamp bands, a squared muzzle block; a faceted fairing for the
+    Hidden variant.
+  - **Gauss Cannon Turret**: the new cannon in faceted gyro rings on an armoured base with a vented drum.
+  - **Gravitolium Repulsor Beam**: a faceted containment cage with field coils round the black hole, a receiver with
+    capacitor cans and power conduits, and segmented horns with coil collars. It is about 0.4 m longer at the back.
+- **Gauss charge sparks** now start just outside the rails and fly outwards. They spawned inside the gun, so the gun
+  itself hid them from many angles (the turret showed them only when aimed some ways).
+- **Alcubierre Micro-Hop Drive**: electric blue instead of violet; no more flickering where the clamp tips' end caps
+  met the clamps.
+- **Tachyon-B-Gone**: the coil's ends run smoothly into the end caps (they were cut off).
+- **B.U.T.T.O.N.**: no more flickering along the glass cover's rim.
+- **Consciousness Field Sensor**: its cables curve down into the hull.
+- **Cloaking Device**: its panels glow and its rings turn all the time again, as on BDArmory Extended's part, brighter
+  and faster while it's on.
+- **Living Flesh**: the giant tendrils have a ball at each joint and a rounded tip: no gaps on the outside of a bend,
+  and no open ends to see into while they grow.
+- **Part icons**: glass is left out of the icons (the brain, the button and so on show through). The see-through
+  shader of 0.32.0 flickered between solid and black, because the editor resets the icons' colours.
+
 ## 0.32.0
 
 - **New and reworked models:**

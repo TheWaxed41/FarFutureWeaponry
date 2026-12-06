@@ -1,8 +1,8 @@
 """Alcubierre Micro-Hop Drive, after Blueshift's gravimetric displacement generators: a squat twelve-sided generator
 standing on a chamfered base flange. Charcoal and mid-grey panels: three recessed bays round the sides show a stack of
-violet coil units on a metal spindle; between them, louvred vent panels and armour plates with pipe runs. On top, a
-toothed coil crown: an outer rim with gear teeth round it, a ring of tilted turbine-like blades over a glowing violet
-floor, and a central hub. A slim violet warp ring circles the body at mid-height, held by three static C-clamps on
+electric blue coil units on a metal spindle; between them, louvred vent panels and armour plates with pipe runs. On top, a
+toothed coil crown: an outer rim with gear teeth round it, a ring of tilted turbine-like blades over a glowing electric blue
+floor, and a central hub. A slim electric blue warp ring circles the body at mid-height, held by three static C-clamps on
 short pylons; the ring spins through the clamps' open jaws without touching them.
 
 Run with tools/model.py HopDrive. Writes model.mu, HopDrive.png (+_NRM, _Emissive).
@@ -49,16 +49,17 @@ HUB = (0.115, 0.56)                     # hub: apothem, top
 RING_Z = 0.27                           # the warp ring's centre height
 RING_R = (0.335, 0.375, 0.018)          # inner, outer radius, half-height
 CLAMP_GAP = 0.012                       # clearance round the ring in the clamps
+ACC_P = 0.003                           # the clamp jaws' accent caps stand this proud of the grey
 SEG = 48
 SW = {'charcoal': 0, 'mid': 1, 'light': 2, 'dark': 3, 'metal': 4, 'ring': 5, 'core': 6, 'blade': 7,
       'vent': 8, 'bolt': 9, 'accent': 10, 'pipe': 11, 'node': 12}
 COLS = {'charcoal': ((0.17, 0.175, 0.19), 0.35), 'mid': ((0.36, 0.37, 0.39), 0.4), 'light': ((0.47, 0.48, 0.5), 0.4),
-        'dark': ((0.07, 0.07, 0.08), 0.3), 'metal': ((0.55, 0.56, 0.58), 0.65), 'ring': ((0.62, 0.45, 0.92), 0.8),
-        'core': ((0.62, 0.45, 0.9), 0.7), 'blade': ((0.21, 0.21, 0.23), 0.5), 'vent': ((0.05, 0.05, 0.06), 0.25),
-        'bolt': ((0.6, 0.6, 0.62), 0.6), 'accent': ((0.34, 0.22, 0.52), 0.5), 'pipe': ((0.28, 0.29, 0.31), 0.55),
+        'dark': ((0.07, 0.07, 0.08), 0.3), 'metal': ((0.55, 0.56, 0.58), 0.65), 'ring': ((0.3, 0.6, 1.0), 0.8),
+        'core': ((0.3, 0.58, 0.95), 0.7), 'blade': ((0.21, 0.21, 0.23), 0.5), 'vent': ((0.05, 0.05, 0.06), 0.25),
+        'bolt': ((0.6, 0.6, 0.62), 0.6), 'accent': ((0.17, 0.3, 0.48), 0.5), 'pipe': ((0.28, 0.29, 0.31), 0.55),
         'node': ((0.13, 0.13, 0.15), 0.5)}
 GLOWS = ('ring', 'core')
-GLOW = np.array([170, 90, 255]) / 255
+GLOW = np.array([60, 150, 255]) / 255           # electric blue
 Z = Vector((0, 0, 1))
 
 
@@ -211,9 +212,9 @@ def side_details(b):
         tube(b, pts, 0.011, sw('pipe'), sides=6, caps=True)
         for bz in (0.17, 0.34):
             box(b, P(k, x, bz, -0.012), (0.034, 0.024, 0.02), sw('charcoal'), (t, n, Z))
-    # A violet accent band on the collar above each bay.
+    # A steel-blue accent band on the collar above each bay (half sunk into it: no shared planes).
     for k in BAYS:
-        box(b, P(k, 0, 0.42, -0.017, COLLAR[0]), (0.1, 0.006, 0.022), sw('accent'), (ft(k), fn(k), Z))
+        box(b, P(k, 0, 0.42, -0.003, COLLAR[0]), (0.1, 0.012, 0.022), sw('accent'), (ft(k), fn(k), Z))
 
 
 def crown(b, g):
@@ -273,11 +274,15 @@ def clamps(b):
         a0 = APO - 0.01
         box(b, n * ((a0 + web_o - 0.02) / 2) + Z * RING_Z, (0.06, web_o - 0.02 - a0, 0.06), sw('charcoal'), (t, n, Z))
         box(b, n * (APO + 0.004) + Z * RING_Z, (0.1, 0.012, 0.12), sw('mid'), (t, n, Z))       # (its foot plate)
-        box(b, n * (web_o - 0.012) + Z * RING_Z, (0.07, 0.024, jz1 - (2 * RING_Z - jz1)), sw('mid'), (t, n, Z))
+        # (the web 2 mm narrower and shorter than the jaws, the jaws starting 2 mm into it: no shared planes)
+        box(b, n * (web_o - 0.012) + Z * RING_Z, (0.066, 0.024, jz1 - (2 * RING_Z - jz1) - 0.004), sw('mid'), (t, n, Z))
         for s in (-1, 1):
             zc = RING_Z + s * (jz0 + jz1 - 2 * RING_Z) / 2
-            box(b, n * ((web_o - 0.024 + jaw_o) / 2) + Z * zc, (0.07, jaw_o - web_o + 0.024, jz1 - jz0), sw('mid'), (t, n, Z))
-            box(b, n * (jaw_o - 0.012) + Z * (zc - s * 0.004), (0.074, 0.024, jz1 - jz0 + 0.008), sw('accent'), (t, n, Z))
+            box(b, n * ((web_o - 0.022 + jaw_o) / 2) + Z * zc, (0.07, jaw_o - web_o + 0.022, jz1 - jz0), sw('mid'), (t, n, Z))
+            # (the accent cap on the jaw's tip: ACC_P proud of the jaw's end and outer faces, 2 mm each side)
+            z_in, z_out = jz0 - 0.008, jz1 + ACC_P             # (from the ring's side outwards, for s = +1)
+            box(b, n * (jaw_o - 0.012 + ACC_P / 2) + Z * (RING_Z + s * ((z_in + z_out) / 2 - RING_Z)),
+                (0.074, 0.024 + ACC_P, z_out - z_in), sw('accent'), (t, n, Z))
 
 
 def main():

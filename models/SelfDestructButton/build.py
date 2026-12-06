@@ -33,6 +33,7 @@ BTN_Z, BTN_R, BTN_WALL, BTN_DOME = H + 0.012, 0.142, 0.04, 0.075   # the button:
 HINGE = Vector((0, -0.225, H + 0.012))     # the hinge axis (along X)
 OPEN = 110                                 # the cover's angle, open (deg about X)
 LID_X, LID_Y0, LID_Y1, LID_Z0, LID_Z1, LID_T = 0.205, 0.02, 0.43, -0.01, 0.14, 0.008   # the lid, in the hinge's frame
+RIM_O = 0.003                              # the lid's rim stands this far proud of the glass (no coplanar faces)
 SIGN_H, SIGN_T, SIGN_Z = 0.16, 0.014, 0.112    # the warning triangle: height, thickness, centre height
 LABEL = (0.30, 0.075, 0.01)                # the side plates: length, height, thickness
 SW = {'black': 0, 'metal': 1, 'red': 2, 'white': 3, 'yellow': 4, 'dark': 5, 'tab': 6, 'bolt': 7}
@@ -204,7 +205,8 @@ def body():
     # The hinge: two mounting blocks on the back's top edge, a knuckle on each (the cover's knuckle between them).
     for sx in (-1, 1):
         box(b, (sx * 0.15, -D / 2 - 0.01, H - 0.012), (0.07, 0.03, 0.05), sw('metal', 0.3))
-        tube(b, [HINGE + Vector((sx * 0.115, 0, 0)), HINGE + Vector((sx * 0.185, 0, 0))], 0.017, sw('metal', 0.7), sides=12)
+        # (the knuckle 3 mm longer than its block each way: its end caps clear of the block's sides)
+        tube(b, [HINGE + Vector((sx * 0.112, 0, 0)), HINGE + Vector((sx * 0.188, 0, 0))], 0.017, sw('metal', 0.7), sides=12)
     return b
 
 
@@ -234,24 +236,40 @@ def button():
 
 
 def cover():
-    """The lid in the hinge's frame (closed: it runs along +Y from the hinge, over the button): five glass panes; and
-    its frame: rim bars round the open edge, the hinge knuckle with its leaf, a red lift tab at the front."""
+    """The lid in the hinge's frame (closed: it runs along +Y from the hinge, over the button): one glass shell (outer
+    and inner walls, open at the bottom, no panes overlapping); and its frame: rim bars round the open edge, standing
+    RIM_O proud of the glass outside and below it (so no frame face lies in a glass face's plane), the hinge knuckle
+    with its leaf, a red lift tab at the front."""
     g = mulib.Builder()
     xm, ym, zm = 0, (LID_Y0 + LID_Y1) / 2, (LID_Z0 + LID_Z1) / 2
     lx, ly, lz = 2 * LID_X, LID_Y1 - LID_Y0, LID_Z1 - LID_Z0
     uv = (0.5, 0.5)
-    box(g, (0, ym, LID_Z1 - LID_T / 2), (lx, ly, LID_T), uv)
-    for y in (LID_Y0 + LID_T / 2, LID_Y1 - LID_T / 2):
-        box(g, (0, y, zm), (lx, LID_T, lz), uv)
-    for x in (-LID_X + LID_T / 2, LID_X - LID_T / 2):
-        box(g, (x, ym, zm), (LID_T, ly - 2 * LID_T, lz), uv)
+    T = LID_T
+    def shell(x, y0, y1, z1):
+        """(the corners of a box x +-x, y y0-y1, z LID_Z0-z1: bottom ring then top ring)"""
+        return [g.v(Vector(c)) for c in ((-x, y0, LID_Z0), (x, y0, LID_Z0), (x, y1, LID_Z0), (-x, y1, LID_Z0),
+                                          (-x, y0, z1), (x, y0, z1), (x, y1, z1), (-x, y1, z1))]
+    o_, i_ = shell(LID_X, LID_Y0, LID_Y1, LID_Z1), shell(LID_X - T, LID_Y0 + T, LID_Y1 - T, LID_Z1 - T)
+    centre = Vector((xm, ym, zm))
+    for c, sgn in ((o_, 1), (i_, -1)):     # (outer walls face out, inner ones in)
+        q = [c[4], c[5], c[6], c[7]]
+        g.face(q, [uv] * 4, False, Vector((0, 0, sgn)))
+        for j in range(4):
+            j2 = (j + 1) % 4
+            q = [c[j], c[j2], c[j2 + 4], c[j + 4]]
+            g.face(q, [uv] * 4, False, (sum((v.co for v in q), Vector()) / 4 - centre) * sgn)
+    for j in range(4):                      # (the bottom edge, hidden in the rim)
+        j2 = (j + 1) % 4
+        g.face([o_[j], o_[j2], i_[j2], i_[j]], [uv] * 4, False, Vector((0, 0, -1)))
     f = mulib.Builder()
-    rim = 0.016; zr = LID_Z0 + rim / 2
-    box(f, (0, LID_Y0 + rim / 2, zr), (lx + 0.004, rim, rim), sw('black'))
-    box(f, (0, LID_Y1 - rim / 2, zr), (lx + 0.004, rim, rim), sw('black'))
-    for x in (-LID_X + rim / 2, LID_X - rim / 2):
-        box(f, (x, ym, zr), (rim, ly - 2 * rim, rim), sw('black'))
-    box(f, (0, LID_Y1 + 0.008, LID_Z0 + 0.03), (0.09, 0.016, 0.05), sw('tab'))          # the lift tab
+    rim, o = 0.016, RIM_O
+    zr, hr = LID_Z0 - o + (rim + o) / 2, rim + o           # (the rim: from LID_Z0 - o up to LID_Z0 + rim)
+    wb = rim + o                                            # (its bars' width, from o outside the glass)
+    for y in (LID_Y0 - o + wb / 2, LID_Y1 + o - wb / 2):    # (back and front bars, 2 mm longer than the side bars' reach)
+        box(f, (0, y, zr), (lx + 2 * o + 0.004, wb, hr), sw('black'))
+    for x in (-LID_X - o + wb / 2, LID_X + o - wb / 2):
+        box(f, (x, ym, zr), (wb, ly + 2 * o - 2 * wb, hr), sw('black'))
+    box(f, (0, LID_Y1 + o + 0.008 - 0.005, LID_Z0 + 0.03), (0.09, 0.016, 0.05), sw('tab'))   # the lift tab (into the rim)
     tube(f, [Vector((-0.11, 0, 0)), Vector((0.11, 0, 0))], 0.017, sw('metal', 0.7), sides=12)
     box(f, (0, LID_Y0 / 2 + 0.004, 0.006), (0.2, LID_Y0 + 0.012, 0.03), sw('metal', 0.4))    # the leaf to the back pane
     return g, f
