@@ -25,7 +25,7 @@ namespace FarFutureWeaponry
         bool picked, seen, decoyRolled, noSensor;
 
         static string SensorName(TrackerKind k) =>
-            k == TrackerKind.Optical ? "optical tracking camera" : k == TrackerKind.CommNet ? "CommNet signal tracker" : "consciousness field sensor";
+            k == TrackerKind.Optical ? "BW-41 Optical Tracking Camera" : k == TrackerKind.CommNet ? "BW-77 CommNet Signal Tracker" : "PSY-2 Psionic Target Sensor";
         float pickedAt;
         int decoy = -1;                 // the hologram it's fooled into following (optical), or -1
         [KSPField] public float decoyChance = 0.85f;

@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.34.0
+
+- **New part names**, in the style of BDArmory's (a designation and a name). Saved craft keep working: only the names
+  you see changed.
+  - Guns: NPB-30 Neutral Particle Beam Gun (Neutron Gun), TPR-10 Tachyon Pulse Rifle (Tachyon Gun), RG-90 Twin-Rail
+    Gauss Cannon, RG-90T Gyro-Mount Gauss Turret, BW-82 Antimatter-ial Rifle, BW-82M Antimatter Containment Trap,
+    BW-7 Gravitolium Repulsor Beam, GT-8 Gravitolium Tractor Beam, THEL-5 High-Energy Laser (Heavy Laser Cannon),
+    BW-50 Point-Defense Laser Array.
+  - Bombs: Mk 0 Gravitic Bomb (Gravity Bomb), BW-1000 Warp Bomb, Mk 5 Tachyon Void Bomb (Tachyon Bomb), "Mirror
+    Image" Pair-Annihilation Bomb (Antimatter Bomb), SB-3 Blue Rinse Solinium Bomb, BW-12 Seismic Charge; the
+    Mushroom Bomb keeps its name.
+  - Missiles: AGM-187 Pluto Nuclear Ramjet Missile (Long Range Nuclear Cruise Missile), AIM-9Q Ghost Phase-Shift
+    Missile, BW-500 Kessler Swarm Pod, BW-88 Telemetry Leech Missile, AIM-50C Chronos Missile (Chronos Rust-Dart),
+    KBW-1 Thor Kinetic Bombardment Rod and KBW-1B Thor Boosted Kinetic Rod (Orbital Kinetic Rods), ASM-135K ASAT
+    Missile (Satellite Intercept Missile), BW-13 K.R.A.K.E.N. Missile, BW-16 Anti-Personnel Missile, XBM-1
+    Bio-Organic Missile (Living Flesh Missile).
+  - Countermeasures and sensors: BW-1 Cloaking Device, DS-20 Deflector Shield Projector (Force Field Generator),
+    ALE-60 Holographic Decoy Projector (Hologram Generator), BW-99 Signal Scrambler, BW-15 CommNet Manager, BW-14
+    Alcubierre Micro-Hop Drive, BW-41 Optical Tracking Camera, BW-77 CommNet Signal Tracker, PSY-2 Psionic Target
+    Sensor (Consciousness Field Sensor), KH-11K Orbital Reconnaissance Camera (Orbital Camera). Tachyon-B-Gone and the
+    B.U.T.T.O.N. keep their names.
+  - The weapon manager's short names, the descriptions that mention other parts and the missiles' "no lock" message
+    use the new names.
+- **GT-8 Gravitolium Tractor Beam**: a more detailed model with the same layout. An armoured, hazard-striped base and a
+  vented turntable drum; a safety-yellow I-beam yoke with yaw and pitch drive motors, a cable run and a TRACTOR plate;
+  a faceted dish with a yellow back in panels between ribs, a finned rear housing, a bolted rim and a ribbed bowl of
+  pale emitter panels round a glowing core; three faceted prongs with field-coil collars holding the pale-blue lens.
+  The pitch motor makes it about 15 cm wider on one side.
+
 ## 0.33.1
 
 - **No more flickering (z-fighting)** where two surfaces met in one plane:
