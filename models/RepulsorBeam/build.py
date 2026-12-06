@@ -361,9 +361,9 @@ def body():
         loft(b, [(x - 0.018, y, z) for y, z in tri], [(x + 0.018, y, z) for y, z in tri], 'gun')
     for x in (-0.215, 0.215):
         for y in (-0.96, -0.40, 0.21):
-            blk(b, (x - 0.019, y - 0.019, 0.04), (x + 0.019, y + 0.019, 0.058), 'bolt', 0.006)
+            blk(b, (x - 0.019, y - 0.019, 0.037), (x + 0.019, y + 0.019, 0.058), 'bolt', 0.006)   # (sunk 3 mm)
     for x in (-0.13, 0.13):
-        blk(b, (x - 0.019, -0.29, 0.04), (x + 0.019, -0.25, 0.058), 'bolt', 0.006)
+        blk(b, (x - 0.019, -0.29, 0.037), (x + 0.019, -0.25, 0.058), 'bolt', 0.006)
     # ---- the receiver: the block, rails along its sides, a stepped rear cap with a socket, layered top plates
     blk(b, (-REC_X, REC_Y0, REC_Z0), (REC_X, REC_Y1, REC_Z1), 'gun', REC_CH)
     for s in (-1, 1):
@@ -429,9 +429,9 @@ def body():
             prism(b, cham(-0.034, 0.034, STRUT_R - h - 0.008, STRUT_R + h + 0.012, 0.012), CORE_Y - 0.022, CORE_Y + 0.022, 'gundark', None, M)
     for a in COILS:                                 # field coils: a block, three winding bands (violet windows between)
         M = radial(a)
-        prism(b, cham(-0.05, 0.05, 0.212, 0.29, 0.016), CORE_Y - 0.085, CORE_Y + 0.085, 'coil', None, M)
+        prism(b, cham(-0.05, 0.05, 0.207, 0.29, 0.016), CORE_Y - 0.085, CORE_Y + 0.085, 'coil', None, M)   # (5 mm in from the strut's inner face)
         for dy in (-0.065, 0.0, 0.065):
-            prism(b, cham(-0.056, 0.056, 0.209, 0.302, 0.018), CORE_Y + dy - 0.014, CORE_Y + dy + 0.014, 'clamp', None, M)
+            prism(b, cham(-0.056, 0.056, 0.203, 0.302, 0.018), CORE_Y + dy - 0.014, CORE_Y + dy + 0.014, 'clamp', None, M)
     # ---- the power conduits: outlet boxes on the receiver, tubes over the cage clamped to both plates, sockets in front
     for a in COND_A:
         M = radial(a)

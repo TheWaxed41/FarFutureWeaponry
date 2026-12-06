@@ -44,7 +44,7 @@ PLATES = (0, 4, 8)
 BAY_T, BAY_Z, BAY_D = 0.048, (0.13, 0.37), 0.08     # bay opening half-width, z range, depth
 COIL_A, COIL_R, COIL_H, COIL_N = 0.21, 0.04, 0.032, 5   # coil units: apothem of their axis, radius, height, count
 RIM = (0.245, 0.27, 0.53)               # crown rim: inner and outer apothem, top
-BLADES, BLADE_R = 18, (0.135, 0.238)    # crown blades: count, radial span
+BLADES, BLADE_R = 18, (0.105, 0.252)    # crown blades: count, radial span (roots in the hub, tips in the rim)
 HUB = (0.115, 0.56)                     # hub: apothem, top
 RING_Z = 0.27                           # the warp ring's centre height
 RING_R = (0.335, 0.375, 0.018)          # inner, outer radius, half-height
@@ -194,10 +194,10 @@ def side_details(b):
     for k in VENTS:
         n, t = fn(k), ft(k)
         box(b, P(k, 0, 0.255, -0.008), (0.1, 0.016, 0.2), sw('charcoal'), (t, n, Z))
-        box(b, P(k, 0, 0.255, -0.012), (0.078, 0.01, 0.17), sw('vent'), (t, n, Z))
+        box(b, P(k, 0, 0.255, -0.014), (0.078, 0.01, 0.17), sw('vent'), (t, n, Z))     # (3 mm proud of the frame)
         for i in range(5):
             zc = 0.185 + i * 0.035
-            box6(b, P(k, 0, zc, -0.026), (0.076, 0.02, 0.014),
+            box6(b, P(k, 0, zc, -0.026), (0.07, 0.02, 0.014),
                  [sw('mid'), sw('vent'), sw('vent'), sw('mid'), sw('vent'), sw('vent')], (t, n, Z))
     for k in PLATES:
         n, t = fn(k), ft(k)

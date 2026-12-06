@@ -227,9 +227,9 @@ def body():
     b = mulib.Builder()
     # ---- the mount: base plate (wider at the back under the klystron), pedestals, a spine, bolts
     blk(b, (-0.18, -0.92, -0.01), (0.18, 0.80, 0.05), 'grey', 0.03)
-    blk(b, (0.1, -0.95, -0.01), (0.35, -0.36, 0.045), 'grey', 0.025)
+    blk(b, (0.1, -0.95, -0.008), (0.35, -0.36, 0.045), 'grey', 0.025)
     prism(b, [(-0.16, 0.05), (0.16, 0.05), (0.13, GUN_Z0 + 0.005), (-0.13, GUN_Z0 + 0.005)], -0.94, -0.6, 'trim')
-    blk(b, (-0.06, -0.62, 0.05), (0.06, 0.82, AX - FL_H + 0.004), 'plate', 0.015)
+    blk(b, (-0.06, -0.62, 0.05), (0.06, 0.82, AX - FL_H + 0.002), 'plate', 0.015)     # (under the pedestal's top)
     prism(b, [(-0.16, 0.05), (0.16, 0.05), (0.11, AX - FL_H + 0.004), (-0.11, AX - FL_H + 0.004)], 0.28, 0.62, 'trim')
     for y in (0.28, 0.62):                                 # gussets fore and aft of the front pedestal
         s = 1 if y > 0.5 else -1
@@ -237,7 +237,7 @@ def body():
     for x in (-0.15, 0.15):
         for y in (-0.86, -0.5, 0.0, 0.45, 0.74):
             if x > 0 and y < -0.3: continue
-            blk(b, (x - 0.018, y - 0.018, 0.05), (x + 0.018, y + 0.018, 0.066), 'bolt', 0.006)
+            blk(b, (x - 0.018, y - 0.018, 0.047), (x + 0.018, y + 0.018, 0.066), 'bolt', 0.006)
     for x, y in ((0.32, -0.92), (0.32, -0.39), (0.13, -0.92), (0.13, -0.39)):
         blk(b, (x - 0.016, y - 0.016, 0.045), (x + 0.016, y + 0.016, 0.06), 'bolt', 0.005)
     # ---- the electron-gun housing: the block, a stepped rear cap, the cathode box, a top plate, labels, a trim collar
@@ -262,7 +262,7 @@ def body():
         blk(b, (-FL_H, y - FL_T / 2, AX - FL_H), (FL_H, y + FL_T / 2, AX + FL_H), 'trim', 0.03)
         for sx in (-1, 1):
             for sz in (-1, 1):
-                c = Vector((sx * 0.1, y + FL_T / 2 + 0.006, AX + sz * 0.1))
+                c = Vector((sx * 0.095, y + FL_T / 2 + 0.006, AX + sz * 0.095))   # (corners inside the flange's chamfer)
                 blk(b, c - Vector((0.013, 0.007, 0.013)), c + Vector((0.013, 0.007, 0.013)), 'bolt', 0.004)
     # ---- the klystron: a box on feet beside the housing, ribs on top, the stencil panel on its outer side, a connector
     blk(b, (KLY_X0, KLY_Y0, KLY_Z0), (KLY_X1, KLY_Y1, KLY_Z1), 'kly', 0.03)
@@ -280,7 +280,7 @@ def body():
     blk(b, (-wt, WG_Y - ww, AX + CAV_H), (wt, WG_Y + ww, WG_Z - wt), 'grey', 0.01)
     for x, z in ((wx, WG_Z - wt), (0.0, WG_Z - wt)):
         blk(b, (x - wt - 0.012, WG_Y - ww - 0.012, z - wt - 0.012), (x + wt + 0.012, WG_Y + ww + 0.012, z + wt + 0.012), 'trim', 0.02)
-    blk(b, (wx - wt - 0.015, WG_Y - ww - 0.015, KLY_Z1 - 0.005), (wx + wt + 0.015, WG_Y + ww + 0.015, KLY_Z1 + 0.02), 'trim', 0.01)
+    blk(b, (wx - wt - 0.015, WG_Y - ww - 0.012, KLY_Z1 - 0.005), (wx + wt + 0.015, WG_Y + ww + 0.012, KLY_Z1 + 0.02), 'trim', 0.01)
     blk(b, (-wt - 0.015, WG_Y - ww - 0.015, AX + CAV_H - 0.005), (wt + 0.015, WG_Y + ww + 0.015, AX + CAV_H + 0.02), 'trim', 0.01)
     # ---- cooling pipes down the -X side, bent into the housing and the beam port; clamps on alternate flanges
     for z in PIPE_Z:

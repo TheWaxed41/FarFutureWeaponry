@@ -458,7 +458,7 @@ def rifle_body(chamber, coils):
     cbox(b, (-0.07, 0.40, ZB - 0.16), (0.07, 0.50, ZB - 0.085), const('gun'), 0.015)
     for sx in (-1, 1):
         rbar(b, (sx * 0.05, 0.44, ZB - 0.125), (sx * 0.05, 1.12, ZB - 0.125), 0.03, 0.03, sw('steel'), Vector((0, 0, 1)))
-        cbox(b, (sx * 0.05 - 0.025, 1.08, ZB - 0.15), (sx * 0.05 + 0.025, 1.16, ZB - 0.11), const('black'), 0.01)
+        cbox(b, (sx * 0.05 - 0.025, 1.08, ZB - 0.15), (sx * 0.05 + 0.025, 1.16, ZB - 0.105), const('black'), 0.01)
     cbox(b, (-0.05, 0.76, ZB - 0.135), (0.05, 0.80, ZB - 0.115), const('gun'), 0.0)    # the legs' spreader
     # --- the muzzle brake: top and bottom plates, four angular baffles, a dark bore core
     yb0, yb1 = BRAKE
@@ -473,7 +473,7 @@ def rifle_body(chamber, coils):
     face(b, ring, const('bore'), Vector((0, 1, 0)))
     # --- the scope: mounts, body, flared hood with a lens, eyepiece, turrets
     sz = 0.60
-    for y in (-0.10, 0.14):
+    for y in (-0.095, 0.145):             # (their ends 5 mm past the rail ribs': no shared planes)
         cbox(b, (-0.035, y - 0.025, 0.51), (0.035, y + 0.025, 0.56), const('black'), 0.008)
     prism(b, [(-0.21, rch(0.07, 0.07, 0.018, 0, sz)), (-0.19, rch(0.085, 0.085, 0.02, 0, sz)),
               (0.18, rch(0.085, 0.085, 0.02, 0, sz)), (0.21, rch(0.11, 0.11, 0.03, 0, sz)),

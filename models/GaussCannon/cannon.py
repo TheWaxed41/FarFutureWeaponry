@@ -38,7 +38,7 @@ import mulib
 BORE_Z = 0.30                                    # the bore axis height
 BR_Y0, BR_Y1 = -1.25, -0.35                      # the breech block (back, front)
 BR_X, BR_Z0, BR_Z1, BR_CH = 0.20, 0.10, 0.44, 0.04
-COL_Y0, COL_Y1, COL_X, COL_Z0, COL_Z1 = -0.37, -0.25, 0.20, 0.185, 0.415   # the front collar
+COL_Y0, COL_Y1, COL_X, COL_Z0, COL_Z1 = -0.37, -0.25, 0.212, 0.185, 0.415  # the front collar (12 mm proud of the breech's sides)
 RAIL_Y0, RAIL_Y1 = -0.33, 1.95                   # the rails (from inside the collar to the muzzle face)
 CD_X0, CD_X1, CD_Z0, CD_Z1 = 0.05, 0.085, 0.235, 0.365    # a copper conductor bar (x: inner face, outer)
 CV_X1, CV_Z0, CV_Z1, CV_CH = 0.15, 0.225, 0.375, 0.02     # its cover (outer face, bottom, top, outer chamfer)
@@ -140,6 +140,7 @@ def loft(b, r0, r1, name, caps=True, capname=None, special=()):
 
 
 def cham(x0, x1, z0, z1, c):
+    c = min(c, 0.4 * min(x1 - x0, z1 - z0))     # (a chamfer over half the box folds its end caps over themselves)
     if c <= 0: return [(x0, z0), (x1, z0), (x1, z1), (x0, z1)]
     return [(x0 + c, z0), (x1 - c, z0), (x1, z0 + c), (x1, z1 - c), (x1 - c, z1), (x0 + c, z1), (x0, z1 - c), (x0, z0 + c)]
 
@@ -374,7 +375,8 @@ def breech(b, stencil=True):
         nprism(b, (x, y, 0), (0, 0, 1), CAN_R, CAN_Z0 - 0.01, CAN_Z1, 12, 'navy', 'navydark')
         nprism(b, (x, y, 0), (0, 0, 1), CAN_R + 0.005, CAN_Z1 - 0.025, CAN_Z1 + 0.012, 12, 'gunlight', 'gundark')
         nprism(b, (x, y, 0), (0, 0, 1), 0.026, CAN_Z1 + 0.008, BUS_Z0 + 0.004, 8, 'insulator')
-        nprism(b, (x, y, 0), (0, 0, 1), 0.024, BUS_Z1 - 0.002, BUS_Z1 + 0.014, 6, 'bolt')
+        if abs(y - BUS_YB) > 0.04:          # (the front cans' nuts are inside the bend blocks: their tops would z-fight)
+            nprism(b, (x, y, 0), (0, 0, 1), 0.024, BUS_Z1 - 0.002, BUS_Z1 + 0.014, 6, 'bolt')
     # ---- the bus bars: along the terminals, down over the collar into the feed blocks; ceramic posts with clamps
     bz = (BUS_Z0 + BUS_Z1) / 2; ht = (BUS_Z1 - BUS_Z0) / 2
     for s in (-1, 1):

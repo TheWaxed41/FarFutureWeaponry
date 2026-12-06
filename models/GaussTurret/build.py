@@ -165,7 +165,7 @@ def inner():
         nprism(b, (0, 0, 0), (s, 0, 0), 0.09, R2 - T2 / 2 - 0.02, R2 + T2 / 2 + 0.003, 8, 'gun', 'navy')
     # the clamp where the ring crosses the rails (round their first clamp), bolted
     zb = C.BORE_Z
-    blk(b, (-0.235, R2 - 0.10, -0.155), (0.235, R2 + 0.10, 0.155), 'gunlight', 0.045, 'gundark', [((0, 0, 1), 'navy'), ((0, 0, -1), 'navy')])
+    blk(b, (-0.235, R2 - 0.104, -0.155), (0.235, R2 + 0.104, 0.155), 'gunlight', 0.045, 'gundark', [((0, 0, 1), 'navy'), ((0, 0, -1), 'navy')])
     for x in (-0.14, 0.14):
         for y in (R2 - 0.055, R2 + 0.055):
             bolt(b, (x, y, 0.155), (0, 0, 1)); bolt(b, (x, y, -0.155), (0, 0, -1))

@@ -269,7 +269,7 @@ def body():
     blk(b, (-0.085, -0.05, 0.04), (0.085, 0.16, 0.09), 'brassdark', 0.015)            # (a brass step on the strut's foot)
     for x in (-0.11, 0.11):
         for y in (-0.72, -0.48, 0.0, 0.24):
-            blk(b, (x - 0.017, y - 0.017, 0.04), (x + 0.017, y + 0.017, 0.058), 'bolt', 0.006)
+            blk(b, (x - 0.017, y - 0.017, 0.037), (x + 0.017, y + 0.017, 0.058), 'bolt', 0.006)   # (sunk 3 mm)
     # ---- the receiver: the main block, a stepped rear cap, layered top plates, brass side rails
     blk(b, (-REC_X, REC_Y0, REC_Z0), (REC_X, REC_Y1, REC_Z1), 'gun', REC_CH)
     blk(b, (-0.125, REC_Y0 - 0.035, 0.13), (0.125, REC_Y0, 0.39), 'gundark', 0.03)
@@ -299,7 +299,7 @@ def body():
         prism(b, cham(-0.01, 0.01, -0.012, 0.012, 0), vy0, vy1, 'gundark', None, M)
     # -X side: the chronometer's boss plate (the dial and bezel are added in dial()), an armour plate in front of it,
     # a small vent behind it
-    blk(b, (-REC_X - 0.018, DIAL_Y - PLATE_H, DIAL_Z - PLATE_H), (-REC_X + 0.004, DIAL_Y + PLATE_H, DIAL_Z + PLATE_H), 'gunlight', 0.02)
+    blk(b, (-REC_X - 0.018, DIAL_Y - PLATE_H, DIAL_Z - PLATE_H - 0.004), (-REC_X + 0.004, DIAL_Y + PLATE_H, DIAL_Z + PLATE_H), 'gunlight', 0.02)   # (its foot past the brass rail's)
     blk(b, (-REC_X - 0.02, -0.33, 0.17), (-REC_X + 0.004, -0.15, 0.37), 'plate', 0.02)
     blk(b, (-REC_X - 0.006, -0.86, 0.19), (-REC_X + 0.004, -0.68, 0.37), 'recess')
     for i in range(4):
@@ -328,7 +328,7 @@ def body():
     for y in (0.36, 0.83):
         blk(b, (-0.04, y - 0.025, zc - 0.03), (0.04, y + 0.025, zc + 0.03), 'gundark', 0.01)
     # ---- the muzzle: a back plate closing the shroud, a squared frame (four bars), brass corner caps
-    blk(b, (-MZ_H, MZ_Y0, AX - MZ_H), (MZ_H, MZ_Y0 + 0.025, AX + MZ_H), 'gundark', 0.02)
+    blk(b, (-MZ_H - 0.004, MZ_Y0, AX - MZ_H - 0.004), (MZ_H + 0.004, MZ_Y0 + 0.025, AX + MZ_H + 0.004), 'gundark', 0.02)   # (proud of the frame)
     blk(b, (-MZ_IN, MZ_Y0 + 0.024, AX - MZ_IN), (MZ_IN, MZ_Y0 + 0.03, AX + MZ_IN), 'recess')
     for lo, hi in (((-MZ_H, MZ_Y0 + 0.02, AX - MZ_H), (MZ_H, MZ_Y1, AX - MZ_IN)),
                    ((-MZ_H, MZ_Y0 + 0.02, AX + MZ_IN), (MZ_H, MZ_Y1, AX + MZ_H)),

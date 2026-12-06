@@ -265,8 +265,8 @@ def cover():
     rim, o = 0.016, RIM_O
     zr, hr = LID_Z0 - o + (rim + o) / 2, rim + o           # (the rim: from LID_Z0 - o up to LID_Z0 + rim)
     wb = rim + o                                            # (its bars' width, from o outside the glass)
-    for y in (LID_Y0 - o + wb / 2, LID_Y1 + o - wb / 2):    # (back and front bars, 2 mm longer than the side bars' reach)
-        box(f, (0, y, zr), (lx + 2 * o + 0.004, wb, hr), sw('black'))
+    for y in (LID_Y0 - o + wb / 2, LID_Y1 + o - wb / 2):    # (back and front bars, flush with the side bars' outer faces)
+        box(f, (0, y, zr), (lx + 2 * o, wb, hr), sw('black'))
     for x in (-LID_X - o + wb / 2, LID_X + o - wb / 2):
         box(f, (x, ym, zr), (wb, ly + 2 * o - 2 * wb, hr), sw('black'))
     box(f, (0, LID_Y1 + o + 0.008 - 0.005, LID_Z0 + 0.03), (0.09, 0.016, 0.05), sw('tab'))   # the lift tab (into the rim)

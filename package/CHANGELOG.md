@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.33.1
+
+- **No more flickering (z-fighting)** where two surfaces met in one plane:
+  - **Gauss Cannon / Turret**: the breech's sides and the front collar (the collar now stands proud); the tops of the
+    front bus-bar blocks (a terminal nut hidden inside each); the turret's ring clamp where it meets the rails'
+    windows; the Hidden variant's junction box plate and spine plate (their chamfers folded their ends over).
+  - **Alcubierre Micro-Hop Drive**: the vent panels on the body's sides.
+  - **Antimatter-ial Rifle**: the scope mounts' ends and the rail ribs; the blocks under the barrel.
+  - **Orbital Kinetic Rod** (both): the thruster ports.
+  - **Neutron Gun**: the flange bolts' corners, the spine under the front pedestal, the waveguide's base collar, the
+    mount bolts.
+  - **Tachyon Gun**: the muzzle's back plate (now a little larger than the frame), the dial's boss plate and the brass
+    side rail, the mount bolts.
+  - **Gravitolium Repulsor Beam**: the field coils' inner faces and the cage struts; the mount bolts.
+  - **Point-Defense Laser Array**: the trunnion stubs.
+- **B.U.T.T.O.N.**: the glass cover's front and back rim bars no longer stick out past the sides.
+- **Alcubierre Micro-Hop Drive**: the crown's blades now run from the hub out into the rim (they floated between them).
+
 ## 0.33.0
 
 - **More detailed models:**

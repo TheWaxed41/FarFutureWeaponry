@@ -180,7 +180,7 @@ def rcs(b, model):
             out = Vector((math.cos(th), 0, math.sin(th))); along = Vector((0, 1, 0)); across = out.cross(along).normalized()
             c = out * (R + 0.012) + Vector((0, y, 0))
             box(b, c, (0.07, 0.12, 0.036), sw('rcs'), (across, along, out))
-            f = out * (R + 0.0305) + Vector((0, y, 0))
+            f = out * (R + 0.0325) + Vector((0, y, 0))     # (the port 2.5 mm proud of the block's face)
             q = [f + across * sa * 0.03 + along * sb * 0.05 for sa, sb in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
             b.face([b.v(p) for p in q], [sw('port', 0, 0), sw('port', 1, 0), sw('port', 1, 1), sw('port', 0, 1)], False, out)
             mulib.empty('rcsPort', model, tuple(out * (R + 0.031) + Vector((0, y, 0))))

@@ -251,7 +251,7 @@ def head():
     for s in (-1, 1):
         st = mulib.Builder()
         cylinder(st, BOX_X - 0.02, ARM_X0 + 0.005, 0.085, sw('metal'), 20)
-        cylinder(st, BOX_X - 0.02, BOX_X + 0.03, 0.12, sw('light'), 24)
+        cylinder(st, BOX_X - 0.025, BOX_X + 0.03, 0.12, sw('light'), 24)     # (its inner cap clear of the stub's)
         mat = Matrix.Rotation(-math.pi / 2, 4, 'Z')
         if s < 0: mat = Matrix.Scale(-1, 4, (1, 0, 0)) @ mat
         merge(b, st, mat)
