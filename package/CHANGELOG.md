@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.31.0
+
+- **The guns and turrets have their own models** (they were retinted BDArmory, BDArmory Extended and North Kerbin
+  Dynamics parts). Their glows come up while they fire:
+  - **Antimatter-ial Rifle**: a Penning-trap cannon. Its chamber's magenta windows show a speck of antimatter, lit
+    while it holds any (flickering if containment loses power); three field coils flash with each shot. It has no
+    fire or reload animations any more (the reload still takes 4 s).
+  - **Antimatter Containment Trap**: the same magnetic bottle, on a radial plate. Now built at full size (it was a
+    scaled-up ammo box).
+  - **Neutron Gun**: a clinical white emitter block and a barrel through three blue "gravity lens" discs.
+  - **Gauss Cannon**: twin rails whose gap glows up blue over the 2 s charge and flashes on the shot. The Hidden
+    variant is a smooth fairing over it.
+  - **Gauss Cannon Turret**: the same cannon in a pair of gyro rings (the outer one turns, the inner one tilts).
+  - **Point-Defense Laser Array**: 20 magenta emitters (5 x 4) in a box on a swivel and hinge. Every pulse is 20
+    parallel beams, each doing a twentieth of the old damage. No deploy animation.
+  - **Tractor Beam**: a yellow emitter dish on a yoke, with three prongs holding a pale blue lens.
+  - **Heavy Laser Cannon**: after the Exodus laser on Star Citizen's Idris-K, on side trunnions. Its capacitor slots,
+    vents and emitter glow orange while it fires.
+  - **Tachyon Gun**: a brass barrel with a green lens and an alarm-clock drum at the back. The hands tick round
+    slowly, and race while it fires.
+  - **Gravitolium Repulsor Beam**: a caged tiny black hole (the Gravity Bomb's lensing core) behind two curved horns.
+- All the fixed guns are radial, attached by their base. Their sizes changed a little (the Neutron Gun and Tachyon Gun
+  are no longer scaled down), so check the guns on existing craft.
+
 ## 0.30.1
 
 - **Satellite Intercept Missile**:

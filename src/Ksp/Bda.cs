@@ -32,7 +32,8 @@ namespace FarFutureWeaponry
 
         // Weapons: BDArmory.Weapons.ModuleWeapon.isCharging (private bool), .ChargeTime.
         public static Type ModuleWeaponType { get; private set; }
-        static FieldInfo weaponIsCharging, weaponChargeTime, weaponAmmoName, weaponAmmoPerShot, weaponFireTransforms, weaponImpulse, weaponLasers;
+        static FieldInfo weaponIsCharging, weaponChargeTime, weaponAmmoName, weaponAmmoPerShot, weaponFireTransforms, weaponImpulse, weaponLasers,
+            weaponTimeFired, weaponHeat, weaponMaxHeat, weaponReloading;
         static PropertyInfo explosionHitPartProp;
         static Type missileType, wmType, cloakType;
         static PropertyInfo missileHasFired, missileTargetPosition, missileTargetVelocity, missileTargetAcquired, missileSourceVessel;
@@ -111,6 +112,10 @@ namespace FarFutureWeaponry
             weaponFireTransforms = ModuleWeaponType?.GetField("fireTransforms", Any);
             weaponImpulse = ModuleWeaponType?.GetField("Impulse", Any);
             weaponLasers = ModuleWeaponType?.GetField("laserRenderers", Any);
+            weaponTimeFired = ModuleWeaponType?.GetField("timeFired", Any);
+            weaponHeat = ModuleWeaponType?.GetField("heat", Any);
+            weaponMaxHeat = ModuleWeaponType?.GetField("maxHeat", Any);
+            weaponReloading = ModuleWeaponType?.GetField("isReloading", Any);
 
             Log.Info($"BDArmory {bda.GetName().Version} found ({(Lite ? "BDArmory Lite" : "BDArmory")}). " +
                      $"Explosions: {Ok(ExplosionsReadable)}, bullets: {Ok(BulletsReadable)}, weapon charge: {Ok(weaponIsCharging != null && weaponChargeTime != null)}, " +
@@ -503,6 +508,21 @@ namespace FarFutureWeaponry
 
         public static float ChargeTime(PartModule weapon) =>
             weapon != null && weaponChargeTime != null ? (float)weaponChargeTime.GetValue(weapon) : 0;
+
+        /// <summary>When the weapon last fired (Time.time; a continuous laser: every frame it's on), or below 0.</summary>
+        public static float TimeFired(PartModule weapon) =>
+            weapon != null && weaponTimeFired != null && weaponTimeFired.GetValue(weapon) is float t ? t : -1;
+
+        /// <summary>The weapon's heat as a share of its overheat limit (0-1).</summary>
+        public static float HeatShare(PartModule weapon)
+        {
+            if (weapon == null || weaponHeat == null || weaponMaxHeat == null) return 0;
+            float max = (float)weaponMaxHeat.GetValue(weapon);
+            return max > 0 ? Mathf.Clamp01((float)weaponHeat.GetValue(weapon) / max) : 0;
+        }
+
+        public static bool IsReloading(PartModule weapon) =>
+            weapon != null && weaponReloading != null && (bool)weaponReloading.GetValue(weapon);
 
         /// <summary>The weapon's ammo resource and how much one shot uses, or false.</summary>
         public static bool AmmoUse(PartModule weapon, out string resource, out float perShot)

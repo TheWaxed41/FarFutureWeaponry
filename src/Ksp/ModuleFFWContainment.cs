@@ -7,9 +7,10 @@ namespace FarFutureWeaponry
     /// Works like Far Future Technologies' tanks: a flat ElectricCharge cost while any antimatter is held; without
     /// power, after a short grace period, the antimatter annihilates against the walls and heats the part until it
     /// overheats and explodes. If the part also has a BDArmory weapon that fires this resource, the window shows how
-    /// many shots are left.
+    /// many shots are left. Its state shows on the model (<see cref="IFFWActivity"/>): 1 while it holds antimatter,
+    /// flickering while it's losing power, 0 when empty.
     /// </summary>
-    public class ModuleFFWContainment : PartModule
+    public class ModuleFFWContainment : PartModule, IFFWActivity
     {
         [KSPField] public string resourceName = Antimatter.ResourceName;
         [KSPField] public float ecPerSecond = 1;
@@ -24,6 +25,23 @@ namespace FarFutureWeaponry
         PartModule weapon;
         float perShot;
         ContainmentStatus lastStatus = ContainmentStatus.Empty;
+
+        public float Activity
+        {
+            get
+            {
+                if (resource == null) return 0;
+                if (!HighLogic.LoadedSceneIsFlight) return resource.amount > 0 ? 1 : 0;
+                switch (trap.Status)
+                {
+                    case ContainmentStatus.Empty: return 0;
+                    case ContainmentStatus.Failing: return UnityEngine.Mathf.Repeat(UnityEngine.Time.time * 5, 1) < 0.5f ? 1 : 0.15f;
+                    default: return 1;
+                }
+            }
+        }
+
+        public float LastEvent => -1;
 
         public override void OnStart(StartState state)
         {

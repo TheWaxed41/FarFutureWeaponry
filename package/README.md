@@ -1,9 +1,9 @@
-# Far Future Weaponry 0.30.1
+# Far Future Weaponry 0.31.0
 
 Experimental weapons for Kerbal Space Program 1.12, built on BDArmory. Works with **BDArmory Lite** and **BDArmory**.
 
 Every weapon and countermeasure from the first design round is in, and the second round has begun (CommNet Manager,
-B.U.T.T.O.N., Tractor Beam, Heavy Laser Cannon, Orbital Kinetic Rods, K.R.A.K.E.N., Living Flesh). Every bomb and missile has its own model (the Orbital Kinetic Rods and the K.R.A.K.E.N. since 0.26.0), and so do the three tracking sensors (since 0.27.0) and the countermeasures (since 0.30.0); the Living Flesh Missile is North Kerbin Dynamics' Exocet in living flesh. The guns, turrets and the B.U.T.T.O.N. still use placeholders, retinted from BDArmory, BDArmory Extended and North Kerbin Dynamics parts.
+B.U.T.T.O.N., Tractor Beam, Heavy Laser Cannon, Orbital Kinetic Rods, K.R.A.K.E.N., Living Flesh). Every bomb and missile has its own model (the Orbital Kinetic Rods and the K.R.A.K.E.N. since 0.26.0), and so do the three tracking sensors (since 0.27.0), the countermeasures (since 0.30.0) and the guns and turrets (since 0.31.0); the Living Flesh Missile is North Kerbin Dynamics' Exocet in living flesh. Only the B.U.T.T.O.N. still uses a placeholder, retinted from a BDArmory part.
 
 ## Requirements
 
@@ -32,6 +32,16 @@ All of them are in the Utility category and in BDArmory's own part filter.
 
 | **Tachyon Gun** | Rapid thin green pulses. Each hit slows time on the target by 10% for 2 seconds, rusts the whole craft a little and damages the part it hits, with a burst of green sparkles. Rust spreads in patches and is saved with the craft. Parts it destroys break apart rather than explode (unless they hold something like antimatter). No effect on craft with an active Tachyon-B-Gone. |
 | **Gravitolium Repulsor Beam** | A dark violet beam of bent space that pushes (or pulls: switch it in the part's window) whatever it holds, hard. Barely any damage. |
+
+The guns' looks (their glows come up while they fire):
+- **Antimatter-ial Rifle**: a Penning-trap cannon: a black containment chamber with magenta windows onto a speck of antimatter (lit while it holds any, flickering if its power fails), feeding a thick barrel through three field coils that flash with each shot. The **Containment Trap** is the same bottle on a mounting plate.
+- **Neutron Gun**: clinical white, a slim barrel through three blue "gravity lens" discs.
+- **Gauss Cannon**: twin rails with a glowing gap that builds up blue as it charges; bare, or in a smooth fairing (part variants). The **turret** is the same cannon in a pair of gyro rings.
+- **Point-Defense Laser Array**: a box of 20 magenta emitters (5 x 4), taped together, on a swivel and hinge. Every pulse is 20 beams.
+- **Tractor Beam**: a yellow emitter dish on a yoke, three prongs holding a pale blue lens.
+- **Heavy Laser Cannon**: after the Exodus laser on Star Citizen's Idris-K: a long stepped charcoal housing on side trunnions, with glowing orange capacitor slots, vents and emitter.
+- **Tachyon Gun**: a brass barrel with a green lens behind an alarm-clock drum whose hands race while it fires.
+- **Gravitolium Repulsor Beam**: a caged tiny black hole behind a pair of curved horns.
 
 ### Missiles
 
@@ -106,5 +116,6 @@ Without Far Future Technologies (or the Community Resource Pack), this mod defin
 
 ## Licence
 
-Code: MIT. Configs and assets: CC BY-SA 4.0. Every bomb's, missile's, sensor's and countermeasure's model is the mod's own, except the Living Flesh Missile's (North Kerbin Dynamics' Exocet, by Harpwner, re-skinned); the other, placeholder models come from BDArmory (CC BY-SA 2.0), BDArmory
-Extended (CC BY-SA 4.0) and North Kerbin Dynamics Renewed (CC BY-SA 4.0); see `LICENSE` and `Licences/`.
+Code: MIT. Configs and assets: CC BY-SA 4.0. Every model is the mod's own, except the Living Flesh Missile's (North Kerbin Dynamics' Exocet, by Harpwner, re-skinned)
+and the B.U.T.T.O.N.'s placeholder (BDArmory's weapon manager, CC BY-SA 2.0). Some sounds and beam textures come from BDArmory
+(CC BY-SA 2.0) and BDArmory Extended (CC BY-SA 4.0); see `LICENSE` and `Licences/`.

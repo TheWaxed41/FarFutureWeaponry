@@ -36,81 +36,37 @@ ELECTRIC, STEEL = '#2f8cff', '#5a7a9a'
 
 # (source, path in source, path in assets/, tint or None)
 MANIFEST = [
-    # Antimatter-ial rifle: BDArmory Extended's QF 6-pounder antitank gun (5-round magazine, reload animation).
-    ('BDAX', 'Parts/FixedGuns/AntitankGun/Model.mu', 'Parts/AntimatterRifle/Model.mu', None),
-    ('BDAX', 'Parts/FixedGuns/AntitankGun/Mollins.png', 'Parts/AntimatterRifle/Mollins.png', MAGENTA),
-    ('BDAX', 'Parts/FixedGuns/AntitankGun/muzzle.png', 'Parts/AntimatterRifle/muzzle.png', None),
-    ('BDAX', 'Parts/FixedGuns/AntitankGun/smoke.png', 'Parts/AntimatterRifle/smoke.png', None),
-    ('BDAX', 'Parts/FixedGuns/AntitankGun/57mmShot.ogg', 'Parts/AntimatterRifle/shot.ogg', None),
-    ('BDAX', 'Parts/FixedGuns/AntitankGun/reload.ogg', 'Parts/AntimatterRifle/reload.ogg', None),
+    # Gun sounds and beam textures (the guns' models are their own, 0.31.0; these live in FX/Guns/<Part>/ because
+    # tools/model.py replaces a part's whole folder). Antimatter-ial rifle: BDArmory Extended's QF 6-pounder's.
+    ('BDAX', 'Parts/FixedGuns/AntitankGun/57mmShot.ogg', 'FX/Guns/AntimatterRifle/shot.ogg', None),
+    ('BDAX', 'Parts/FixedGuns/AntitankGun/reload.ogg', 'FX/Guns/AntimatterRifle/reload.ogg', None),
     # Neutron gun: BDArmory Extended's medium combat laser.
-    ('BDAX', 'Parts/Lasers/medLaser/Model.mu', 'Parts/NeutronGun/Model.mu', None),
-    ('BDAX', 'Parts/Lasers/medLaser/laser_lg_laser_md_Diffuse.png', 'Parts/NeutronGun/laser_lg_laser_md_Diffuse.png', CYAN),
-    ('BDAX', 'Parts/Lasers/medLaser/laser_lg_laser_md_Normal.png', 'Parts/NeutronGun/laser_lg_laser_md_Normal.png', None),
-    ('BDAX', 'Parts/Lasers/medLaser/hflare.png', 'Parts/NeutronGun/hflare.png', None),
-    ('BDAX', 'Parts/Lasers/medLaser/laserPulse.wav', 'Parts/NeutronGun/pulse.wav', None),
-    # Gauss cannon: BDArmory Extended's railgun (Bare / Hidden variants).
-    ('BDAX', 'Parts/FixedGuns/Railgun/Model.mu', 'Parts/GaussCannon/Model.mu', None),
-    ('BDAX', 'Parts/FixedGuns/Railgun/railgun.png', 'Parts/GaussCannon/railgun.png', BLUE),
-    ('BDAX', 'Parts/FixedGuns/Railgun/railgunCasing.png', 'Parts/GaussCannon/railgunCasing.png', BLUE),
-    ('BDAX', 'Parts/FixedGuns/Railgun/muzzle.png', 'Parts/GaussCannon/muzzle.png', None),
-    ('BDAX', 'Parts/FixedGuns/Railgun/smoke.png', 'Parts/GaussCannon/smoke.png', None),
-    ('BDAX', 'Parts/FixedGuns/Railgun/spark.png', 'Parts/GaussCannon/spark.png', None),
-    ('BDAX', 'Parts/FixedGuns/Railgun/bullet.png', 'Parts/GaussCannon/bullet.png', None),
-    ('BDAX', 'Parts/FixedGuns/Railgun/railfire.ogg', 'Parts/GaussCannon/fire.ogg', None),
-    # Gauss turret: NKDR's prototype railgun turret.
-    ('NKDR', 'parts/Railgun/model.mu', 'Parts/GaussTurret/model.mu', None),
-    ('NKDR', 'parts/Railgun/Railgun.png', 'Parts/GaussTurret/Railgun.png', BLUE),
-    ('NKDR', 'parts/Railgun/Railgun Base.png', 'Parts/GaussTurret/Railgun Base.png', BLUE),
-    ('NKDR', 'parts/Railgun/ExpTex2.png', 'Parts/GaussTurret/ExpTex2.png', None),
-    # Point-defense laser array: BDArmory's airborne laser turret.
-    ('BDA', 'Parts/ABL/model.mu', 'Parts/PointDefenseLaser/model.mu', None),
-    ('BDA', 'Parts/ABL/texture.png', 'Parts/PointDefenseLaser/texture.png', MAGENTA),
-    ('BDA', 'Parts/ABL/glasstest.png', 'Parts/PointDefenseLaser/glasstest.png', None),
-    ('BDA', 'Parts/ABL/sounds/laser.ogg', 'Parts/PointDefenseLaser/laser.ogg', None),
-    ('BDA', 'Parts/ABL/sounds/charge.ogg', 'Parts/PointDefenseLaser/charge.ogg', None),
-    ('BDA', 'Parts/ABL/sounds/drain.ogg', 'Parts/PointDefenseLaser/drain.ogg', None),
-    # Antimatter containment trap: BDArmory's ammo box.
-    ('BDA', 'Parts/AmmoBox/model.mu', 'Parts/AntimatterTrap/model.mu', None),
-    ('BDA', 'Parts/AmmoBox/texture.png', 'Parts/AntimatterTrap/texture.png', VIOLET),
-    # Phase 3 guns.
-    ('BDAX', 'Parts/Lasers/PulseLaser/Model.mu', 'Parts/TachyonGun/Model.mu', None),
-    ('BDAX', 'Parts/Lasers/PulseLaser/pulselaser.png', 'Parts/TachyonGun/pulselaser.png', GREEN),
-    ('BDAX', 'Parts/Lasers/PulseLaser/pulseLaser_Emis.png', 'Parts/TachyonGun/pulseLaser_Emis.png', GREEN),
-    ('BDAX', 'Parts/Lasers/PulseLaser/laserflare.png', 'Parts/TachyonGun/laserflare.png', None),
-    ('BDAX', 'Parts/Lasers/PulseLaser/pulse.ogg', 'Parts/TachyonGun/pulse.ogg', None),
-    ('BDAX', 'Parts/Lasers/TorsionCannon/Model.mu', 'Parts/RepulsorBeam/Model.mu', None),
-    ('BDAX', 'Parts/Lasers/TorsionCannon/GravCannon.png', 'Parts/RepulsorBeam/GravCannon.png', DARKVIOLET),
-    ('BDAX', 'Parts/Lasers/TorsionCannon/GravCannon_n.png', 'Parts/RepulsorBeam/GravCannon_n.png', None),
-    ('BDAX', 'Parts/Lasers/TorsionCannon/hflare.png', 'Parts/RepulsorBeam/hflare.png', None),
-    ('BDAX', 'Parts/Lasers/TorsionCannon/Beam1.png', 'Parts/RepulsorBeam/Beam1.png', None),
-    ('BDAX', 'Parts/Lasers/TorsionCannon/Beam2.png', 'Parts/RepulsorBeam/Beam2.png', None),
-    ('BDAX', 'Parts/Lasers/TorsionCannon/Beam3.png', 'Parts/RepulsorBeam/Beam3.png', None),
-    ('BDAX', 'Parts/Lasers/TorsionCannon/Beam4.png', 'Parts/RepulsorBeam/Beam4.png', None),
-    ('BDAX', 'Parts/Lasers/TorsionCannon/TorsionFire.ogg', 'Parts/RepulsorBeam/fire.ogg', None),
-    ('BDAX', 'Parts/Lasers/TorsionCannon/BeamEnd.ogg', 'Parts/RepulsorBeam/end.ogg', None),
+    ('BDAX', 'Parts/Lasers/medLaser/laserPulse.wav', 'FX/Guns/NeutronGun/pulse.wav', None),
+    # Gauss cannon: BDArmory Extended's railgun's.
+    ('BDAX', 'Parts/FixedGuns/Railgun/bullet.png', 'FX/Guns/GaussCannon/bullet.png', None),
+    ('BDAX', 'Parts/FixedGuns/Railgun/railfire.ogg', 'FX/Guns/GaussCannon/fire.ogg', None),
+    # Point-defense laser array: BDArmory's airborne laser's.
+    ('BDA', 'Parts/ABL/sounds/laser.ogg', 'FX/Guns/PointDefenseLaser/laser.ogg', None),
+    ('BDA', 'Parts/ABL/sounds/charge.ogg', 'FX/Guns/PointDefenseLaser/charge.ogg', None),
+    ('BDA', 'Parts/ABL/sounds/drain.ogg', 'FX/Guns/PointDefenseLaser/drain.ogg', None),
+    # Tachyon gun: the pulse laser's; Repulsor: the torsion cannon's.
+    ('BDAX', 'Parts/Lasers/PulseLaser/pulse.ogg', 'FX/Guns/TachyonGun/pulse.ogg', None),
+    ('BDAX', 'Parts/Lasers/TorsionCannon/Beam1.png', 'FX/Guns/RepulsorBeam/Beam1.png', None),
+    ('BDAX', 'Parts/Lasers/TorsionCannon/Beam2.png', 'FX/Guns/RepulsorBeam/Beam2.png', None),
+    ('BDAX', 'Parts/Lasers/TorsionCannon/Beam3.png', 'FX/Guns/RepulsorBeam/Beam3.png', None),
+    ('BDAX', 'Parts/Lasers/TorsionCannon/Beam4.png', 'FX/Guns/RepulsorBeam/Beam4.png', None),
+    ('BDAX', 'Parts/Lasers/TorsionCannon/TorsionFire.ogg', 'FX/Guns/RepulsorBeam/fire.ogg', None),
+    ('BDAX', 'Parts/Lasers/TorsionCannon/BeamEnd.ogg', 'FX/Guns/RepulsorBeam/end.ogg', None),
     # 0.18: B.U.T.T.O.N. (BDArmory's weapon manager box).
     ('BDA', 'Parts/weaponManager/model.mu', 'Parts/SelfDestructButton/model.mu', None),
     ('BDA', 'Parts/weaponManager/texture.png', 'Parts/SelfDestructButton/texture.png', RED),
-    # 0.19: Tractor Beam (BDArmory Extended's 57 mm Bofors turret) and Heavy Laser Cannon (its 130 mm turret, with the
-    # plasma beam's textures and sound).
-    ('BDAX', 'Parts/BoforsTurret/Model.mu', 'Parts/TractorBeam/Model.mu', None),
-    ('BDAX', 'Parts/BoforsTurret/muzzle.png', 'Parts/TractorBeam/muzzle.png', None),
-    ('BDAX', 'Parts/BoforsTurret/smoke.png', 'Parts/TractorBeam/smoke.png', None),
-    ('BDAX', 'Parts/BoforsTurret/turrets_turret_57mm.png', 'Parts/TractorBeam/turrets_turret_57mm.png', PERIWINKLE),
-    ('BDAX', 'Parts/BoforsTurret/turrets_turret_57mm_normal.png', 'Parts/TractorBeam/turrets_turret_57mm_normal.png', None),
-    ('BDAX', 'Parts/130mmTurret/Model.mu', 'Parts/HeavyLaser/Model.mu', None),
-    ('BDAX', 'Parts/130mmTurret/muzzle.png', 'Parts/HeavyLaser/muzzle.png', None),
-    ('BDAX', 'Parts/130mmTurret/smoke.png', 'Parts/HeavyLaser/smoke.png', None),
-    ('BDAX', 'Parts/130mmTurret/turrets_turret_130mm.png', 'Parts/HeavyLaser/turrets_turret_130mm.png', ORANGE),
-    ('BDAX', 'Parts/130mmTurret/turrets_turret_130mm_normal.png', 'Parts/HeavyLaser/turrets_turret_130mm_normal.png', None),
-    ('BDAX', 'Parts/Lasers/PlasmaBeam/pBeam0.png', 'Parts/HeavyLaser/pBeam0.png', ORANGE),
-    ('BDAX', 'Parts/Lasers/PlasmaBeam/pBeam1.png', 'Parts/HeavyLaser/pBeam1.png', ORANGE),
-    ('BDAX', 'Parts/Lasers/PlasmaBeam/pBeam2.png', 'Parts/HeavyLaser/pBeam2.png', ORANGE),
-    ('BDAX', 'Parts/Lasers/PlasmaBeam/pBeam3.png', 'Parts/HeavyLaser/pBeam3.png', ORANGE),
-    ('BDAX', 'Parts/Lasers/PlasmaBeam/pBeam4.png', 'Parts/HeavyLaser/pBeam4.png', ORANGE),
-    ('BDAX', 'Parts/Lasers/PlasmaBeam/Plasmabeam.ogg', 'Parts/HeavyLaser/fire.ogg', None),
-    ('BDAX', 'Parts/Lasers/beamLaser/BeamLaser.ogg', 'Parts/HeavyLaser/beam.ogg', None),
+    # Heavy Laser Cannon: the plasma beam's textures, the beam laser's sound.
+    ('BDAX', 'Parts/Lasers/PlasmaBeam/pBeam0.png', 'FX/Guns/HeavyLaser/pBeam0.png', ORANGE),
+    ('BDAX', 'Parts/Lasers/PlasmaBeam/pBeam1.png', 'FX/Guns/HeavyLaser/pBeam1.png', ORANGE),
+    ('BDAX', 'Parts/Lasers/PlasmaBeam/pBeam2.png', 'FX/Guns/HeavyLaser/pBeam2.png', ORANGE),
+    ('BDAX', 'Parts/Lasers/PlasmaBeam/pBeam3.png', 'FX/Guns/HeavyLaser/pBeam3.png', ORANGE),
+    ('BDAX', 'Parts/Lasers/PlasmaBeam/pBeam4.png', 'FX/Guns/HeavyLaser/pBeam4.png', ORANGE),
+    ('BDAX', 'Parts/Lasers/beamLaser/BeamLaser.ogg', 'FX/Guns/HeavyLaser/beam.ogg', None),
     # Missile exhaust and engine sounds (BDArmory's: their paths differ between BDArmory and BDArmory Lite).
     ('BDA', 'Models/exhaust/smallExhaust.mu', 'FX/Exhaust/smallExhaust.mu', None),
     ('BDA', 'Models/exhaust/mediumExhaust.mu', 'FX/Exhaust/mediumExhaust.mu', None),

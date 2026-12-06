@@ -22,10 +22,12 @@ namespace FarFutureWeaponry
     ///    <see cref="activeSpin"/> degrees a second.
     ///  - Swing: <see cref="swingTransform"/> turns about its <see cref="swingAxis"/> by <see cref="swingAngle"/> degrees
     ///    when active (a switch lever).
-    /// Several of these can sit on one part (different transforms each). Visual only; in the editor too.
+    /// Several of these can sit on one part (different transforms each). <see cref="source"/> names the module to follow
+    /// (its class name) when the part has more than one. Visual only; in the editor too.
     /// </summary>
     public class ModuleFFWStateGlow : PartModule
     {
+        [KSPField] public string source = "";              // (empty: the first IFFWActivity module)
         [KSPField] public string glowTransforms = "";
         [KSPField] public string color = "90, 165, 255, 255";
         [KSPField] public string idleColor = "";            // (empty: the same as color)
@@ -50,7 +52,7 @@ namespace FarFutureWeaponry
         static readonly int EmissiveId = Shader.PropertyToID("_EmissiveColor");
         readonly List<Material> mats = new List<Material>();
         readonly List<Material> instances = new List<Material>();
-        IFFWActivity source;
+        IFFWActivity followed;
         Color on, off;
         float level = -1, phase;
         Transform spin, swing;
@@ -60,7 +62,8 @@ namespace FarFutureWeaponry
         {
             on = Core.Rgba.Parse(color, new Core.Rgba(0.35f, 0.65f, 1, 1)).ToColor();
             off = string.IsNullOrEmpty(idleColor) ? on : Core.Rgba.Parse(idleColor, new Core.Rgba(0.35f, 0.65f, 1, 1)).ToColor();
-            foreach (PartModule m in part.Modules) if (m is IFFWActivity a) { source = a; break; }
+            foreach (PartModule m in part.Modules)
+                if (m is IFFWActivity a && (string.IsNullOrEmpty(source) || m.GetType().Name == source)) { followed = a; break; }
             var renderers = new List<Renderer>();
             if (string.IsNullOrEmpty(glowTransforms)) renderers.AddRange(part.FindModelComponents<Renderer>());
             else
@@ -75,12 +78,12 @@ namespace FarFutureWeaponry
             }
             if (!string.IsNullOrEmpty(spinTransform)) spin = part.FindModelTransform(spinTransform);
             if (!string.IsNullOrEmpty(swingTransform)) { swing = part.FindModelTransform(swingTransform); if (swing != null) swingRest = swing.localRotation; }
-            if (source == null) Log.Warn($"{part.partInfo?.title}: ModuleFFWStateGlow found no module with a state to show.");
+            if (followed == null) Log.Warn($"{part.partInfo?.title}: ModuleFFWStateGlow found no module with a state to show{(string.IsNullOrEmpty(source) ? "" : $" ({source})")}.");
         }
 
         void Update()
         {
-            float target = source != null ? Mathf.Clamp01(source.Activity) : 0;
+            float target = followed != null ? Mathf.Clamp01(followed.Activity) : 0;
             level = level < 0 ? target : Mathf.MoveTowards(level, target, Time.deltaTime / Mathf.Max(0.01f, ease));
             if (spin != null)
                 spin.localRotation *= Quaternion.AngleAxis(Mathf.Lerp(idleSpin, activeSpin, level) * Time.deltaTime, spinAxis);
@@ -90,7 +93,7 @@ namespace FarFutureWeaponry
             float k = Mathf.Lerp(idleGlow, activeGlow, level);
             if (blinkRate > 0) k = Mathf.Lerp(idleGlow, k, Mathf.Repeat(phase * blinkRate, 1) < 0.5f ? 1 : 0);
             else k *= 1 - pulseDepth * level * (0.5f + 0.5f * Mathf.Sin(2 * Mathf.PI * pulseRate * phase));
-            float since = source != null && source.LastEvent >= 0 ? Time.time - source.LastEvent : 1e6f;
+            float since = followed != null && followed.LastEvent >= 0 ? Time.time - followed.LastEvent : 1e6f;
             if (since >= 0 && since < flashSeconds) k = Mathf.Max(k, flashGlow * (1 - since / flashSeconds));
             Color c = Color.Lerp(off, on, level) * k; c.a = 1;
             foreach (Material m in mats) if (m != null) m.SetColor(EmissiveId, c);
