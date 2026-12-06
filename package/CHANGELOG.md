@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.32.0
+
+- **New and reworked models:**
+  - **Tachyon Gun**: a chronometer rifle: a long octagonal gunmetal shroud with brass bands and rails, green emitter
+    slots, a green crystal in a squared muzzle, and a chronometer dial on the receiver (the hands race while it fires).
+  - **Neutron Gun**: a linac gun: an electron-gun housing, a klystron and waveguide, and ten accelerating cavities
+    whose windows and beam port glow blue.
+  - **Antimatter-ial Rifle** and **Antimatter Containment Trap**: after Far Future Technologies' antimatter tanks: a
+    dark tank in a braced cage with foil patches, a magenta window band and status lights. The rifle carries the cell
+    behind a chunky breech, with four accelerator collars, a muzzle brake and a scope; the trap is the cell on a cradle.
+  - **Alcubierre Micro-Hop Drive**: a twelve-sided gravimetric generator after Blueshift's gravitic generators (coil
+    bays, a toothed coil crown), with a slim warp ring in three clamps.
+  - **Force Field Generator**: rebuilt after the radial repulsorlift: a ribbed housing round a bowl of glowing field
+    liquid, with a turning crystal in the middle.
+  - **B.U.T.T.O.N.**: its own model at last: a big red button on a hazard-striped box under a flipped-open glass cover.
+    It glows through the countdown and flashes with each beep. Its attach point moved to the bottom of the box.
+  - **Cloaking Device**: now BDArmory Extended's cloaking device model (BDArmory Lite 2.3.0 drops that part; this
+    replaces it). Its panels glow and its rings spin while it's on. **It's now an inline 1.25 m part** (it also fits on
+    a surface): re-attach it on existing craft.
+  - **Tachyon-B-Gone**: greys all over except the coil, which now sits on a solid core and meets the ends.
+  - **Consciousness Field Sensor**: half as tall a glass dome, the brain lower on a short stem.
+  - **Living Flesh Missile**: ten tendrils spaced evenly round it, plus fleshy bulges and eyes on its skin.
+  - **Orbital Kinetic Rod (Antimatter Boosted)**: the boosters are caged, foil-wrapped tanks after FFT's, with status
+    lights.
+  - **CommNet Manager**: a grey box instead of blue.
+- **Point-Defense Laser Array**: its 20 beams are continuous instead of pulsing (the same damage, power and heat over
+  time: 25 damage per beam per second, 160 EC/s).
+- **Heavy Laser Cannon**: a bigger beam: a white-hot core in a wide, flickering glow, thicker strands round it, and a
+  blaze at the muzzle and where it hits.
+- **K.R.A.K.E.N.**: the craft it hits no longer gets a red wave: it wears the missile's red and cyan glitch ghosts,
+  strongest near the hit, from the hit until it settles.
+- **Living Flesh**: eyes grow a little more often, and the part in the middle of the craft grows a few giant tendrils,
+  half again as long as the craft is wide. They reach out segment by segment, writhe, search about, coil their tips,
+  lash now and then, swallow (a glowing bulge creeps along them) and stream in the wind.
+- **Gauss Cannon Turret** (and Gauss Cannon): the charge effects and charge sound now run for the whole charge and stop
+  when the shot fires. The log notes how long the charge lasted, to help track down the turret's missing effects.
+- **Part icons**: glass parts (domes, jars, covers) are see-through in the part list instead of solid.
+
 ## 0.31.0
 
 - **The guns and turrets have their own models** (they were retinted BDArmory, BDArmory Extended and North Kerbin

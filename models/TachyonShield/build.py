@@ -1,12 +1,13 @@
 """Tachyon Shield, the "Tachyon-B-Gone": a cheap and slightly tacky consumer canister lying along the hull on a low
-grey saddle. Cream plastic body, two lime-green end caps with knobs, and a sunken window band round its middle
-showing a glowing green coil wound on a glowing core ("coil", lit by ModuleFFWStateGlow). A bright orange sticker
-wrapped round one side (+X), across the window band, reads TACHYON / B-GONE in big cream letters.
+grey saddle. All in greys: a mid-grey body, two darker grey end caps with knobs, and a sunken window band round its
+middle where a glowing green coil ("coil", lit by ModuleFFWStateGlow) is wound on a dark grey core, packed between two
+dark flanges (the coil sits on the core and butts against the flanges: nothing floats). A light grey sticker wrapped
+round one side (+X), across the window band, reads TACHYON / B-GONE in big dark letters.
 
 Run with tools/model.py TachyonShield. Writes model.mu, TachyonShield.png (+_NRM, _Emissive).
 
 Axes (Blender): it attaches by its saddle, at the origin, and stands out of the hull along +Z; the canister's axis
-runs along +Y (along the hull, the part's top) at height AXIS_Z. Transforms: "coil" (the coil and core, origin on
+runs along +Y (along the hull, the part's top) at height AXIS_Z. Transforms: "coil" (the coil only, origin on
 the canister's axis at its middle; it could spin about its local +Y). Texture (1024 x 1024): u 0-1, v 0.5-1 the
 sticker (painted: u along the canister, v round it); v 0-0.25 swatches in eight columns (see SW).
 """
@@ -27,7 +28,8 @@ BODY_R, CAP_R = 0.105, 0.112            # the cream body, the lime caps
 WIN_Y, WIN_R = 0.045, 0.07              # the window band: half its length, the sunk floor's radius
 CREAM_Y = 0.15                          # the body runs to +-CREAM_Y, then the caps
 DOME_Y, KNOB_Y = 0.192, 0.205           # the caps' domed ends, the knobs on them
-CORE_R = 0.072                          # the glowing core
+CORE_R = 0.0765                         # the core the coil is wound on (static, dark grey)
+FLANGE_Y0, FLANGE_R = 0.036, 0.1        # the flanges at each end of the coil pack: |y| from FLANGE_Y0 to WIN_Y, radius
 COIL_R, COIL_T, COIL_TURNS = 0.086, 0.011, 2.5   # the coil: radius round the axis, wire radius, turns
 STK_Y, STK_A = 0.12, 0.46               # the sticker: half its length, half its angle round (rad, about +X)
 STK_R0, STK_R1 = 0.103, 0.109           # its inner and outer radius
@@ -35,7 +37,9 @@ PLATE = (0.16, 0.3, 0.02)               # the saddle plate (x, y, z)
 CRADLE_Y = 0.1                          # the cradle blocks' y (either side)
 SEG = 40
 SW = {'cream': 0, 'lime': 1, 'dark': 2, 'grey': 3, 'coil': 4, 'core': 5, 'sticker': 6, 'bolt': 7}
-CREAM = np.array([0.88, 0.84, 0.72]); LIME = np.array([0.55, 0.85, 0.12]); ORANGE = np.array([0.95, 0.38, 0.1])
+CREAM = np.array([0.52, 0.53, 0.54]); LIME = np.array([0.31, 0.32, 0.33]); ORANGE = np.array([0.78, 0.78, 0.77])
+# (greys now: CREAM = the body, LIME = the end caps, ORANGE = the sticker; the names are historical)
+LABEL_INK = np.array([0.13, 0.13, 0.14])
 GLOW = np.array([90, 255, 120]) / 255
 
 
@@ -59,25 +63,23 @@ def texture(out):
     px_v = H * 0.98 / (2 * STK_A * STK_R1)                      # ...and round
     mu_, mv_ = int(m * px_u), int(m * px_v)
     edge = np.ones((H, W), bool); edge[mv_ + 6:H - mv_ - 6, mu_ + 6:W - mu_ - 6] = False
-    st[edge] = ORANGE * 0.6
+    st[edge] = ORANGE * 0.72
     cap_h = 0.03                                                # (the letters' cap height, m)
     cv = cap_h / 7 * px_v; cu = cap_h / 7 * px_u
     for text, vmid in (('TACHYON', 0.5 + 0.63 * cap_h * px_v / H), ('B-GONE', 0.5 - 0.63 * cap_h * px_v / H)):
         width = (len(text) * 6 - 1) * cu
         x0 = (W - width) / 2
-        mulib.stencil(st, text, x0 + cu * 0.45, vmid * H - cv * 0.45, cu, cv, ORANGE * 0.45)    # (shadow)
-        mulib.stencil(st, text, x0, vmid * H, cu, cv, (0.98, 0.95, 0.85))
-    gl[N // 2:, :] = 0.7
+        mulib.stencil(st, text, x0, vmid * H, cu, cv, LABEL_INK)
+    gl[N // 2:, :] = 0.55
     # Swatches.
     w = N // 8
-    for nm, c, g in (('cream', CREAM, 0.6), ('lime', LIME, 0.7), ('dark', (0.06, 0.07, 0.065), 0.4), ('grey', (0.4, 0.41, 0.43), 0.45),
-                     ('coil', (0.3, 0.9, 0.4), 0.8), ('core', (0.12, 0.45, 0.2), 0.8), ('sticker', ORANGE * 0.6, 0.6),
+    for nm, c, g in (('cream', CREAM, 0.6), ('lime', LIME, 0.7), ('dark', (0.12, 0.12, 0.13), 0.4), ('grey', (0.4, 0.41, 0.43), 0.45),
+                     ('coil', (0.3, 0.9, 0.4), 0.8), ('core', (0.17, 0.17, 0.18), 0.5), ('sticker', ORANGE * 0.72, 0.5),
                      ('bolt', (0.62, 0.62, 0.64), 0.6)):
         k = SW[nm]
         alb[:N // 4, k * w:(k + 1) * w] = np.array(c) * (0.94 + 0.08 * grain[:N // 4, k * w:(k + 1) * w, None])
         gl[:N // 4, k * w:(k + 1) * w] = g
     em[:N // 4, SW['coil'] * w:(SW['coil'] + 1) * w] = (0.85, 1.0, 0.88)
-    em[:N // 4, SW['core'] * w:(SW['core'] + 1) * w] = (0.35, 0.45, 0.38)
     hg += grain * 0.4
     main = mulib.save_png('TachyonShield', np.clip(alb, 0, 1), out, alpha=gl)
     nrm = mulib.save_png('TachyonShield_NRM', mulib.normal_map(hg, 0.4), out, data=True)
@@ -115,6 +117,14 @@ def canister(b):
     rings = bands(b, groups, AXIS_Z)
     cap(b, rings[0][0], (0, -KNOB_Y, AXIS_Z), sw('lime'), Vector((0, -1, 0)))
     cap(b, rings[-1][-1], (0, KNOB_Y, AXIS_Z), sw('lime'), Vector((0, 1, 0)))
+    # The core the coil sits on (its ends inside the flanges), and a flange at each end of the coil pack (closed
+    # sections standing on the window floor, against the band's walls).
+    revolve(b, [(-WIN_Y + 0.002, CORE_R), (WIN_Y - 0.002, CORE_R)], sw_any('core'), True, 0, AXIS_Z, SEG)
+    for s in (-1, 1):
+        y0, y1 = s * FLANGE_Y0, s * (WIN_Y + 0.001)
+        prof = [(y0, WIN_R - 0.002), (y0, FLANGE_R - 0.004), (y0 + s * 0.004, FLANGE_R), (y1, FLANGE_R), (y1, WIN_R - 0.002), (y0, WIN_R - 0.002)]
+        if s < 0: prof = [(y, r) for y, r in reversed(prof)]
+        revolve(b, prof, sw_any('dark'), False, 0, AXIS_Z, SEG)
 
 
 def sticker(b):
@@ -152,12 +162,10 @@ def saddle(b):
 
 
 def coil():
-    """The coil and its core (frame: origin on the axis at the canister's middle; the axis along +Y)."""
+    """The coil (frame: origin on the axis at the canister's middle; the axis along +Y): a helix whose wire sits on the
+    core (inner radius COIL_R - COIL_T just inside CORE_R) and whose ends butt into the flanges."""
     b = mulib.Builder()
-    rings = revolve(b, [(-WIN_Y + 0.002, CORE_R), (WIN_Y - 0.002, CORE_R)], sw_any('core'), True, 0, 0, SEG)
-    cap(b, rings[0], (0, -WIN_Y + 0.002, 0), sw('core'), Vector((0, -1, 0)))
-    cap(b, rings[-1], (0, WIN_Y - 0.002, 0), sw('core'), Vector((0, 1, 0)))
-    half = WIN_Y - 0.004 - COIL_T
+    half = FLANGE_Y0 - COIL_T + 0.002
     n = int(COIL_TURNS * 20)
     pts = [Vector((COIL_R * math.cos(2 * math.pi * COIL_TURNS * k / n), -half + 2 * half * k / n,
                    COIL_R * math.sin(2 * math.pi * COIL_TURNS * k / n))) for k in range(n + 1)]

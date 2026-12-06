@@ -1,6 +1,6 @@
-"""Consciousness Field Sensor, a sci-fi brain in a jar: a tall glass cylinder with a rounded top, full of faintly green
+"""Consciousness Field Sensor, a sci-fi brain in a jar: a squat glass cylinder with a low domed top, full of faintly green
 fluid, on a dark metal base with a collar round the glass, bolts and two small status lights. A large red brain
-floats inside on its stem, six fleshy tendrils trailing from its underside down to the floor of the jar and snaking
+sits low inside on a short stem, six fleshy tendrils trailing from its underside down to the floor of the jar and snaking
 along it, and three thick cables come out of the base's sides and down to the hull. Bubbles ("bubble", each its own
 object) rise through the fluid beside the brain (ModuleFFWBubbles). The brain's folds glow (the emissive map):
 ModuleFFWSensor's glow makes it pulse slowly, brighter while it tracks, and swells it a little with each pulse
@@ -24,11 +24,13 @@ import mulib
 from mulib import revolve, cap, box
 
 BASE_R, BASE_H = 0.15, 0.1
-GLASS_R, GLASS_Z1 = 0.115, 0.36          # the cylinder, from the base's top up to here; then a dome
-BRAIN = Vector((0, 0, 0.262))            # the brain's centre
+GLASS_R, GLASS_Z1 = 0.115, 0.23          # the cylinder, from the base's top up to here; then a dome
+DOME_H = 0.07                            # the dome's height (a squashed half-ellipse): the glass's top at 0.30
+BRAIN = Vector((0, 0, 0.205))            # the brain's centre (a short stem: ~2 cm shows above the socket)
 BRAIN_SIZE = (0.078, 0.098, 0.066)       # half-sizes: across (x), front-back (y), up (z)
 FLOOR = BASE_H + 0.012                   # the jar's floor
 BUBBLE_R = 0.1                           # how far out the bubbles rise (beside the brain, across x)
+BUBBLE_TOP = 0.25                        # where the dome closes in on them (ModuleFFWBubbles' top; bottom 0.13)
 SEG = 32
 SW = {'base': 0, 'metal': 1, 'cable': 2, 'light': 3, 'stem': 4, 'plug': 5, 'bubble': 6}
 DARK = np.array([0.13, 0.14, 0.15])
@@ -182,7 +184,7 @@ def tendrils(b):
         r0 = 0.011
         top = Vector((0, 0, BRAIN.z - BRAIN_SIZE[2] * 0.6)) + out * 0.035
         land = out * 0.058 + Vector((0, 0, FLOOR + r0 * 0.9))
-        pts = mulib.bezier(top, top + Vector((0, 0, -0.05)) + out * 0.005, land + out * -0.012 + Vector((0, 0, 0.02)), land, 6)
+        pts = mulib.bezier(top, top + Vector((0, 0, -0.025)) + out * 0.005, land + out * -0.012 + Vector((0, 0, 0.012)), land, 6)
         # Along the floor: outwards, winding from side to side, the end curling round near the glass.
         for i in range(1, 11):
             t = i / 10
@@ -199,7 +201,7 @@ def bubbles(model, mat):
     for k in range(12):
         a = (0 if k % 2 else math.pi) + rng.uniform(-0.6, 0.6)
         r = BUBBLE_R + rng.uniform(-0.006, 0.006)
-        z = rng.uniform(FLOOR + 0.02, 0.38)
+        z = rng.uniform(FLOOR + 0.02, BUBBLE_TOP - 0.01)
         bm = bmesh.new()
         bmesh.ops.create_icosphere(bm, subdivisions=1, radius=rng.uniform(0.005, 0.009))
         uvl = bm.loops.layers.uv.new('UV')
@@ -212,11 +214,11 @@ def bubbles(model, mat):
 
 def glass():
     b = mulib.Builder()
-    dome = [(GLASS_Z1 + GLASS_R * math.sin(math.pi / 2 * k / 8), GLASS_R * math.cos(math.pi / 2 * k / 8)) for k in range(9)]
+    dome = [(GLASS_Z1 + DOME_H * math.sin(math.pi / 2 * k / 8), GLASS_R * math.cos(math.pi / 2 * k / 8)) for k in range(9)]
     prof = [(BASE_H + 0.03, GLASS_R), (GLASS_Z1, GLASS_R)] + dome[1:]
     prof[-1] = (prof[-1][0], 0.002)
     rings = revolve(b, prof, lambda y, a: (0.5, 0.5), True, 0, 0, SEG)
-    cap(b, rings[-1], (0, GLASS_Z1 + GLASS_R, 0), (0.5, 0.5), Vector((0, 1, 0)))
+    cap(b, rings[-1], (0, GLASS_Z1 + DOME_H, 0), (0.5, 0.5), Vector((0, 1, 0)))
     upright(b.bm)
     return b
 
@@ -236,10 +238,10 @@ def main():
     bubbles(model, mat)
     g = glass(); tris += g.tris()
     mulib.mesh_object('jar', g.bm, gmat, model)
-    print(f'Consciousness sensor: {tris} triangles; {GLASS_Z1 + GLASS_R:.3f} m tall.')
+    print(f'Consciousness sensor: {tris} triangles; {GLASS_Z1 + DOME_H:.3f} m tall.')
     pts = [Vector((BASE_R * math.cos(a), BASE_R * math.sin(a), z)) for a in [2 * math.pi * k / 12 for k in range(12)] for z in (0, BASE_H)]
     pts += [Vector((GLASS_R * math.cos(a), GLASS_R * math.sin(a), GLASS_Z1)) for a in [2 * math.pi * k / 12 for k in range(12)]]
-    pts += [Vector((0, 0, GLASS_Z1 + GLASS_R))]
+    pts += [Vector((0, 0, GLASS_Z1 + DOME_H))]
     mulib.hull_collider(model, pts)
     mulib.export(model, os.path.join(out, 'model.mu'))
     if o['preview']:
@@ -248,9 +250,9 @@ def main():
         mat.node_tree.links.new(te.outputs['Color'], bsdf.inputs['Emission Color'])
         bsdf.inputs['Emission Strength'].default_value = 1.2
         mulib.render_previews(o['preview'], [
-            ('brain-front.png', (0.5, -1.5, 0.75), None, (0, 0, 0.2)),
-            ('brain-side.png', (1.4, -0.6, 0.4), None, (0, 0, 0.2)),
-            ('brain-close.png', (0.2, -0.75, 0.4), None, (0, 0, 0.26)),
+            ('brain-front.png', (0.4, -1.2, 0.55), None, (0, 0, 0.15)),
+            ('brain-side.png', (1.1, -0.5, 0.3), None, (0, 0, 0.15)),
+            ('brain-close.png', (0.2, -0.65, 0.3), None, (0, 0, 0.2)),
         ])
 
 

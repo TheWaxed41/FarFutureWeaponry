@@ -16,8 +16,13 @@ namespace FarFutureWeaponry
     /// cancelled too. Shot to pieces, it can't: the countdown goes on without it, and the explosions start from the part
     /// it was on.</para>
     /// </summary>
-    public class ModuleFFWSelfDestruct : PartModule
+    public class ModuleFFWSelfDestruct : PartModule, IFFWActivity
     {
+        /// <summary>For the button's glow (<see cref="ModuleFFWStateGlow"/>): 1 while it counts down, and each beep is
+        /// an event (a flash).</summary>
+        public float Activity => SelfDestructRun.Of(this) != null ? 1 : 0;
+        public float LastEvent { get { SelfDestructRun r = SelfDestructRun.Of(this); return r != null && r.LastBeep > 0 ? r.LastBeep : -1; } }
+
         [KSPField] public float countdown = 5;
         [KSPField] public float spread = 0.075f;      // s per link from part to part
         [KSPField(guiActive = true, guiName = "Self-destruct")] public string status = "ready";
@@ -121,6 +126,7 @@ namespace FarFutureWeaponry
         GUIStyle style, shadow;
 
         public float Left => end - Time.time;
+        public float LastBeep => lastBeep;
 
         /// <summary>The part is going up in a self-destruct already under way.</summary>
         public static bool Dooms(Part p)

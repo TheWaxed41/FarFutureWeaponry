@@ -1,22 +1,22 @@
-"""Alcubierre Micro-Hop Drive: a 1 m dark gunmetal pod, tapered at both ends with violet tips, held
-off the hull by two streamlined struts on a low fairing plate. Round its middle, a thick glowing violet warp ring rides
-in a collar track (two flanges on the body): four chunky spokes run from a hub band in the track out to the ring and
-turn with it, and dark clamps where they meet the ring show the spin. Near each end of the pod, a recessed band shows a
-glowing violet core through four slots between ribs.
+"""Alcubierre Micro-Hop Drive, after Blueshift's gravimetric displacement generators: a squat twelve-sided generator
+standing on a chamfered base flange. Charcoal and mid-grey panels: three recessed bays round the sides show a stack of
+violet coil units on a metal spindle; between them, louvred vent panels and armour plates with pipe runs. On top, a
+toothed coil crown: an outer rim with gear teeth round it, a ring of tilted turbine-like blades over a glowing violet
+floor, and a central hub. A slim violet warp ring circles the body at mid-height, held by three static C-clamps on
+short pylons; the ring spins through the clamps' open jaws without touching them.
 
 Run with tools/model.py HopDrive. Writes model.mu, HopDrive.png (+_NRM, _Emissive).
 
 Transforms:
-- "warpRing": the ring, its spokes, clamps and hub band; origin on the pod's axis at the ring's centre, unrotated.
-  It spins about the pod's axis: Blender +Y = Unity +Z (either sign).
-- "warpCore": the two glowing core bands in the slots (static).
-Both glow by ModuleFFWStateGlow (_EmissiveColor on instanced materials); their _Emissive areas are bright, all else is
-black.
+- "warpRing": the ring and its emitter nodes. Its mesh is built round its local +Y axis (origin on that axis at the
+  ring's centre), and the object is turned +90 deg about Blender X so local +Y points up the body's axis (Blender +Z).
+  ModuleFFWStateGlow spins it about local Unity +Z (= local Blender +Y; spinAxis = 0, 0, 1), i.e. about the body's
+  axis. The pylons and clamps are static (main mesh).
+- "warpCore": the glowing parts on the body: the coil units in the bays, the crown's blades and its glowing floor.
+Both glow by ModuleFFWStateGlow (_EmissiveColor on instanced materials); only their _Emissive areas are bright.
 
-Axes (Blender): the part attaches by its plate, flat on z = 0 at the origin, and stands out of the hull along +Z; the
-pod's axis runs along +Y (the part's "top") at z = AXIS_Z. The axis sits higher than 0.3 m so the 0.32 m ring clears the
-plate. Texture (1024 x 1024): v 0.5-1 the pod body (u along the pod, -Y to +Y; v round it from the top), v 0-0.25
-swatches in eight columns (see SW).
+Axes (Blender): the part attaches by its flange, flat on z = 0 at the origin, and stands out of the hull along +Z; the
+body's axis is the Z axis. Texture (1024 x 1024): v 0-0.5 swatches, 8 columns x 2 rows (see SW); the rest unused.
 """
 import math, os, sys
 
@@ -27,208 +27,286 @@ import numpy as np
 from mathutils import Vector
 
 import mulib
-from mulib import revolve, cap, box, bar
+from mulib import revolve, box, tube
 
 # Sizes (m).
-AXIS_Z = 0.38                  # the pod's axis above the hull
-POD_L, POD_R = 1.0, 0.15       # pod length (y -0.5 to 0.5) and radius
-RING_R, RING_T = 0.275, 0.045  # the warp ring: centre-line radius and tube radius (outer radius 0.32)
-FLANGE_Y0, FLANGE_Y1, FLANGE_R = 0.045, 0.068, 0.186    # the collar's two flanges (|y| from-to) and radius
-HUB_Y, HUB_R0, HUB_R1 = 0.035, 0.153, 0.172             # the ring's hub band in the track
-GROOVE_Y0, GROOVE_Y1, CORE_R = 0.17, 0.26, 0.125        # the core slots' band (|y|) and its floor radius
-RIB_W = 0.065                  # the ribs between the slots (across)
-STRUT_Y = (0.10, 0.38)         # the struts' span (|y|)
-PLATE = (0.07, 0.44, 0.03)     # the fairing plate: half-width, half-length, height
-SEG = 40
-SW = {'gun': 0, 'dark': 1, 'violet': 2, 'metal': 3, 'ring': 4, 'core': 5, 'pylon': 6, 'clamp': 7}
-GUN = np.array([0.25, 0.26, 0.29]); VIOLET = np.array([0.45, 0.25, 0.7]); GLOW = np.array([170, 90, 255]) / 255
+N = 12                                  # the body's facets
+HALF = math.pi / N
+APO = 0.25                              # the main wall's apothem
+FLANGE = (0.30, 0.035, 0.05)            # base flange: apothem, height of its side, height of its chamfered top
+SKIRT = (0.265, 0.11)                   # the lower skirt band: apothem, top
+WALL_Z = (0.11, 0.40)                   # the main wall
+COLLAR = (0.265, 0.44)                  # the upper collar band under the crown: apothem, top
+BAYS = (3, 7, 11)                       # bay facets (facet k faces angle 30k deg from +X): +Y, 210, 330 deg
+PYLONS = (1, 5, 9)                      # pylon facets
+VENTS = (2, 6, 10)
+PLATES = (0, 4, 8)
+BAY_T, BAY_Z, BAY_D = 0.048, (0.13, 0.37), 0.08     # bay opening half-width, z range, depth
+COIL_A, COIL_R, COIL_H, COIL_N = 0.21, 0.04, 0.032, 5   # coil units: apothem of their axis, radius, height, count
+RIM = (0.245, 0.27, 0.53)               # crown rim: inner and outer apothem, top
+BLADES, BLADE_R = 18, (0.135, 0.238)    # crown blades: count, radial span
+HUB = (0.115, 0.56)                     # hub: apothem, top
+RING_Z = 0.27                           # the warp ring's centre height
+RING_R = (0.335, 0.375, 0.018)          # inner, outer radius, half-height
+CLAMP_GAP = 0.012                       # clearance round the ring in the clamps
+SEG = 48
+SW = {'charcoal': 0, 'mid': 1, 'light': 2, 'dark': 3, 'metal': 4, 'ring': 5, 'core': 6, 'blade': 7,
+      'vent': 8, 'bolt': 9, 'accent': 10, 'pipe': 11, 'node': 12}
+COLS = {'charcoal': ((0.17, 0.175, 0.19), 0.35), 'mid': ((0.36, 0.37, 0.39), 0.4), 'light': ((0.47, 0.48, 0.5), 0.4),
+        'dark': ((0.07, 0.07, 0.08), 0.3), 'metal': ((0.55, 0.56, 0.58), 0.65), 'ring': ((0.62, 0.45, 0.92), 0.8),
+        'core': ((0.62, 0.45, 0.9), 0.7), 'blade': ((0.21, 0.21, 0.23), 0.5), 'vent': ((0.05, 0.05, 0.06), 0.25),
+        'bolt': ((0.6, 0.6, 0.62), 0.6), 'accent': ((0.34, 0.22, 0.52), 0.5), 'pipe': ((0.28, 0.29, 0.31), 0.55),
+        'node': ((0.13, 0.13, 0.15), 0.5)}
+GLOWS = ('ring', 'core')
+GLOW = np.array([170, 90, 255]) / 255
+Z = Vector((0, 0, 1))
 
-# The pod's outline [(y, r)], from the back (-Y) to the front; the collar and the slot bands are cut out of it below.
-HALF = [(0.5, 0.03), (0.485, 0.06), (0.46, 0.085), (0.42, 0.11), (0.37, 0.13), (0.32, 0.142), (0.26, 0.148)]
 
-
-def sw(name, s=0.5, t=0.5): return ((SW[name] + 0.1 + 0.8 * min(1, max(0, s))) / 8, 0.02 + 0.21 * min(1, max(0, t)))
+def sw(name, s=0.5, t=0.5):
+    k = SW[name]; col, row = k % 8, k // 8
+    return ((col + 0.1 + 0.8 * min(1, max(0, s))) / 8, row * 0.25 + 0.02 + 0.21 * min(1, max(0, t)))
 def sw_any(name): return lambda y, a: sw(name, a / (2 * math.pi), 0.5)
-def body_uv(y, a): return (0.005 + 0.99 * (y + 0.5), 0.505 + 0.49 * a / (2 * math.pi))
+def fn(k): a = 2 * HALF * k; return Vector((math.cos(a), math.sin(a), 0))      # facet k's normal
+def ft(k): a = 2 * HALF * k; return Vector((-math.sin(a), math.cos(a), 0))     # ...and its tangent
+def corner(j, apo, z): a = 2 * HALF * j - HALF; r = apo / math.cos(HALF); return Vector((r * math.cos(a), r * math.sin(a), z))
 
 # ---------------------------------------------------------------- texture
 
 def texture(out):
-    N = 1024
-    alb = np.zeros((N, N, 3), np.float32); gl = np.full((N, N), 0.35, np.float32); hg = np.zeros((N, N), np.float32)
-    em = np.zeros((N, N, 3), np.float32)
-    yy, xx = np.mgrid[0:N, 0:N]
-    u = (xx + 0.5) / N; v = (yy + 0.5) / N
-    body = v >= 0.5
-    py = (u - 0.005) / 0.99 - 0.5                  # the pod's y
-    pa = (v - 0.505) / 0.49 * 2 * math.pi          # angle from the top
-    ay = np.abs(py)
-    grain = mulib.value_noise(N, N, 40, 7)
-    # Broad plating: a tone per section along the pod and per quarter round it (no seams, no small patches).
-    sect = np.digitize(py, [-0.32, -0.17, -FLANGE_Y1, FLANGE_Y1, 0.17, 0.32])
-    quarter = np.floor(((pa + math.pi / 4) % (2 * math.pi)) / (math.pi / 2))
-    tone = 0.92 + 0.07 * ((sect * 3 + quarter * 2) % 3) / 2
-    col = GUN[None, None, :] * (tone * (0.95 + 0.08 * grain))[..., None]
-    alb[body] = col[body]
-    hg[body] = 0.6 * ((sect + quarter) % 2)[body]
-    # Violet: the tips and the collar flanges.
-    vio = body & ((ay > 0.43) | ((ay > FLANGE_Y0 - 0.002) & (ay < FLANGE_Y1 + 0.002)))
-    alb[vio] = VIOLET * (0.95 + 0.08 * grain[vio, None]); gl[vio] = 0.55
-    # The track floor between the flanges and the slot bands' walls: dark.
-    dark = body & ((ay < FLANGE_Y0 - 0.002) | ((ay > GROOVE_Y0 - 0.003) & (ay < GROOVE_Y1 + 0.003)))
-    alb[dark] = (0.08, 0.08, 0.09)
-    gl[body & ~vio] = 0.4
-    # Swatches (v 0-0.25).
-    w = N // 8
-    for nm, c, g in (('gun', GUN, 0.4), ('dark', (0.08, 0.08, 0.09), 0.4), ('violet', VIOLET, 0.55), ('metal', (0.45, 0.45, 0.48), 0.6),
-                     ('ring', (0.62, 0.45, 0.92), 0.8), ('core', (0.62, 0.45, 0.9), 0.7), ('pylon', GUN * 1.3, 0.35), ('clamp', (0.13, 0.13, 0.15), 0.5)):
-        k = SW[nm]
-        alb[:N // 4, k * w:(k + 1) * w] = np.array(c) * (0.95 + 0.08 * grain[:N // 4, k * w:(k + 1) * w, None])
-        gl[:N // 4, k * w:(k + 1) * w] = g
-    for nm in ('ring', 'core'):
-        k = SW[nm]; em[:N // 4, k * w:(k + 1) * w] = GLOW
+    S = 1024
+    alb = np.zeros((S, S, 3), np.float32); gl = np.full((S, S), 0.35, np.float32); hg = np.zeros((S, S), np.float32)
+    em = np.zeros((S, S, 3), np.float32)
+    grain = mulib.value_noise(S, S, 40, 17)
+    w, h = S // 8, S // 4
+    for nm, k in SW.items():
+        c, g = COLS[nm]
+        r0, c0 = (k // 8) * h, (k % 8) * w
+        blk = (slice(r0, r0 + h), slice(c0, c0 + w))
+        alb[blk] = np.array(c) * (0.94 + 0.09 * grain[blk][..., None])
+        gl[blk] = g
+        if nm in GLOWS: em[blk] = GLOW
+    hg += grain * 0.4
     main = mulib.save_png('HopDrive', np.clip(alb, 0, 1), out, alpha=gl)
-    nrm = mulib.save_png('HopDrive_NRM', mulib.normal_map(hg, 0.5), out, data=True)
+    nrm = mulib.save_png('HopDrive_NRM', mulib.normal_map(hg, 0.4), out, data=True)
     glow = mulib.save_png('HopDrive_Emissive', np.clip(em, 0, 1), out, shrink_by=4)
     return main, nrm, glow
 
-# ---------------------------------------------------------------- geometry
+# ---------------------------------------------------------------- geometry helpers
 
-def pod(b):
-    """The body: back tip, slot band, collar, slot band, front tip (one profile, the slot floors left out for the core)."""
-    back = [(-y, r) for y, r in HALF]
-    front = [(y, r) for y, r in reversed(HALF)]
-    collar = [(FLANGE_Y1, POD_R), (FLANGE_Y1, FLANGE_R - 0.008), (FLANGE_Y1 - 0.008, FLANGE_R), (FLANGE_Y0, FLANGE_R), (FLANGE_Y0, POD_R)]
-    # Profile pieces from -Y to +Y; each slot band: wall down to CORE_R, (the core: separate), wall back up.
-    pieces = [
-        back + [(-GROOVE_Y1, CORE_R)],
-        [(-GROOVE_Y0, CORE_R), (-GROOVE_Y0, POD_R), (-0.12, POD_R)] + [(-y, r) for y, r in collar]
-        + [(y, r) for y, r in reversed(collar)] + [(0.12, POD_R), (GROOVE_Y0, POD_R), (GROOVE_Y0, CORE_R)],
-        [(GROOVE_Y1, CORE_R)] + front,
-    ]
-    for prof in pieces:
-        rings = revolve(b, prof, body_uv, True, 0, AXIS_Z, SEG)
-        if prof[0][0] == -0.5: cap(b, rings[0], (0, -0.5, AXIS_Z), body_uv(-0.5, 0), Vector((0, -1, 0)))
-        if prof[-1][0] == 0.5: cap(b, rings[-1], (0, 0.5, AXIS_Z), body_uv(0.5, 0), Vector((0, 1, 0)))
-    # Ribs across the slot bands (bottom, sides, top): the gaps between them are the slots.
-    for s in (-1, 1):
-        yc = s * (GROOVE_Y0 + GROOVE_Y1) / 2
-        for th in (-math.pi / 2, 0, math.pi / 2, math.pi):
-            out = Vector((math.cos(th), 0, math.sin(th))); side = Vector((-math.sin(th), 0, math.cos(th)))
-            r0, r1 = CORE_R - 0.01, 0.149
-            box(b, Vector((0, yc, AXIS_Z)) + out * ((r0 + r1) / 2), (r1 - r0, GROOVE_Y1 - GROOVE_Y0 + 0.004, RIB_W),
-                sw('gun'), (out, Vector((0, 1, 0)), side))
+def prism(b, prof, names, facets=range(N)):
+    """Flat-faceted bands round the Z axis through a profile [(z, apothem)] (outside on the right going along it:
+    up the walls, inwards across tops). names(k, i): the swatch of facet k's band i. apothem 0 closes to the axis."""
+    for k in facets:
+        n = fn(k)
+        for i in range(len(prof) - 1):
+            (z0, a0), (z1, a1) = prof[i], prof[i + 1]
+            out = n * (z1 - z0) - Z * (a1 - a0)
+            q = [corner(k, a0, z0), corner(k + 1, a0, z0), corner(k + 1, a1, z1), corner(k, a1, z1)]
+            uv = sw(names(k, i))
+            if a1 == 0: q = q[:3]; q[2] = Vector((0, 0, z1))
+            elif a0 == 0: q = [Vector((0, 0, z0)), q[2], q[3]]
+            b.face([b.v(p) for p in q], [uv] * len(q), False, out)
 
 
-def core():
-    """The two glowing bands at the slots' floor (origin at the part's origin)."""
-    b = mulib.Builder()
-    for s in (-1, 1):
-        y0, y1 = sorted((s * GROOVE_Y0, s * GROOVE_Y1))
-        revolve(b, [(y0 - 0.002, CORE_R), (y1 + 0.002, CORE_R)], sw_any('core'), True, 0, AXIS_Z, SEG)
-    return b
+def box6(b, centre, size, uvs, axes):
+    """A box like mulib.box, a uv per face: (+z, -z, -y, +y, -x, +x) of its own axes."""
+    c = Vector(centre)
+    corners = [c + axes[0] * (sx * size[0] / 2) + axes[1] * (sy * size[1] / 2) + axes[2] * (sz * size[2] / 2)
+               for sz in (-1, 1) for sy in (-1, 1) for sx in (-1, 1)]
+    for f, uv in zip(((4, 5, 7, 6), (0, 1, 3, 2), (0, 1, 5, 4), (2, 3, 7, 6), (0, 2, 6, 4), (1, 3, 7, 5)), uvs):
+        q = [corners[i] for i in f]
+        b.face([b.v(x) for x in q], [uv] * 4, False, sum(q, Vector()) / 4 - c)
 
 
-def pylon(b):
-    """A low fairing plate on the hull (rounded ends, chamfered top edge) and two streamlined struts up into the pod."""
-    hw, hl, h = PLATE
-    def outline(inset):
-        pts = []
-        for end in (1, -1):              # a stadium: straight sides, round ends
-            for k in range(9):
-                a = math.pi * k / 8
-                pts.append(Vector(((hw - inset) * math.cos(a) * end, end * (hl - hw) + (hw - inset) * math.sin(a) * end, 0)))
-        return pts
-    lo = outline(0); top = outline(0.02)
-    bot_r = [b.v(p) for p in lo]
-    mid_r = [b.v(p + Vector((0, 0, h * 0.4))) for p in lo]
-    top_r = [b.v(p + Vector((0, 0, h))) for p in top]
-    n = len(lo)
-    for i in range(n):
-        j = (i + 1) % n
-        c = (lo[i] + lo[j]) / 2
-        b.face([bot_r[i], bot_r[j], mid_r[j], mid_r[i]], [sw('pylon')] * 4, False, c)
-        b.face([mid_r[i], mid_r[j], top_r[j], top_r[i]], [sw('pylon')] * 4, False, c + Vector((0, 0, 1)))
-    for ring, z in ((top_r, 1), (bot_r, -1)):
-        f = b.face(ring, [sw('pylon', 0.5 + p.co.x / 0.3, 0.5 + p.co.y / 1.0) for p in ring], False, Vector((0, 0, z)))
+def ngon_prism(b, centre, axis, side, r, z0, z1, n, uv_side, uv_cap):
+    """A closed n-sided prism along unit `axis` from centre + axis*z0 to + axis*z1 (corner radius r)."""
+    third = axis.cross(side)
+    pts = [side * math.cos(2 * math.pi * (j + 0.5) / n) * r + third * math.sin(2 * math.pi * (j + 0.5) / n) * r for j in range(n)]
+    lo = [b.v(centre + axis * z0 + p) for p in pts]; hi = [b.v(centre + axis * z1 + p) for p in pts]
+    for j in range(n):
+        j2 = (j + 1) % n
+        b.face([lo[j], lo[j2], hi[j2], hi[j]], [uv_side] * 4, False, pts[j] + pts[j2])
+    for ring, d in ((lo, -axis), (hi, axis)):
+        f = b.face(ring, [uv_cap] * n, False, d)
         for t in bmesh.ops.triangulate(b.bm, faces=[f])['faces']: t.normal_update()
-    # Struts: a six-sided aerofoil section, narrower at the top, from the plate up inside the pod.
-    for s in (-1, 1):
-        ya, yb = STRUT_Y
-        yc, hlen = s * (ya + yb) / 2, (yb - ya) / 2
-        def sect(z, half_w, half_l):
-            return [Vector((0, yc - half_l, z)), Vector((half_w, yc - half_l * 0.4, z)), Vector((half_w, yc + half_l * 0.3, z)),
-                    Vector((0, yc + half_l, z)), Vector((-half_w, yc + half_l * 0.3, z)), Vector((-half_w, yc - half_l * 0.4, z))]
-        if s < 0:
-            sect0 = sect
-            def sect(z, half_w, half_l): return [Vector((p.x, 2 * yc - p.y, p.z)) for p in sect0(z, half_w, half_l)][::-1]
-        z0, z1 = h - 0.005, AXIS_Z - 0.115
-        a = [b.v(p) for p in sect(z0, 0.032, hlen)]
-        c = [b.v(p) for p in sect(z1, 0.022, hlen * 0.85)]
-        m = len(a)
-        for i in range(m):
-            j = (i + 1) % m
-            mid = (a[i].co + a[j].co + c[i].co + c[j].co) / 4
-            b.face([a[i], a[j], c[j], c[i]], [sw('pylon', i / m, 0), sw('pylon', (i + 1) / m, 0), sw('pylon', (i + 1) / m, 1), sw('pylon', i / m, 1)],
-                   False, mid - Vector((0, yc, mid.z)))
-        for ring, d in ((a, -1), (c, 1)):
-            f = b.face(ring, [sw('pylon')] * m, False, Vector((0, 0, d)))
-            for t in bmesh.ops.triangulate(b.bm, faces=[f])['faces']: t.normal_update()
 
+# ---------------------------------------------------------------- the body
+
+def P(k, t, z, d=0.0, apo=APO):
+    """A point on facet k's plane (apothem apo): t along it, height z, d in from its face."""
+    return fn(k) * (apo - d) + ft(k) * t + Z * z
+
+
+def body(b):
+    tone = lambda k, i: 'charcoal' if k % 2 else 'mid'
+    # Flange, skirt (below the wall), collar and top (above it).
+    prism(b, [(-0.01, 0), (-0.01, FLANGE[0])], lambda k, i: 'dark')
+    prism(b, [(-0.01, FLANGE[0]), (FLANGE[1], FLANGE[0]), (FLANGE[2], FLANGE[0] - 0.02), (FLANGE[2], SKIRT[0]),
+              (SKIRT[1], SKIRT[0]), (SKIRT[1], APO)], lambda k, i: 'mid' if i < 2 else ('light' if i < 4 else 'mid'))
+    prism(b, [(WALL_Z[1], APO), (WALL_Z[1], COLLAR[0]), (COLLAR[1], COLLAR[0]), (COLLAR[1], 0)],
+          lambda k, i: 'charcoal' if i < 2 else 'dark')
+    # The main wall: whole facets, or a frame round a bay opening with the recess behind it.
+    z0, z1 = WALL_Z
+    hw = APO * math.tan(HALF)
+    for k in range(N):
+        uv = sw(tone(k, 0)); n = fn(k)
+        if k not in BAYS:
+            q = [P(k, -hw, z0), P(k, hw, z0), P(k, hw, z1), P(k, -hw, z1)]
+            b.face([b.v(p) for p in q], [uv] * 4, False, n)
+            continue
+        t, (bz0, bz1), D = BAY_T, BAY_Z, BAY_D
+        for q in ([P(k, -hw, z0), P(k, hw, z0), P(k, hw, bz0), P(k, -hw, bz0)],
+                  [P(k, -hw, bz1), P(k, hw, bz1), P(k, hw, z1), P(k, -hw, z1)],
+                  [P(k, -hw, bz0), P(k, -t, bz0), P(k, -t, bz1), P(k, -hw, bz1)],
+                  [P(k, t, bz0), P(k, hw, bz0), P(k, hw, bz1), P(k, t, bz1)]):
+            b.face([b.v(p) for p in q], [sw('light')] * 4, False, n)
+        hole = P(k, 0, (bz0 + bz1) / 2, D / 2)
+        for q in ([P(k, -t, bz0), P(k, t, bz0), P(k, t, bz0, D), P(k, -t, bz0, D)],
+                  [P(k, -t, bz1), P(k, t, bz1), P(k, t, bz1, D), P(k, -t, bz1, D)],
+                  [P(k, -t, bz0), P(k, -t, bz1), P(k, -t, bz1, D), P(k, -t, bz0, D)],
+                  [P(k, t, bz0), P(k, t, bz1), P(k, t, bz1, D), P(k, t, bz0, D)],
+                  [P(k, -t, bz0, D), P(k, t, bz0, D), P(k, t, bz1, D), P(k, -t, bz1, D)]):
+            c = sum(q, Vector()) / 4
+            b.face([b.v(p) for p in q], [sw('dark')] * 4, False, hole - c)
+        # A raised frame lip round the opening (1.8 cm), and the coil units' spindle.
+        L = 0.018
+        for cz, hz in ((bz0 - L / 2, L), (bz1 + L / 2, L)):
+            box(b, P(k, 0, cz, -0.008), (2 * (t + L), 0.016, hz), sw('mid'), (ft(k), n, Z))
+        for s in (-1, 1):
+            box(b, P(k, s * (t + L / 2), (bz0 + bz1) / 2, -0.008), (L, 0.016, bz1 - bz0), sw('mid'), (ft(k), n, Z))
+        ngon_prism(b, P(k, 0, 0, APO - COIL_A), Z, ft(k), 0.014, bz0 - 0.001, bz1 + 0.001, 8, sw('metal'), sw('metal'))
+
+
+def coils(b):
+    """The coil units in each bay: octagonal discs on the spindle, glowing round their sides (warpCore)."""
+    bz0, bz1 = BAY_Z
+    step = (bz1 - bz0 - 0.01) / COIL_N
+    for k in BAYS:
+        c = P(k, 0, 0, APO - COIL_A)
+        for i in range(COIL_N):
+            zc = bz0 + 0.005 + step * (i + 0.5)
+            ngon_prism(b, c, Z, ft(k), COIL_R, zc - COIL_H / 2, zc + COIL_H / 2, 8, sw('core'), sw('blade'))
+
+
+def side_details(b):
+    """Vent panels (louvres), armour plates with bolt heads and pipe runs on the non-bay, non-pylon facets."""
+    for k in VENTS:
+        n, t = fn(k), ft(k)
+        box(b, P(k, 0, 0.255, -0.008), (0.1, 0.016, 0.2), sw('charcoal'), (t, n, Z))
+        box(b, P(k, 0, 0.255, -0.012), (0.078, 0.01, 0.17), sw('vent'), (t, n, Z))
+        for i in range(5):
+            zc = 0.185 + i * 0.035
+            box6(b, P(k, 0, zc, -0.026), (0.076, 0.02, 0.014),
+                 [sw('mid'), sw('vent'), sw('vent'), sw('mid'), sw('vent'), sw('vent')], (t, n, Z))
+    for k in PLATES:
+        n, t = fn(k), ft(k)
+        box(b, P(k, -0.012, 0.255, -0.009), (0.075, 0.018, 0.25), sw('light'), (t, n, Z))
+        box(b, P(k, -0.012, 0.255, -0.02), (0.05, 0.01, 0.17), sw('mid'), (t, n, Z))
+        for tz in (0.15, 0.36):
+            for tt in (-0.04, 0.016):
+                box(b, P(k, tt, tz, -0.021), (0.014, 0.008, 0.014), sw('bolt'), (t, n, Z))
+        # A pipe up the facet's +t edge, held off by two brackets.
+        x = 0.045
+        pts = [P(k, x, z, -0.022) for z in (SKIRT[1] - 0.01, 0.2, 0.31, WALL_Z[1] + 0.01)]
+        tube(b, pts, 0.011, sw('pipe'), sides=6, caps=True)
+        for bz in (0.17, 0.34):
+            box(b, P(k, x, bz, -0.012), (0.034, 0.024, 0.02), sw('charcoal'), (t, n, Z))
+    # A violet accent band on the collar above each bay.
+    for k in BAYS:
+        box(b, P(k, 0, 0.42, -0.017, COLLAR[0]), (0.1, 0.006, 0.022), sw('accent'), (ft(k), fn(k), Z))
+
+
+def crown(b, g):
+    """The toothed coil crown on top: rim (with gear teeth outside), hub (main mesh b); blades and floor (glow g)."""
+    ai, ao, top = RIM
+    zb = COLLAR[1]
+    prism(b, [(zb, ao), (top - 0.012, ao), (top, ao - 0.012), (top, ai), (zb + 0.01, ai)], lambda k, i: 'charcoal' if i < 2 else 'mid')
+    # Gear teeth round the rim: two per facet.
+    for k in range(N):
+        for tt in (-0.034, 0.034):
+            box(b, P(k, tt, (zb + top) / 2 - 0.004, -0.012, ao), (0.034, 0.024, top - zb - 0.03), sw('blade'), (ft(k), fn(k), Z))
+    # Hub: a chamfered twelve-sided drum with a raised boss.
+    ah, ht = HUB
+    prism(b, [(zb + 0.01, ah), (ht - 0.015, ah), (ht, ah - 0.015), (ht, 0.06), (ht + 0.025, 0.05), (ht + 0.025, 0)],
+          lambda k, i: ('charcoal', 'mid', 'light', 'dark', 'metal')[i])
+    for k in range(0, N, 3):
+        box(b, P(k, 0, ht - 0.03, -0.006, ah), (0.05, 0.014, 0.04), sw('accent'), (ft(k), fn(k), Z))
+    # Glowing floor between hub and rim (warpCore), and the tilted blades over it.
+    prism(g, [(zb + 0.01, ai + 0.002), (zb + 0.01, ah - 0.002)], lambda k, i: 'core')
+    r0, r1 = BLADE_R
+    tilt = math.radians(35)
+    for i in range(BLADES):
+        a = 2 * math.pi * (i + 0.5) / BLADES
+        out = Vector((math.cos(a), math.sin(a), 0)); side = Vector((-math.sin(a), math.cos(a), 0))
+        s2 = side * math.cos(tilt) + Z * math.sin(tilt); u2 = -side * math.sin(tilt) + Z * math.cos(tilt)
+        # faces: +z(u2) top, -z, -y(-out: the inner end, glowing), +y, -x, +x
+        box6(g, out * (r0 + r1) / 2 + Z * (zb + 0.04), (0.018, r1 - r0, 0.055),
+             [sw('blade'), sw('blade'), sw('core'), sw('blade'), sw('core'), sw('blade')], (s2, out, u2))
+
+# ---------------------------------------------------------------- the warp ring and its clamps
 
 def ring():
-    """The warp ring (local frame: origin at its centre on the pod's axis; the axis along +Y): a torus, four spokes from
-    a hub band in the collar track, dark clamps where the spokes meet the ring."""
+    """The warp ring, local frame: its axis along +Y through the origin. A chamfered flat band, emitter nodes on its
+    outer face."""
     b = mulib.Builder()
-    nmaj, nmin = 48, 12
+    ri, ro, h = RING_R
+    c = 0.007
+    prof = [(-h, ri + c), (-h, ro - c), (-h + c, ro), (h - c, ro), (h, ro - c), (h, ri + c), (h - c, ri), (-h + c, ri), (-h, ri + c)]
+    revolve(b, prof, sw_any('ring'), False, 0, 0, SEG)
     Y = Vector((0, 1, 0))
-    def pt(i, k):
-        ph = 2 * math.pi * i / nmaj; ps = 2 * math.pi * k / nmin
-        rad = Vector((math.cos(ph), 0, math.sin(ph)))
-        return rad * RING_R + (rad * math.cos(ps) + Y * math.sin(ps)) * RING_T
-    vs = [[b.v(pt(i, k)) for k in range(nmin)] for i in range(nmaj)]
-    for i in range(nmaj):
-        i2 = (i + 1) % nmaj
-        for k in range(nmin):
-            k2 = (k + 1) % nmin
-            q = [vs[i][k], vs[i2][k], vs[i2][k2], vs[i][k2]]
-            ph = 2 * math.pi * (i + 0.5) / nmaj
-            centre = Vector((math.cos(ph), 0, math.sin(ph))) * RING_R
-            uvs = [sw('ring', i / nmaj * 4 % 1, k / nmin), sw('ring', i / nmaj * 4 % 1 + 1 / nmaj * 4, k / nmin),
-                   sw('ring', i / nmaj * 4 % 1 + 1 / nmaj * 4, (k + 1) / nmin), sw('ring', i / nmaj * 4 % 1, (k + 1) / nmin)]
-            b.face(q, uvs, True, sum((v.co for v in q), Vector()) / 4 - centre)
-    # The hub band riding in the track (a closed rectangular section).
-    revolve(b, [(-HUB_Y, HUB_R0), (-HUB_Y, HUB_R1), (HUB_Y, HUB_R1), (HUB_Y, HUB_R0), (-HUB_Y, HUB_R0)], sw_any('clamp'), False, 0, 0, SEG)
-    for th in (math.pi / 4, 3 * math.pi / 4, 5 * math.pi / 4, 7 * math.pi / 4):
-        out = Vector((math.cos(th), 0, math.sin(th))); side = Vector((-math.sin(th), 0, math.cos(th)))
-        bar(b, out * (HUB_R1 - 0.006), out * (RING_R - RING_T + 0.012), 0.04, 0.04, sw('metal'))
-        box(b, out * RING_R, (2 * RING_T + 0.024, 2 * RING_T + 0.024, 0.06), sw('clamp'), (out, Y, side))
+    for i in range(8):
+        a = 2 * math.pi * (i + 0.5) / 8
+        out = Vector((math.cos(a), 0, math.sin(a))); side = Vector((-math.sin(a), 0, math.cos(a)))
+        box(b, out * (ro + 0.006), (0.024, 2 * h - 0.008, 0.05), sw('node'), (out, Y, side))
     return b
+
+
+def clamps(b):
+    """Three static pylons from the body, each ending in a C-clamp: a web inside the ring and two jaws reaching out
+    over and under it, CLAMP_GAP clear of the ring (and of its nodes) all round."""
+    ri, ro, h = RING_R
+    web_o = ri - CLAMP_GAP                 # the web's outer face
+    jaw_o = ro + 0.035                     # the jaws' reach
+    jz0, jz1 = RING_Z + h + CLAMP_GAP, RING_Z + h + CLAMP_GAP + 0.03
+    for k in PYLONS:
+        n, t = fn(k), ft(k)
+        a0 = APO - 0.01
+        box(b, n * ((a0 + web_o - 0.02) / 2) + Z * RING_Z, (0.06, web_o - 0.02 - a0, 0.06), sw('charcoal'), (t, n, Z))
+        box(b, n * (APO + 0.004) + Z * RING_Z, (0.1, 0.012, 0.12), sw('mid'), (t, n, Z))       # (its foot plate)
+        box(b, n * (web_o - 0.012) + Z * RING_Z, (0.07, 0.024, jz1 - (2 * RING_Z - jz1)), sw('mid'), (t, n, Z))
+        for s in (-1, 1):
+            zc = RING_Z + s * (jz0 + jz1 - 2 * RING_Z) / 2
+            box(b, n * ((web_o - 0.024 + jaw_o) / 2) + Z * zc, (0.07, jaw_o - web_o + 0.024, jz1 - jz0), sw('mid'), (t, n, Z))
+            box(b, n * (jaw_o - 0.012) + Z * (zc - s * 0.004), (0.074, 0.024, jz1 - jz0 + 0.008), sw('accent'), (t, n, Z))
 
 
 def main():
     o = mulib.args(); out = os.path.abspath(o['out']); os.makedirs(out, exist_ok=True)
     mulib.reset()
     tex, nrm, glow = texture(out)
-    mat = mulib.ksp_material('HopDrive', tex, nrm, glow, spec=0.45, shininess=0.4)
+    mat = mulib.ksp_material('HopDrive', tex, nrm, glow, spec=0.4, shininess=0.4)
+    for it in mat.mumatprop.color.properties:
+        if it.name == '_EmissiveColor': it.value = (*(GLOW * 0.4), 1)     # (reads in the editor; FFW drives it)
     model = mulib.root('model')
-    b = mulib.Builder(); pod(b); pylon(b)
-    tris = b.tris()
+    b = mulib.Builder(); g = mulib.Builder()
+    body(b); side_details(b); crown(b, g); clamps(b); coils(g)
+    tris = b.tris() + g.tris()
     mulib.mesh_object('HopDrive', b.bm, mat, model)
-    c = core(); tris += c.tris()
-    mulib.mesh_object('warpCore', c.bm, mat, model)
+    mulib.mesh_object('warpCore', g.bm, mat, model)
     r = ring(); tris += r.tris()
     ring_ob = mulib.mesh_object('warpRing', r.bm, mat, model)
-    ring_ob.location = (0, 0, AXIS_Z)
-    print(f'Hop drive: {tris} triangles; {AXIS_Z + RING_R + RING_T:.3f} m tall.')
-    # Colliders: the pod, the ring's disc, the plate and struts.
-    pts = [Vector((r_ * math.cos(a), y, AXIS_Z + r_ * math.sin(a))) for y, r_ in HALF + [(-y, r_) for y, r_ in HALF]
-           for a in [2 * math.pi * k / 12 for k in range(12)]]
+    ring_ob.location = (0, 0, RING_Z)
+    ring_ob.rotation_euler = (math.pi / 2, 0, 0)          # local +Y (its axis) -> world +Z
+    top = HUB[1] + 0.025
+    print(f'Hop drive: {tris} triangles; {2 * (RING_R[1] + 0.006):.3f} m across the ring, {top:.3f} m tall.')
+    # Colliders: the body (flange to crown) and the ring's disc.
+    rv = FLANGE[0] / math.cos(HALF)
+    pts = [corner(j, FLANGE[0], z) for j in range(N) for z in (-0.01, FLANGE[2])]
+    pts += [corner(j, RIM[1], z) for j in range(N) for z in (RIM[2],)] + [Vector((0, 0, top))]
     mulib.hull_collider(model, pts)
-    rr = RING_R + RING_T
-    mulib.hull_collider(model, [Vector((rr * math.cos(a), y, AXIS_Z + rr * math.sin(a))) for a in [2 * math.pi * k / 16 for k in range(16)]
-                                for y in (-RING_T, RING_T)], 'collider_ring')
-    mulib.box_collider(model, (-PLATE[0], -PLATE[1], 0), (PLATE[0], PLATE[1], AXIS_Z - 0.1), 'collider_pylon')
+    rr = RING_R[1] + 0.035
+    mulib.hull_collider(model, [Vector((rr * math.cos(a), rr * math.sin(a), RING_Z + z)) for a in [2 * math.pi * k / 16 for k in range(16)]
+                                for z in (-0.045, 0.045)], 'collider_ring')
     mulib.export(model, os.path.join(out, 'model.mu'))
     if o['preview']:
         bsdf = mat.node_tree.nodes['Principled BSDF']
@@ -236,13 +314,13 @@ def main():
         mat.node_tree.links.new(te.outputs['Color'], bsdf.inputs['Emission Color'])
         def glow_on(k):
             return lambda: bsdf.inputs['Emission Strength'].__setattr__('default_value', k)
-        ring_ob.rotation_euler = (0, math.radians(20), 0)
-        aim = (0, 0, AXIS_Z - 0.05)
+        aim = (0, 0, 0.27)
         mulib.render_previews(o['preview'], [
-            ('hopdrive-off.png', (2.0, -1.9, 1.5), glow_on(0), aim),
-            ('hopdrive-on.png', (2.0, -1.9, 1.5), glow_on(2.5), aim),
-            ('hopdrive-side.png', (2.8, -0.3, 0.5), glow_on(2.5), aim),
-            ('hopdrive-front.png', (0.5, -2.8, 0.9), glow_on(2.5), aim),
+            ('hopdrive-off.png', (1.7, -1.6, 1.4), glow_on(0), aim),
+            ('hopdrive-on.png', (1.7, -1.6, 1.4), glow_on(2.5), aim),
+            ('hopdrive-side.png', (2.3, 0.4, 0.45), glow_on(2.5), aim),
+            ('hopdrive-bay.png', (0.3, 2.2, 0.7), glow_on(2.5), aim),
+            ('hopdrive-top.png', (0.5, -0.7, 2.3), glow_on(2.5), (0, 0, 0.4)),
         ])
 
 

@@ -267,7 +267,7 @@ namespace FarFutureWeaponry
         /// - Telemetry Leech: craft within empRadius lose their antennas for antennaSeconds and ecDrain ElectricCharge,
         ///   with an electric arc burst;
         /// - Anti-Personnel: every Kerbal aboard a craft within killCrewRadius dies, as a wave of red light passes over it;
-        /// - K.R.A.K.E.N.: the craft nearest, within krakenRadius, gets the red wave and then a Kraken attack (KrakenGlitch);
+        /// - K.R.A.K.E.N.: the craft nearest, within krakenRadius, gets a Kraken attack (KrakenGlitch: colour ghosts, or the red wave without the shader bundle);
         /// - Living Flesh: the craft nearest, within fleshRadius, gets the red wave and then the flesh (FleshScenario.Infect);
         /// - Chronos Rust-Dart: parts within hitRadius rust (rustAmount) and their craft slow (slowPerHit).
         /// </summary>
@@ -320,7 +320,8 @@ namespace FarFutureWeaponry
                 foreach (Vessel v in near) { float d = ClosestPart(v, at); if (d <= b.krakenRadius && d < best) { best = d; hit = v; } }
                 if (hit != null)
                 {
-                    ContourWave(hit, at, Rgba.Parse(b.waveColor, new Rgba(1, 0.1f, 0.1f, 1)).ToColor());
+                    FfwShaders.Load();
+                    if (FfwShaders.Glitch == null) ContourWave(hit, at, Rgba.Parse(b.waveColor, new Rgba(1, 0.1f, 0.1f, 1)).ToColor());
                     KrakenGlitch.Start(hit, at, 1.2f, b.krakenSeconds, b.krakenDetach, b.krakenAngle, b.krakenShift);
                 }
             }

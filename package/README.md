@@ -1,9 +1,9 @@
-# Far Future Weaponry 0.31.0
+# Far Future Weaponry 0.32.0
 
 Experimental weapons for Kerbal Space Program 1.12, built on BDArmory. Works with **BDArmory Lite** and **BDArmory**.
 
 Every weapon and countermeasure from the first design round is in, and the second round has begun (CommNet Manager,
-B.U.T.T.O.N., Tractor Beam, Heavy Laser Cannon, Orbital Kinetic Rods, K.R.A.K.E.N., Living Flesh). Every bomb and missile has its own model (the Orbital Kinetic Rods and the K.R.A.K.E.N. since 0.26.0), and so do the three tracking sensors (since 0.27.0), the countermeasures (since 0.30.0) and the guns and turrets (since 0.31.0); the Living Flesh Missile is North Kerbin Dynamics' Exocet in living flesh. Only the B.U.T.T.O.N. still uses a placeholder, retinted from a BDArmory part.
+B.U.T.T.O.N., Tractor Beam, Heavy Laser Cannon, Orbital Kinetic Rods, K.R.A.K.E.N., Living Flesh). Every bomb and missile has its own model (the Orbital Kinetic Rods and the K.R.A.K.E.N. since 0.26.0), and so do the three tracking sensors (since 0.27.0), the countermeasures (since 0.30.0), the guns and turrets (since 0.31.0) and the B.U.T.T.O.N. (since 0.32.0). The Living Flesh Missile is North Kerbin Dynamics' Exocet in living flesh, and the Cloaking Device is BDArmory Extended's cloaking device (it replaces that part, which BDArmory Lite no longer has).
 
 ## Requirements
 
@@ -25,22 +25,22 @@ All of them are in the Utility category and in BDArmory's own part filter.
 | **Neutron Gun** | Thin electric-blue pulse beam. Every pulse sets off a small explosion with a bright flash where it lands. 200 EC/s while firing. |
 | **Gauss Cannon** | Charges for 2 s (sparks crackle along the barrel), then fires a 6 kg slug at 4.5 km/s that punches through several parts. No splash. Leaves a blue beam in the air that slowly fades. 800 EC per shot. |
 | **Gauss Cannon Turret** | The same gun on a fast 360° turret. |
-| **Point-Defense Laser Array** | Shoots down incoming missiles and bombs within 2.5 km with rapid magenta heat pulses. It also engages craft when nothing is incoming. 160 EC/s while firing. |
+| **Point-Defense Laser Array** | Shoots down incoming missiles and bombs within 2.5 km with 20 steady magenta heat beams. It also engages craft when nothing is incoming. 160 EC/s while firing. |
 | **Tractor Beam** | Turret. Pulls everything in its thin cone (out to 250 m) in and holds it 5 m in front of the muzzle. No damage, muzzle flash or hit sparks; 200 ElectricCharge a second while it fires. |
-| **Heavy Laser Cannon** | Slow, heavy turret with a huge continuous orange beam out to 5 km: extremely high damage, next to no splash, and the craft it burns slowly heats up all over. Heavy ElectricCharge draw. |
+| **Heavy Laser Cannon** | Slow, heavy turret with a huge continuous orange beam out to 5 km (a white-hot core in a wide, flickering glow, twisting strands round it and a blaze at each end): extremely high damage, next to no splash, and the craft it burns slowly heats up all over. Heavy ElectricCharge draw. |
 | **Antimatter Containment Trap** | Holds 0.2 units of antimatter (about 570 rifle rounds). |
 
 | **Tachyon Gun** | Rapid thin green pulses. Each hit slows time on the target by 10% for 2 seconds, rusts the whole craft a little and damages the part it hits, with a burst of green sparkles. Rust spreads in patches and is saved with the craft. Parts it destroys break apart rather than explode (unless they hold something like antimatter). No effect on craft with an active Tachyon-B-Gone. |
 | **Gravitolium Repulsor Beam** | A dark violet beam of bent space that pushes (or pulls: switch it in the part's window) whatever it holds, hard. Barely any damage. |
 
 The guns' looks (their glows come up while they fire):
-- **Antimatter-ial Rifle**: a Penning-trap cannon: a black containment chamber with magenta windows onto a speck of antimatter (lit while it holds any, flickering if its power fails), feeding a thick barrel through three field coils that flash with each shot. The **Containment Trap** is the same bottle on a mounting plate.
-- **Neutron Gun**: clinical white, a slim barrel through three blue "gravity lens" discs.
+- **Antimatter-ial Rifle**: a caged antimatter cell (after Far Future Technologies' antimatter tanks: a dark tank in a braced silver cage, foil patches, a magenta window band and status lights, lit while it holds any antimatter and flickering if its power fails) behind a chunky breech, and a long barrel through four accelerator collars that flash with each shot, ending in a muzzle brake; a scope on top. The **Containment Trap** is the same cell, a little bigger, on a cradle.
+- **Neutron Gun**: a linac gun in clinical white: an electron-gun housing, a klystron feeding a waveguide, and a stack of ten accelerating cavities whose windows and beam port glow blue.
 - **Gauss Cannon**: twin rails with a glowing gap that builds up blue as it charges; bare, or in a smooth fairing (part variants). The **turret** is the same cannon in a pair of gyro rings.
-- **Point-Defense Laser Array**: a box of 20 magenta emitters (5 x 4), taped together, on a swivel and hinge. Every pulse is 20 beams.
+- **Point-Defense Laser Array**: a box of 20 magenta emitters (5 x 4), taped together, on a swivel and hinge, with 20 steady beams.
 - **Tractor Beam**: a yellow emitter dish on a yoke, three prongs holding a pale blue lens.
 - **Heavy Laser Cannon**: after the Exodus laser on Star Citizen's Idris-K: a long stepped charcoal housing on side trunnions, with glowing orange capacitor slots, vents and emitter.
-- **Tachyon Gun**: a brass barrel with a green lens behind an alarm-clock drum whose hands race while it fires.
+- **Tachyon Gun**: a chronometer rifle: a long octagonal gunmetal shroud with brass bands and rails, green emitter slots and a green crystal at the muzzle, and a chronometer dial on the receiver whose hands race while it fires.
 - **Gravitolium Repulsor Beam**: a caged tiny black hole behind a pair of curved horns.
 
 ### Missiles
@@ -55,10 +55,10 @@ FFW's own trackers go for your KSP target (right-click a craft, Set as Target), 
 | **Telemetry Leech Missile** | CommNet (craft with a CommNet link) | An explosion, then 30 s without antennas and 2000 ElectricCharge drained. |
 | **Chronos Rust-Dart** | Optical | Little damage; time on the craft it hits runs at half speed for 10 s while rust creeps over the whole craft, then speeds back up. |
 | **Orbital Kinetic Rod** | GPS | Drop it from orbit or a high, fast trajectory: no drag, small thrusters steer it onto the target. It hits like 1000 t: about 12 kt at 10 km/s, growing with the square of its speed relative to what it hits. Under 200 m/s no blast: it buries itself as a dud. Can't be armed or set off by hand. |
-| **Orbital Kinetic Rod (Antimatter Boosted)** | GPS | The same, with antimatter boosters burning at release (3000 m/s² for 5 s, 15 km/s) aimed at the target (with no GPS target it flies perfectly straight along the way it was pointing). The plumes wreck anything 50 m behind it; destroyed before they're spent, it makes a small antimatter blast. |
+| **Orbital Kinetic Rod (Antimatter Boosted)** | GPS | The same, with caged, foil-wrapped antimatter boosters (after Far Future Technologies' antimatter tanks) burning at release (3000 m/s² for 5 s, 15 km/s) aimed at the target (with no GPS target it flies perfectly straight along the way it was pointing). The plumes wreck anything 50 m behind it; destroyed before they're spent, it makes a small antimatter blast. |
 | **Satellite Intercept Missile** | CommNet | A direct-ascent anti-satellite missile, 1 m across and about 7.6 m tall. Fire it from the ground or a ship at a satellite up to about 300 km up: its big booster puts it on a path that crosses the satellite's orbit just as the satellite gets there, the fairing splits off, and the kill vehicle's thrusters on every side make the last corrections. It hits to kill (closing at several km/s); a near miss within 5 m sets off a small fragmentation charge. It follows the target's orbit even beyond physics range, and keeps itself and the target loaded out to 450 km while it flies. Needs a CommNet Signal Tracker aboard. |
-| **K.R.A.K.E.N. Missile** | Consciousness | A "glitched" black and red Maverick whose sections jerk about violently and whose red and cyan ghosts jump round it (more once fired). No real blast: a red wave over the craft it hits, 3 s of every part of the craft jerking and spinning about (nothing breaks meanwhile), then a fifth of its parts fly off and the rest snap to new angles and places, worst near the hit, and are joined fast in their new shape (autostruts and joint-reinforcement mods included). |
-| **Living Flesh Missile** | Consciousness | An Exocet-style missile in living flesh, long tendrils trailing off it that hang and sway on the rail and stream back and writhe once it's fired. No real blast: it breaks only small parts at the hit (antennas, solar panels, small control surfaces). A red wave, then a thin, nearly clear film of veined slime creeps over the hull from the hit, and lumps, cords, tentacles and a few blinking eyes (they watch the camera) grow over the craft it hits, spreading from the hit over 20 s and staying; the tentacles stream out in the wind and under acceleration. Some extra drag, choked engines, seized control surfaces and leaking tanks. Each Kerbal aboard may be taken over (25% by default: Settings → Difficulty Options → Far Future Weaponry); if a possessed Kerbal sits in the part the craft is flown from, the flesh takes the controls and flies it into the nearest water (the sea; the poles of Duna, Vall, Eeloo and Minmus; elsewhere the ground), unless a probe core aboard (or a command part with healthy crew) can take over, which it then does. Possessed Kerbals look it, in their portrait, IVA and on EVA, and you can't look through their eyes in IVA. |
+| **K.R.A.K.E.N. Missile** | Consciousness | A "glitched" black and red Maverick whose sections jerk about violently and whose red and cyan ghosts jump round it (more once fired). No real blast: the craft it hits wears the missile's red and cyan ghosts, 3 s of every part of the craft jerking and spinning about (nothing breaks meanwhile), then a fifth of its parts fly off and the rest snap to new angles and places, worst near the hit, and are joined fast in their new shape (autostruts and joint-reinforcement mods included). |
+| **Living Flesh Missile** | Consciousness | An Exocet-style missile in living flesh, with fleshy bulges and blinking eyes on its skin and ten long tendrils trailing off it that hang and sway on the rail and stream back and writhe once it's fired. No real blast: it breaks only small parts at the hit (antennas, solar panels, small control surfaces). A red wave, then a thin, nearly clear film of veined slime creeps over the hull from the hit, and lumps, cords, tentacles and a few blinking eyes (they watch the camera) grow over the craft it hits, spreading from the hit over 20 s and staying; the tentacles stream out in the wind and under acceleration. From the middle of the craft a few giant tendrils (half again as long as the craft is wide) reach out, writhe, coil, lash and swallow. Some extra drag, choked engines, seized control surfaces and leaking tanks. Each Kerbal aboard may be taken over (25% by default: Settings → Difficulty Options → Far Future Weaponry); if a possessed Kerbal sits in the part the craft is flown from, the flesh takes the controls and flies it into the nearest water (the sea; the poles of Duna, Vall, Eeloo and Minmus; elsewhere the ground), unless a probe core aboard (or a command part with healthy crew) can take over, which it then does. Possessed Kerbals look it, in their portrait, IVA and on EVA, and you can't look through their eyes in IVA. |
 | **Anti-Personnel Missile** | Consciousness (crewed craft within 5 km) | Next to no blast; every Kerbal aboard the craft it hits dies, as a thin red wave crawls over its hull. A lump of living flesh throbs in its glass nose. |
 
 ### Bombs
@@ -79,13 +79,13 @@ Drop them like any BDArmory bomb.
 
 | Part | What it does |
 |---|---|
-| **Tachyon-B-Gone** | While it's on, the craft is immune to tachyon weapons (Tachyon Bomb, Tachyon Gun, Chronos Rust-Dart). |
-| **Cloaking Device** | Light ripples over the craft and each part vanishes as the ripple reaches it; engine plumes vanish at once. A faint blue outline is all that's left. Fools optical, infrared and anti-radiation tracking. 10 EC/s. |
-| **Force Field Generator** | A shimmer, then a steady electric-blue outline. Blocks incoming damage, each hit flashing blue, paid for in ElectricCharge (2 EC per point of damage). Collapses when the charge runs out. Tachyon weapons and phase-shifted missiles get through. |
+| **Tachyon-B-Gone** | A grey canister round a green coil that glows while it's on. While it's on, the craft is immune to tachyon weapons (Tachyon Bomb, Tachyon Gun, Chronos Rust-Dart). |
+| **Cloaking Device** | BDArmory Extended's cloaking device (an inline 1.25 m part; it also fits on a surface): its panels glow and its rings spin while it's on. Light ripples over the craft and each part vanishes as the ripple reaches it; engine plumes vanish at once. A faint blue outline is all that's left. Fools optical, infrared and anti-radiation tracking. 10 EC/s. |
+| **Force Field Generator** | A ribbed grey generator (after the old radial repulsorlift) with a bowl of glowing blue field liquid and a turning crystal. A shimmer, then a steady electric-blue outline. Blocks incoming damage, each hit flashing blue, paid for in ElectricCharge (2 EC per point of damage). Collapses when the charge runs out. Tachyon weapons and phase-shifted missiles get through. |
 | **Hologram Generator** | Press its button: six glitchy, semi-transparent copies of the craft (its own colours, tinted a little blue) fly round it for 30 s. Optical tracking likely follows one of them. They stay visible while you're cloaked. 1500 EC, 60 s recharge. |
 | **Signal Scrambler** | Craft within 5 km lose radar and CommNet for 20 s, and remotely flown ones can't be controlled. Hides you from CommNet tracking. Your screen and interface glitch. 2000 EC, 60 s recharge. |
 | **CommNet Manager** | Shows the craft's CommNet link and its strength, and switches CommNet on and off (PAW or action group). Off, the craft drops off CommNet: it can't be CommNet-tracked, transmit science, or be flown without Kerbals aboard. |
-| **Alcubierre Micro-Hop Drive** | Jumps the craft 500 m along its way, with space imploding where it left and arrived, and breaks every lock on it. 5000 EC, 45 s recharge. |
+| **Alcubierre Micro-Hop Drive** | A twelve-sided gravimetric generator (after Blueshift's) with violet coil bays and a warp ring that spins up as it charges. Jumps the craft 500 m along its way, with space imploding where it left and arrived, and breaks every lock on it. 5000 EC, 45 s recharge. |
 
 ### Sensors
 
@@ -102,7 +102,7 @@ FFW's missiles need a matching sensor on the craft that fires them. Each sensor 
 
 | Part | What it does |
 |---|---|
-| **B.U.T.T.O.N.** | Self-destruct. Press it (PAW, action group, or a Kerbal on EVA): a 5-second countdown beeps faster and faster and flashes in a box next to the Kerbal portraits (it can be cancelled), then small, sharp firecracker bangs spread from the button through every part of the ship. Shooting it starts the countdown; shooting it to pieces means nothing can stop it. |
+| **B.U.T.T.O.N.** | A big red button on a hazard-striped box, under a flipped-open glass cover; it glows through the countdown and flashes with each beep. Self-destruct. Press it (PAW, action group, or a Kerbal on EVA): a 5-second countdown beeps faster and faster and flashes in a box next to the Kerbal portraits (it can be cancelled), then small, sharp firecracker bangs spread from the button through every part of the ship. Shooting it starts the countdown; shooting it to pieces means nothing can stop it. |
 
 ## Antimatter
 
@@ -117,5 +117,5 @@ Without Far Future Technologies (or the Community Resource Pack), this mod defin
 ## Licence
 
 Code: MIT. Configs and assets: CC BY-SA 4.0. Every model is the mod's own, except the Living Flesh Missile's (North Kerbin Dynamics' Exocet, by Harpwner, re-skinned)
-and the B.U.T.T.O.N.'s placeholder (BDArmory's weapon manager, CC BY-SA 2.0). Some sounds and beam textures come from BDArmory
+and the Cloaking Device's (BDArmory Extended's cloaking device, by SuicidalInsanity, CC BY-SA 4.0). Some sounds and beam textures come from BDArmory
 (CC BY-SA 2.0) and BDArmory Extended (CC BY-SA 4.0); see `LICENSE` and `Licences/`.

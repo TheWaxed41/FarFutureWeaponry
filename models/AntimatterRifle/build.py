@@ -1,15 +1,16 @@
-"""Antimatter-ial Rifle: a "Penning-trap cannon" (see antimatter.py, shared with the Antimatter Containment Trap).
+"""Antimatter-ial Rifle: a "caged-cell rifle" (see antimatter.py, shared with the Antimatter Containment Trap).
 
-A fixed forward gun, 2.6 m long along +Y: a squat containment chamber at the back (0.7 m across, axis along Y) with
-yellow-and-black hazard bands either side of a window band (three magenta glass windows onto a glowing cavity and the
-antimatter speck), a short thick barrel (0.3 m across) with three field coils (0.52 m across, glowing magenta bands)
-and an octagonal flared muzzle, on a saddle mount (plate, cradle with the BOBRIGH stencil, two posts).
+A fixed forward gun, ~2.95 m long along +Y: an angular anti-materiel rifle (octagonal barrel with four glowing
+accelerator collars, a four-baffle muzzle brake, a chamfered receiver with layered side plates, a chunky octagonal
+breech, an angular scope) fed by an FFT-style containment cell behind the breech: a dark 16-sided tank in a chunky
+truss cage between two end rings, a glowing window band, foil patches, a status-light module, a conduit into the breech.
 
-Axes (Blender): +Y forward, +Z out of the hull; it attaches by the plate's bottom at the origin (under roughly the
-centre of mass); the barrel's axis is at z = 0.45. Transforms: "fireTransform" (identity, 4 cm in front of the
-muzzle); glow groups "chamberGlow" ("chamberLiner" + "speck") and "coils" ("coilGlow").
+Axes (Blender): +Y forward, +Z out of the hull; it attaches by the base plate's bottom at the origin (under the
+receiver, roughly the centre of mass); the bore axis is at z = 0.34. Transforms: "fireTransform" (identity, 4 cm in
+front of the muzzle brake); glow groups "chamberGlow" ("cellGlow": window band, status lights, ring grooves) and
+"coils" ("coilGlow": barrel collars and the receiver's nose strips).
 
-Run with tools/model.py AntimatterRifle. Writes model.mu, AntimatterRifle.png (+_NRM, _Emissive, _Glass).
+Run with tools/model.py AntimatterRifle. Writes model.mu, AntimatterRifle.png (+_NRM, _Emissive).
 """
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

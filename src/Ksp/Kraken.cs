@@ -14,6 +14,9 @@ namespace FarFutureWeaponry
     /// (KSP's attach joints and autostruts rebuilt; any other mod's joints, e.g. joint reinforcement, re-anchored and
     /// told the craft changed), so nothing is left straining to pull back. They stay unbreakable for a moment to settle,
     /// and the shape is kept in the craft's saved part positions.</para>
+    /// <para>From the hit until it settles, the whole craft wears the missile's own chromatic aberration (the
+    /// KrakenGlitch shader as a PartOverlay on every part: red and cyan ghosts jumping and tearing), strongest near the
+    /// hit; without the shader bundle FieldManager sends the red contour wave instead.</para>
     /// </summary>
     internal sealed class KrakenGlitch : MonoBehaviour
     {
@@ -30,7 +33,11 @@ namespace FarFutureWeaponry
             public Vector3 Push; public float NextKick;
             public Transform Model; public Vector3 ModelPos; public Quaternion ModelRot;
             public Vector3 JitPos, JitRot, JitPosTo, JitRotTo;
+            public PartOverlay Ghost; public float Size;
         }
+
+        static readonly int GlitchId = Shader.PropertyToID("_Glitch");
+        float seed;
 
         readonly List<Item> items = new List<Item>();
         Vessel vessel;
@@ -57,8 +64,16 @@ namespace FarFutureWeaponry
             {
                 if (p == null) continue;
                 float d = Vector3.Distance(p.transform.position, at);
-                k.items.Add(new Item { P = p, S = Mathf.Lerp(1, 0.35f, d / far) });
+                var it = new Item { P = p, S = Mathf.Lerp(1, 0.35f, d / far) };
+                if (FfwShaders.Glitch != null)
+                {
+                    it.Ghost = new PartOverlay(p, FfwShaders.Glitch, "FFW kraken ghosts");
+                    if (it.Ghost.Empty) { it.Ghost.Destroy(); it.Ghost = null; }
+                    it.Size = Mathf.Clamp(p.GetPartRendererBound().extents.magnitude * 0.12f, 0.05f, 0.4f);
+                }
+                k.items.Add(it);
             }
+            k.seed = Random.value * 100;
             Log.Info($"{v.vesselName}: K.R.A.K.E.N. ({k.items.Count} parts).");
         }
 
@@ -301,10 +316,26 @@ namespace FarFutureWeaponry
             }
         }
 
+        /// <summary>The colour ghosts: rising from the hit over the delay, full while it glitches, fading as it settles.</summary>
+        void Update()
+        {
+            float t = Time.time - start;
+            float k = stage == 0 ? Mathf.Clamp01(t / Mathf.Max(0.1f, delay)) * 0.6f
+                    : stage == 1 ? 1
+                    : stage == 2 ? Mathf.Clamp01((settleUntil - Time.time) / SettleSeconds) : 0;
+            foreach (Item it in items)
+            {
+                if (it.Ghost == null) continue;
+                if (it.Ghost.Destroyed) { it.Ghost = null; continue; }
+                it.Ghost.Block.SetVector(GlitchId, new Vector4(k * (0.5f + 0.5f * it.S), seed + it.Size * 37, it.Size, 9));
+                it.Ghost.Apply();
+            }
+        }
+
         void OnDestroy()
         {
             if (stage == 1 || stage == 2) Release();      // (cut short: don't leave parts unbreakable)
-            foreach (Item it in items) invincible.Remove(it.P);
+            foreach (Item it in items) { invincible.Remove(it.P); it.Ghost?.Destroy(); }
         }
     }
 }

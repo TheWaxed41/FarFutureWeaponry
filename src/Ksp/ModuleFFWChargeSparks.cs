@@ -46,6 +46,7 @@ namespace FarFutureWeaponry
                 enabled = false;
                 return;
             }
+            Log.Info($"{part.partInfo?.title}: charge sparks on {tf.name} ({(chargeSound ? "with" : "no")} charge sound).");
             Color c = Rgba.Parse(color, new Rgba(0.43f, 0.67f, 1, 1)).ToColor();
             var go = new GameObject("FFW charge sparks");
             go.transform.SetParent(tf, false);
@@ -122,24 +123,44 @@ namespace FarFutureWeaponry
             audio.Play();
         }
 
+        bool active;
+        int logged;
+
         void Update()
         {
             if (sparks == null) return;
             bool charging = Bda.IsCharging(weapon) && !vessel.packed;
-            if (charging && !wasCharging)
+            float now = Time.time;
+            if (charging && !wasCharging && !active)
             {
-                chargeStart = Time.time;
-                chargeTime = Bda.ChargeTime(weapon);
+                chargeStart = now;
+                chargeTime = Mathf.Max(0.1f, Bda.ChargeTime(weapon));
+                active = true;
                 PlayCharge(chargeTime);
             }
-            if (!charging && wasCharging && audio != null && audio.isPlaying && Time.time - chargeStart < chargeTime - 0.05f)
-                audio.Stop();   // charge cut short (weapon disabled, out of power)
+            if (!charging && wasCharging && logged < 3)
+            {
+                logged++;     // (diagnostics: how long BDArmory's charge flag really stayed up)
+                Log.Info($"{part.partInfo?.title}: charge flag up for {now - chargeStart:0.00} s of {chargeTime:0.00} s.");
+            }
             wasCharging = charging;
-            float level = charging ? FxCurves.ChargeSparks(Time.time - chargeStart, chargeTime) : 0;
+            // The effects run the whole charge once it starts (BDArmory's flag can drop early on some weapons, e.g.
+            // turrets), ending at the shot, or when the charge time is up.
+            if (active)
+            {
+                float fired = Bda.TimeFired(weapon);
+                bool shot = fired > chargeStart + 0.05f;
+                if (shot || now - chargeStart > chargeTime + 0.1f || vessel.packed)
+                {
+                    active = false;
+                    if (!shot && audio != null && audio.isPlaying && now - chargeStart < chargeTime - 0.05f) audio.Stop();
+                }
+            }
+            float level = active ? FxCurves.ChargeSparks(now - chargeStart, chargeTime) : 0;
             var emission = sparks.emission;
             emission.rateOverTime = rate * level;
-            glow.enabled = charging && level > 0;     // (an idle light at intensity 0 still costs in culling)
-            glow.intensity = charging ? lightIntensity * level * Random.Range(0.4f, 1.2f) : 0;
+            glow.enabled = active && level > 0;     // (an idle light at intensity 0 still costs in culling)
+            glow.intensity = active ? lightIntensity * level * Random.Range(0.4f, 1.2f) : 0;
         }
 
         void OnDestroy()

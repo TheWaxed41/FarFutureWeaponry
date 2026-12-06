@@ -22,6 +22,7 @@ namespace FarFutureWeaponry
     ///    <see cref="activeSpin"/> degrees a second.
     ///  - Swing: <see cref="swingTransform"/> turns about its <see cref="swingAxis"/> by <see cref="swingAngle"/> degrees
     ///    when active (a switch lever).
+    /// <see cref="stopAnimations"/> stops the model's own animation clips (so they don't fight the spin and glow).
     /// Several of these can sit on one part (different transforms each). <see cref="source"/> names the module to follow
     /// (its class name) when the part has more than one. Visual only; in the editor too.
     /// </summary>
@@ -48,6 +49,8 @@ namespace FarFutureWeaponry
         [KSPField] public string swingTransform = "";
         [KSPField] public Vector3 swingAxis = Vector3.right;
         [KSPField] public float swingAngle = 0;              // deg, when active
+
+        [KSPField] public bool stopAnimations = false;       // stop the model's own clips (a borrowed model's spin)
 
         static readonly int EmissiveId = Shader.PropertyToID("_EmissiveColor");
         readonly List<Material> mats = new List<Material>();
@@ -76,6 +79,8 @@ namespace FarFutureWeaponry
                 instances.AddRange(ms);
                 foreach (Material m in ms) if (m != null && m.HasProperty(EmissiveId) && !mats.Contains(m)) mats.Add(m);
             }
+            if (stopAnimations)
+                foreach (Animation an in part.FindModelComponents<Animation>()) { an.playAutomatically = false; an.Stop(); an.enabled = false; }
             if (!string.IsNullOrEmpty(spinTransform)) spin = part.FindModelTransform(spinTransform);
             if (!string.IsNullOrEmpty(swingTransform)) { swing = part.FindModelTransform(swingTransform); if (swing != null) swingRest = swing.localRotation; }
             if (followed == null) Log.Warn($"{part.partInfo?.title}: ModuleFFWStateGlow found no module with a state to show{(string.IsNullOrEmpty(source) ? "" : $" ({source})")}.");

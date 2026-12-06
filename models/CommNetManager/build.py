@@ -1,4 +1,4 @@
-"""CommNet Manager: a cheap little grey-blue plastic switch box, mounted by its back. Its face carries a stencilled
+"""CommNet Manager: a cheap little grey plastic switch box, mounted by its back. Its face carries a stencilled
 "COMMNET" label across the top, a big chunky toggle switch (a lever with a fat yellow knob in a round guard collar) and
 a round status lamp in a bezel beside it. A short stubby antenna with a ball tip stands on top.
 
@@ -34,7 +34,7 @@ LABEL_Y, LETTER = 0.04, 0.022        # the label's centre line and letter height
 ANT = (0.068, D / 2)                 # the antenna's (x, z) on top
 LEAN = 30                            # the lever's lean from the face normal (deg): down at rest, up when on
 SW = {'plastic': 0, 'dark': 1, 'metal': 2, 'knob': 3, 'lamp': 4, 'rubber': 5}
-BLUE = np.array([0.42, 0.49, 0.58]); PANEL = np.array([0.3, 0.36, 0.44]); WHITE = np.array([0.9, 0.92, 0.94])
+BLUE = np.array([0.47, 0.48, 0.49]); PANEL = np.array([0.34, 0.35, 0.36]); WHITE = np.array([0.9, 0.92, 0.94])   # (BLUE: now a neutral grey)
 
 
 def sw(name, s=0.5, t=0.5): return ((SW[name] + 0.1 + 0.8 * min(1, max(0, s))) / 8, 0.02 + 0.21 * min(1, max(0, t)))

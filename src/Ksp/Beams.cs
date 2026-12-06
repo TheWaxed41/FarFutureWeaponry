@@ -262,8 +262,8 @@ namespace FarFutureWeaponry
 
     /// <summary>
     /// Heavy Laser Cannon: a BDArmory continuous turret laser (huge damage, BDArmory's own beam drawn with plasma
-    /// textures), with twisting strands of plasma round the beam, a glow and sparks where it hits, and the craft it's
-    /// burning slowly heating all over (<see cref="heatPerSecond"/> on every part; not through a force field).
+    /// textures), wrapped in a wide flickering orange halo with a white-hot core, twisting strands of plasma round it, a
+    /// glare at the emitter, a big glow and sparks where it hits, and the craft it's burning slowly heating all over (<see cref="heatPerSecond"/> on every part; not through a force field).
     /// </summary>
     public class ModuleFFWHeavyLaser : PartModule
     {
@@ -272,10 +272,15 @@ namespace FarFutureWeaponry
         [KSPField] public int strands = 3;
         [KSPField] public float strandRadius = 0.7f;
         [KSPField] public float strandWidth = 0.3f;
+        [KSPField] public float haloWidth = 0;          // m: a soft glow round the beam (0: none)
+        [KSPField] public float coreWidth = 0;          // m: a white-hot line down its middle (0: none)
+        [KSPField] public float muzzleGlow = 0;         // m: the glare's radius at the emitter (0: none)
+        [KSPField] public float hitGlow = 5;            // m: the glow's radius where it hits
 
         PartModule weapon;
         readonly List<LineRenderer> lines = new List<LineRenderer>();
-        Material mat;
+        Material mat, haloMat, coreMat;
+        LineRenderer halo, core;
         Color colour;
         bool firing;
         Vector3 from, to;
@@ -298,6 +303,18 @@ namespace FarFutureWeaponry
                 lr.enabled = false;
                 lines.Add(lr);
             }
+            if (haloWidth > 0) { haloMat = Visuals.Additive(Visuals.Ribbon, new Color(colour.r * 0.5f, colour.g * 0.5f, colour.b * 0.5f, 0.5f)); halo = Line("FFW heavy laser halo", haloMat); }
+            if (coreWidth > 0) { coreMat = Visuals.Additive(Visuals.Ribbon, new Color(1, 0.92f, 0.75f, 0.9f)); core = Line("FFW heavy laser core", coreMat); }
+        }
+
+        static LineRenderer Line(string name, Material m)
+        {
+            var lr = new GameObject(name).AddComponent<LineRenderer>();
+            lr.useWorldSpace = true; lr.positionCount = 2; lr.sharedMaterial = m;
+            lr.numCapVertices = 4; lr.textureMode = LineTextureMode.Stretch; lr.alignment = LineAlignment.View;
+            lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; lr.receiveShadows = false;
+            lr.enabled = false;
+            return lr;
         }
 
         public override string GetInfo() =>
@@ -325,6 +342,8 @@ namespace FarFutureWeaponry
         {
             bool on = firing && weapon != null && Bda.LaserBeam(weapon, out from, out to);
             foreach (LineRenderer lr in lines) if (lr != null) lr.enabled = on;
+            if (halo != null) halo.enabled = on;
+            if (core != null) core.enabled = on;
             if (!on) return;
             Vector3 d = to - from;
             float len = d.magnitude;
@@ -353,15 +372,31 @@ namespace FarFutureWeaponry
                 c.a = Random.Range(0.5f, 1f);
                 lr.startColor = c; lr.endColor = c;
             }
+            if (halo != null)
+            {
+                halo.SetPosition(0, from); halo.SetPosition(1, to);
+                float w = haloWidth * (0.85f + 0.3f * Mathf.PerlinNoise(t0 * 13, 0.5f));
+                halo.startWidth = w; halo.endWidth = w * 1.15f;
+            }
+            if (core != null)
+            {
+                core.SetPosition(0, from); core.SetPosition(1, to);
+                core.startWidth = core.endWidth = coreWidth * Random.Range(0.85f, 1.1f);
+            }
+            if (muzzleGlow > 0) Vfxr.Glow(from + f * muzzleGlow * 0.3f, muzzleGlow * Random.Range(0.9f, 1.1f), 1.5f, 0.5f, colour, new Color(1, 0.95f, 0.85f));
             // Where it hits: a hot glow and a spray of sparks.
-            Vfxr.Glow(to, 5, 1.2f, 0.4f, colour, new Color(1, 0.92f, 0.75f));
+            Vfxr.Glow(to, hitGlow, 1.2f, 0.4f, colour, new Color(1, 0.92f, 0.75f));
             if (Random.value < 0.6f) Visuals.Sparkle(to, 3, colour, 0.25f, 12);
         }
 
         void OnDestroy()
         {
             foreach (LineRenderer lr in lines) if (lr != null) Destroy(lr.gameObject);
+            if (halo != null) Destroy(halo.gameObject);
+            if (core != null) Destroy(core.gameObject);
             if (mat != null) Destroy(mat);
+            if (haloMat != null) Destroy(haloMat);
+            if (coreMat != null) Destroy(coreMat);
         }
     }
 }

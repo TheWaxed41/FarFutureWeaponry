@@ -460,6 +460,10 @@ namespace FarFutureWeaponry
     /// smaller lumps, cords lying along the hull, tentacles and now and then an eye. Each lump throbs to its own beat;
     /// tentacles sway, and trail in the airflow and against the craft's acceleration (hanging down under gravity at
     /// rest). Eyes blink every few seconds and follow the camera.
+    /// <para>The part at the middle of the craft also grows a few giant tendrils, as long as the craft is big (1.5 x its
+    /// radius): they reach out segment by segment as they grow, then writhe (two waves running down them), search slowly
+    /// about, coil and uncoil their tips, lash now and then (a fast kink whipping out to the tip), swallow (a bulge
+    /// with a brighter glow creeping out along them) and stream in the airflow.</para>
     /// </summary>
     internal sealed class FleshGrowth : MonoBehaviour
     {
@@ -484,6 +488,12 @@ namespace FarFutureWeaponry
         {
             public Transform Socket, Ball, Upper, Lower; public float NextBlink, BlinkStart = -10, Open = 55;
         }
+        sealed class Giant
+        {
+            public Transform[] Joints, Segs; public Renderer[] Rs; public float[] Len; public float Radius;
+            public Quaternion Root; public float Phase, Speed, Swing, Coil, NextLash, LashStart = -100, LashSign = 1, Swallow;
+        }
+        readonly List<Giant> giants = new List<Giant>();
         readonly List<Lump> lumps = new List<Lump>();
         readonly List<Tentacle> tentacles = new List<Tentacle>();
         readonly List<Eye> eyes = new List<Eye>();
@@ -510,7 +520,7 @@ namespace FarFutureWeaponry
             Vector3 centreLocal = p.transform.InverseTransformPoint(bounds.center);
 
             int count = p.vessel != null ? Mathf.Max(1, p.vessel.parts.Count) : 1;
-            bool eye = rng.NextDouble() < Mathf.Clamp(4f / count, 0.06f, 0.5f);
+            bool eye = rng.NextDouble() < Mathf.Clamp(5.5f / count, 0.09f, 0.6f);
             int n = 2 + rng.Next(5);
             for (int i = 0; i < n + (eye ? 1 : 0); i++)
             {
@@ -530,9 +540,63 @@ namespace FarFutureWeaponry
                 else if (kind < 0.6) f.AddCord(rng, lp, lr, size);
                 else f.AddTentacle(rng, lp, lr, size);
             }
+            if (Central(p, out float shipRadius))
+            {
+                // (their own numbers, so the rest of the growth stays where it was)
+                var grng = new System.Random(seed ^ 0x5bd1e995);
+                int k = 3 + grng.Next(2);
+                var dirs = new List<Vector3>();
+                for (int i = 0, tries = 0; i < k && tries < 40; tries++)
+                {
+                    Vector3 local = RandomDir(grng);
+                    bool near = false;
+                    foreach (Vector3 d in dirs) if (Vector3.Dot(d, local) > 0.4f) near = true;
+                    if (near && tries < 30) continue;
+                    dirs.Add(local); i++;
+                    Vector3 dir = p.transform.TransformDirection(local);
+                    Vector3 centre = p.transform.TransformPoint(centreLocal);
+                    Vector3 point = centre + dir * radius * 0.5f, normal = dir;
+                    var ray = new Ray(centre + dir * (radius * 2 + 1), -dir);
+                    float best = float.MaxValue;
+                    foreach (Collider c in cols)
+                        if (c.Raycast(ray, out RaycastHit hit, radius * 2 + 1) && hit.distance < best) { best = hit.distance; point = hit.point; normal = hit.normal; }
+                    Vector3 lp = go.transform.InverseTransformPoint(point);
+                    Quaternion lr = Quaternion.Inverse(go.transform.rotation) * Quaternion.FromToRotation(Vector3.up, Vector3.Slerp(normal, dir, 0.5f)) * Quaternion.Euler(0, Range(grng, 0, 360), 0);
+                    f.AddGiant(grng, lp, lr, Mathf.Clamp(shipRadius * 1.5f, 3, 60));
+                }
+            }
             f.Grown = 0;
             f.Update();
             return f;
+        }
+
+        static Vessel centralOf; static int centralFrame = -1; static Part central; static float centralRadius;
+
+        /// <summary>Whether <paramref name="p"/> is the part nearest the middle of its craft (the mean of its parts'
+        /// positions), and the craft's radius about there.</summary>
+        static bool Central(Part p, out float shipRadius)
+        {
+            shipRadius = 0;
+            Vessel v = p.vessel;
+            if (v == null || v.parts.Count == 0) return false;
+            if (v != centralOf || Time.frameCount != centralFrame)
+            {
+                centralOf = v; centralFrame = Time.frameCount; central = null; centralRadius = 0;
+                Vector3 mid = Vector3.zero; int n = 0;
+                foreach (Part q in v.parts) if (q != null) { mid += q.transform.position; n++; }
+                if (n == 0) return false;
+                mid /= n;
+                float best = float.MaxValue;
+                foreach (Part q in v.parts)
+                {
+                    if (q == null) continue;
+                    float d = (q.transform.position - mid).sqrMagnitude;
+                    if (d < best) { best = d; central = q; }
+                    centralRadius = Mathf.Max(centralRadius, Mathf.Sqrt(d) + 1);
+                }
+            }
+            shipRadius = centralRadius;
+            return central == p;
         }
 
         static Vector3 RandomDir(System.Random rng)
@@ -634,6 +698,86 @@ namespace FarFutureWeaponry
             Area += r * 2 * size * 1.5f * 0.5f;
         }
 
+        /// <summary>A giant tendril <paramref name="length"/> m long, 24 segments, on a big root lump.</summary>
+        void AddGiant(System.Random rng, Vector3 at, Quaternion rot, float length)
+        {
+            const int n = 24;
+            float r = Mathf.Clamp(length * 0.035f, 0.12f, 1.6f);
+            var g = new Giant
+            {
+                Joints = new Transform[n], Segs = new Transform[n], Rs = new Renderer[n], Len = new float[n], Radius = r, Root = rot,
+                Phase = Range(rng, 0, 6.3f), Speed = Range(rng, 0.7f, 1.1f), Swing = Range(rng, 5, 8), Coil = Range(rng, 0.25f, 0.45f),
+                NextLash = Time.time + Range(rng, 3, 9), Swallow = Range(rng, 0, 1)
+            };
+            GameObject b = Piece("giant base", blobs[rng.Next(blobs.Length)], root);
+            b.transform.localPosition = at; b.transform.localRotation = rot;
+            Lumped(b, new Vector3(r * 3.2f, r * 1.8f, r * 3.2f), rng);
+            float sum = 0, l = 1;
+            for (int i = 0; i < n; i++) { g.Len[i] = l; sum += l; l *= 0.965f; }
+            Transform parent = root;
+            for (int i = 0; i < n; i++)
+            {
+                g.Len[i] *= length / sum;
+                var j = new GameObject("giant joint" + i).transform;
+                j.SetParent(parent, false);
+                if (i == 0) { j.localPosition = at; j.localRotation = rot; }
+                g.Joints[i] = j;
+                g.Segs[i] = Piece("giant seg", segment, j).transform;
+                g.Rs[i] = g.Segs[i].GetComponent<Renderer>();
+                parent = j;
+            }
+            giants.Add(g);
+            Area += r * length * 0.3f;
+        }
+
+        void Writhe(Giant gt, float t, float grown, Vector3 flow)
+        {
+            int n = gt.Joints.Length;
+            if (gt.Joints[0] == null) return;
+            if (t >= gt.NextLash) { gt.LashStart = t; gt.LashSign = Random.value < 0.5f ? -1 : 1; gt.NextLash = t + Random.Range(4f, 12f); }
+            float reach = grown * (n + 1);                                  // how many segments have grown out
+            float lash = (t - gt.LashStart) * 18;                           // the kink's place along it, segments
+            float swallow = Mathf.Repeat(t * 0.12f + gt.Swallow, 1.3f) * n;  // the bulge's place
+            float coil = 0.5f + 0.5f * Mathf.Sin(t * 0.3f + gt.Phase * 2);
+            Vector3 dir = flow.sqrMagnitude > 1e-6f ? flow.normalized : Vector3.zero;
+            float bend = Mathf.Clamp01(flow.magnitude * 0.8f);
+            // the root searches slowly about
+            gt.Joints[0].localRotation = gt.Root * Quaternion.Euler((Mathf.PerlinNoise(t * 0.08f, gt.Phase) - 0.5f) * 70, 0, (Mathf.PerlinNoise(gt.Phase, t * 0.08f) - 0.5f) * 70);
+            for (int i = 0; i < n; i++)
+            {
+                float u = i / (float)(n - 1);
+                float vis = Mathf.Clamp01(reach - i);
+                float prev = i == 0 ? 1 : Mathf.Clamp01(reach - (i - 1));
+                if (i > 0)
+                {
+                    float w1 = t * gt.Speed * 1.7f - i * 0.38f + gt.Phase, w2 = t * gt.Speed * 1.13f - i * 0.29f + gt.Phase * 1.7f;
+                    float amp = gt.Swing * (0.35f + 0.9f * u);
+                    float curl = coil * gt.Coil * 60 * Mathf.SmoothStep(0, 1, (u - 0.55f) / 0.45f);
+                    float d = i - lash;
+                    float kink = 28 * gt.LashSign * Mathf.Exp(-d * d / 3) * Mathf.Clamp01(1 - (t - gt.LashStart) / 2.5f);
+                    Quaternion rest = Quaternion.Euler(Mathf.Sin(w1) * amp + curl + kink, 0, Mathf.Cos(w2) * amp * 0.8f + kink * 0.3f);
+                    if (bend > 0.01f && dir != Vector3.zero)
+                    {
+                        Transform up = gt.Joints[i].parent;
+                        Quaternion toward = Quaternion.FromToRotation(Vector3.up, Quaternion.Inverse(up.rotation) * dir);
+                        rest = Quaternion.Slerp(rest, toward, bend * 0.25f);
+                    }
+                    gt.Joints[i].localRotation = rest;
+                    gt.Joints[i].localPosition = new Vector3(0, gt.Len[i - 1] * prev, 0);
+                }
+                float sw = i - swallow;
+                float bulge = Mathf.Exp(-sw * sw / 2);
+                float taper = Mathf.Lerp(1, 0.12f, u) * (1 + 0.45f * bulge) * Mathf.Sqrt(vis);
+                gt.Segs[i].localScale = new Vector3(gt.Radius * taper * 2, Mathf.Max(0.001f, gt.Len[i] * vis), gt.Radius * taper * 2);
+                if (gt.Rs[i] != null)
+                {
+                    float glow = 0.3f + 0.35f * Mathf.Max(0, Mathf.Sin(t * 2.2f - i * 0.5f + gt.Phase)) + 1.2f * bulge;
+                    gt.Rs[i].enabled = vis > 0.001f;
+                    mpb.SetColor(EmissiveId, Glow * glow); gt.Rs[i].SetPropertyBlock(mpb);
+                }
+            }
+        }
+
         /// <summary>An eye in a fleshy socket, with two lids.</summary>
         void AddEye(System.Random rng, Vector3 at, Quaternion rot, float size)
         {
@@ -693,6 +837,7 @@ namespace FarFutureWeaponry
                 mpb.SetColor(EmissiveId, Glow * pulse);
                 foreach (Renderer r in te.Rs) if (r != null) r.SetPropertyBlock(mpb);
             }
+            foreach (Giant gt in giants) Writhe(gt, t, g, flow);
             Camera cam = Visuals.Camera;
             foreach (Eye e in eyes) Look(e, cam, g, t);
         }

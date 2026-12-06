@@ -57,9 +57,11 @@ MANIFEST = [
     ('BDAX', 'Parts/Lasers/TorsionCannon/Beam4.png', 'FX/Guns/RepulsorBeam/Beam4.png', None),
     ('BDAX', 'Parts/Lasers/TorsionCannon/TorsionFire.ogg', 'FX/Guns/RepulsorBeam/fire.ogg', None),
     ('BDAX', 'Parts/Lasers/TorsionCannon/BeamEnd.ogg', 'FX/Guns/RepulsorBeam/end.ogg', None),
-    # 0.18: B.U.T.T.O.N. (BDArmory's weapon manager box).
-    ('BDA', 'Parts/weaponManager/model.mu', 'Parts/SelfDestructButton/model.mu', None),
-    ('BDA', 'Parts/weaponManager/texture.png', 'Parts/SelfDestructButton/texture.png', RED),
+    # Cloaking Device: BDArmory Extended's cloaking device, as it was (0.32.0: it replaces that part, which BDArmory Lite
+    # 2.3.0 dropped).
+    ('BDAX', 'Parts/CloakingDevice/model.mu', 'Parts/CloakingDevice/model.mu', None),
+    ('BDAX', 'Parts/CloakingDevice/cloakmodule.png', 'Parts/CloakingDevice/cloakmodule.png', None),
+    ('BDAX', 'Parts/CloakingDevice/cloakmodule_E.png', 'Parts/CloakingDevice/cloakmodule_E.png', None),
     # Heavy Laser Cannon: the plasma beam's textures, the beam laser's sound.
     ('BDAX', 'Parts/Lasers/PlasmaBeam/pBeam0.png', 'FX/Guns/HeavyLaser/pBeam0.png', ORANGE),
     ('BDAX', 'Parts/Lasers/PlasmaBeam/pBeam1.png', 'FX/Guns/HeavyLaser/pBeam1.png', ORANGE),

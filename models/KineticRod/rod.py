@@ -7,7 +7,9 @@ blocks (near the nose and ahead of the fins, also in an X), each with an "rcsPor
 when it corrects its course. The tip carries faint temper colours (straw to blue) from re-entry heat.
 
 The boosted rod adds four antimatter boosters between the fins (top, bottom and both sides), in Far Future
-Technologies' antimatter-tank look (light grey panels, crinkled gold foil, not the Antimatter Bomb's dark version),
+Technologies' antimatter-tank look: a dark octagonal tank (charcoal panels alternating with crinkled gold foil) inside
+an exposed truss cage (four longerons, zig-zag diagonals) between five chunky light grey rings, a light grey nose and a
+band behind it with a strip of indicator lights (lit while the boosters burn),
 each with a long magnetic-confinement nozzle in Sterling Systems' Immolator style: a light grey collar with bronze
 coil blocks, six dark grey angular vanes in an open cage, two thick rings round them with ribbed bronze edges, and a
 violet bell inside that glows while it burns (ModuleFFWArmGlow). Each is its own "boosterTransform" with a "boostExhaust" point: BDArmory drops them when the
@@ -43,6 +45,17 @@ NSEG = 18                                 # segments round every nozzle part
 RINGS = (-2.08, -2.38)                    # the rings' centres
 RING_RI, RING_RO, RING_H = 0.073, 0.09, 0.028
 BY0, BL = -1.9, 2.0                       # the booster texture's start and length
+# The booster's body, in Far Future Technologies' antimatter-tank look: a dark octagonal tank (charcoal panels and
+# gold foil, alternating between the cage's members) inside a truss cage, between chunky light grey rings; a solid
+# band behind the nose carries a strip of indicator lights. Rings: (y0, y1); two carry the rail lugs and the struts.
+B_RINGS = ((-1.75, -1.64), (-1.36, -1.24), (-0.89, -0.81), (-0.46, -0.34), (-0.18, BY_BODY))
+B_BAYS = ((-1.64, -1.36), (-1.24, -0.89), (-0.81, -0.46))         # the caged bays between them
+B_BAND = (-0.34, -0.18)
+STRUT_Y = (-1.3, -0.4)                    # (the lug rings)
+RING_R = 0.0825                           # the rings' outside (BR + 10%)
+TANK_R = 0.055                            # the tank inside the cage (octagonal: its corners at this radius)
+CAGE_R0, CAGE_R1 = 0.061, 0.081           # the cage's members, inside to outside
+LIGHTS_UV = (100 / 2048, 990 / 2048, 400 / 2048, 1018 / 2048)    # the light strip's face in the texture (u0, v0, u1, v1)
 SEG = 40
 SW = {'dark': 0, 'fin': 1, 'rcs': 2, 'port': 3, 'coil': 4, 'nozzle': 5, 'glow': 6, 'metal': 7}
 TUNGSTEN = np.array([0.2, 0.21, 0.23]); PANEL = np.array([0.8, 0.81, 0.82]); GOLD = np.array([0.78, 0.58, 0.2])
@@ -89,21 +102,41 @@ def texture(out, name, designation):
     for theta, flip in ((0.0, False), (math.pi, True)):
         mulib.stencil(rod, 'BOBRIGH', col(0.5), row(theta), 0.011 * px_u, 0.011 * px_v, (0.62, 0.63, 0.64), flip)
         mulib.stencil(rod, designation, col(0.08), row(theta), 0.011 * px_u, 0.011 * px_v, (0.62, 0.63, 0.64), flip)
-    # The booster (rows 1024-1535): light grey panels with seams, a crinkled gold-foil wrap, a dark band at the nose.
+    # The booster (rows 1024-1535): the rings, band and nose light grey panels; the tank in the bays charcoal panels
+    # and crinkled gold foil, alternating every quarter turn (the cage's longerons stand at 45 + 90k degrees from the
+    # top, between them); a dark band at the nose.
     bst = alb[1024:1536]; bh = hg[1024:1536]; bg = gl[1024:1536]
     bst[:] = PANEL; bg[:] = 0.45
     bu = lambda y: int(round((y - BY0) / BL * N))
-    bv = lambda a: int(round((0.01 + a / (2 * math.pi) * 0.23) * N))
-    for y in (-1.6, -1.25, -0.55, -0.25):
-        c = bu(y); bh[:, c - 1:c + 2] -= 2; bst[:, c - 1:c + 2] *= 0.6
-    for a in (0.0, math.pi / 2, math.pi, 1.5 * math.pi):
-        r_ = bv(a); bh[max(r_ - 1, 0):r_ + 2, :] -= 1.5; bst[max(r_ - 1, 0):r_ + 2, :] *= 0.7
-    a0, a1 = bu(-1.2), bu(-0.6)
     crinkle = mulib.value_noise(512, N, 90, 7) * 0.6 + mulib.value_noise(512, N, 220, 8) * 0.4
-    bst[:, a0:a1] = GOLD * (0.7 + 0.5 * crinkle[:, a0:a1, None])
-    bh[:, a0:a1] += crinkle[:, a0:a1] * 6; bg[:, a0:a1] = 0.85
-    bst[:, bu(-0.12):bu(-0.06)] = (0.15, 0.15, 0.16)
+    vrow = ((np.arange(512) + 1024) / N - 0.51) / 0.23 * 2 * math.pi      # (each row's angle from the top)
+    quarter = np.floor(((vrow - math.pi / 4) % (2 * math.pi)) / (math.pi / 2)).astype(int)
+    foil = (quarter % 2 == 0)[:, None]
+    for y0, y1 in B_BAYS:
+        c0, c1 = bu(y0 - 0.012), bu(y1 + 0.012)
+        sl = slice(c0, c1)
+        gold = GOLD * (0.7 + 0.5 * crinkle[:, sl, None])
+        dark = np.array([0.16, 0.165, 0.18]) * (0.9 + 0.2 * crinkle[:, sl, None] * 0.3)
+        bst[:, sl] = np.where(foil[..., None], gold, dark)
+        bh[:, sl] += np.where(foil, crinkle[:, sl] * 6, 0)
+        bg[:, sl] = np.where(foil, 0.85, 0.5)
+        # (a panel seam across the charcoal, halfway along the bay)
+        cm = bu((y0 + y1) / 2); bst[:, cm - 3:cm + 3] = np.where(foil[..., None], bst[:, cm - 3:cm + 3], bst[:, cm - 3:cm + 3] * 0.6)
+    for y0, y1 in B_RINGS:
+        c0, c1 = bu(y0), bu(y1)
+        bst[:, c0:c1] = PANEL * 0.92
+        e = max(2, bu(y0 + 0.008) - c0)                   # (the chamfers a shade darker)
+        bst[:, c0:c0 + e] *= 0.8; bst[:, c1 - e:c1] *= 0.8
+    c = bu(sum(B_BAND) / 2); bh[:, c - 1:c + 2] -= 2; bst[:, c - 1:c + 2] *= 0.6     # (a seam round the band)
+    bst[:, bu(-0.08):bu(-0.04)] = (0.15, 0.15, 0.16)
     bst *= (0.95 + 0.08 * mulib.value_noise(512, N, 30, 9))[..., None]
+    # The light strip (in a spare strip above the rod's area): a dark housing, four lights, green to red.
+    u0, v0, u1, v1 = (int(x * N) for x in LIGHTS_UV)
+    alb[v0:v1, u0:u1] = (0.08, 0.08, 0.09); gl[v0:v1, u0:u1] = 0.7; hg[v0:v1, u0:u1] = 0
+    lw = (u1 - u0) // 4
+    for i, c in enumerate(((0.3, 1.0, 0.45), (0.3, 1.0, 0.45), (1.0, 0.7, 0.15), (1.0, 0.25, 0.2))):
+        x0 = u0 + i * lw + lw // 6; x1 = u0 + (i + 1) * lw - lw // 6
+        alb[v0 + 6:v1 - 6, x0:x1] = c; em[v0 + 6:v1 - 6, x0:x1] = c; gl[v0 + 6:v1 - 6, x0:x1] = 0.9
     # Swatches.
     w = N // 8
     for nm, c, g in (('dark', TUNGSTEN, 0.55), ('fin', TUNGSTEN * 0.85, 0.5), ('rcs', (0.3, 0.31, 0.33), 0.55),
@@ -171,13 +204,45 @@ def booster(th):
     """One booster round its own axis at angle th (built in the rod's frame)."""
     b = mulib.Builder()
     cx, cz = BD * math.cos(th), BD * math.sin(th)
+    # The nose (light grey), from the front ring forward.
     nose = [(BY_BODY + (BY_NOSE - BY_BODY) * math.sin(math.pi / 2 * k / 6), BR * (0.25 + 0.75 * math.cos(math.pi / 2 * k / 6))) for k in range(7)]
-    prof = [(BY_AFT, BR)] + [(BY_AFT + (BY_BODY - BY_AFT) * k / 8, BR) for k in range(1, 9)] + nose[1:]
-    rings = revolve(b, prof, booster_uv, True, cx, cz, 20)
+    rings = revolve(b, nose, booster_uv, True, cx, cz, 20)
     cap(b, rings[-1], (cx, BY_NOSE, cz), booster_uv(BY_NOSE, 0.1), Vector((0, 1, 0)))
+    # The tank: octagonal, flat-sided, right through the cage and the rings (its corners at 45-degree steps, so the
+    # longerons stand on corners and each pair of faces between them is one foil or charcoal panel).
+    tank = revolve(b, [(B_RINGS[0][0] + 0.01, TANK_R), (B_RINGS[-1][0] + 0.01, TANK_R)], booster_uv, False, cx, cz, 8)
+    # The solid band behind the nose ring.
+    revolve(b, [(B_BAND[0], BR), (B_BAND[1], BR)], booster_uv, True, cx, cz, 20)
+    # The chunky rings: chamfered, standing out to RING_R; their faces close down onto the tank.
+    for y0, y1 in B_RINGS:
+        e = 0.008
+        revolve(b, [(y0, TANK_R - 0.006), (y0, RING_R - e), (y0 + e, RING_R), (y1 - e, RING_R), (y1, RING_R - e),
+                    (y1, TANK_R - 0.006)], booster_uv, False, cx, cz, 12)
+    # The cage round each bay: four longerons (at 45 + 90k degrees from the booster's own outward direction) and a
+    # diagonal across each quarter, zig-zagging from bay to bay.
+    cage = sw('metal')
+    outward = Vector((math.cos(th), 0, math.sin(th)))
+    for i, (y0, y1) in enumerate(B_BAYS):
+        for k in range(4):
+            a = th + math.radians(45 + 90 * k)
+            o = Vector((math.cos(a), 0, math.sin(a))); along = Vector((0, 1, 0)); across = o.cross(along).normalized()
+            rm = (CAGE_R0 + CAGE_R1) / 2
+            box(b, P((y0 + y1) / 2, rm, a, cx, cz), (0.032, y1 - y0 + 0.016, CAGE_R1 - CAGE_R0), cage, (across, along, o))
+            a0, a1 = (a, a + math.pi / 2) if (i + k) % 2 == 0 else (a + math.pi / 2, a)
+            n = 3
+            pts = [P(y0 + 0.012 + (y1 - y0 - 0.024) * j / n, rm - 0.001, a0 + (a1 - a0) * j / n, cx, cz) for j in range(n + 1)]
+            mulib.tube(b, pts, 0.013, cage, sides=4)
+    # The light strip on the band, facing out: a housing with four lights on its face.
+    o = outward; along = Vector((0, 1, 0)); across = o.cross(along).normalized()
+    yc = sum(B_BAND) / 2 - 0.01
+    box(b, Vector((cx, yc, cz)) + o * (BR + 0.002), (0.034, 0.11, 0.016), sw('metal'), (across, along, o))
+    f = Vector((cx, yc, cz)) + o * (BR + 0.0105)
+    q = [f + across * sa * 0.015 + along * sb * 0.05 for sa, sb in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    u0, v0, u1, v1 = LIGHTS_UV
+    b.face([b.v(p) for p in q], [(u0, v0), (u0, v1), (u1, v1), (u1, v0)], False, o)
     # The collar: light grey, a step out from the body, its aft face dark round the throat.
     metal = sw_any('metal', BY_THROAT, BY_AFT)
-    revolve(b, [(BY_THROAT, 0.062), (BY_THROAT, 0.081), (BY_AFT, 0.081), (BY_AFT, BR - 0.002)], metal, False, cx, cz, NSEG)
+    revolve(b, [(BY_THROAT, 0.062), (BY_THROAT, 0.081), (BY_AFT, 0.081), (BY_AFT, TANK_R - 0.006)], metal, False, cx, cz, NSEG)
     revolve(b, [(BY_THROAT, 0.03), (BY_THROAT, 0.062)], sw_any('nozzle'), False, cx, cz, NSEG)
     # Coil blocks round it, between the vanes.
     for k in range(6):
@@ -209,9 +274,9 @@ def booster(th):
         revolve(b, [(y1, RING_RI), (y0, RING_RI)], dark, True, cx, cz, NSEG)                 # inside
     # Struts to the rod.
     toward = Vector((-cx, 0, -cz)).normalized()
-    for y in (-1.4, -0.4):
+    for y in STRUT_Y:
         base = Vector((cx, y, cz))
-        strut(b, base + toward * (BR - 0.01), base + toward * (BD - R + 0.01), 0.04, 0.018)
+        strut(b, base + toward * (RING_R - 0.01), base + toward * (BD - R + 0.01), 0.04, 0.018)
     return b
 
 
@@ -254,4 +319,4 @@ def build(name, designation, boosted):
             (p + '-side.png', (8.5, 0.0, 1.2), None, (0, 0, 0)),
             (p + '-nose.png', (1.5, 3.6, 0.9), None, (0, 1.6, 0)),
             (p + '-tail.png', (1.4, -4.0, 1.1), None, (0, -1.9, 0)),
-        ])
+        ] + ([(p + '-booster.png', (1.0, -0.2, 0.75), None, (0.05, -0.95, 0.12))] if boosted else []))

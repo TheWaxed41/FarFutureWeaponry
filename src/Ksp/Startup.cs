@@ -28,6 +28,7 @@ namespace FarFutureWeaponry
             TimeStop.InstallSavePatch();
             Targets.InstallCommPatch();
             ModuleFFWTractor.InstallPatch();
+            IconGlass.Fix();
             var missing = new List<string>();
             foreach (var (assembly, name, why) in Required)
             {
