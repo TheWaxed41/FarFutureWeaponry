@@ -1,16 +1,19 @@
-# Far Future Weaponry 0.34.0
+# Far Future Weaponry 1.0.0
 
 Experimental weapons for Kerbal Space Program 1.12, built on BDArmory. Works with **BDArmory Lite** and **BDArmory**.
 
-Every weapon and countermeasure from the first design round is in, and the second round has begun (CommNet Manager,
-B.U.T.T.O.N., Tractor Beam, High-Energy Laser, Thor Kinetic Rods, K.R.A.K.E.N., Bio-Organic Missile). Every bomb and missile has its own model (the Thor Kinetic Rods and the K.R.A.K.E.N. since 0.26.0), and so do the three tracking sensors (since 0.27.0), the countermeasures (since 0.30.0), the guns and turrets (since 0.31.0) and the B.U.T.T.O.N. (since 0.32.0). The XBM-1 Bio-Organic Missile is North Kerbin Dynamics' Exocet in living flesh, and the BW-1 Cloaking Device is BDArmory Extended's cloaking device (it replaces that part, which BDArmory Lite no longer has).
+40 parts: guns and turrets, bombs, missiles, countermeasures and tracking sensors. Almost every part has its own model;
+the XBM-1 Bio-Organic Missile is North Kerbin Dynamics' Exocet in living flesh, and the BW-1 Cloaking Device uses
+BDArmory Extended's cloaking device model.
 
 ## Requirements
 
-- BDArmory Lite, or BDArmory (Continued)
+- Kerbal Space Program 1.12.x
+- BDArmory Lite 2.4.0 or newer, or BDArmory Continued 1.13.1 (BDArmory Extended and North Kerbin Dynamics aren't
+  needed: what FFW borrows from them is included). With BDArmory Lite, its parts that overlap with FFW's are hidden.
 - VFX Reconfigured 0.11.0 or newer
+- Harmony (HarmonyKSP): for the force field, the cloak's radar hiding, CommNet blackouts and quiet tractor beams
 - Physics Range Extender
-- Harmony (HarmonyKSP): for the force field, the cloak's radar hiding and CommNet blackouts
 - ModuleManager
 
 Optional: Far Future Technologies (its antimatter tanks feed the Antimatter-ial Rifle).

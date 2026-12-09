@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.0
+
+The first public release (0.34.0 with the changes below).
+
+- **Works with BDArmory Continued 1.13.1 as well as BDArmory Lite.** The Mushroom Bomb, "Mirror Image" bomb and
+  AGM-187 Pluto now give BDArmory a fixed 100 m blast radius for its bookkeeping (their real blast is unchanged).
+  BDArmory worked one out from the yield (22 km, 350 km and 16 km), so with BDArmory Continued the warhead didn't arm
+  until the launching craft was 1.25 times that far away (a dud if it landed first). In both, guard mode wouldn't drop
+  them below that altitude and the bomb aimer stayed hidden below it.
+- README: requirements spelled out (KSP 1.12.x; BDArmory Lite 2.4.0+ or BDArmory Continued 1.13.1).
+
 ## 0.34.0
 
 - **New part names**, in the style of BDArmory's (a designation and a name). Saved craft keep working: only the names
