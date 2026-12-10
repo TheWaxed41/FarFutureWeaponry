@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.0
+
+- **Works alongside Ishiaki's Volumetric Explosions.** The gravity well's closing pulse and the trigger charges of the
+  Blue Rinse, gravity and tachyon bombs no longer get a fireball drawn over FFW's own effect: their explosion models
+  are now `FX/Hits/gravityPulseEMP` and `FX/Hits/triggerEMP`, which Volumetric Explosions leaves to BDArmory (as it
+  does EMPs), and with VFX Reconfigured installed BDArmory's own picture of them is hidden too (damage and sound are
+  unchanged). Without Volumetric Explosions nothing looks different.
+- With VFX Reconfigured 0.13.0 and Volumetric Explosions, the Mushroom Bomb's fire is green and its smoke dark green
+  again, and the antimatter looks are violet (VFX Reconfigured recolours Volumetric Explosions' blast). Its explosions
+  can't be slowed by the tachyon field: Volumetric Explosions has no way to ask for that yet.
+
 ## 1.0.0
 
 The first public release (0.34.0 with the changes below).

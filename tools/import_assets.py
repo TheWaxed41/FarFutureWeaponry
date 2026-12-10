@@ -81,7 +81,10 @@ MANIFEST = [
     # pool, which the plugin watches to add the weapon's flash. The copies share one folder (and its textures).
     ('BDA', 'Models/explosion/explosion.mu', 'FX/Hits/antimatterHit.mu', None),
     ('BDA', 'Models/explosion/30mmExplosion.mu', 'FX/Hits/neutronHit.mu', None),
-    ('BDA', 'Models/explosion/explosion.mu', 'FX/Hits/gravityBlast.mu', None),
+    # (Explosions FFW draws itself, as VFX Reconfigured's "none" look: their model paths name EMP, so Ishiaki's Volumetric
+    # Explosions leaves them to BDArmory, as it does its EMPs' flashes; QuietBlasts then hides BDArmory's picture of them.)
+    ('BDA', 'Models/explosion/explosion.mu', 'FX/Hits/gravityPulseEMP.mu', None),
+    ('BDA', 'Models/explosion/30mmExplosion.mu', 'FX/Hits/triggerEMP.mu', None),
     ('BDA', 'Models/explosion/30mmExplosion.mu', 'FX/Hits/tachyonHit.mu', None),
     ('BDA', 'Models/explosion/explosionLarge.mu', 'FX/Hits/rodBlast.mu', None),
     ('BDA', 'Models/explosion/ExpTex2.png', 'FX/Hits/ExpTex2.png', None),

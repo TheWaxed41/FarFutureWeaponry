@@ -24,7 +24,7 @@ namespace FarFutureWeaponry
         [KSPField] public float accelG = 6;
         [KSPField] public float duration = 3;
         [KSPField] public float blastTnt = 0;
-        [KSPField] public string blastModelPath = "FarFutureWeaponry/FX/Hits/gravityBlast";
+        [KSPField] public string blastModelPath = "FarFutureWeaponry/FX/Hits/gravityPulseEMP";
         [KSPField] public string blastSoundPath = "FarFutureWeaponry/Sounds/explode1";
         [KSPField] public string flashColor = "";
         [KSPField] public float flashRadius = 0;
