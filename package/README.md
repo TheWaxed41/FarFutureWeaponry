@@ -1,4 +1,4 @@
-# Far Future Weaponry 1.1.0
+# Far Future Weaponry 1.1.1
 
 Experimental weapons for Kerbal Space Program 1.12, built on BDArmory. Works with **BDArmory Lite** and **BDArmory**.
 
@@ -26,7 +26,7 @@ All of them are in the Utility category and in BDArmory's own part filter.
 |---|---|
 | **BW-82 Antimatter-ial Rifle** | 5-round magazine of antimatter rounds. Each one annihilates on impact with about 3 kg of TNT's force and a bright pink flash. Fed from its own small containment trap (about 28 rounds) and from any antimatter on the craft. 25 EC per shot. |
 | **NPB-30 Neutral Particle Beam Gun** | Thin electric-blue pulse beam. Every pulse sets off a small explosion with a bright flash where it lands. 200 EC/s while firing. |
-| **RG-90 Twin-Rail Gauss Cannon** | Charges for 2 s (sparks crackle along the barrel), then fires a 6 kg slug at 4.5 km/s that punches through several parts. No splash. Leaves a blue beam in the air that slowly fades. 800 EC per shot. |
+| **RG-90 Twin-Rail Gauss Cannon** | Fires at once, then needs 10 s to recover: a 6 kg slug at 4.5 km/s that punches through several parts. No splash. Leaves a blue beam in the air that slowly fades. 800 EC per shot. |
 | **RG-90T Gyro-Mount Gauss Turret** | The same gun on a fast 360° turret. |
 | **BW-50 Point-Defense Laser Array** | Shoots down incoming missiles and bombs within 2.5 km with 20 steady magenta heat beams. It also engages craft when nothing is incoming. 160 EC/s while firing. |
 | **GT-8 Gravitolium Tractor Beam** | Turret. Pulls everything in its thin cone (out to 250 m) in and holds it 5 m in front of the muzzle. No damage, muzzle flash or hit sparks; 200 ElectricCharge a second while it fires. |
@@ -39,7 +39,7 @@ All of them are in the Utility category and in BDArmory's own part filter.
 The guns' looks (their glows come up while they fire):
 - **BW-82 Antimatter-ial Rifle**: a caged antimatter cell (after Far Future Technologies' antimatter tanks: a dark tank in a braced silver cage, foil patches, a magenta window band and status lights, lit while it holds any antimatter and flickering if its power fails) behind a chunky breech, and a long barrel through four accelerator collars that flash with each shot, ending in a muzzle brake; a scope on top. The **Containment Trap** is the same cell, a little bigger, on a cradle.
 - **NPB-30 Neutral Particle Beam Gun**: a linac gun in clinical white: an electron-gun housing, a klystron feeding a waveguide, and a stack of ten accelerating cavities whose windows and beam port glow blue.
-- **RG-90 Twin-Rail Gauss Cannon**: a breech with a bank of navy capacitor cans and copper bus bars, and two copper rails in windowed covers whose gap builds up blue as it charges; bare, or in a faceted fairing (part variants). The **turret** is the same cannon in a pair of gyro rings on an armoured base.
+- **RG-90 Twin-Rail Gauss Cannon**: a breech with a bank of navy capacitor cans and copper bus bars, and two copper rails in windowed covers whose gap flashes blue on each shot; bare, or in a faceted fairing (part variants). The **turret** is the same cannon in a pair of gyro rings on an armoured base.
 - **BW-50 Point-Defense Laser Array**: a box of 20 magenta emitters (5 x 4), taped together, on a swivel and hinge, with 20 steady beams.
 - **GT-8 Gravitolium Tractor Beam**: a faceted emitter dish (a ribbed bowl of pale emitter panels, a yellow paneled back) on a
   safety-yellow I-beam yoke with drive motors, on a vented turntable; three coil-collared prongs hold a pale blue lens.

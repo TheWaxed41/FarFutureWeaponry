@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.1
+
+- **RG-90 Gauss Cannon and RG-90T Gauss Turret fire at once** when you pull the trigger, then need 10 s before the
+  next shot. The 2 s charge-up, its sparks and its sound are gone.
+- **XBM-1 Bio-Organic Missile:** only breaks parts that are small in size as well as light (no more than 2 m across).
+  Big procedural parts that report a tiny mass were being broken whatever their size.
+- Building against a KSP install whose game assemblies need netstandard.dll (KSP Retooled) works.
+
 ## 1.1.0
 
 - **Works alongside Ishiaki's Volumetric Explosions.** The gravity well's closing pulse and the trigger charges of the

@@ -345,7 +345,11 @@ namespace FarFutureWeaponry
                     {
                         if (p == null || p == v.rootPart || p.protoModuleCrew.Count > 0) continue;
                         if (p.mass + p.GetResourceMass() >= b.breakMass) continue;
-                        if (NearestOnPart(p, at) <= b.breakRadius) broken.Add(p);
+                        if (NearestOnPart(p, at) > b.breakRadius) continue;
+                        float size = PartSize(p);
+                        if (size > b.breakSize) continue;
+                        broken.Add(p);
+                        Log.Info($"{b.part.partInfo.title}: breaking {p.partInfo.title} ({p.mass + p.GetResourceMass():0.###} t, {size:0.##} m).");
                     }
                 foreach (Part p in broken) if (p != null) p.explode();
                 if (broken.Count > 0) Log.Info($"{b.part.partInfo.title}: broke {broken.Count} small part(s) at the hit.");
@@ -398,8 +402,20 @@ namespace FarFutureWeaponry
         {
             float best = float.MaxValue;
             foreach (Collider c in p.GetComponentsInChildren<Collider>())
-                if (c != null && c.enabled && !c.isTrigger && !Visuals.OnCamera(c)) best = Mathf.Min(best, Vector3.Distance(c.bounds.ClosestPoint(at), at));
+                if (c != null && c.enabled && !c.isTrigger && !Visuals.OnCamera(c) && c.GetComponentInParent<Part>() == p) best = Mathf.Min(best, Vector3.Distance(c.bounds.ClosestPoint(at), at));
             return best < float.MaxValue ? best : Vector3.Distance(p.transform.position, at);
+        }
+
+        /// <summary>The largest side of the box round a part's own solid colliders (not its child parts') (the transform's position if it has none: 0).</summary>
+        static float PartSize(Part p)
+        {
+            bool any = false; Bounds box = default;
+            foreach (Collider c in p.GetComponentsInChildren<Collider>())
+            {
+                if (c == null || !c.enabled || c.isTrigger || Visuals.OnCamera(c) || c.GetComponentInParent<Part>() != p) continue;
+                if (any) box.Encapsulate(c.bounds); else { box = c.bounds; any = true; }
+            }
+            return any ? Mathf.Max(box.size.x, Mathf.Max(box.size.y, box.size.z)) : 0;
         }
 
         static float ClosestPart(Vessel v, Vector3 at)
