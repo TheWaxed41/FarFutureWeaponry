@@ -308,7 +308,7 @@ namespace FarFutureWeaponry
                 foreach (Vessel v in near)
                 {
                     if (ClosestPart(v, at) > b.killCrewRadius) continue;
-                    int killed = KillCrew(v);
+                    int killed = KillCrew(v, b.PenLevel);
                     if (killed > 0) Log.Info($"{b.part.partInfo.title}: {killed} Kerbal(s) aboard {v.vesselName} killed.");
                     ContourWave(v, at, Rgba.Parse(b.waveColor, new Rgba(1, 0.1f, 0.1f, 1)).ToColor());
                 }
@@ -326,7 +326,26 @@ namespace FarFutureWeaponry
                 }
             }
 
-            if (b.fleshRadius > 0)
+            // Living Flesh does nothing at all if the part it hit is armoured above its penetration level.
+            bool fleshStopped = false;
+            if (b.fleshRadius > 0 || b.breakRadius > 0)
+            {
+                Part struck = null; float nearest = float.MaxValue;
+                foreach (Vessel v in near)
+                    foreach (Part p in v.parts)
+                    {
+                        if (p == null) continue;
+                        float d = NearestOnPart(p, at);
+                        if (d < nearest) { nearest = d; struck = p; }
+                    }
+                if (struck != null && !Bda.Penetrates(b.PenLevel, struck))
+                {
+                    fleshStopped = true;
+                    Log.Info($"{b.part.partInfo.title}: stopped by {struck.partInfo.title}'s armour (penetration {b.PenLevel}).");
+                }
+            }
+
+            if (b.fleshRadius > 0 && !fleshStopped)
             {
                 Vessel hit = null; float best = float.MaxValue;
                 foreach (Vessel v in near) { float d = ClosestPart(v, at); if (d <= b.fleshRadius && d < best) { best = d; hit = v; } }
@@ -337,13 +356,14 @@ namespace FarFutureWeaponry
                 }
             }
 
-            if (b.breakRadius > 0)
+            if (b.breakRadius > 0 && !fleshStopped)
             {
                 var broken = new List<Part>();
                 foreach (Vessel v in near)
                     foreach (Part p in v.parts)
                     {
                         if (p == null || p == v.rootPart || p.protoModuleCrew.Count > 0) continue;
+                        if (!Bda.Penetrates(b.PenLevel, p)) continue;
                         if (p.mass + p.GetResourceMass() >= b.breakMass) continue;
                         if (NearestOnPart(p, at) > b.breakRadius) continue;
                         float size = PartSize(p);
@@ -365,7 +385,7 @@ namespace FarFutureWeaponry
                         float d = (p.transform.position - at).sqrMagnitude;
                         if (d < best) { best = d; hit = p; }
                     }
-                    if (hit != null && best <= b.hitRadius * b.hitRadius)
+                    if (hit != null && best <= b.hitRadius * b.hitRadius && Bda.Penetrates(b.PenLevel, hit))
                         TachyonHit.Apply(hit, b.slowFactor, b.slowSeconds, b.slowSeconds > 0 ? 0 : b.rustAmount,
                                          b.slowSeconds > 0 ? b.rustAmount / b.slowSeconds : 0, b.hitDamage);
                 }
@@ -425,7 +445,8 @@ namespace FarFutureWeaponry
             return best;
         }
 
-        static int KillCrew(Vessel v)
+        /// <summary>Kills every Kerbal aboard, except in parts whose armour is above the weapon's penetration level (0: all).</summary>
+        static int KillCrew(Vessel v, int penLevel = 0)
         {
             int killed = 0;
             if (v.isEVA)
@@ -435,7 +456,7 @@ namespace FarFutureWeaponry
             }
             foreach (Part p in v.parts)
             {
-                if (p == null) continue;
+                if (p == null || !Bda.Penetrates(penLevel, p)) continue;
                 foreach (ProtoCrewMember c in new List<ProtoCrewMember>(p.protoModuleCrew))
                 {
                     p.RemoveCrewmember(c);

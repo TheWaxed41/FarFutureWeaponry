@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.2.0
+
+- **Penetration levels** for BDArmory Lite 2.5.0's armour levels. Every Far Future weapon has one (shown in its part
+  info) and can't damage a part armoured above it. Level 5 (gets through everything): Tachyon Pulse Rifle, both Gauss
+  guns, Repulsor Beam, High-Energy Laser, every bomb, the Seismic Charge, Pluto, K.R.A.K.E.N., both Thor rods and the
+  ASAT. Level 4: Antimatter-ial Rifle, Ghost, Kessler Swarm Pod, Anti-Personnel. Level 3: Neutral Particle Beam,
+  Telemetry Leech, Bio-Organic. Level 2: Point-Defense Laser, Chronos.
+  - Kessler darts stop on a part they can't get through.
+  - The Anti-Personnel Missile spares Kerbals in parts armoured above level 4.
+  - The Bio-Organic Missile does nothing at all if the part it hits is armoured above level 3.
+  - The Chronos Missile's slowing and rust don't take on a part armoured above level 2.
+  With BDArmory Continued there are no armour levels, and nothing changes.
+
 ## 1.1.1
 
 - **RG-90 Gauss Cannon and RG-90T Gauss Turret fire at once** when you pull the trigger, then need 10 s before the

@@ -38,6 +38,7 @@ namespace FarFutureWeaponry
         static Type missileType, wmType, cloakType;
         static PropertyInfo missileHasFired, missileTargetPosition, missileTargetVelocity, missileTargetAcquired, missileSourceVessel;
         static MethodInfo missileDetonate, missileDetonateForce, addDamage;
+        static MethodInfo penLevelOf, penPenetrates;   // BDArmory Lite 2.5.0+: BDArmory.Armor.Penetration
         static FieldInfo wmCurrentTarget, cloakEnabled, cloakOptical;
 
         static readonly HashSet<string> warned = new HashSet<string>();
@@ -89,6 +90,9 @@ namespace FarFutureWeaponry
             wmCurrentTarget = wm?.GetField("currentTarget", Any);
             Type ext = bda.GetType("BDArmory.Extensions.PartExtensions");
             addDamage = ext?.GetMethod("AddDamage", BindingFlags.Public | BindingFlags.Static, null, new[] { typeof(Part), typeof(float) }, null);
+            Type pen = bda.GetType("BDArmory.Armor.Penetration");
+            penLevelOf = pen?.GetMethod("LevelOf", BindingFlags.Public | BindingFlags.Static, null, new[] { typeof(Part) }, null);
+            penPenetrates = pen?.GetMethod("Penetrates", BindingFlags.Public | BindingFlags.Static, null, new[] { typeof(int), typeof(Part) }, null);
             cloakType = bda.GetType("BDArmory.CounterMeasure.ModuleCloakingDevice");
             cloakEnabled = cloakType?.GetField("cloakEnabled", Any);
             cloakOptical = cloakType?.GetField("OpticalCloaking", Any);
@@ -218,6 +222,27 @@ namespace FarFutureWeaponry
         }
 
         // ---- Damage ----
+
+        /// <summary>Armour and penetration levels exist (BDArmory Lite 2.5.0+). Without them every weapon penetrates.</summary>
+        public static bool HasArmourLevels { get { Init(); return penLevelOf != null && penPenetrates != null; } }
+
+        /// <summary>The penetration level of the weapon on this part (FFW's MMPatches/Penetration.cfg), 0 without armour levels.
+        /// Read it while the part is alive (a missile's is gone once it has exploded): ModuleFFWBomb and ModuleFFWDarts cache it.</summary>
+        public static int PenetrationOf(Part weapon)
+        {
+            if (weapon == null || !HasArmourLevels) return 0;
+            try { return (int)penLevelOf.Invoke(null, new object[] { weapon }); }
+            catch (Exception e) { WarnOnce("penLevel", "BDArmory penetration level failed: " + (e.InnerException ?? e).Message); return 0; }
+        }
+
+        /// <summary>Whether a weapon of this penetration level can damage the part (armour level not above it). Level 0, or no
+        /// armour levels (full BDArmory): always.</summary>
+        public static bool Penetrates(int level, Part target)
+        {
+            if (level <= 0 || target == null || !HasArmourLevels) return true;
+            try { return (bool)penPenetrates.Invoke(null, new object[] { level, target }); }
+            catch (Exception e) { WarnOnce("penetrates", "BDArmory penetration check failed: " + (e.InnerException ?? e).Message); return true; }
+        }
 
         /// <summary>Structural damage through BDArmory's hitpoints (PartExtensions.AddDamage).</summary>
         public static void AddDamage(Part p, float damage)

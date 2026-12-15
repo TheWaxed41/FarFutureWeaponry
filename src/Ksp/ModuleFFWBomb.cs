@@ -77,6 +77,9 @@ namespace FarFutureWeaponry
 
         bool fired, subscribed;
 
+        /// <summary>This warhead's penetration level (BDArmory Lite's armour levels; 0 = penetrates everything), read at start.</summary>
+        internal int PenLevel;
+
         public override void OnStart(StartState state)
         {
             bool tachyon = FieldSpec.Parse(effect) == FieldKind.Tachyon;
@@ -84,6 +87,7 @@ namespace FarFutureWeaponry
             Fields[nameof(freezeSeconds)].guiActiveEditor = tachyon;
             if (!HighLogic.LoadedSceneIsFlight) return;
             Bda.Init();
+            PenLevel = Bda.PenetrationOf(part);
             Vfxr.Init();
             if (!string.IsNullOrEmpty(look)) Vfxr.SetPartLook(part, look);
             FieldManager.Prepare(Spec());   // (sounds made now, not as it goes off)

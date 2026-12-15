@@ -55,7 +55,7 @@ namespace FarFutureWeaponry
             Core.Tracking.Lead(rel.x, rel.y, rel.z, tv.x - mv.x, tv.y - mv.y, tv.z - mv.z, speed, 5, out double ax, out double ay, out double az);
             Vector3 aim = new Vector3((float)ax, (float)ay, (float)az).normalized;
             Color c = Rgba.Parse(trailColor, new Rgba(1, 0.6f, 0.2f, 1)).ToColor();
-            DartManager.Instance?.Launch(me, vessel.srf_velocity, aim, darts, dartSpeed, spread, damage, fragileMultiplier, penetrations, c, vessel);
+            DartManager.Instance?.Launch(me, vessel.srf_velocity, aim, darts, dartSpeed, spread, damage, fragileMultiplier, penetrations, c, vessel, Bda.PenetrationOf(part));
             Log.Info($"{part.partInfo.title}: split into {darts} darts {Vector3.Distance(target, me):0} m from its target.");
             Bda.DetonateMissile(missile);   // (its small charge: the pop)
         }
@@ -72,6 +72,7 @@ namespace FarFutureWeaponry
             public Vector3d Pos;       // main body frame
             public Vector3d Vel;       // main body frame (over the surface)
             public float Born, Damage, Fragile;
+            public int Pen;   // the pod's penetration level (0: everything)
             public int Pens;
             public readonly HashSet<Part> Hit = new HashSet<Part>();
             public RibbonTrail Trail;
@@ -86,7 +87,7 @@ namespace FarFutureWeaponry
         void Awake() { Instance = this; }
         void Start() { mask = LayerMask.GetMask("Default", "Local Scenery", "TerrainColliders", "EVA", "WheelCollidersIgnore", "WheelColliders"); }
 
-        internal void Launch(Vector3 from, Vector3 surfaceVelocity, Vector3 aim, int n, float speed, float spreadDeg, float damage, float fragile, int pens, Color colour, Vessel source)
+        internal void Launch(Vector3 from, Vector3 surfaceVelocity, Vector3 aim, int n, float speed, float spreadDeg, float damage, float fragile, int pens, Color colour, Vessel source, int penLevel = 0)
         {
             double[] dirs = Darts.Cone(n, spreadDeg);
             Quaternion rot = Quaternion.LookRotation(aim);
@@ -100,7 +101,7 @@ namespace FarFutureWeaponry
                 {
                     Pos = Visuals.ToFrame(from + dir * 2),
                     Vel = frame != null ? (Vector3d)frame.InverseTransformDirection(v) : (Vector3d)v,
-                    Born = Time.time, Damage = damage, Fragile = fragile, Source = source, Pens = Mathf.Max(1, pens),
+                    Born = Time.time, Damage = damage, Fragile = fragile, Source = source, Pens = Mathf.Max(1, pens), Pen = penLevel,
                     Trail = i % every == 0 ? RibbonTrail.Create(null, colour, 0.2f, 0.3f, 8) : null
                 };
                 d.Trail?.Add(from);
@@ -141,6 +142,7 @@ namespace FarFutureWeaponry
                     if (p != null && (p.vessel == d.Source || d.Hit.Contains(p))) continue;
                     if (p == null) { b = hit.point; done = true; FieldManager.Instance?.SmallFlash(hit.point, new Color(1, 0.7f, 0.35f), 2f, 0.12f); break; }
                     d.Hit.Add(p);
+                    if (!Bda.Penetrates(d.Pen, p)) { b = hit.point; done = true; FieldManager.Instance?.SmallFlash(hit.point, new Color(1, 0.7f, 0.35f), 2f, 0.12f); break; } // armour above its level stops it
                     Bda.AddDamage(p, (float)Darts.Damage(d.Damage, Fragile(p), d.Fragile));
                     if (d.Hit.Count == 1) FieldManager.Instance?.SmallFlash(hit.point, new Color(1, 0.7f, 0.35f), 2f, 0.12f);
                     d.Damage *= 0.67f;
