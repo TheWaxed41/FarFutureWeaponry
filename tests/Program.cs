@@ -440,6 +440,13 @@ static class Program
 
     static void DroneTests()
     {
+        var sense = new TargetSense { Distance = 1000, Dazzled = true };
+        Check(!Tracking.CanSee(TrackerKind.Optical, sense), "a dazzled target can't be seen optically");
+        sense.Dazzled = false;
+        Check(Tracking.CanSee(TrackerKind.Optical, sense), "...and can once the dazzle ends");
+        Check(Tracking.LineNear(new double[] { -5000, 0, 0 }, new double[] { 5000, 0, 0 }, new double[] { 0, 2000, 0 }, 3000), "a sight line through a blind zone is blocked");
+        Check(!Tracking.LineNear(new double[] { -5000, 4000, 0 }, new double[] { 5000, 4000, 0 }, new double[] { 0, 0, 0 }, 3000), "...one passing clear of it isn't");
+        Check(Tracking.LineNear(new double[] { 100, 0, 0 }, new double[] { 9000, 9000, 0 }, new double[] { 0, 0, 0 }, 3000), "a tracker inside the zone is blind");
         double ti = Drones.InterceptTime(new double[] { 1000, 0, 0 }, new double[] { 0, 0, 0 }, 100);
         Check(Near(ti, 10), $"intercept a still target 1 km off at 100 m/s: 10 s ({ti:0.##})");
         ti = Drones.InterceptTime(new double[] { 1000, 0, 0 }, new double[] { -100, 0, 0 }, 100);

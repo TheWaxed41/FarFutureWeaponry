@@ -8,7 +8,7 @@ namespace FarFutureWeaponry
 {
     /// <summary>
     /// PA-35 Stone Burner (1.6.0). A big box of a bomb, dropped like any BDArmory bomb (its guidance off). On release
-    /// its top and bottom doors slide open on a spinning blue core and, if set, a drogue chute slows it. It goes off
+    /// its top and bottom doors slide open on a glowing blue light in a spinning gyroscope and, if set, a drogue chute slows it. It goes off
     /// at its set height above the ground (0: on impact), or 10 s after a manual Detonate (on the carrier too). Then a
     /// 750 m electric-blue flash, and a column of blue light 250 m across reaching 50 km up and 50 km down that
     /// destroys everything inside it; every Kerbal within 2 km dies.
@@ -25,6 +25,7 @@ namespace FarFutureWeaponry
         [KSPField] public float countdownSeconds = 10, armSeconds = 2;
         [KSPField] public float chuteDelay = 1, chuteOpenSeconds = 1.5f, chuteSpeed = 35, chuteCapG = 5;
         [KSPField] public float columnHeight = 50000, columnRadius = 250, blastRadius = 750, kerbalRadius = 2000;
+        [KSPField] public float flashRadius = 1500, haloRadius = 3000;    // (1.8.1) the look: the bright sphere and the faint halo that lingers
         [KSPField] public string doors = "";              // name:x,y,z;... (each door's slide, in its parent's frame, to fully open)
         [KSPField] public float doorSeconds = 1.5f;
         [KSPField] public string coreName = "core", chuteName = "chute", hatchName = "chuteHatch";
@@ -40,6 +41,12 @@ namespace FarFutureWeaponry
         int pen;
         bool gone;
         Transform core, chute, hatch;
+        readonly Transform[] gyro = new Transform[3];
+        readonly Quaternion[] gyroRest = new Quaternion[3];
+        float[] gyroAngle = new float[3];
+        static readonly Vector3[] GyroAxis = { Vector3.up, Vector3.right, Vector3.forward };   // (1.9.0) outer, middle, inner: each about its own pins
+        static readonly float[] GyroRate = { 1.0f, 1.7f, 2.6f };
+        static readonly string[] GyroNames = { "gyroOuter", "gyroMiddle", "gyroInner" };
         Quaternion coreRest;
         readonly List<(Transform t, Vector3 rest, Vector3 slide)> doorList = new List<(Transform, Vector3, Vector3)>();
         AudioSource audio;
@@ -77,6 +84,7 @@ namespace FarFutureWeaponry
             colour = Core.Rgba.Parse(color, new Core.Rgba(0.27f, 0.59f, 1, 1)).ToColor();
             core = part.FindModelTransform(coreName);
             if (core != null) coreRest = core.localRotation;
+            for (int i = 0; i < 3; i++) { gyro[i] = part.FindModelTransform(GyroNames[i]); if (gyro[i] != null) gyroRest[i] = gyro[i].localRotation; }
             chute = part.FindModelTransform(chuteName);
             hatch = part.FindModelTransform(hatchName);
             foreach (string item in doors.Split(';'))
@@ -201,6 +209,14 @@ namespace FarFutureWeaponry
                 bool final = countdownAt >= 0 && countdownSeconds - (Time.time - countdownAt) < 3;
                 angle = Mathf.Repeat(angle + coreSpin * (final ? 3 : 1) * Mathf.SmoothStep(0, 1, open) * dt, 360);
                 core.localRotation = coreRest * Quaternion.AngleAxis(angle, Vector3.up);
+                // the gyroscope: each ring turning about its pins in the ring outside it, each faster than the last
+                float rate = coreSpin * (final ? 3 : 1) * Mathf.SmoothStep(0, 1, open) * dt;
+                for (int i = 0; i < 3; i++)
+                    if (gyro[i] != null)
+                    {
+                        gyroAngle[i] = Mathf.Repeat(gyroAngle[i] + rate * GyroRate[i], 360);
+                        gyro[i].localRotation = gyroRest[i] * Quaternion.AngleAxis(gyroAngle[i], GyroAxis[i]);
+                    }
             }
             if (chute != null && chuteOut && vessel != null)
             {
@@ -234,7 +250,7 @@ namespace FarFutureWeaponry
     {
         Vector3d where;                  // in the floating frame (Visuals.ToFrame)
         CelestialBody body;
-        float t0, height, radius, blast;
+        float t0, height, radius, blast, flashRadius, haloRadius;
         int pen;
         string weapon;
         Color colour;
@@ -253,6 +269,7 @@ namespace FarFutureWeaponry
             var s = go.AddComponent<StoneBurnerBlast>();
             s.where = Visuals.ToFrame(at); s.body = body; s.t0 = Time.time;
             s.height = b.columnHeight; s.radius = b.columnRadius; s.blast = b.blastRadius; s.pen = pen;
+            s.flashRadius = b.flashRadius; s.haloRadius = b.haloRadius;
             s.weapon = b.part.partInfo.title;
             s.colour = Core.Rgba.Parse(b.color, new Core.Rgba(0.27f, 0.59f, 1, 1)).ToColor();
             s.Begin(at, b, source);
@@ -293,7 +310,7 @@ namespace FarFutureWeaponry
             var lg = new GameObject("FFW Stone Burner light");
             lg.transform.SetParent(transform, false);
             flash = lg.AddComponent<Light>();
-            flash.type = LightType.Point; flash.color = colour; flash.range = blast * 5; flash.intensity = 8; flash.shadows = LightShadows.None;
+            flash.type = LightType.Point; flash.color = colour; flash.range = flashRadius * 5; flash.intensity = 8; flash.shadows = LightShadows.None;
             // The sound: a deep ring and a blast.
             var audio = gameObject.AddComponent<AudioSource>();
             audio.spatialBlend = 1; audio.dopplerLevel = 0; audio.rolloffMode = AudioRolloffMode.Linear;
@@ -411,19 +428,43 @@ namespace FarFutureWeaponry
             }
             Fill(column, cv, cc);
             Fill(beam, bv, bc);
-            // The flash: a 750 m sphere of blue light, swelling fast and fading over a few seconds, and its shock ring.
+            // The flash: a sphere of blue light (flashRadius, 1.5 km), swelling fast, holding 7.5 s and fading over 20 s;
+            // a much fainter halo (haloRadius, 3 km) that lingers on after it; and the shock ring.
             float grow = 1 - Mathf.Pow(1 - Mathf.Clamp01(t / 0.5f), 3);
-            float glow = t < 7.5f ? 1 : Mathf.Clamp01(1 - (t - 7.5f) / 20f);      // (holds 7.5 s, fades over 20 s)
+            float glow = t < 7.5f ? 1 : Mathf.Clamp01(1 - (t - 7.5f) / 20f);
+            float halo = Mathf.Clamp01(t / 1.5f) * (t < 27.5f ? 1 : Mathf.Clamp01(1 - (t - 27.5f) / 20f));
+            float rt = Mathf.Clamp01(t / 6f);
+            // (1.8.1) In 3D with VFX Reconfigured 0.15+: glowing volumes; otherwise the flat camera-facing look.
+            bool volumes = Volumes(c, axis, t, s, reach, grow, glow, halo);
+            columnT.gameObject.SetActive(!volumes); beamT.gameObject.SetActive(!volumes);
+            glowT.gameObject.SetActive(!volumes); coreT.gameObject.SetActive(!volumes);
             Quaternion face = cam != null ? cam.transform.rotation : Quaternion.identity;
             glowT.rotation = coreT.rotation = ringT.rotation = face;
-            glowT.localScale = Vector3.one * blast * 2.6f * grow;
-            coreT.localScale = Vector3.one * blast * 1.3f * grow;
-            float rt = Mathf.Clamp01(t / 6f);
-            ringT.localScale = Vector3.one * blast * (0.4f + 2.6f * rt);
-            glowMat.SetColor("_TintColor", new Color(colour.r, colour.g, colour.b, 1) * 0.8f * glow);
-            coreMat.SetColor("_TintColor", new Color(0.85f, 0.93f, 1, 1) * 0.9f * glow * glow);
-            ringMat.SetColor("_TintColor", new Color(colour.r, colour.g, colour.b, 1) * 0.5f * (1 - rt) * (1 - rt));
-            flash.intensity = 8 * Mathf.Max(glow * glow, 0.3f * s);
+            glowT.localScale = Vector3.one * flashRadius * 2.6f * grow;
+            coreT.localScale = Vector3.one * flashRadius * 1.3f * grow;
+            ringT.localScale = Vector3.one * flashRadius * (0.4f + 2.6f * rt);
+            glowMat.SetColor("_TintColor", new Color(colour.r, colour.g, colour.b, 1) * Mathf.Max(0.9f * glow, 0.15f * halo));
+            coreMat.SetColor("_TintColor", new Color(0.85f, 0.93f, 1, 1) * glow * glow);
+            ringMat.SetColor("_TintColor", new Color(colour.r, colour.g, colour.b, 1) * 0.6f * (1 - rt) * (1 - rt));
+            flash.range = flashRadius * 5;
+            flash.intensity = 8 * Mathf.Max(Mathf.Max(glow * glow, 0.3f * s), 0.15f * halo);
+        }
+
+        /// <summary>The blast in 3D (VFX Reconfigured's glowing volumes): the column above and below (tapering), the bright
+        /// sphere and the faint halo. False if VFX Reconfigured can't draw them.</summary>
+        bool Volumes(Vector3 c, Vector3 axis, float t, float s, float reach, float grow, float glow, float halo)
+        {
+            Color core = new Color(0.85f, 0.93f, 1);
+            bool ok = true;
+            if (s > 0.003f && reach > 1)
+            {
+                float r0 = (float)SB.RadiusAt(0, radius, s), r1 = (float)SB.RadiusAt(reach / height, radius, s);
+                ok &= Vfxr.GlowVolume(c, c + axis * reach, r0, r1, colour, 2.2f * s, core, 0.3f);
+                ok &= Vfxr.GlowVolume(c, c - axis * reach, r0, r1, colour, 2.2f * s, core, 0.3f);
+            }
+            if (halo > 0.003f) ok &= Vfxr.GlowVolume(c, c, haloRadius * Mathf.Max(grow, 0.05f), haloRadius * Mathf.Max(grow, 0.05f), colour, 0.35f * halo, colour, 0.5f);
+            if (glow > 0.003f) ok &= Vfxr.GlowVolume(c, c, flashRadius * Mathf.Max(grow, 0.05f), flashRadius * Mathf.Max(grow, 0.05f), colour, 4f * glow, core, 0.45f);
+            return ok && (s > 0.003f || halo > 0.003f || glow > 0.003f);
         }
 
         void Fill(Mesh m, Vector3[] v, Color[] c)

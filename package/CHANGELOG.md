@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.9.0
+
+- New: **PT-5 Photon Torpedo (Optical)** (Bobleft Weaponry Co.), with its own model: a dark casing with a violet
+  antimatter core showing through slots, and eight small thrusters (their jets flicker as it steers) instead of fins.
+  A 5 kt antimatter warhead with a blinding flash; within 3 km a 10 s EMP (antennas, radars and control, crewed
+  craft too) and a 30 s blind zone for optical tracking; a radiation cloud 1.5 km across that lingers for a minute,
+  killing crews and heating parts. Penetration level 4.
+- PA-35 Stone Burner (your notes):
+  - The crystal is replaced by a glowing blue light inside a spinning three-ring gyroscope.
+  - Its flash is now a sphere 1.5 km in radius (was 750 m) and much brighter, with a faint 3 km glow that lingers
+    for about 20 s after it. The blast's damage radius is unchanged (750 m).
+  - With VFX Reconfigured 0.15.0 (and its new shader bundle) the flash, the glow and the column are drawn in 3D
+    (glowing volumes), instead of flat shapes turned to the camera. Older VFX Reconfigured: the flat look, resized.
+- G-50/G-60 drones: their beeps are much quieter and only heard within about 50 m.
+
 ## 1.8.0
 
 - New: **LT-12 Adjustable Missile Tube** (Bobleft Weaponry Co.). A launch tube for any BDArmory missile or torpedo,

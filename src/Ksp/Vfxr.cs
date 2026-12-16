@@ -19,6 +19,7 @@ namespace FarFutureWeaponry
         static Action<Vector3, float, string, float> setLookAt;                    // EffectsApi 2
         static Func<Vector3, float, Color, float, Color, float, bool> tintSphere;  // EffectsApi 3
         static Action<Vector3, float, float> timeScale;                            // EffectsApi 3
+        static Func<Vector3, Vector3, float, float, Color, float, Color, float, bool> glowVolume;   // EffectsApi 4 (VFX Reconfigured 0.15.0)
 
         public static bool Present { get; private set; }
 
@@ -52,6 +53,9 @@ namespace FarFutureWeaponry
                 if (m != null) tintSphere = (Func<Vector3, float, Color, float, Color, float, bool>)Delegate.CreateDelegate(typeof(Func<Vector3, float, Color, float, Color, float, bool>), m);
                 m = api.GetMethod("TimeScale", new[] { typeof(Vector3), typeof(float), typeof(float) });
                 if (m != null) timeScale = (Action<Vector3, float, float>)Delegate.CreateDelegate(typeof(Action<Vector3, float, float>), m);
+                m = api.GetMethod("GlowVolume", new[] { typeof(Vector3), typeof(Vector3), typeof(float), typeof(float), typeof(Color), typeof(float), typeof(Color), typeof(float) });
+                if (m != null) glowVolume = (Func<Vector3, Vector3, float, float, Color, float, Color, float, bool>)Delegate.CreateDelegate(typeof(Func<Vector3, Vector3, float, float, Color, float, Color, float, bool>), m);
+                else Log.Warn("VFX Reconfigured's EffectsApi is older than version 4: the Stone Burner's blast is drawn flat. Update VFX Reconfigured to 0.15.0.");
                 if (tintSphere == null || timeScale == null) Log.Warn("VFX Reconfigured's EffectsApi is older than version 3: the tachyon field draws its own plain sphere and doesn't slow explosions' visuals. Update VFX Reconfigured to 0.10.0.");
                 if (lensCore == null || setLookAt == null) Log.Warn("VFX Reconfigured's EffectsApi is version 1: the gravity bomb keeps a full black core and its closing blast is drawn as a fireball. Update VFX Reconfigured to 0.9.0.");
                 Present = true;
@@ -80,6 +84,11 @@ namespace FarFutureWeaponry
             tintSphere != null && tintSphere(centre, radius, tint, strength, edge, edgeStrength);
 
         /// <summary>Explosions' visuals in a zone run at this speed this frame (EffectsApi 3).</summary>
+        /// <summary>A glowing volume for this frame (a capsule from a to b, or a sphere): false if VFX Reconfigured can't draw
+        /// one (missing, older than 0.15.0, or its shader bundle is older), so the caller draws its own.</summary>
+        public static bool GlowVolume(Vector3 a, Vector3 b, float radiusA, float radiusB, Color colour, float brightness, Color core, float coreShare) =>
+            glowVolume != null && glowVolume(a, b, radiusA, radiusB, colour, brightness, core, coreShare);
+
         public static void TimeScale(Vector3 centre, float radius, float scale) => timeScale?.Invoke(centre, radius, scale);
 
         public static bool Glow(Vector3 position, float radius, float power, float coreShare, Color edge, Color core) =>

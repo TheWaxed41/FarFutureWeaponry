@@ -27,6 +27,7 @@ namespace FarFutureWeaponry
             s.Scrambled = Hidden(target);
             s.Connected = Connected(target);
             s.Crew = target.GetCrewCount();
+            s.Dazzled = Dazzled(from, Position(target));
             return s;
         }
 
@@ -173,6 +174,24 @@ namespace FarFutureWeaponry
         static readonly List<Vessel> scratch = new List<Vessel>();
 
         /// <summary>A craft running a signal scrambler: CommNet tracking can't follow it for a while.</summary>
+        // ---- Blind zones (1.9.0, the Photon Torpedo): optical trackers can't see into, out of or through them ----
+
+        static readonly List<(Vector3d at, float radius, float until)> dazzle = new List<(Vector3d, float, float)>();
+
+        public static void Dazzle(Vector3 at, float radius, float seconds) => dazzle.Add((Visuals.ToFrame(at), radius, Time.time + seconds));
+
+        public static bool Dazzled(Vector3 from, Vector3 to)
+        {
+            if (dazzle.Count == 0) return false;
+            dazzle.RemoveAll(z => Time.time >= z.until);
+            foreach (var z in dazzle)
+            {
+                Vector3 c = Visuals.FromFrame(z.at);
+                if (Tracking.LineNear(new double[] { from.x, from.y, from.z }, new double[] { to.x, to.y, to.z }, new double[] { c.x, c.y, c.z }, z.radius)) return true;
+            }
+            return false;
+        }
+
         public static void Hide(Vessel v, float seconds) { if (v != null) hiddenUntil[v] = Time.time + seconds; }
         public static bool Hidden(Vessel v) => v != null && hiddenUntil.TryGetValue(v, out float until) && Time.time < until;
 
@@ -192,9 +211,9 @@ namespace FarFutureWeaponry
         }
 
         /// <summary>Scrambled: a remotely controlled craft (no Kerbals aboard) can't be flown for a while (its controls held neutral).</summary>
-        public static void NoControl(Vessel v, float seconds)
+        public static void NoControl(Vessel v, float seconds, bool crewedToo = false)
         {
-            if (v == null || v.GetCrewCount() > 0 || v.isEVA) return;
+            if (v == null || (!crewedToo && v.GetCrewCount() > 0) || v.isEVA) return;
             if (noControl.TryGetValue(v, out var old)) { noControl[v] = (Time.time + seconds, old.cb); return; }
             FlightInputCallback cb = st => { st.Neutralize(); };
             v.OnFlyByWire += cb;
@@ -264,7 +283,7 @@ namespace FarFutureWeaponry
             radarsOff.Clear();
             foreach (var kv in noControl) if (kv.Key != null) kv.Key.OnFlyByWire -= kv.Value.cb;
             noControl.Clear();
-            hiddenUntil.Clear(); lockBroken.Clear(); holograms.Clear();
+            hiddenUntil.Clear(); lockBroken.Clear(); holograms.Clear(); dazzle.Clear();
             foreach (var (m, en, isEn, _) in silenced) if (m != null) { m.enabled = en; m.isEnabled = isEn; TimeStop.Suppressed.Remove(m); }
             silenced.Clear();
             blackoutUntil.Clear();

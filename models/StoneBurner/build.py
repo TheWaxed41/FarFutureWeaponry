@@ -3,8 +3,9 @@ corner. Its plating is a light grey hull carrying darker raised armour panels (t
 lines), with bolt heads, access hatches, a louvred cooling vent over the core bay, lifting eyes on the upper chamfers,
 jack pads underneath, a fuze boss on the nose and a drogue-chute canister on the tail. Two hardpoint lugs stand on the
 top face, one near each end. In the middle of the top and bottom faces a 2.4 m x 1.4 m bay opening is closed by two
-ribbed door panels that slide fore and aft into slots just under the skin, showing the core bay: a faceted glowing blue
-crystal held at its poles by a spinning two-ring gimbal cage, inside a static containment ring with emitter pads.
+ribbed door panels that slide fore and aft into slots just under the skin, showing the core bay: a small, smooth,
+glowing blue orb (the light source) inside a spinning gyroscope of three nested steel gimbal rings on pivot pins, inside
+a static containment ring with emitter pads.
 A drogue chute (9.5 m canopy, sixteen gores, white and light grey with a blue band) deploys from the tail.
 
 Run with tools/model.py StoneBurner. Writes model.mu, StoneBurner.png (+_NRM, _Emissive).
@@ -14,8 +15,17 @@ runs along +Y (the nose, Unity +Z), its top along +Z (Unity +Y). The lugs' mount
 Hierarchy (children of the model root, all identity rotation):
 - "body": hull, panels, lugs, bay interior, nose, tail canister. Material "StoneBurner".
 - "cradle": the static containment ring round the core. Material "StoneBurner".
-- "core" (origin at the centre; spun about its +Z = Unity +Y by the runtime code): the gimbal cage. Child
-  "coreGlow" (empty, glow group) with "crystal": material "StoneBurnerGlow", default _EmissiveColor 0.4 x BLUE.
+- "core" (empty, origin at the centre; spun about its +Z = Unity +Y by the runtime code), with:
+  - "coreGlow" (empty, glow group) with "orb": a smooth UV-sphere (radius ORB_R) at the centre, material
+    "StoneBurnerGlow", default _EmissiveColor 0.4 x BLUE (the plugin drives it; its glow swatch is a near-white blue).
+  - the gyroscope: three nested gimbal rings (material "StoneBurner"), each a child of the next one out, all with their
+    origins at the centre and identity rest rotation; each spins about an axis that lies in its parent ring's plane:
+    - "gyroOuter" (radius 0.55 m, in Blender's XZ plane = Unity's XY plane): spin about Unity +Y (Blender +Z), the axis
+      of the bearing nubs on its top and bottom. Carries bearing bosses at Blender +/-X for the middle ring's pins.
+    - "gyroMiddle" (0.45 m, in Blender's XY plane = Unity's XZ plane), child of gyroOuter: spin about its local Unity +X
+      (Blender +X), the axis of its pins into gyroOuter's bosses. Carries bosses at Blender +/-Y for the inner ring's pins.
+    - "gyroInner" (0.35 m, in Blender's YZ plane = Unity's ZY plane), child of gyroMiddle: spin about its local Unity +Z
+      (Blender +Y), the axis of its pins into gyroMiddle's bosses.
 - "doorTopFore", "doorTopAft", "doorBottomFore", "doorBottomAft": origins at their closed centres; each opens by
   moving DOOR_SLIDE along +/-Y (Unity +/-Z).
 - "chuteHatch": the round tail hatch (hidden when the chute deploys).
@@ -62,8 +72,9 @@ LUG_TOP = EYE_ZC + EYE_R
 CAN = (0.50, 0.46, 0.40, 0.16, 0.02)   # tail canister: outer r, chamfer r, well r, length, well floor (from the tail face)
 HATCH_R, HATCH_H = 0.385, (0.115, 0.140, 0.155)
 CONFLUENCE_Y = -L2 - (CAN[4] + 0.06)  # the riser eye's tip on the canister floor
-CORE_R, CORE_HZ = 0.56, 0.60          # crystal radius, half height
-CAGE = (0.675, 0.725, 0.03)           # gimbal cage rings: inner r, outer r, half thickness
+ORB_R = 0.18                          # the glowing orb's radius
+GYRO = {'outer': (0.55, 0.025, 0.030), 'middle': (0.45, 0.022, 0.026), 'inner': (0.35, 0.020, 0.022)}  # ring: r, radial half, axial half
+GSEG = 32                             # the gimbal rings' segments (a multiple of 4: a flat facet faces each pin)
 STAT = (0.79, 0.88, 0.05)             # static containment ring: inner r, outer r, half height
 CHUTE_RISER, CHUTE_LINES = 1.5, 6.5   # riser length; lines' reach back from the riser end to the skirt
 CANOPY_RM, CANOPY_DM, NGORE, GSUB = 4.9, 2.6, 16, 4
@@ -74,7 +85,7 @@ TEX = 1024
 
 SLOTS = ['hull', 'hullch', 'panel', 'panelch', 'trim', 'bay', 'door', 'doorrib',
          'bolt', 'lug', 'lugplate', 'hatch', 'vent', 'slat', 'cradle', 'cage',
-         'canin', 'crystal', 'white', 'cgrey', 'cblue', 'line', 'pad', 'hub',
+         'canin', 'orb', 'white', 'cgrey', 'cblue', 'line', 'pad', 'hub',
          'chutehatch', 'eye', 'nose', 'baydark', 'emitter', 'spare1', 'spare2', 'spare3']
 
 
@@ -499,46 +510,71 @@ def cradle():
     return b
 
 
-def cage():
-    """The spinning gimbal cage: two crossed meridian rings and the pole hubs holding the crystal."""
+def gimbal_ring(N, U, key):
+    """A thin flat ring of rectangular section round the axis N (its plane is normal to N), a flat facet facing U."""
     b = B()
-    ri, ro, t = CAGE
-    prof = [(ro, -t, None), (ro, t, 'cage'), (ri, t, 'cage'), (ri, -t, 'cage'), (ro, -t, 'cage')]
-    lathe(b, (0, 0, 0), Y, Z, prof, 24)
-    lathe(b, (0, 0, 0), X, Z, prof, 24, rot=math.pi / 24 * 0)
-    for s in (1, -1):
-        lathe(b, (0, 0, 0), Z * s, X, [(0.11, 0.63, None), (0.11, 0.75, 'hub'), (0.085, 0.775, 'hub')], 8, cap='hub', cap0='hub', rot=math.pi / 8)
-        lathe(b, (0, 0, 0), Z * s, X, [(0.045, CORE_HZ - 0.05, None), (0.045, 0.64, 'hub')], 8, cap0='hub', rot=math.pi / 8)
-    # balance weights on the rings' equator crossings
-    for a in range(4):
-        d = X * math.cos(a * math.pi / 2) + Y * math.sin(a * math.pi / 2)
-        box(b, d * 0.69, (0.06, 0.10, 0.12), (d, Z.cross(d), Z), 'hub')
+    r, dr, t = GYRO[key]
+    ri, ro = r - dr, r + dr
+    lathe(b, (0, 0, 0), N, U, [(ro, -t, None), (ro, t, 'cage'), (ri, t, 'cage'), (ri, -t, 'cage'), (ro, -t, 'cage')], GSEG,
+          rot=math.pi / GSEG)
     return b
 
 
-def crystal():
-    """A faceted gem: latitude rings, alternately turned half a step (anti-prism facets), pole points."""
+def boss(b, d, r0, r1, rad):
+    """A round bearing boss on a ring's outer face, along direction d from the centre (its base sunk into the ring)."""
+    U = X if abs(Vector(d).x) < 0.9 else Y
+    lathe(b, (0, 0, 0), d, U, [(rad, r0, None), (rad, r1 - 0.01, 'hub'), (rad - 0.01, r1, 'hub')], 12, cap='hub', cap0='hub')
+
+
+def pin(b, d, r0, r1, rad):
+    """A pivot pin along direction d from r0 to r1 from the centre (both ends buried in the rings it joins)."""
+    U = X if abs(Vector(d).x) < 0.9 else Y
+    lathe(b, (0, 0, 0), d, U, [(rad, r0, None), (rad, r1, 'bolt')], 8, cap='bolt', cap0='bolt', rot=math.pi / 8)
+
+
+def gyro_outer():
+    """The outer gimbal ring (XZ plane): bearing nubs top and bottom (its spin axis, Z), bosses at +/-X for the middle
+    ring's pins."""
+    b = gimbal_ring(Y, X, 'outer')
+    r, dr, _ = GYRO['outer']
+    for s in (1, -1):
+        boss(b, Z * s, r + dr - 0.012, r + dr + 0.045, 0.045)
+        boss(b, X * s, r + dr - 0.012, r + dr + 0.03, 0.04)
+    return b
+
+
+def gyro_middle():
+    """The middle gimbal ring (XY plane): pins along X into the outer ring's bosses, bosses at +/-Y for the inner ring."""
+    b = gimbal_ring(Z, X, 'middle')
+    r, dr, _ = GYRO['middle']
+    ro = GYRO['outer']
+    for s in (1, -1):
+        pin(b, X * s, r, ro[0] + ro[1] + 0.02, 0.016)
+        boss(b, Y * s, r + dr - 0.012, r + dr + 0.028, 0.035)
+    return b
+
+
+def gyro_inner():
+    """The inner gimbal ring (YZ plane): pins along Y into the middle ring's bosses."""
+    b = gimbal_ring(X, Y, 'inner')
+    r, dr, _ = GYRO['inner']
+    rm = GYRO['middle']
+    for s in (1, -1):
+        pin(b, Y * s, r, rm[0] + rm[1] + 0.02, 0.014)
+    return b
+
+
+def orb():
+    """The light source: a smooth UV-sphere, mapped into the orb swatch."""
     b = B()
-    n = 10
-    lats = [-62, -30, 0, 30, 62]
-    rings = []
-    for i, la in enumerate(lats):
-        r = CORE_R * math.cos(math.radians(la)); z = CORE_HZ * math.sin(math.radians(la))
-        off = (i % 2) * math.pi / n
-        rings.append([Vector((r * math.cos(2 * math.pi * k / n + off), r * math.sin(2 * math.pi * k / n + off), z)) for k in range(n)])
-    bot, top = Vector((0, 0, -CORE_HZ)), Vector((0, 0, CORE_HZ))
-    for k in range(n):
-        t = [rings[0][k], rings[0][(k + 1) % n], bot]; F(b, t, 'crystal', sum(t, Vector()) / 3)
-        t = [rings[-1][k], rings[-1][(k + 1) % n], top]; F(b, t, 'crystal', sum(t, Vector()) / 3)
-    for i in range(len(rings) - 1):
-        ra, rb = rings[i], rings[i + 1]
-        for k in range(n):
-            if i % 2 == 0:          # rb is turned half a step ahead
-                t1 = [ra[k], ra[(k + 1) % n], rb[k]]; t2 = [rb[k], rb[(k + 1) % n], ra[(k + 1) % n]]
-            else:
-                t1 = [ra[k], ra[(k + 1) % n], rb[(k + 1) % n]]
-                t2 = [rb[k], rb[(k + 1) % n], ra[k]]
-            for t in (t1, t2): F(b, t, 'crystal', sum(t, Vector()) / 3)
+    bmesh.ops.create_uvsphere(b.bm, u_segments=24, v_segments=14, radius=ORB_R)
+    r = REG['orb']
+    for f in b.bm.faces:
+        f.smooth = True
+        for loop in f.loops:
+            p = loop.vert.co.normalized()
+            u = (math.atan2(p.y, p.x) / (2 * math.pi)) % 1.0; v = math.acos(max(-1.0, min(1.0, p.z))) / math.pi
+            loop[b.uv].uv = (r[0] + (r[2] - r[0]) * (0.1 + 0.8 * u), r[1] + (r[3] - r[1]) * (0.1 + 0.8 * v))
     return b
 
 # ---------------------------------------------------------------- the drogue chute (in the chute empty's frame)
@@ -633,7 +669,7 @@ def texture(out):
     cloth = {'white': (0.90, 0.90, 0.88), 'cgrey': (0.68, 0.69, 0.70), 'cblue': (0.22, 0.42, 0.80), 'line': (0.80, 0.80, 0.78)}
     for name, c in cloth.items():
         paint(slot_rect(SLOTS.index(name), 0), REG[name], c, 0.97, 0.12, wear=0.04)
-    paint(slot_rect(SLOTS.index('crystal'), 0), REG['crystal'], (0.26, 0.52, 0.98), 0.6, 0.9, glow=(1.0, 1.0, 1.0), wear=0.16)
+    paint(slot_rect(SLOTS.index('orb'), 0), REG['orb'], (0.82, 0.91, 1.0), 1.0, 0.9, glow=(0.85, 0.93, 1.0), wear=0.002)
     # the stencil plates: panel paint, then the letters in a lighter grey
     cap_u = 2.82 - 1.17 - 2 * 0.02; cap_v = 2 * 0.72 - 2 * 0.02
     for name, text, u0 in (('pa35', 'PA-35', 0.0), ('bobleft', 'BOBLEFT', 0.5)):
@@ -700,9 +736,12 @@ def main():
     panels(b); lugs(b); handling(b); nose(b); canister(b)
     body = obj('body', b, mat, model)
     crad = obj('cradle', cradle(), mat, model)
-    core = obj('core', cage(), mat, model)
+    core = mulib.empty('core', model, (0, 0, 0))
     cg = mulib.empty('coreGlow', core, (0, 0, 0))
-    cry = obj('crystal', crystal(), gmat, cg)
+    orb_ob = obj('orb', orb(), gmat, cg)
+    g_out = obj('gyroOuter', gyro_outer(), mat, core)
+    g_mid = obj('gyroMiddle', gyro_middle(), mat, g_out)
+    g_in = obj('gyroInner', gyro_inner(), mat, g_mid)
     doors = {}
     for s, sname in ((1, 'Top'), (-1, 'Bottom')):
         for fore, fname in ((True, 'Fore'), (False, 'Aft')):
@@ -714,7 +753,7 @@ def main():
     can = obj('canopy', canopy(), cmat, chute)
     rig = obj('rigging', rigging(), cmat, chute)
 
-    parts = [body, crad, core, cry, hatch] + list(doors.values())
+    parts = [body, crad, g_out, g_mid, g_in, orb_ob, hatch] + list(doors.values())
     total = sum(tris(x) for x in parts + [can, rig])
     lo, hi = bbox(parts)
     print(f'Stone Burner: {total} triangles: ' + ', '.join(f'{x.name} {tris(x)}' for x in parts + [can, rig]))
@@ -743,11 +782,14 @@ def main():
         bsdf.inputs['Emission Strength'].default_value = 2.5
         closed = {k: v.location.copy() for k, v in doors.items()}
 
-        def state(opened=False, chute_on=False, spin=0.0):
+        def state(opened=False, chute_on=False, spin=0.0, gyro=(0, 0, 0)):
             def f():
                 for k, d in doors.items():
                     d.location = closed[k] + Y * ((DOOR_SLIDE if 'Fore' in k else -DOOR_SLIDE) if opened else 0)
                 core.rotation_euler = (0, 0, math.radians(spin))
+                g_out.rotation_euler = (0, 0, math.radians(gyro[0]))       # (about its Z = Unity Y)
+                g_mid.rotation_euler = (math.radians(gyro[1]), 0, 0)       # (about its X = Unity X)
+                g_in.rotation_euler = (0, math.radians(gyro[2]), 0)        # (about its Y = Unity Z)
                 chute.hide_render = not chute_on
                 for ch in chute.children: ch.hide_render = not chute_on
                 hatch.hide_render = chute_on
@@ -758,9 +800,9 @@ def main():
             ('stoneburner-closed-rear.png', (-8.0, -11.0, -4.0), state()),
             ('stoneburner-side.png', (16.0, 0.4, 0.6), state()),
             ('stoneburner-side-left.png', (-16.0, -0.4, 0.6), state()),
-            ('stoneburner-open-top.png', (4.2, 4.6, 7.5), state(True, spin=20), (0, 0, 0.3)),
-            ('stoneburner-open-bottom.png', (-4.0, -4.4, -7.2), state(True, spin=20), (0, 0, -0.3)),
-            ('stoneburner-core-closeup.png', (1.3, 1.6, 3.6), state(True, spin=20), (0, 0, 0.2)),
+            ('stoneburner-open-top.png', (4.2, 4.6, 7.5), state(True, spin=20, gyro=(25, 35, 50)), (0, 0, 0.3)),
+            ('stoneburner-open-bottom.png', (-4.0, -4.4, -7.2), state(True, spin=20, gyro=(25, 35, 50)), (0, 0, -0.3)),
+            ('stoneburner-core-closeup.png', (1.3, 1.6, 3.6), state(True, spin=20, gyro=(25, 35, 50)), (0, 0, 0.2)),
             ('stoneburner-chute.png', (34.0, 14.0, 14.0), state(chute_on=True), (0, -5.5, 0)),
             ('stoneburner-chute-front.png', (5.0, 10.0, 4.0), state(chute_on=True), (0, -6.0, 0)),
             ('stoneburner-tail.png', (2.2, -6.0, 1.5), state(), (0, -3.3, 0)),

@@ -285,6 +285,11 @@ namespace FarFutureWeaponry
                 {
                     if (ClosestPart(v, at) > b.empRadius) continue;
                     if (b.antennaSeconds > 0) Targets.Blackout(v, b.antennaSeconds);
+                    if (b.empControl && b.antennaSeconds > 0)
+                    {
+                        Targets.RadarsOff(v, b.antennaSeconds);
+                        Targets.NoControl(v, b.antennaSeconds, true);
+                    }
                     if (b.ecDrain > 0)
                     {
                         double drained = 0;
@@ -302,6 +307,11 @@ namespace FarFutureWeaponry
                 SmallFlash(at, c, b.empRadius * 0.6f, 0.4f);
                 AddArcs(at, b.empRadius, 0.7f, c);
             }
+
+            if (b.dazzleRadius > 0) Targets.Dazzle(at, b.dazzleRadius, b.dazzleSeconds);
+            if (b.radiationRadius > 0)
+                Radiation.Add(at, b.radiationRadius, b.radiationSeconds, b.radiationHeat, b.PenLevel,
+                              Rgba.Parse(b.radiationColor, new Rgba(0.67f, 0.43f, 1, 1)).ToColor(), b.vessel);
 
             if (b.killCrewRadius > 0)
             {

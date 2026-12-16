@@ -145,7 +145,7 @@ namespace FarFutureWeaponry
             t.gameObject.layer = 0;
             byCollider[d.C] = d;
             d.Audio = t.gameObject.AddComponent<AudioSource>();
-            d.Audio.spatialBlend = 1; d.Audio.rolloffMode = AudioRolloffMode.Logarithmic; d.Audio.minDistance = 4; d.Audio.maxDistance = 1500;
+            d.Audio.spatialBlend = 1; d.Audio.rolloffMode = AudioRolloffMode.Linear; d.Audio.minDistance = 3; d.Audio.maxDistance = 50;   // (1.8.1: heard only within ~50 m)
             d.Audio.dopplerLevel = 0; d.Audio.playOnAwake = false; d.Audio.pitch = spec.tnt > 3 ? 0.8f : 1.25f;
             var lg = new GameObject("FFW drone flash");
             lg.transform.position = t.position;
@@ -342,8 +342,9 @@ namespace FarFutureWeaponry
                 {
                     float dist = (d.Target.CoM - d.T.position).magnitude;
                     d.NextBeep = Time.time + (float)DR.BeepInterval(dist);
-                    d.Audio.volume = GameSettings.SHIP_VOLUME * 0.6f;
-                    d.Audio.PlayOneShot(SelfDestructRun.Beep(), 0.7f);
+                    d.Audio.volume = GameSettings.SHIP_VOLUME * 0.35f;
+                    if (Visuals.Camera != null && (Visuals.Camera.transform.position - d.T.position).sqrMagnitude < 55 * 55)
+                        d.Audio.PlayOneShot(SelfDestructRun.Beep(), 0.5f);
                 }
             }
         }

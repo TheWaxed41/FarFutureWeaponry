@@ -22,10 +22,21 @@ namespace FarFutureWeaponry.Core
         public bool Connected;      // CommNet link (or a working antenna with CommNet off)
         public bool Scrambled;      // (phase 4) hidden by a signal scrambler
         public int Crew;            // Kerbals aboard (EVA counts)
+        public bool Dazzled;        // (1.9.0) a Photon Torpedo's flash: the target, the tracker or the sight line inside its blind zone
     }
 
     public static class Tracking
     {
+        /// <summary>Does the sight line from a to b pass within r of c (either end inside counts)?</summary>
+        public static bool LineNear(double[] a, double[] b, double[] c, double r)
+        {
+            double[] ab = { b[0] - a[0], b[1] - a[1], b[2] - a[2] }, ac = { c[0] - a[0], c[1] - a[1], c[2] - a[2] };
+            double len2 = ab[0] * ab[0] + ab[1] * ab[1] + ab[2] * ab[2];
+            double t = len2 > 1e-12 ? Math.Max(0, Math.Min(1, (ac[0] * ab[0] + ac[1] * ab[1] + ac[2] * ab[2]) / len2)) : 0;
+            double dx = a[0] + ab[0] * t - c[0], dy = a[1] + ab[1] * t - c[1], dz = a[2] + ab[2] * t - c[2];
+            return dx * dx + dy * dy + dz * dz <= r * r;
+        }
+
         public const double OpticalRange = 20000, ConsciousnessRange = 5000, CommNetRange = 500000; // the CommNet Signal Map's reach (1.3.0); a lock, once made, follows any distance
 
         public static TrackerKind Parse(string s)
@@ -47,7 +58,7 @@ namespace FarFutureWeaponry.Core
         {
             switch (kind)
             {
-                case TrackerKind.Optical: return t.Distance <= OpticalRange && !t.Cloaked && !t.Hologram;
+                case TrackerKind.Optical: return t.Distance <= OpticalRange && !t.Cloaked && !t.Hologram && !t.Dazzled;
                 case TrackerKind.CommNet: return t.Connected && !t.Scrambled;
                 case TrackerKind.Consciousness: return t.Crew > 0 && t.Distance <= ConsciousnessRange;
                 default: return false;

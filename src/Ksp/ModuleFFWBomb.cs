@@ -43,6 +43,15 @@ namespace FarFutureWeaponry
         [KSPField] public string arcColor = "100, 230, 255, 255";
         // Kraken: every Kerbal aboard craft within killCrewRadius dies; a wave of red light passes over the craft.
         [KSPField] public float killCrewRadius = 0;
+        // Photon Torpedo (1.9.0): the EMP also kills radars and control (crewed or not) for antennaSeconds; optical
+        // trackers are blind into, out of and through dazzleRadius for dazzleSeconds; a radiation cloud lingers.
+        [KSPField] public bool empControl = false;
+        [KSPField] public float dazzleRadius = 0;
+        [KSPField] public float dazzleSeconds = 30;
+        [KSPField] public float radiationRadius = 0;
+        [KSPField] public float radiationSeconds = 60;
+        [KSPField] public float radiationHeat = 60;        // K/s at the centre, falling to nothing at the edge
+        [KSPField] public string radiationColor = "170, 110, 255, 255";
         [KSPField] public string waveColor = "255, 30, 30, 255";
         // K.R.A.K.E.N.: the craft nearest the hit, within krakenRadius, gets the red wave, then glitches for
         // krakenSeconds and comes apart: krakenDetach of its parts fly off, the rest are bent (krakenAngle degrees,
