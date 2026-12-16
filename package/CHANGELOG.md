@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.7.0
+
+Two drone swarm pods from Bobleft Weaponry Co., with their own models (drones with folding rotor arms in tubes):
+- **G-50 Drone Swarm (Optical)**: 25 small seeker drones, up to 150 m/s, 1.5 kg blast within 5 m of the target.
+  Penetration level 3.
+- **G-60 Heavy Drone Swarm (Optical)**: 10 heavy seeker drones, up to 125 m/s, 7.5 kg blast within 15 m.
+  Penetration level 5.
+Fired like a gun through the weapon manager (an invisible full-circle turret, so the AI fires them in any direction);
+each shot launches one drone with a small flash. It unfolds its rotors, leads its target, beeps faster as it closes,
+and explodes near it, on the ground, or after 5 minutes. A drone that loses its target goes for the nearest other craft
+it can see (an enemy team first). Gunfire and nearby explosions destroy drones. New resources: G-50 and G-60 drones.
+
 ## 1.6.2
 
 - PA-35 Stone Burner: its blast lasts five times as long. The flash holds 7.5 s and fades over 20 s; the column holds

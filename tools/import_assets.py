@@ -96,6 +96,7 @@ MANIFEST = [
     ('BDA', 'Models/explosion/explosionLarge.mu', 'FX/Hits/rodBlast.mu', None),
     # Plasma Cannon (1.6.0): its own pool, whose picture QuietBlasts always hides (FFW draws the smokeless blast).
     ('BDA', 'Models/explosion/30mmExplosion.mu', 'FX/Hits/plasmaBlastEMP.mu', None),
+    ('BDA', 'Models/explosion/30mmExplosion.mu', 'FX/Hits/droneBlast.mu', None),   # (1.7.0: the drones' small blast)
     ('BDA', 'Models/explosion/ExpTex2.png', 'FX/Hits/ExpTex2.png', None),
     ('BDA', 'Models/explosion/ExpTex4.png', 'FX/Hits/ExpTex4.png', None),
     ('BDA', 'Models/explosion/smokeCm.png', 'FX/Hits/smokeCm.png', None),

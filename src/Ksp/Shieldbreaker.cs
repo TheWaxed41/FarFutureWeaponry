@@ -68,7 +68,7 @@ namespace FarFutureWeaponry
             {
                 RaycastHit rh = default;
                 bool hasHit = hitOf != null && bulletHit != null && hitOf.GetValue(bulletHit, null) is RaycastHit h && (rh = h).collider != null;
-                if (hasHit && Mines.BulletStruck(rh.collider)) return;
+                if (hasHit && (Mines.BulletStruck(rh.collider) || Swarm.BulletStruck(rh.collider))) return;
                 if (!(sourceWeapon.GetValue(__instance) is Part w) || w == null) return;
                 var m = w.FindModuleImplementing<ModuleFFWShieldbreaker>();
                 if (m == null) return;

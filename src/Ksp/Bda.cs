@@ -395,6 +395,26 @@ namespace FarFutureWeaponry
             return null;
         }
 
+        static PropertyInfo wmTeam;
+        static MethodInfo teamIsEnemy;
+
+        /// <summary>Whether two craft are on hostile BDArmory teams (by their weapon managers). Without a weapon manager on
+        /// either, null: unknown.</summary>
+        public static bool? Enemies(Vessel a, Vessel b)
+        {
+            Init();
+            if (a == null || b == null || wmType == null) return null;
+            if (wmTeam == null) wmTeam = wmType.GetProperty("Team", Any);
+            if (wmTeam == null) return null;
+            object ta = null, tb = null;
+            foreach (PartModule m in Of(a).Wm) if (m != null) { ta = wmTeam.GetValue(m, null); break; }
+            foreach (PartModule m in Of(b).Wm) if (m != null) { tb = wmTeam.GetValue(m, null); break; }
+            if (ta == null || tb == null) return null;
+            if (teamIsEnemy == null) teamIsEnemy = ta.GetType().GetMethod("IsEnemy", BindingFlags.Public | BindingFlags.Instance);
+            try { return teamIsEnemy != null && (bool)teamIsEnemy.Invoke(ta, new[] { tb }); }
+            catch { return null; }
+        }
+
         /// <summary>Whether a BDArmory optical cloak is active on the craft.</summary>
         public static bool Cloaked(Vessel v)
         {

@@ -342,6 +342,27 @@ static class Program
         Check(Rms(se, 6000, 20000) > Rms(se, 140000, 170000), "seismic sound rings out");
     }
 
+    static void DroneTests()
+    {
+        double ti = Drones.InterceptTime(new double[] { 1000, 0, 0 }, new double[] { 0, 0, 0 }, 100);
+        Check(Near(ti, 10), $"intercept a still target 1 km off at 100 m/s: 10 s ({ti:0.##})");
+        ti = Drones.InterceptTime(new double[] { 1000, 0, 0 }, new double[] { -100, 0, 0 }, 100);
+        Check(Near(ti, 5), "head-on, closing at 200 m/s: 5 s");
+        Check(Drones.InterceptTime(new double[] { 1000, 0, 0 }, new double[] { 200, 0, 0 }, 150) < 0, "can't catch a faster target running away");
+        double[] aim = Drones.AimPoint(new double[] { 1000, 0, 0 }, new double[] { 0, 50, 0 }, 150);
+        Check(aim[1] > 100 && aim[1] < 500, "leads a crossing target");
+        double[] chase = Drones.AimPoint(new double[] { 1000, 0, 0 }, new double[] { 200, 0, 0 }, 150);
+        Check(Near(chase[0], 1000) && Near(chase[1], 0), "an uncatchable target is chased directly");
+        double[] v = Drones.Steer(new double[] { 100, 0, 0 }, new double[] { 0, 1, 0 }, 150, 90, 40, 0.5);
+        double ang = Math.Atan2(v[1], v[0]) * 180 / Math.PI;
+        Check(Near(ang, 45, 1e-6) && Near(Drones.Len(v), 120), $"turns 45 deg in 0.5 s at 90 deg/s and speeds up 20 m/s ({ang:0.#}, {Drones.Len(v):0.#})");
+        v = Drones.Steer(new double[] { 100, 0, 0 }, new double[] { 1, 0.01, 0 }, 150, 90, 40, 0.02);
+        Check(Near(Math.Atan2(v[1], v[0]), 0.01, 1e-3), "small corrections are taken at once");
+        v = Drones.Steer(new double[] { 100, 0, 0 }, new double[] { -1, 0, 0 }, 150, 90, 40, 0.1);
+        Check(Near(Drones.Len(v), 104) && Math.Acos(v[0] / Drones.Len(v)) * 180 / Math.PI > 8, "turning right round: it starts to turn (not a flip)");
+        Check(Near(Drones.BeepInterval(5000), 1.2) && Near(Drones.BeepInterval(10), 0.07) && Near(Drones.BeepInterval(600), 0.5), "beeps faster as it closes");
+    }
+
     static void StoneBurnerTests()
     {
         Check(Near(StoneBurner.Reach(0, 50000), 0) && Near(StoneBurner.Reach(1.2, 50000), 50000) && Near(StoneBurner.Reach(5, 50000), 50000)
@@ -491,6 +512,7 @@ static class Program
         TrackerDisplayTests();
         MinefieldTests();
         StoneBurnerTests();
+        DroneTests();
         RustDartSlowTests();
         FieldTests();
         ShatterTests();
