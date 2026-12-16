@@ -1,0 +1,766 @@
+"""PA-35 Stone Burner (Bobleft Weaponry Co.): a huge bomb, a grey box 6.8 m long with large chamfers on every edge and
+corner. Its plating is a light grey hull carrying darker raised armour panels (the gaps between them read as the panel
+lines), with bolt heads, access hatches, a louvred cooling vent over the core bay, lifting eyes on the upper chamfers,
+jack pads underneath, a fuze boss on the nose and a drogue-chute canister on the tail. Two hardpoint lugs stand on the
+top face, one near each end. In the middle of the top and bottom faces a 2.4 m x 1.4 m bay opening is closed by two
+ribbed door panels that slide fore and aft into slots just under the skin, showing the core bay: a faceted glowing blue
+crystal held at its poles by a spinning two-ring gimbal cage, inside a static containment ring with emitter pads.
+A drogue chute (9.5 m canopy, sixteen gores, white and light grey with a blue band) deploys from the tail.
+
+Run with tools/model.py StoneBurner. Writes model.mu, StoneBurner.png (+_NRM, _Emissive).
+
+Axes (Blender; io_object_mu writes Blender (x, y, z) as Unity (x, z, y)): the box's centre is the origin; its length
+runs along +Y (the nose, Unity +Z), its top along +Z (Unity +Y). The lugs' mounting plane is z = LUG_TOP.
+Hierarchy (children of the model root, all identity rotation):
+- "body": hull, panels, lugs, bay interior, nose, tail canister. Material "StoneBurner".
+- "cradle": the static containment ring round the core. Material "StoneBurner".
+- "core" (origin at the centre; spun about its +Z = Unity +Y by the runtime code): the gimbal cage. Child
+  "coreGlow" (empty, glow group) with "crystal": material "StoneBurnerGlow", default _EmissiveColor 0.4 x BLUE.
+- "doorTopFore", "doorTopAft", "doorBottomFore", "doorBottomAft": origins at their closed centres; each opens by
+  moving DOOR_SLIDE along +/-Y (Unity +/-Z).
+- "chuteHatch": the round tail hatch (hidden when the chute deploys).
+- "chute" (empty at the riser confluence, on the tail canister's eye; its -Y = Unity -Z points back along the risers),
+  with "canopy" (outer and inner surfaces) and "rigging" (riser and suspension lines): material "StoneBurnerCanopy".
+- "collider": one convex hull round the box (no doors, no chute).
+Texture (1024 x 1024): v 0-0.5 thirty-two swatches (8 x 4); each flat face maps onto a whole swatch, whose painted
+rim (edge wear, a bevel in the normal map) follows the face's outline. v 0.5-1: the stencil plates, "PA-35"
+(u 0-0.5) and "BOBLEFT" (u 0.5-1), on the side panels fore and aft of the bay.
+"""
+import math, os, sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+import bmesh
+import bpy
+import numpy as np
+from mathutils import Vector
+
+import mulib
+
+# ---------------------------------------------------------------- sizes (m)
+
+A = 1.125               # half width = half height of the box
+C = 0.28                # chamfer of the long edges (along each axis)
+L2 = 3.2                # half length of the box (nose/tail faces)
+CE = 0.30               # chamfer of the end edges
+HX, HY = 0.70, 1.20     # half size of the bay openings
+FR = 0.10               # the opening's raised frame: width
+FR_H = 0.035            # ... height above the skin
+SKIN_BOT = 1.045        # the skin's underside round the openings (|z|)
+CHX, SLOT_Y = 0.73, 2.5 # the door channel under the skin: half width, half length
+SLOT_BOT = 0.965        # the channel's floor (|z|)
+CX, CY = 0.92, 1.23     # the core chamber: half width, half length (|z| < SLOT_BOT)
+DOOR_HX = 0.72          # the doors: half width
+DOOR_Y = (0.005, 1.225) # a fore door's y extent when closed (aft doors mirrored)
+DOOR_Z = (0.975, 1.005, 1.033)   # door slab bottom, slab top, rib top (|z|)
+DOOR_SLIDE = 1.24       # how far each door slides to open
+PANEL_H = 0.035         # raised panels' height above the hull
+LUG_Y = 2.25            # the lugs' y (+/-)
+SADDLE_TOP = A + 0.10
+EYE_ZC, EYE_R, EYE_HOLE, EYE_T = SADDLE_TOP + 0.06, 0.12, 0.055, 0.10
+LUG_TOP = EYE_ZC + EYE_R
+CAN = (0.50, 0.46, 0.40, 0.16, 0.02)   # tail canister: outer r, chamfer r, well r, length, well floor (from the tail face)
+HATCH_R, HATCH_H = 0.385, (0.115, 0.140, 0.155)
+CONFLUENCE_Y = -L2 - (CAN[4] + 0.06)  # the riser eye's tip on the canister floor
+CORE_R, CORE_HZ = 0.56, 0.60          # crystal radius, half height
+CAGE = (0.675, 0.725, 0.03)           # gimbal cage rings: inner r, outer r, half thickness
+STAT = (0.79, 0.88, 0.05)             # static containment ring: inner r, outer r, half height
+CHUTE_RISER, CHUTE_LINES = 1.5, 6.5   # riser length; lines' reach back from the riser end to the skirt
+CANOPY_RM, CANOPY_DM, NGORE, GSUB = 4.9, 2.6, 16, 4
+PHI = [-15, -5, 5, 15, 25, 35, 45, 55, 65, 75, 84]   # canopy rows (deg); band 15-25 blue
+BLUE = np.array([70, 150, 255]) / 255
+SEED = 35
+TEX = 1024
+
+SLOTS = ['hull', 'hullch', 'panel', 'panelch', 'trim', 'bay', 'door', 'doorrib',
+         'bolt', 'lug', 'lugplate', 'hatch', 'vent', 'slat', 'cradle', 'cage',
+         'canin', 'crystal', 'white', 'cgrey', 'cblue', 'line', 'pad', 'hub',
+         'chutehatch', 'eye', 'nose', 'baydark', 'emitter', 'spare1', 'spare2', 'spare3']
+
+
+def slot_rect(i, pad=0.07):
+    c, r = i % 8, i // 8
+    u0, v0, du, dv = c / 8, r * 0.125, 1 / 8, 0.125
+    return (u0 + du * pad, v0 + dv * pad, u0 + du * (1 - pad), v0 + dv * (1 - pad))
+
+
+REG = {k: slot_rect(i) for i, k in enumerate(SLOTS)}
+STENCIL_PAD = 0.03
+REG['pa35'] = (0.0 + STENCIL_PAD / 2, 0.5 + STENCIL_PAD / 2, 0.5 - STENCIL_PAD / 2, 1.0 - STENCIL_PAD / 2)
+REG['bobleft'] = (0.5 + STENCIL_PAD / 2, 0.5 + STENCIL_PAD / 2, 1.0 - STENCIL_PAD / 2, 1.0 - STENCIL_PAD / 2)
+
+X, Y, Z = Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))
+
+# ---------------------------------------------------------------- faces
+
+class B:
+    def __init__(self):
+        self.bm = bmesh.new()
+        self.uv = self.bm.loops.layers.uv.new('UV')
+
+    def tris(self):
+        return sum(len(f.verts) - 2 for f in self.bm.faces)
+
+
+def newell(pts):
+    n = Vector()
+    for i, p in enumerate(pts):
+        q = pts[(i + 1) % len(pts)]
+        n += Vector(((p.y - q.y) * (p.z + q.z), (p.z - q.z) * (p.x + q.x), (p.x - q.x) * (p.y + q.y)))
+    return n.normalized()
+
+
+def face_frame(n):
+    up = Z if abs(n.z) < 0.9 else Y
+    v = (up - n * up.dot(n)).normalized()
+    return v.cross(n), v
+
+
+def F(b, pts, name, outward, uvs=None):
+    """A convex face through pts (flipped to face `outward`), fanned into triangles, mapped onto region `name` whole
+    (or by uvs: fractions (s, t) of the region per point)."""
+    pts = [Vector(p) for p in pts]
+    n = newell(pts)
+    if n.dot(Vector(outward)) < 0:
+        pts.reverse(); n = -n
+        if uvs: uvs = list(reversed(uvs))
+    r = REG[name]
+    if uvs is None:
+        fu, fv = face_frame(n)
+        us = [p.dot(fu) for p in pts]; vs = [p.dot(fv) for p in pts]
+        u0, u1, v0, v1 = min(us), max(us), min(vs), max(vs)
+        uvs = [((p.dot(fu) - u0) / max(u1 - u0, 1e-6), (p.dot(fv) - v0) / max(v1 - v0, 1e-6)) for p in pts]
+    uv = [(r[0] + (r[2] - r[0]) * s, r[1] + (r[3] - r[1]) * t) for s, t in uvs]
+    vs_ = [b.bm.verts.new(p) for p in pts]
+    groups = [list(range(len(pts)))] if len(pts) <= 4 else [[0, k, k + 1] for k in range(1, len(pts) - 1)]
+    for g in groups:
+        f = b.bm.faces.new([vs_[k] for k in g])
+        f.smooth = False
+        f.normal_update()
+        for loop, k in zip(f.loops, g): loop[b.uv].uv = uv[k]
+
+
+def rect_ring(c, U, V, N, hu, hv, k, d, h):
+    """A rectangle (corners cut by k) offset outward by d, at height h along N from its centre c."""
+    hu, hv = hu + d, hv + d
+    o = Vector(c) + N * h
+    if k <= 1e-6:
+        return [o + U * a + V * bb for a, bb in ((hu, -hv), (hu, hv), (-hu, hv), (-hu, -hv))]
+    k = max(k + d * (2 - math.sqrt(2)), 0.002)
+    pts = ((hu, -hv + k), (hu, hv - k), (hu - k, hv), (-hu + k, hv), (-hu, hv - k), (-hu, -hv + k), (-hu + k, -hv), (hu - k, -hv))
+    return [o + U * a + V * bb for a, bb in pts]
+
+
+def loft(b, rings, prof, axis_pt, N, cap=None, cap0=None):
+    """Bands between rings (one per profile point (d, h, name)); each band faces (dh, -dd) in (radial, N), i.e. the
+    solid lies on the right walking the profile. cap/cap0: swatch for the last/first ring's face, facing +N/-N."""
+    for i in range(1, len(rings)):
+        (d0, h0, _), (d1, h1, name) = prof[i - 1], prof[i]
+        nd, nh = h1 - h0, -(d1 - d0)
+        ra, rb = rings[i - 1], rings[i]
+        n = len(ra)
+        for j in range(n):
+            q = [ra[j], ra[(j + 1) % n], rb[(j + 1) % n], rb[j]]
+            if (q[0] - q[1]).length < 1e-6 and (q[2] - q[3]).length < 1e-6: continue
+            m = sum(q, Vector()) / 4
+            ax = Vector(axis_pt) + N * (m - Vector(axis_pt)).dot(N)
+            rad = (m - ax).normalized()
+            F(b, q, name, rad * nd + N * nh)
+    if cap: F(b, rings[-1], cap, N)
+    if cap0: F(b, rings[0], cap0, -N)
+
+
+def rloft(b, c, N, U, hu, hv, k, prof, cap=None, cap0=None):
+    N, U = Vector(N), Vector(U); V = N.cross(U)
+    rings = [rect_ring(c, U, V, N, hu, hv, k, d, h) for d, h, _ in prof]
+    loft(b, rings, prof, c, N, cap, cap0)
+
+
+def lathe(b, c, N, U, prof, seg=16, cap=None, cap0=None, rot=0.0):
+    N, U = Vector(N), Vector(U); V = N.cross(U)
+    th = [2 * math.pi * j / seg + rot for j in range(seg)]
+    rings = [[Vector(c) + N * h + (U * math.cos(t) + V * math.sin(t)) * r for t in th] for r, h, _ in prof]
+    loft(b, rings, prof, c, N, cap, cap0)
+
+
+def plate(b, c, N, U, hu, hv, k=0.0, h0=-0.01, h1=PANEL_H, ch=0.02, side='panelch', top='panel'):
+    """A raised chamfered plate on a surface (its base sunk h0 below it)."""
+    rloft(b, c, N, U, hu, hv, k, [(0, h0, None), (0, h1 - ch, side), (-ch, h1, side)], top)
+
+
+def bolt(b, c, N, h0, h1, r=0.035):
+    U = X if abs(Vector(N).x) < 0.9 else Y
+    lathe(b, Vector(c), N, U, [(r, h0, None), (r, h1 - 0.006, 'bolt'), (r - 0.006, h1, 'bolt')], 6, cap='bolt')
+
+
+def box(b, c, size, axes, name):
+    c = Vector(c); ax = [Vector(a) for a in axes]
+    pts = [c + ax[0] * (sx * size[0] / 2) + ax[1] * (sy * size[1] / 2) + ax[2] * (sz * size[2] / 2)
+           for sz in (-1, 1) for sy in (-1, 1) for sx in (-1, 1)]
+    for f in ((4, 5, 7, 6), (0, 1, 3, 2), (0, 1, 5, 4), (2, 3, 7, 6), (0, 2, 6, 4), (1, 3, 7, 5)):
+        q = [pts[i] for i in f]
+        F(b, q, name, sum(q, Vector()) / 4 - c)
+
+
+def inner_quad(b, pts, name, toward):
+    """A face that looks into a cavity (towards the point `toward`)."""
+    pts = [Vector(p) for p in pts]
+    F(b, pts, name, Vector(toward) - sum(pts, Vector()) / len(pts))
+
+
+def eye(b, base, A_, N, T, half_w, zc, R, hole, thick, name='lug'):
+    """An eye lug standing on a surface: a D-shaped plate in the (A_, N) plane, thick along T, its hole's centre zc
+    above `base` along N; its foot sunk 5 mm into the surface."""
+    base = Vector(base); A_, N, T = Vector(A_), Vector(N), Vector(T)
+    foot = -0.005
+    angs = [math.pi * i / 8 for i in range(9)]
+    ca = math.atan2(foot - zc, half_w)
+    angs += [math.pi - ca + 2 * math.pi if False else math.pi + abs(ca) if False else 2 * math.pi + ca - math.pi * 2 + 0, ]
+    # the corners and the bottom middle, going on round from pi to 2 pi
+    angs = [math.pi * i / 8 for i in range(9)] + [math.pi - ca, 1.5 * math.pi, 2 * math.pi + ca]
+    angs = sorted(set(round(a, 9) for a in angs))
+
+    def outer(a):
+        if a <= math.pi + 1e-9:
+            return Vector((R * math.cos(a), zc + R * math.sin(a)))
+        d = Vector((math.cos(a), math.sin(a)))
+        ts = []
+        if abs(d.x) > 1e-9: ts.append(half_w / abs(d.x))
+        if d.y < -1e-9: ts.append((zc - foot) / -d.y)
+        t = min(ts)
+        return Vector((d.x * t, zc + d.y * t))
+    P2 = lambda p, s: base + A_ * p.x + N * p.y + T * (s * thick / 2)
+    out = [outer(a) for a in angs]
+    inn = [Vector((hole * math.cos(a), zc + hole * math.sin(a))) for a in angs]
+    n = len(angs)
+    cen = base + N * zc
+    for i in range(n):
+        j = (i + 1) % n
+        for s in (1, -1):
+            F(b, [P2(out[i], s), P2(out[j], s), P2(inn[j], s), P2(inn[i], s)], name, T * s)
+        q = [P2(out[i], 1), P2(out[j], 1), P2(out[j], -1), P2(out[i], -1)]
+        F(b, q, name, sum(q, Vector()) / 4 - cen)
+        q = [P2(inn[i], 1), P2(inn[j], 1), P2(inn[j], -1), P2(inn[i], -1)]
+        F(b, q, name, cen - sum(q, Vector()) / 4)
+
+# ---------------------------------------------------------------- the box
+
+def octagon(h, c, y):
+    k = h - c
+    return [Vector(p) for p in ((h, y, -k), (h, y, k), (k, y, h), (-k, y, h), (-h, y, k), (-h, y, -k), (-k, y, -h), (k, y, -h))]
+
+
+def hull(b):
+    ce_c = C - CE * (2 - math.sqrt(2))
+    rings = [octagon(A - CE, ce_c, -L2), octagon(A, C, -L2 + CE), octagon(A, C, L2 - CE), octagon(A - CE, ce_c, L2)]
+    for i in range(3):
+        for j in range(8):
+            if i == 1 and j in (2, 6): continue          # the top and bottom flats: cut round the openings
+            q = [rings[i][j], rings[i][(j + 1) % 8], rings[i + 1][(j + 1) % 8], rings[i + 1][j]]
+            m = sum(q, Vector()) / 4
+            name = 'hull' if j % 2 == 0 else 'hullch'
+            F(b, q, name, m - Vector((0, m.y, 0)) + Y * (0.5 * m.y if i != 1 else 0))
+    F(b, rings[0], 'hull', -Y); F(b, rings[3], 'hull', Y)
+    xs = [-(A - C), -(HX + FR / 2), HX + FR / 2, A - C]
+    ys = [-(L2 - CE), -(HY + FR / 2), HY + FR / 2, L2 - CE]
+    for s in (1, -1):
+        for i in range(3):
+            for j in range(3):
+                if i == 1 and j == 1: continue
+                F(b, [(xs[i], ys[j], s * A), (xs[i + 1], ys[j], s * A), (xs[i + 1], ys[j + 1], s * A), (xs[i], ys[j + 1], s * A)],
+                  'hull', Z * s)
+
+
+def bay(b, s):
+    """The opening's frame and walls, the door channel under the skin and the core chamber's half on side s."""
+    N = Z * s
+    # frame: outer wall (sunk 1 cm), chamfer, top, then the opening's walls down to the skin's underside
+    rloft(b, (0, 0, 0), N, X, HX, HY, 0.0,
+          [(FR, A - 0.01, None), (FR, A + FR_H - 0.012, 'trim'), (FR - 0.012, A + FR_H, 'trim'),
+           (0, A + FR_H, 'trim'), (0, SKIN_BOT, 'baydark')])
+    zt, zb = s * SKIN_BOT, s * SLOT_BOT
+    ctr = (0, 0, s * (SKIN_BOT + SLOT_BOT) / 2)
+    # channel ceiling (the skin's underside) round the opening
+    xs = [-CHX, -HX, HX, CHX]; ys = [-SLOT_Y, -HY, HY, SLOT_Y]
+    for i in range(3):
+        for j in range(3):
+            if i == 1 and j == 1: continue
+            F(b, [(xs[i], ys[j], zt), (xs[i + 1], ys[j], zt), (xs[i + 1], ys[j + 1], zt), (xs[i], ys[j + 1], zt)], 'baydark', -N)
+    # channel side walls, end walls, floor beyond the chamber
+    for sx in (1, -1):
+        for y0, y1 in ((-SLOT_Y, -CY), (-CY, CY), (CY, SLOT_Y)):
+            inner_quad(b, [(sx * CHX, y0, zb), (sx * CHX, y1, zb), (sx * CHX, y1, zt), (sx * CHX, y0, zt)], 'baydark', (0, (y0 + y1) / 2, ctr[2]))
+    for sy in (1, -1):
+        inner_quad(b, [(-CHX, sy * SLOT_Y, zb), (CHX, sy * SLOT_Y, zb), (CHX, sy * SLOT_Y, zt), (-CHX, sy * SLOT_Y, zt)], 'baydark', ctr)
+        F(b, [(-CHX, sy * CY, zb), (CHX, sy * CY, zb), (CHX, sy * SLOT_Y, zb), (-CHX, sy * SLOT_Y, zb)], 'baydark', N)
+    # the chamber: ceiling strips beside the channel, and its walls (this half)
+    for sx in (1, -1):
+        F(b, [(sx * CHX, -CY, zb), (sx * CX, -CY, zb), (sx * CX, CY, zb), (sx * CHX, CY, zb)], 'bay', -N)
+        inner_quad(b, [(sx * CX, -CY, 0), (sx * CX, CY, 0), (sx * CX, CY, zb), (sx * CX, -CY, zb)], 'bay', (0, 0, zb / 2))
+    for sy in (1, -1):
+        xs2 = [-CX, -CHX, CHX, CX]
+        for i in range(3):
+            inner_quad(b, [(xs2[i], sy * CY, 0), (xs2[i + 1], sy * CY, 0), (xs2[i + 1], sy * CY, zb), (xs2[i], sy * CY, zb)], 'bay', (0, 0, zb / 2))
+    # wall ribs (vertical bars, run into the walls and past the ceiling)
+    for sx in (1, -1):
+        for y in (-1.0, -0.45, 0.45, 1.0):
+            box(b, (sx * (CX - 0.025), y, zb / 2 + s * 0.0075), (0.09, 0.08, SLOT_BOT + 0.015), (X, Y, Z), 'trim')
+    for sy in (1, -1):
+        for x in (-0.45, 0.45):
+            box(b, (x, sy * (CY - 0.025), zb / 2 + s * 0.0075), (0.08, 0.09, SLOT_BOT + 0.015), (X, Y, Z), 'trim')
+
+
+def panels(b):
+    """Raised armour panels, hatches, the vent, bolts, stencil plates."""
+    sides = [(1.17, 2.82, 'pa35'), (-1.07, 1.07, 'panel'), (-2.82, -1.17, 'bobleft')]
+    zh = 0.72
+    for sx in (1, -1):
+        N = X * sx; base = A
+        for y0, y1, top in sides:
+            c = Vector((0, (y0 + y1) / 2, 0))
+            rloft(b, c, N, Y, (y1 - y0) / 2, zh, 0.05, [(0, base - 0.01, None), (0, base + PANEL_H - 0.02, 'panelch'),
+                                                       (-0.02, base + PANEL_H, 'panelch')], top)
+            top_h = base + PANEL_H
+            # bolts along the top and bottom edges
+            n = int(round((y1 - y0) / 0.42))
+            for i in range(n + 1):
+                y = y0 + 0.09 + (y1 - y0 - 0.18) * i / n
+                for z in (zh - 0.07, -zh + 0.07):
+                    bolt(b, (sx * 0, y, z), N, top_h - 0.01, top_h + 0.022)
+            if top != 'panel':
+                # an access hatch low on the plate
+                hy = (y0 + y1) / 2
+                hc = Vector((0, hy, -0.40))
+                plate(b, hc, N, Y, 0.27, 0.16, 0.03, top_h - 0.01, top_h + 0.02, 0.01, 'hatch', 'hatch')
+                for dy in (-0.21, 0.21):
+                    for dz in (-0.10, 0.10):
+                        bolt(b, (0, hy + dy, -0.40 + dz), N, top_h + 0.01, top_h + 0.035, 0.025)
+                box(b, Vector((sx * (top_h + 0.03), hy, -0.40)), (0.03, 0.16, 0.05), (X, Y, Z), 'trim')   # handle
+        # the cooling vent on the middle panel: a raised frame round a dark recess with slanted slats
+        top_h = A + PANEL_H
+        vc = Vector((0, 0, 0.05))
+        vw, vh = 0.62, 0.34
+        rloft(b, vc, N, Y, vw, vh, 0.04, [(0.07, top_h - 0.01, None), (0.07, top_h + 0.03, 'trim'), (0.055, top_h + 0.045, 'trim'),
+                                         (0, top_h + 0.045, 'trim'), (0, top_h + 0.01, 'vent')], 'vent')
+        ns = 6
+        tilt = math.radians(35)
+        Vs = Z * math.cos(tilt) + N * (-math.sin(tilt)) * 1
+        for i in range(ns):
+            z = -vh + 2 * vh * (i + 0.5) / ns + 0.05
+            box(b, Vector((sx * (top_h + 0.03), 0, z)), (0.012 + 0.0, 2 * vw - 0.01, 0.11), (N, Y, Vs), 'slat') if False else \
+                box(b, Vector((sx * (top_h + 0.028), 0, z)), (2 * vw - 0.01, 0.10, 0.014), (Y, Vs, Vs.cross(Y).normalized()), 'slat')
+        for dy in (-0.68, 0.68):
+            for dz in (-0.33, 0.43):
+                bolt(b, (0, dy, dz), N, top_h + 0.03, top_h + 0.06, 0.028)
+        # middle panel bolts at its ends
+        for y in (-0.98, 0.98):
+            for z in (-0.5, 0.0, 0.5):
+                bolt(b, (0, y, z), N, top_h - 0.01, top_h + 0.022)
+
+    # top and bottom panels fore and aft of the openings
+    for s in (1, -1):
+        N = Z * s
+        for y0, y1 in ((1.42, 2.82), (-2.82, -1.42)):
+            c = Vector((0, (y0 + y1) / 2, 0))
+            rloft(b, c, N, X, 0.66, (y1 - y0) / 2, 0.06, [(0, A - 0.01, None), (0, A + PANEL_H - 0.02, 'panelch'),
+                                                       (-0.02, A + PANEL_H, 'panelch')], 'panel')
+            for x in (-0.57, 0.57):
+                for i in range(4):
+                    y = y0 + 0.1 + (y1 - y0 - 0.2) * i / 3
+                    bolt(b, (x, y, 0), N, A + PANEL_H - 0.01, A + PANEL_H + 0.022)
+        # bolts on the frame round the opening
+        for x in (-(HX + FR / 2), HX + FR / 2):
+            for i in range(5):
+                bolt(b, (x, -HY + 2 * HY * i / 4, 0), N, A + FR_H - 0.01, A + FR_H + 0.018, 0.025)
+        for y in (-(HY + FR / 2), HY + FR / 2):
+            for x in (-0.45, 0.0, 0.45):
+                bolt(b, (x, y, 0), N, A + FR_H - 0.01, A + FR_H + 0.018, 0.025)
+
+
+def lugs(b):
+    for y in (-LUG_Y, LUG_Y):
+        c = Vector((0, y, 0))
+        rloft(b, c, Z, X, 0.20, 0.30, 0.05, [(0, A + 0.02, None), (0, SADDLE_TOP - 0.02, 'lug'), (-0.02, SADDLE_TOP, 'lug')], 'lugplate')
+        for dx in (-0.13, 0.13):
+            for dy in (-0.22, 0.22):
+                bolt(b, (dx, y + dy, 0), Z, SADDLE_TOP - 0.01, SADDLE_TOP + 0.022, 0.03)
+        eye(b, Vector((0, y, SADDLE_TOP)), Y, Z, X, EYE_R, EYE_ZC - SADDLE_TOP, EYE_R, EYE_HOLE, EYE_T, 'eye')
+        # sway-brace pads either side
+        for dx in (-0.48, 0.48):
+            for dy in (-0.42, 0.42):
+                plate(b, Vector((dx, y + dy, 0)), Z, X, 0.09, 0.12, 0.02, A + 0.02, A + 0.065, 0.012, 'lug', 'pad')
+
+
+def handling(b):
+    """Lifting eyes on the upper chamfers, jack pads underneath."""
+    for sx in (1, -1):
+        Nn = Vector((sx, 0, 1)).normalized()
+        T = Nn.cross(Y)
+        mid = Vector((sx * (A - C / 2), 0, A - C / 2))
+        for y in (-1.75, 1.75):
+            c = mid + Y * y
+            rloft(b, c, Nn, Y, 0.14, 0.09, 0.03, [(0, -0.01, None), (0, 0.025, 'lug'), (-0.012, 0.037, 'lug')], 'lugplate')
+            eye(b, c + Nn * 0.037, Y, Nn, T, 0.07, 0.065, 0.07, 0.032, 0.05, 'eye')
+    for sx in (1, -1):
+        for y in (-2.45, 2.45):
+            c = Vector((sx * 0.42, y, 0))
+            plate(b, c, -Z, X, 0.15, 0.15, 0.04, A + 0.02, A + 0.075, 0.015, 'lug', 'lugplate')
+            lathe(b, c, -Z, X, [(0.085, A + 0.07, None), (0.085, A + 0.09, 'pad'), (0.07, A + 0.1, 'pad')], 12, cap='pad')
+
+
+def nose(b):
+    c = Vector((0, L2, 0))
+    rloft(b, c, Y, Z, 0.34, 0.34, 0.12, [(0, -0.01, None), (0, 0.06, 'nose'), (-0.03, 0.09, 'nose')], 'trim')
+    lathe(b, c, Y, Z, [(0.15, 0.08, None), (0.15, 0.13, 'nose'), (0.12, 0.155, 'nose')], 16, cap='trim')
+    lathe(b, c, Y, Z, [(0.045, 0.15, None), (0.045, 0.20, 'bolt'), (0.02, 0.225, 'bolt')], 12, cap='bolt')
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            bolt(b, (sx * 0.52, L2, sz * 0.52), Y, -0.01, 0.03, 0.04)
+            bolt(b, (sx * 0.52, -L2, sz * 0.52), -Y, -0.01, 0.03, 0.04)
+    for k in range(4):
+        a = math.pi / 4 + k * math.pi / 2
+        bolt(b, (0.24 * math.cos(a), L2 + 0.09, 0.24 * math.sin(a)), Y, -0.01, 0.022, 0.028)
+
+
+def canister(b):
+    c = Vector((0, -L2, 0))
+    r0, r1, r2, ln, fl = CAN
+    lathe(b, c, -Y, Z, [(r0, -0.02, None), (r0, ln - 0.04, 'trim'), (r1, ln, 'trim'), (r2, ln, 'trim'), (r2, fl, 'canin')], 24,
+          cap='canin', rot=math.pi / 24)
+    # the riser eye on the well floor (its tip is the chute's confluence)
+    eye(b, c - Y * fl, Z, -Y, X, 0.05, 0.03, 0.03, 0.014, 0.03, 'eye')
+    # hinge block and latch on the rim
+    for a in (0.5 * math.pi, 1.5 * math.pi):
+        p = c - Y * (ln + 0.005) + (Z * math.sin(a) + X * math.cos(a)) * (r1 + 0.02)
+        box(b, p, (0.14, 0.05, 0.06) if a < math.pi else (0.10, 0.05, 0.06), (X, Y, Z), 'trim')
+    # stencilled ring of bolts round the canister base
+    for k in range(8):
+        a = 2 * math.pi * (k + 0.5) / 8
+        bolt(b, (0.62 * math.cos(a), -L2, 0.62 * math.sin(a)), -Y, -0.01, 0.03, 0.035)
+
+
+def chute_hatch(b):
+    c = Vector((0, -L2, 0))
+    lathe(b, c, -Y, Z, [(HATCH_R, HATCH_H[0], None), (HATCH_R, HATCH_H[1], 'chutehatch'), (HATCH_R - 0.015, HATCH_H[2], 'chutehatch')],
+          24, cap='chutehatch', cap0='chutehatch', rot=math.pi / 24)
+    lathe(b, c, -Y, Z, [(0.11, HATCH_H[2] - 0.01, None), (0.11, HATCH_H[2] + 0.015, 'hub'), (0.09, HATCH_H[2] + 0.025, 'hub')], 12, cap='hub')
+    for k in range(4):
+        a = math.pi / 4 + k * math.pi / 2
+        d = X * math.cos(a) + Z * math.sin(a)
+        box(b, c - Y * (HATCH_H[2] + 0.008) + d * 0.22, (0.22, 0.026, 0.05), (d, Y, d.cross(Y)), 'trim')
+    for k in range(4):
+        a = k * math.pi / 2
+        bolt(b, (0.31 * math.cos(a), -L2 - HATCH_H[2], 0.31 * math.sin(a)), -Y, -0.01, 0.018, 0.022)
+
+
+def door(s, fore):
+    """One door (world coordinates) and its closed centre."""
+    b = B()
+    N = Z * s
+    sy = 1 if fore else -1
+    y0, y1 = DOOR_Y
+    yc = sy * (y0 + y1) / 2
+    c = Vector((0, yc, 0))
+    hv = (y1 - y0) / 2
+    rloft(b, c, N, X, DOOR_HX, hv, 0.0, [(0, DOOR_Z[0], None), (0, DOOR_Z[1] - 0.012, 'door'), (-0.012, DOOR_Z[1], 'door')],
+          'door', 'baydark')
+    # ribs across the door, and a seal bar on the meeting edge
+    for t in (-0.40, -0.10, 0.20):
+        rc = Vector((0, yc + sy * t, 0))
+        rloft(b, rc, N, X, DOOR_HX - 0.05, 0.045, 0.0, [(0, DOOR_Z[1] - 0.005, None), (0, DOOR_Z[2] - 0.01, 'doorrib'),
+                                                      (-0.01, DOOR_Z[2], 'doorrib')], 'doorrib')
+    sc = Vector((0, sy * (y0 + 0.035), 0))
+    rloft(b, sc, N, X, DOOR_HX - 0.03, 0.03, 0.0, [(0, DOOR_Z[1] - 0.005, None), (0, DOOR_Z[2] - 0.008, 'trim'),
+                                                 (-0.008, DOOR_Z[2], 'trim')], 'trim')
+    for x in (-0.5, -0.17, 0.17, 0.5):
+        bolt(b, (x, yc + sy * 0.05, 0), N, DOOR_Z[1] - 0.01, DOOR_Z[1] + 0.015, 0.025)
+    origin = Vector((0, yc, s * (DOOR_Z[0] + DOOR_Z[2]) / 2))
+    return b, origin
+
+
+def cradle():
+    """The static containment ring round the core, its mounts and emitter pads."""
+    b = B()
+    ri, ro, hz = STAT
+    lathe(b, (0, 0, 0), Z, X, [(ro, -hz, None), (ro, hz, 'cradle'), (ri, hz, 'cradle'), (ri, -hz, 'cradle'), (ro, -hz, 'cradle')], 24,
+          rot=math.pi / 24)
+    for k in range(8):
+        a = math.pi / 8 + k * math.pi / 4
+        d = X * math.cos(a) + Y * math.sin(a)
+        box(b, d * (ri - 0.015), (0.08, 0.12, 0.15), (d, Z.cross(d), Z), 'emitter')
+    for sy in (1, -1):
+        box(b, (0, sy * (ro + CY + 0.03) / 2, 0), (0.12, CY + 0.03 - ro + 0.04, 0.09), (X, Y, Z), 'cradle')
+        box(b, (0, sy * (CY - 0.03), 0), (0.30, 0.06, 0.30), (X, Y, Z), 'trim')
+    for sx in (1, -1):
+        box(b, (sx * (ro + CX + 0.03) / 2, 0, 0), (CX + 0.03 - ro + 0.04, 0.12, 0.09), (X, Y, Z), 'cradle')
+    return b
+
+
+def cage():
+    """The spinning gimbal cage: two crossed meridian rings and the pole hubs holding the crystal."""
+    b = B()
+    ri, ro, t = CAGE
+    prof = [(ro, -t, None), (ro, t, 'cage'), (ri, t, 'cage'), (ri, -t, 'cage'), (ro, -t, 'cage')]
+    lathe(b, (0, 0, 0), Y, Z, prof, 24)
+    lathe(b, (0, 0, 0), X, Z, prof, 24, rot=math.pi / 24 * 0)
+    for s in (1, -1):
+        lathe(b, (0, 0, 0), Z * s, X, [(0.11, 0.63, None), (0.11, 0.75, 'hub'), (0.085, 0.775, 'hub')], 8, cap='hub', cap0='hub', rot=math.pi / 8)
+        lathe(b, (0, 0, 0), Z * s, X, [(0.045, CORE_HZ - 0.05, None), (0.045, 0.64, 'hub')], 8, cap0='hub', rot=math.pi / 8)
+    # balance weights on the rings' equator crossings
+    for a in range(4):
+        d = X * math.cos(a * math.pi / 2) + Y * math.sin(a * math.pi / 2)
+        box(b, d * 0.70, (0.07, 0.10, 0.12), (d, Z.cross(d), Z), 'hub')
+    return b
+
+
+def crystal():
+    """A faceted gem: latitude rings, alternately turned half a step (anti-prism facets), pole points."""
+    b = B()
+    n = 10
+    lats = [-62, -30, 0, 30, 62]
+    rings = []
+    for i, la in enumerate(lats):
+        r = CORE_R * math.cos(math.radians(la)); z = CORE_HZ * math.sin(math.radians(la))
+        off = (i % 2) * math.pi / n
+        rings.append([Vector((r * math.cos(2 * math.pi * k / n + off), r * math.sin(2 * math.pi * k / n + off), z)) for k in range(n)])
+    bot, top = Vector((0, 0, -CORE_HZ)), Vector((0, 0, CORE_HZ))
+    for k in range(n):
+        t = [rings[0][k], rings[0][(k + 1) % n], bot]; F(b, t, 'crystal', sum(t, Vector()) / 3)
+        t = [rings[-1][k], rings[-1][(k + 1) % n], top]; F(b, t, 'crystal', sum(t, Vector()) / 3)
+    for i in range(len(rings) - 1):
+        ra, rb = rings[i], rings[i + 1]
+        for k in range(n):
+            if i % 2 == 0:          # rb is turned half a step ahead
+                t1 = [ra[k], ra[(k + 1) % n], rb[k]]; t2 = [rb[k], rb[(k + 1) % n], ra[(k + 1) % n]]
+            else:
+                t1 = [rb[k], rb[(k + 1) % n], ra[(k + 1) % n]] if False else [ra[k], ra[(k + 1) % n], rb[(k + 1) % n]]
+                t2 = [rb[k], rb[(k + 1) % n], ra[k]]
+            for t in (t1, t2): F(b, t, 'crystal', sum(t, Vector()) / 3)
+    return b
+
+# ---------------------------------------------------------------- the drogue chute (in the chute empty's frame)
+
+def canopy_point(phi_deg, th, bulge=True):
+    phi = math.radians(phi_deg); phi0 = math.radians(PHI[0])
+    y_sk = -CHUTE_RISER - CHUTE_LINES
+    r = CANOPY_RM * math.cos(phi)
+    y = y_sk - CANOPY_DM * (math.sin(phi) - math.sin(phi0))
+    if bulge:
+        f = (th * NGORE / (2 * math.pi)) % 1.0
+        r *= 1 + 0.035 * math.sin(math.pi * f) * (0.4 + 0.6 * math.cos(phi))
+    return Vector((r * math.cos(th), y, r * math.sin(th)))
+
+
+def canopy():
+    b = B()
+    phi0 = math.radians(PHI[0])
+    centre = Vector((0, -CHUTE_RISER - CHUTE_LINES + CANOPY_DM * math.sin(phi0), 0))
+    nth = NGORE * GSUB
+    th = [2 * math.pi * j / nth for j in range(nth)]
+    outer = [[canopy_point(p, t) for t in th] for p in PHI]
+    inner = [[q - (q - centre).normalized() * 0.025 for q in row] for row in outer]
+    for i in range(len(PHI) - 1):
+        for j in range(nth):
+            j2 = (j + 1) % nth
+            g = j // GSUB
+            name = 'cblue' if PHI[i] == 15 else ('white' if g % 2 == 0 else 'cgrey')
+            q = [outer[i][j], outer[i][j2], outer[i + 1][j2], outer[i + 1][j]]
+            uvs = [((j % GSUB) / GSUB, 0), ((j % GSUB + 1) / GSUB, 0), ((j % GSUB + 1) / GSUB, 1), ((j % GSUB) / GSUB, 1)]
+            F(b, q, name, sum(q, Vector()) / 4 - centre, uvs)
+            q = [inner[i][j], inner[i][j2], inner[i + 1][j2], inner[i + 1][j]]
+            F(b, q, name, centre - sum(q, Vector()) / 4, uvs)
+    # rims joining the two surfaces at the skirt and round the vent
+    for i, k in ((0, 1), (len(PHI) - 1, len(PHI) - 2)):
+        for j in range(nth):
+            j2 = (j + 1) % nth
+            q = [outer[i][j], outer[i][j2], inner[i][j2], inner[i][j]]
+            F(b, q, 'line', outer[i][j] - outer[k][j])
+    return b
+
+
+def rigging():
+    b = B()
+    q = Vector((0, -CHUTE_RISER, 0))
+    box(b, q / 2, (0.08, CHUTE_RISER, 0.025), (X, Y, Z), 'line')
+    box(b, q, (0.14, 0.14, 0.14), (X, Y, Z), 'trim')
+    for g in range(NGORE):
+        p = canopy_point(PHI[0], 2 * math.pi * g / NGORE, bulge=False)
+        p = p + (p - q).normalized() * 0.03
+        u = (p - q).normalized()
+        s1 = u.cross(Z if abs(u.z) < 0.9 else X).normalized(); s2 = u.cross(s1)
+        box(b, (p + q) / 2, ((p - q).length, 0.035, 0.035), (u, s1, s2), 'line')
+    return b
+
+# ---------------------------------------------------------------- texture
+
+def texture(out):
+    N = TEX
+    alb = np.zeros((N, N, 3), np.float32); gl = np.full((N, N), 0.4, np.float32); hg = np.zeros((N, N), np.float32)
+    em = np.zeros((N, N, 3), np.float32)
+    grain = mulib.value_noise(N, N, 48, SEED); fine = mulib.value_noise(N, N, 160, SEED + 1)
+
+    def paint(area, reg, c, rim, g, glow=None, wear=0.07):
+        x0, y0, x1, y1 = (int(round(v * N)) for v in area)
+        yy, xx = np.mgrid[y0:y1, x0:x1]
+        s = np.clip(((xx + 0.5) / N - reg[0]) / (reg[2] - reg[0]), 0, 1); t = np.clip(((yy + 0.5) / N - reg[1]) / (reg[3] - reg[1]), 0, 1)
+        d = np.minimum(np.minimum(s, 1 - s), np.minimum(t, 1 - t))
+        edge = np.clip(1 - d / wear, 0, 1) ** 1.5
+        w = edge * (0.6 + 0.8 * fine[y0:y1, x0:x1])
+        col = np.array(c, np.float32) * (0.94 + 0.09 * grain[y0:y1, x0:x1, None])
+        col = col * (1 + (rim - 1) * np.clip(w, 0, 1)[..., None])
+        alb[y0:y1, x0:x1] = col; gl[y0:y1, x0:x1] = g * (1 + 0.25 * edge)
+        hg[y0:y1, x0:x1] = (np.clip(d / wear, 0, 1) * 2 if rim != 1 else 0) + grain[y0:y1, x0:x1] * 0.4
+        if glow is not None:
+            em[y0:y1, x0:x1] = np.array(glow) * (0.8 + 0.2 * (1 - edge))[..., None]
+
+    grey = lambda v: (v, v, v * 1.02)
+    spec = {'hull': (0.53, 1.12, 0.45), 'hullch': (0.49, 1.15, 0.45), 'panel': (0.40, 1.2, 0.5), 'panelch': (0.45, 1.18, 0.55),
+            'trim': (0.33, 1.25, 0.5), 'bay': (0.25, 1.15, 0.35), 'baydark': (0.20, 1.1, 0.3), 'door': (0.42, 1.2, 0.5),
+            'doorrib': (0.36, 1.25, 0.55), 'bolt': (0.30, 1.3, 0.6), 'lug': (0.36, 1.3, 0.55), 'lugplate': (0.44, 1.2, 0.5),
+            'hatch': (0.47, 1.15, 0.5), 'vent': (0.17, 1.0, 0.25), 'slat': (0.34, 1.2, 0.5), 'cradle': (0.33, 1.25, 0.55),
+            'cage': (0.38, 1.3, 0.65), 'canin': (0.19, 1.05, 0.3), 'pad': (0.27, 1.15, 0.4), 'hub': (0.30, 1.3, 0.6),
+            'chutehatch': (0.46, 1.18, 0.5), 'eye': (0.37, 1.3, 0.6), 'nose': (0.44, 1.2, 0.5), 'emitter': (0.26, 1.2, 0.5),
+            'spare1': (0.4, 1, 0.4), 'spare2': (0.4, 1, 0.4), 'spare3': (0.4, 1, 0.4)}
+    for name, (v, rim, g) in spec.items():
+        i = SLOTS.index(name); a = slot_rect(i, 0)
+        paint(a, REG[name], grey(v), rim, g)
+    cloth = {'white': (0.90, 0.90, 0.88), 'cgrey': (0.68, 0.69, 0.70), 'cblue': (0.22, 0.42, 0.80), 'line': (0.80, 0.80, 0.78)}
+    for name, c in cloth.items():
+        paint(slot_rect(SLOTS.index(name), 0), REG[name], c, 0.97, 0.12, wear=0.04)
+    paint(slot_rect(SLOTS.index('crystal'), 0), REG['crystal'], (0.55, 0.78, 1.0), 0.75, 0.9, glow=(1.0, 1.0, 1.0), wear=0.12)
+    # the stencil plates: panel paint, then the letters in a lighter grey
+    cap_u = 2.82 - 1.17 - 2 * 0.02; cap_v = 2 * 0.72 - 2 * 0.02
+    for name, text, u0 in (('pa35', 'PA-35', 0.0), ('bobleft', 'BOBLEFT', 0.5)):
+        reg = REG[name]
+        paint((u0, 0.5, u0 + 0.5, 1.0), reg, grey(0.40), 1.2, 0.5, wear=0.025)
+        px_u = (reg[2] - reg[0]) * N / cap_u; px_v = (reg[3] - reg[1]) * N / cap_v
+        cell = 0.24 / 7
+        width = (6 * len(text) - 1) * cell
+        x0 = reg[0] * N + (cap_u / 2 - width / 2) * px_u
+        ymid = reg[1] * N + (cap_v / 2 + 0.22) * px_v
+        lay = np.zeros((N, N, 3), np.float32)
+        mulib.stencil(lay, text, x0, ymid, cell * px_u, cell * px_v, (1, 1, 1))
+        m = lay[..., 0] > 0.5
+        alb[m] = alb[m] * 0.25 + np.array(grey(0.62)) * 0.75 * (0.95 + 0.08 * grain[m][:, None])
+        gl[m] = 0.35
+    main = mulib.save_png('StoneBurner', np.clip(alb, 0, 1), out, alpha=np.clip(gl, 0, 1))
+    nrm = mulib.save_png('StoneBurner_NRM', mulib.normal_map(hg, 0.5), out, data=True)
+    glow = mulib.save_png('StoneBurner_Emissive', np.clip(em, 0, 1), out, shrink_by=4)
+    return main, nrm, glow
+
+# ---------------------------------------------------------------- main
+
+def obj(name, b, mat, parent, origin=None):
+    if origin is not None:
+        for v in b.bm.verts: v.co -= origin
+    me = bpy.data.meshes.new(name)
+    b.bm.to_mesh(me); b.bm.free()
+    me.materials.append(mat)
+    ob = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(ob)
+    ob.parent = parent
+    if origin is not None: ob.location = origin
+    return ob
+
+
+def tris(ob):
+    return sum(len(p.vertices) - 2 for p in ob.data.polygons)
+
+
+def bbox(obs):
+    bpy.context.view_layer.update()
+    lo = Vector((1e9,) * 3); hi = -lo
+    for ob in obs:
+        for v in ob.data.vertices:
+            w = ob.matrix_world @ v.co
+            lo = Vector(map(min, lo, w)); hi = Vector(map(max, hi, w))
+    return lo, hi
+
+
+def main():
+    o = mulib.args(); out = os.path.abspath(o['out']); os.makedirs(out, exist_ok=True)
+    mulib.reset()
+    tex, nrm, glow = texture(out)
+    mat = mulib.ksp_material('StoneBurner', tex, nrm, None, spec=0.35, shininess=0.4)
+    gmat = mulib.ksp_material('StoneBurnerGlow', tex, nrm, glow, spec=0.6, shininess=0.7)
+    for it in gmat.mumatprop.color.properties:
+        if it.name == '_EmissiveColor': it.value = (*(BLUE * 0.4), 1)
+    cmat = mulib.ksp_material('StoneBurnerCanopy', tex, nrm, None, spec=0.1, shininess=0.1)
+
+    model = mulib.root('model')
+    b = B()
+    hull(b)
+    for s in (1, -1): bay(b, s)
+    panels(b); lugs(b); handling(b); nose(b); canister(b)
+    body = obj('body', b, mat, model)
+    crad = obj('cradle', cradle(), mat, model)
+    core = obj('core', cage(), mat, model)
+    cg = mulib.empty('coreGlow', core, (0, 0, 0))
+    cry = obj('crystal', crystal(), gmat, cg)
+    doors = {}
+    for s, sname in ((1, 'Top'), (-1, 'Bottom')):
+        for fore, fname in ((True, 'Fore'), (False, 'Aft')):
+            db, org = door(s, fore)
+            doors[f'door{sname}{fname}'] = obj(f'door{sname}{fname}', db, mat, model, org)
+    hb = B(); chute_hatch(hb)
+    hatch = obj('chuteHatch', hb, mat, model, Vector((0, -L2 - HATCH_H[1], 0)))
+    chute = mulib.empty('chute', model, (0, CONFLUENCE_Y, 0))
+    can = obj('canopy', canopy(), cmat, chute)
+    rig = obj('rigging', rigging(), cmat, chute)
+
+    parts = [body, crad, core, cry, hatch] + list(doors.values())
+    total = sum(tris(x) for x in parts + [can, rig])
+    lo, hi = bbox(parts)
+    print(f'Stone Burner: {total} triangles: ' + ', '.join(f'{x.name} {tris(x)}' for x in parts + [can, rig]))
+    print(f'bomb x {lo.x:.3f}..{hi.x:.3f}, y {lo.y:.3f}..{hi.y:.3f}, z {lo.z:.3f}..{hi.z:.3f}; lug top {LUG_TOP:.3f}; confluence y {CONFLUENCE_Y:.3f}')
+    clo, chi = bbox([can, rig])
+    print(f'chute x {clo.x:.3f}..{chi.x:.3f}, y {clo.y:.3f}..{chi.y:.3f}, z {clo.z:.3f}..{chi.z:.3f}')
+
+    # collider: a convex hull round the box, the lugs, nose boss and canister
+    ce_c = C - CE * (2 - math.sqrt(2))
+    pts = octagon(A - CE, ce_c, -L2) + octagon(A, C, -L2 + CE) + octagon(A, C, L2 - CE) + octagon(A - CE, ce_c, L2)
+    pts += [Vector((x, y, LUG_TOP)) for x in (-0.05, 0.05) for y in (-LUG_Y - 0.1, -LUG_Y + 0.1, LUG_Y - 0.1, LUG_Y + 0.1)]
+    pts += [Vector((x, L2 + 0.15, z)) for x in (-0.15, 0.15) for z in (-0.15, 0.15)]
+    pts += [Vector((0.46 * math.cos(a), -L2 - CAN[3], 0.46 * math.sin(a))) for a in np.linspace(0, 2 * math.pi, 8, endpoint=False)]
+    col = mulib.hull_collider(model, pts)
+    print(f'collider: {len(col.data.polygons)} faces')
+    mulib.export(model, os.path.join(out, 'model.mu'))
+
+    if o['preview']:
+        bsdf = gmat.node_tree.nodes['Principled BSDF']
+        te = gmat.node_tree.nodes.new('ShaderNodeTexImage'); te.image = glow
+        mix = gmat.node_tree.nodes.new('ShaderNodeMix'); mix.data_type = 'RGBA'; mix.blend_type = 'MULTIPLY'
+        mix.inputs['Factor'].default_value = 1
+        mix.inputs['B'].default_value = (*BLUE, 1)
+        gmat.node_tree.links.new(te.outputs['Color'], mix.inputs['A'])
+        gmat.node_tree.links.new(mix.outputs['Result'], bsdf.inputs['Emission Color'])
+        bsdf.inputs['Emission Strength'].default_value = 6
+        closed = {k: v.location.copy() for k, v in doors.items()}
+
+        def state(opened=False, chute_on=False, spin=0.0):
+            def f():
+                for k, d in doors.items():
+                    d.location = closed[k] + Y * ((DOOR_SLIDE if 'Fore' in k else -DOOR_SLIDE) if opened else 0)
+                core.rotation_euler = (0, 0, math.radians(spin))
+                chute.hide_render = not chute_on
+                for ch in chute.children: ch.hide_render = not chute_on
+                hatch.hide_render = chute_on
+            return f
+        f = o['preview']
+        mulib.render_previews(f, [
+            ('stoneburner-closed.png', (9.5, 10.5, 6.0), state()),
+            ('stoneburner-closed-rear.png', (-8.0, -11.0, -4.0), state()),
+            ('stoneburner-side.png', (14.0, 0.4, 0.6), state()),
+            ('stoneburner-side-left.png', (-14.0, -0.4, 0.6), state()),
+            ('stoneburner-open-top.png', (4.2, 4.6, 7.5), state(True, spin=20), (0, 0, 0.3)),
+            ('stoneburner-open-bottom.png', (-4.0, -4.4, -7.2), state(True, spin=20), (0, 0, -0.3)),
+            ('stoneburner-core-closeup.png', (1.3, 1.6, 3.6), state(True, spin=20), (0, 0, 0.2)),
+            ('stoneburner-chute.png', (26.0, 12.0, 11.0), state(chute_on=True), (0, -5.5, 0)),
+            ('stoneburner-chute-front.png', (5.0, 10.0, 4.0), state(chute_on=True), (0, -6.0, 0)),
+            ('stoneburner-tail.png', (2.2, -6.0, 1.5), state(), (0, -3.3, 0)),
+            ('stoneburner-tail-open.png', (1.6, -5.5, 1.2), state(chute_on=True), (0, -3.3, 0)),
+            ('stoneburner-lugs.png', (3.0, 4.5, 3.4), state(), (0, 2.0, 1.2)),
+            ('stoneburner-nose.png', (3.0, 7.5, 1.6), state(), (0, 3.0, 0)),
+        ])
+
+
+main()

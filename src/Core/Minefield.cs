@@ -18,13 +18,13 @@ namespace FarFutureWeaponry.Core
             return Math.Sign(remaining) * Math.Min(vmax, v);
         }
 
-        /// <summary>How far out a mine comes to rest, for a uniform 0..1 draw: spread evenly through the shell's volume
-        /// between <paramref name="min"/> and <paramref name="max"/>.</summary>
+        /// <summary>How far out a mine comes to rest, for a uniform 0..1 draw: anywhere from <paramref name="min"/> to
+        /// <paramref name="max"/>, evenly by distance (evenly through the volume would put most of them near the outside,
+        /// a shell that looks like a sphere).</summary>
         public static double RestDistance(double u, double min, double max)
         {
             u = Math.Max(0, Math.Min(1, u));
-            double a = min * min * min, b = max * max * max;
-            return Math.Pow(a + (b - a) * u, 1.0 / 3.0);
+            return min + (max - min) * u;
         }
 
         /// <summary>Distance flown after <paramref name="t"/> s by a mine thrown to stop at <paramref name="d"/> m in

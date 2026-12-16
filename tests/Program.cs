@@ -342,14 +342,30 @@ static class Program
         Check(Rms(se, 6000, 20000) > Rms(se, 140000, 170000), "seismic sound rings out");
     }
 
+    static void StoneBurnerTests()
+    {
+        Check(Near(StoneBurner.Reach(0, 50000), 0) && Near(StoneBurner.Reach(1.2, 50000), 50000) && Near(StoneBurner.Reach(5, 50000), 50000)
+              && StoneBurner.Reach(0.6, 50000) > 30000, "column reaches 50 km in 1.2 s, fast at first");
+        Check(Near(StoneBurner.Strength(3), 1) && StoneBurner.Strength(9) < 1 && StoneBurner.Strength(9) > 0 && Near(StoneBurner.Strength(11), 0), "column holds, then fades by 11 s");
+        Check(Near(StoneBurner.RadiusAt(0, 250, 1), 250) && Near(StoneBurner.RadiusAt(1, 250, 1), 75) && Near(StoneBurner.RadiusAt(-1, 250, 1), 75), "column tapers to 30% at both ends");
+        Check(Near(StoneBurner.FadeAt(0), 1) && Near(StoneBurner.FadeAt(1), 0) && StoneBurner.FadeAt(0.5) < 0.5, "column fades towards its ends");
+        Check(StoneBurner.Inside(0, 240, 2, 50000, 250) && !StoneBurner.Inside(0, 260, 2, 50000, 250), "250 m radius at the blast");
+        Check(StoneBurner.Inside(-30000, 100, 2, 50000, 250) && StoneBurner.Inside(30000, 100, 2, 50000, 250), "reaches both up and down");
+        Check(!StoneBurner.Inside(40000, 10, 0.1, 50000, 250), "not yet that far up 0.1 s in");
+        Check(!StoneBurner.Inside(51000, 0, 3, 50000, 250) && !StoneBurner.Inside(0, 0, 12, 50000, 250), "nothing beyond 50 km, nothing once faded");
+        Check(StoneBurner.AtAltitude(990, 1000, -30) && !StoneBurner.AtAltitude(990, 1000, 5) && !StoneBurner.AtAltitude(5, 0, -30),
+              "goes off falling through its set height; 0 means on impact only");
+        Check(Near(StoneBurner.ChuteDecel(35, 35, 9.81, 1, 60), 9.81) && Near(StoneBurner.ChuteDecel(300, 35, 9.81, 1, 60), 60) && Near(StoneBurner.ChuteDecel(35, 35, 9.81, 0, 60), 0),
+              "drogue: holds 35 m/s at sea level, opening capped, nothing in vacuum");
+    }
+
     static void MinefieldTests()
     {
         Check(Near(Minefield.ClimbSpeed(10000, 120, 25), 120) && Near(Minefield.ClimbSpeed(50, 120, 25), 50) && Near(Minefield.ClimbSpeed(-50, 120, 25), -50),
               "climb: full speed far off, braking to stop at the top, back down if it overshot");
         Check(Near(Minefield.ClimbSpeed(0, 120, 25), 0), "climb: stopped at the top");
-        Check(Near(Minefield.RestDistance(0, 40, 200), 40) && Near(Minefield.RestDistance(1, 40, 200), 200), "rest distance spans the shell");
-        double half = Minefield.RestDistance(0.5, 40, 200);
-        Check(half > 150 && half < 165, $"rest distance: half the mines beyond ~159 m (even through the volume): {half:0.0}");
+        Check(Near(Minefield.RestDistance(0, 20, 100), 20) && Near(Minefield.RestDistance(1, 20, 100), 100), "rest distance spans 20-100 m");
+        Check(Near(Minefield.RestDistance(0.5, 20, 100), 60), "rest distance: even by distance, so they don't bunch at the outside");
         Check(Near(Minefield.Flown(150, 3, 0), 0) && Near(Minefield.Flown(150, 3, 3), 150) && Near(Minefield.Flown(150, 3, 9), 150) && Minefield.Flown(150, 3, 1.5) > 100,
               "mines fly out fast and brake to a stop at their spot");
         var pts = new System.Collections.Generic.List<double[]> { new double[] { 0, 0, 0 }, new double[] { 10, 0, 0 }, new double[] { 25, 0, 0 }, new double[] { 100, 0, 0 } };
@@ -474,6 +490,7 @@ static class Program
         TrackingTests();
         TrackerDisplayTests();
         MinefieldTests();
+        StoneBurnerTests();
         RustDartSlowTests();
         FieldTests();
         ShatterTests();

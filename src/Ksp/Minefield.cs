@@ -23,9 +23,9 @@ namespace FarFutureWeaponry
         [KSPField(isPersistant = true, guiActive = true, guiActiveEditor = true, guiName = "Hover height", guiUnits = " m"),
          UI_FloatRange(minValue = 100, maxValue = 3000, stepIncrement = 50, scene = UI_Scene.All)]
         public float hoverHeight = 500;
-        [KSPField] public float climbSpeed = 150, climbAccel = 30, brakeAccel = 40, clearSeconds = 0.8f;
+        [KSPField] public float climbSpeed = 150, climbAccel = 30, brakeAccel = 40, clearSeconds = 0.5f;
         [KSPField] public float spinSeconds = 2.5f, spinRate = 540, throwSeconds = 4;
-        [KSPField] public float restMin = 40, restMax = 200, triggerRadius = 5;
+        [KSPField] public float restMin = 20, restMax = 100, triggerRadius = 5;
         [KSPField] public float mineTnt = 3;
         [KSPField] public string mineBlastModel = "FarFutureWeaponry/FX/Hits/neutronHit", mineBlastSound = "FarFutureWeaponry/Sounds/explode1";
         [KSPField] public float beamDamage = 40;      // hitpoints a second, per beam segment, to the first part in its way
@@ -126,8 +126,7 @@ namespace FarFutureWeaponry
                     Vessel source = Bda.MissileSource(missile);
                     sourceName = source != null ? source.vesselName : vessel.vesselName;
                 }
-                if (Time.time - firedAt < clearSeconds) return;     // (clear of the launcher first)
-                SetPhase(Climbing);
+                SetPhase(Climbing);                                 // (the jet lights at once: see Fly)
                 Log.Info($"{part.partInfo.title}: climbing to {launchAlt + hoverHeight:0} m.");
             }
             KeepRanges();
@@ -167,6 +166,15 @@ namespace FarFutureWeaponry
             Vector3 up = (pos - (Vector3)body.position).normalized;
             Vector3 vSrf = vessel.srf_velocity;
             Vector3 want;
+            if (phase == Climbing && Time.time - phaseAt < clearSeconds)
+            {
+                // Just fired: straight off its mount (the nozzle), along its own up, while it turns upright.
+                Vector3 own = part.transform.TransformDirection(upLocal);
+                rb.AddForce(own * climbAccel - (Vector3)FlightGlobals.getGeeForceAtPosition(pos), ForceMode.Acceleration);
+                Upright(rb, up, dt);
+                status = "launching";
+                return;
+            }
             if (phase == Climbing)
             {
                 double remaining = launchAlt + hoverHeight - vessel.altitude;
@@ -189,12 +197,20 @@ namespace FarFutureWeaponry
             acc = Vector3.ClampMagnitude(vert, climbAccel) + Vector3.ClampMagnitude(horiz, brakeAccel);
             acc -= (Vector3)FlightGlobals.getGeeForceAtPosition(pos);
             rb.AddForce(acc, ForceMode.Acceleration);
-            // Upright, whatever the launcher's attitude: the engine down.
+            Upright(rb, up, dt);
+        }
+
+        /// <summary>Upright, whatever the launcher's attitude: the engine down.</summary>
+        void Upright(Rigidbody rb, Vector3 up, float dt)
+        {
             Vector3 cur = part.transform.TransformDirection(upLocal);
             Quaternion q = Quaternion.FromToRotation(cur, up) * rb.rotation;
-            rb.MoveRotation(Quaternion.RotateTowards(rb.rotation, q, 120 * dt));
+            rb.MoveRotation(Quaternion.RotateTowards(rb.rotation, q, 240 * dt));
             rb.angularVelocity = Vector3.zero;
         }
+
+        /// <summary>Still turning (the core winds down for a few seconds once the mines are out).</summary>
+        internal bool IsSpinning => phase != Armed || rate > 0.01f;
 
         void KeepRanges()
         {
@@ -287,6 +303,7 @@ namespace FarFutureWeaponry
         public Vector3 World;                // where it is this frame
         public Transform Halo;
         public LineRenderer Beam;
+        public bool Cloaked;
         public int[] Chain;
     }
 
@@ -408,14 +425,15 @@ namespace FarFutureWeaponry
                 if (i >= alive.Count || !alive[i]) Kill(m, false);
             }
             owner.part.ResetModelRenderersCache();
-            Arm();
+            Arm(false);
         }
 
-        public void Arm()
+        /// <summary>The mines are in place. (animate: the Cloaker's ripple plays; not when it's reloaded already cloaked.)</summary>
+        public void Arm(bool animate = true)
         {
             armed = true;
             foreach (Mine m in mines) if (m.State == MineState.Flying) m.State = MineState.Resting;
-            if (Cloak) SetCloak(true);
+            if (Cloak) SetCloak(true, animate);
             if (Mirror) Rechain();
         }
 
@@ -612,6 +630,7 @@ namespace FarFutureWeaponry
 
         void Beams()
         {
+            if (owner == null || owner.IsSpinning) return;        // (the lasers come on once the core has stopped)
             bool tick = Time.time >= nextBeamTick;
             if (tick) nextBeamTick = Time.time + 0.1f;
             foreach (Mine m in mines)
@@ -652,11 +671,13 @@ namespace FarFutureWeaponry
 
         public void Tick()
         {
-            if (Mirror && !Orphaned) Probe();
+            if (Cloak && Cloaked && !Orphaned) CloakStep();
+            if (Mirror && !Orphaned) Reflections();
             if (Mirror && armed && !Orphaned)
             {
                 float w = beamWidth * (0.85f + 0.15f * Mathf.Sin(Time.time * 40));
-                foreach (Mine m in mines) if (m.Beam != null) { m.Beam.widthMultiplier = w; m.Beam.enabled = m.State == MineState.Resting; }
+                bool on = owner != null && !owner.IsSpinning;
+                foreach (Mine m in mines) if (m.Beam != null) { m.Beam.widthMultiplier = w; m.Beam.enabled = on && m.State == MineState.Resting; }
             }
             Camera cam = Visuals.Camera;
             if (cam == null) return;
@@ -686,49 +707,106 @@ namespace FarFutureWeaponry
             m.Halo = go.transform;
         }
 
+        int mirrorFaces;
+
         void MakeMirror(Mine m)
         {
-            if (mirrorMat == null) mirrorMat = Mines.MirrorMaterial();
+            if (mirrorMat == null)
+            {
+                mirrorMat = new Material(Mines.MirrorMaterial()) { name = "FFW mirror" };
+                if (mirrorMat.HasProperty(CubeId)) mirrorMat.SetTexture(CubeId, Cube());
+            }
             for (int k = 0; k < m.R.Length; k++)
             {
                 Material[] ms = m.R[k].sharedMaterials;
                 bool changed = false;
                 for (int j = 0; j < ms.Length; j++)
-                    if (ms[j] != null && ms[j].name.StartsWith(faceMaterial)) { ms[j] = mirrorMat; changed = true; }
+                    if (ms[j] != null && ms[j].name.StartsWith(faceMaterial)) { ms[j] = mirrorMat; changed = true; mirrorFaces++; }
                 if (changed) m.R[k].sharedMaterials = ms;
                 m.R[k].reflectionProbeUsage = ReflectionProbeUsage.BlendProbes;
+                if (probe != null) m.R[k].probeAnchor = probe.transform;
             }
+            if (m == mines[mines.Count - 1])
+                Log.Info($"{weapon}: {mirrorFaces} mirror faces ({mirrorMat.shader.name}){(mirrorFaces == 0 ? $": no '{faceMaterial}' material found on the mines" : "")}.");
         }
 
-        /// <summary>The mirrors' own reflection probe at the core: it sees craft and the other mines, which KSP's doesn't.</summary>
-        void Probe()
+        // ---- The mirrors' reflections ----
+        // FFW renders its own cubemap from the core: a hidden camera, one face a frame, seeing craft, the ground, the water
+        // and the other mines. FFW's mirror shader reads it directly; TexturesUnlimited's (without the FFW shader bundle)
+        // gets it through a reflection probe whose texture it is. KSP's own probe sees only scenery, and is often off.
+
+        static readonly int CubeId = Shader.PropertyToID("_Cube");
+        RenderTexture cube;
+        Camera cubeCam;
+        int cubeFace;
+
+        RenderTexture Cube()
+        {
+            if (cube != null) return cube;
+            cube = new RenderTexture(256, 256, 16, RenderTextureFormat.ARGB32)
+            {
+                dimension = TextureDimension.Cube, useMipMap = true, autoGenerateMips = true, name = "FFW mirrorball reflections"
+            };
+            cube.Create();
+            return cube;
+        }
+
+        void Reflections()
         {
             if (owner == null || owner.part == null) return;
-            if (probe == null)
+            if (cubeCam == null)
             {
-                var go = new GameObject("FFW mirrorball probe");
-                go.transform.SetParent(owner.part.transform, false);
-                probe = go.AddComponent<ReflectionProbe>();
-                probe.mode = ReflectionProbeMode.Realtime;
-                probe.refreshMode = ReflectionProbeRefreshMode.ViaScripting;
-                probe.timeSlicingMode = ReflectionProbeTimeSlicingMode.IndividualFaces;
-                probe.resolution = 128;
-                probe.size = Vector3.one * (restMax * 2 + 100);
-                probe.importance = 2;
-                probe.nearClipPlane = 0.8f;
-                probe.farClipPlane = 50000;
-                probe.cullingMask = (1 << 0) | (1 << 4) | (1 << 15) | (1 << 17);
-                probe.clearFlags = ReflectionProbeClearFlags.SolidColor;
-                probe.hdr = false;
+                var go = new GameObject("FFW mirrorball camera");
+                cubeCam = go.AddComponent<Camera>();
+                cubeCam.enabled = false;
+                cubeCam.renderingPath = RenderingPath.Forward;
+                cubeCam.nearClipPlane = 0.8f;                  // (outside the core itself)
+                cubeCam.farClipPlane = 60000;
+                cubeCam.cullingMask = (1 << 0) | (1 << 4) | (1 << 15) | (1 << 17);
+                cubeCam.clearFlags = CameraClearFlags.SolidColor;
+                cubeCam.allowHDR = false; cubeCam.allowMSAA = false;
+                if (!mirrorMat.HasProperty(CubeId))
+                {
+                    // (TexturesUnlimited: through a reflection probe showing this cubemap)
+                    var pg = new GameObject("FFW mirrorball probe");
+                    pg.transform.SetParent(owner.part.transform, false);
+                    probe = pg.AddComponent<ReflectionProbe>();
+                    probe.mode = ReflectionProbeMode.Custom;
+                    probe.customBakedTexture = Cube();
+                    probe.size = Vector3.one * (restMax * 2 + 100);
+                    probe.importance = 2;
+                    foreach (Mine m in mines) if (m.R != null) foreach (Renderer r in m.R) if (r != null) r.probeAnchor = probe.transform;
+                }
             }
-            if (Time.time < nextProbe) return;
-            nextProbe = Time.time + 0.5f;
-            ReflectionProbe stock = FlightCamera.fetch != null && FlightCamera.fetch.reflectionProbe != null ? FlightCamera.fetch.reflectionProbe.probeComponent : null;
-            probe.backgroundColor = stock != null ? stock.backgroundColor : (Color)new Color(0.45f, 0.6f, 0.8f);
-            probe.RenderProbe();
+            cubeCam.transform.position = Core;
+            cubeCam.backgroundColor = Sky(Core);
+            try { cubeCam.RenderToCubemap(Cube(), 1 << cubeFace); }
+            catch (Exception e) { Log.Warn("Mirrorball reflections failed: " + e.Message); UnityEngine.Object.Destroy(cubeCam.gameObject); cubeCam = null; return; }
+            cubeFace = (cubeFace + 1) % 6;
         }
 
-        void SetCloak(bool on)
+        /// <summary>A plain sky colour behind the reflections: blue by day low in an atmosphere, darker with height and at night.</summary>
+        Color Sky(Vector3 at)
+        {
+            ReflectionProbe stock = FlightCamera.fetch != null && FlightCamera.fetch.reflectionProbe != null ? FlightCamera.fetch.reflectionProbe.probeComponent : null;
+            if (stock != null && stock.enabled && stock.backgroundColor.maxColorComponent > 0.01f) return stock.backgroundColor;
+            if (body == null || !body.atmosphere) return Color.black;
+            body.GetLatLonAlt(at, out _, out _, out double alt);
+            double p = body.GetPressure(alt) / body.atmospherePressureSeaLevel;
+            CelestialBody sun = Planetarium.fetch != null ? Planetarium.fetch.Sun : null;
+            float day = 1;
+            if (sun != null) day = Mathf.Clamp01(Vector3.Dot((at - (Vector3)body.position).normalized, ((Vector3)(sun.position - body.position)).normalized) * 3 + 0.4f);
+            return Color.Lerp(Color.black, new Color(0.42f, 0.6f, 0.85f), (float)Math.Sqrt(Math.Max(0, Math.Min(1, p))) * day);
+        }
+
+        // The Cloaker vanishes as the cloaking device does: a band of light ripples out from the core, across the core in
+        // 0.8 s and then out through the mines; each thing it passes drops to a faint outline (CloakOverlay's sweep).
+        const float CoreRipple = 0.8f, FieldRipple = 2.4f;
+        static readonly int WaveId = Shader.PropertyToID("_Wave"), StateId = Shader.PropertyToID("_CloakState");
+        float cloakAt = -1, cloakFar;
+        List<Renderer> corePending;
+
+        void SetCloak(bool on, bool animate = true)
         {
             if (on == Cloaked) return;
             Cloaked = on;
@@ -739,18 +817,57 @@ namespace FarFutureWeaponry
                 {
                     cloakMat = new Material(FfwShaders.Cloak);
                     cloakMat.SetColor("_Color", new Color(0.45f, 0.7f, 1, 1));
-                    cloakMat.SetVector("_CloakState", new Vector4(1, 0.25f, 0, 0));
-                    cloakMat.SetVector("_Wave", new Vector4(0, 0, 0, -1));
+                    cloakMat.SetVector(StateId, new Vector4(1, 0.25f, 0, 0));
+                    cloakMat.SetVector(WaveId, new Vector4(0, 0, 0, -1));
                 }
                 coreHidden = new List<(Renderer, Material[])>();
+                corePending = new List<Renderer>();
                 if (owner != null && owner.part != null)
-                    foreach (Renderer r in owner.part.FindModelComponents<Renderer>()) if (r != null && !r.name.StartsWith("FFW ")) Hide(r);
-                foreach (Mine m in mines) if (m.R != null) foreach (Renderer r in m.R) if (r != null) Hide(r);
+                    foreach (Renderer r in owner.part.FindModelComponents<Renderer>()) if (r != null && !r.name.StartsWith("FFW ")) corePending.Add(r);
+                Vector3 c = Core;
+                cloakFar = 2;
+                foreach (Mine m in mines) if (m.State == MineState.Resting) cloakFar = Mathf.Max(cloakFar, (m.World - c).magnitude + 2);
+                cloakAt = animate ? Time.time : -1000;
+                CloakStep();
             }
             else if (coreHidden != null)
             {
                 foreach (var (r, ms) in coreHidden) if (r != null) { r.sharedMaterials = ms; r.enabled = true; }
-                coreHidden = null;
+                coreHidden = null; corePending = null;
+                foreach (Mine m in mines) m.Cloaked = false;
+                cloakAt = -1;
+            }
+        }
+
+        float Wave(float t) => t < CoreRipple ? 1.5f * t / CoreRipple : 1.5f + (cloakFar - 1.5f) * Mathf.Clamp01((t - CoreRipple) / FieldRipple);
+
+        /// <summary>The ripple's progress: everything it has reached is hidden behind the outline.</summary>
+        void CloakStep()
+        {
+            if (!Cloaked || coreHidden == null) return;
+            float t = Time.time - cloakAt;
+            bool rippling = t < CoreRipple + FieldRipple;
+            float wave = rippling ? Wave(t) : float.MaxValue;
+            Vector3 c = Core;
+            if (corePending != null)
+                for (int i = corePending.Count - 1; i >= 0; i--)
+                {
+                    Renderer r = corePending[i];
+                    if (r == null) { corePending.RemoveAt(i); continue; }
+                    if ((r.bounds.center - c).magnitude <= wave) { Hide(r); corePending.RemoveAt(i); }
+                }
+            foreach (Mine m in mines)
+            {
+                if (m.Cloaked || m.R == null || (m.State != MineState.Resting && m.State != MineState.Flying)) continue;
+                if ((m.World - c).magnitude > wave) continue;
+                foreach (Renderer r in m.R) if (r != null) Hide(r);
+                m.Cloaked = true;
+                if (rippling) Visuals.Sparkle(m.World, 5, new Color(0.45f, 0.7f, 1, 1), 0.12f, 2);
+            }
+            if (cloakMat != null)
+            {
+                cloakMat.SetVector(WaveId, rippling ? new Vector4(c.x, c.y, c.z, wave) : new Vector4(0, 0, 0, -1));
+                cloakMat.SetVector(StateId, rippling ? new Vector4(1, 0.6f, 1, 0) : new Vector4(1, 0.25f, 0, 0));
             }
         }
 
@@ -774,6 +891,9 @@ namespace FarFutureWeaponry
             }
             mines.Clear();
             if (probe != null) UnityEngine.Object.Destroy(probe.gameObject);
+            if (cubeCam != null) UnityEngine.Object.Destroy(cubeCam.gameObject);
+            if (cube != null) { cube.Release(); UnityEngine.Object.Destroy(cube); }
+            if (mirrorMat != null) UnityEngine.Object.Destroy(mirrorMat);
             if (cloakMat != null) UnityEngine.Object.Destroy(cloakMat);
             if (beamMat != null) UnityEngine.Object.Destroy(beamMat);
         }
@@ -818,11 +938,18 @@ namespace FarFutureWeaponry
             return halo;
         }
 
-        /// <summary>The Mirrorball's mirror faces: TexturesUnlimited's metallic shader when it's installed (true reflections
-        /// from the probes), polished steel otherwise.</summary>
+        /// <summary>The Mirrorball's mirror faces: FFW's own mirror shader (in the shader bundle); without it,
+        /// TexturesUnlimited's metallic shader when that's installed; polished steel otherwise.</summary>
         internal static Material MirrorMaterial()
         {
             if (mirror != null) return mirror;
+            FfwShaders.Load();
+            if (FfwShaders.Mirror != null)
+            {
+                mirror = new Material(FfwShaders.Mirror) { name = "FFW mirror (FFW)" };
+                Log.Info("Mirrorball: FFW mirror shader, reflecting its own cubemap.");
+                return mirror;
+            }
             Shader tu = null;
             foreach (var la in AssemblyLoader.loadedAssemblies)
                 if (la.name == "TexturesUnlimited")

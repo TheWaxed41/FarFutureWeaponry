@@ -1,4 +1,4 @@
-# Far Future Weaponry 1.5.0
+# Far Future Weaponry 1.5.1
 
 Experimental weapons for Kerbal Space Program 1.12, built on BDArmory. Works with **BDArmory Lite** and **BDArmory**.
 
@@ -16,8 +16,7 @@ BDArmory Extended's cloaking device model.
 - Physics Range Extender
 - ModuleManager
 
-Optional: Far Future Technologies (its antimatter tanks feed the Antimatter-ial Rifle); TexturesUnlimited (true mirrors
-on the MD-83-L Mirrorball).
+Optional: Far Future Technologies (its antimatter tanks feed the Antimatter-ial Rifle).
 
 ## Parts
 
@@ -92,17 +91,18 @@ Drop them like any BDArmory bomb.
 
 ### Minefields (Bobleft)
 
-Fire them like a bomb, through the weapon manager. Each climbs straight up on a small blue jet, whatever the launching
-craft's attitude, to its hover height (set in the part's window before launch: 100-3000 m above the launch point). There
-it holds, spins up and throws out the 100 mines that make up its skin; they brake to a stop 40-200 m out and hold their
+They mount by their engine nozzle. Fire one like a bomb, through the weapon manager: its blue jet lights at once,
+pushes it off its mount and turns it upright, and it climbs straight up, whatever the launching craft's attitude, to
+its hover height (set in the part's window before launch: 100-3000 m above the launch point). There it holds, spins up
+and throws out the 100 mines that make up its skin; they brake to a stop anywhere from 20 to 100 m out and hold their
 place. Every mine is destroyed by gunfire or by an explosion near it, and if the core is destroyed the mines fall. They
 hit every craft, yours included.
 
 | Minefield | What it does |
 |---|---|
 | **MD-81 Aerial Minefield** | A mine goes off (3 kg) when any craft comes within 5 m of it. Each mine carries a faint shimmer, and the core glows dim blue while it hovers. Penetration level 4. |
-| **MD-82-C Cloaker** | The same, but once its mines are out the core and every mine turn invisible, leaving faint outlines. Optical tracking can't see the core. Penetration level 3. |
-| **MD-83-L Mirrorball** | The mines turn their mirrored faces to the core, which fires a thin blue laser from each mine's empty socket. Each beam bounces from its mine to the nearest one and on to a third, doing 40 hitpoints a second to the first part in its way. The mines don't explode. With TexturesUnlimited installed the mines are true mirrors, reflecting craft and the other mines; without it they're polished steel. Penetration level 3. |
+| **MD-82-C Cloaker** | The same, but once its mines are out it cloaks like the Cloaking Device: a ripple of light crosses the core and sweeps out through the minefield, and everything it passes turns invisible, leaving faint outlines. Optical tracking can't see the core. Penetration level 3. |
+| **MD-83-L Mirrorball** | The mines turn their mirrored faces to the core. Once the core has stopped spinning, it fires a thin blue laser from each mine's empty socket. Each beam bounces from its mine to the nearest one and on to a third, doing 40 hitpoints a second to the first part in its way. The mines don't explode. The mines are true mirrors, reflecting craft, the ground and the other mines (FFW renders the reflections itself; TexturesUnlimited isn't needed). Penetration level 3. |
 
 ### Countermeasures
 

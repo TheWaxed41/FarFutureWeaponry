@@ -186,7 +186,7 @@ namespace FarFutureWeaponry
             button = null;
         }
 
-        static AudioClip Beep()
+        internal static AudioClip Beep()
         {
             if (beep != null) return beep;
             const int rate = 44100;

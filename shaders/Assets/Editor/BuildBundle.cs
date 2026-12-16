@@ -23,6 +23,7 @@ public static class BuildBundle
         "Assets/Shaders/FleshSlime.shader",
         "Assets/Shaders/KrakenGlitch.shader",
         "Assets/Shaders/TargetHighlight.shader",
+        "Assets/Shaders/Mirror.shader",
     };
 
     public static void Build()

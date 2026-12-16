@@ -21,7 +21,7 @@ namespace FarFutureWeaponry
         public static FieldManager Instance { get; private set; }
         public static bool SceneChanging { get; private set; }
 
-        const int Rate = 44100;
+        internal const int Rate = 44100;
         const float FallbackLightRange = 250;
 
         // ---- Sounds, made once per bomb type when it loads ----
@@ -30,7 +30,7 @@ namespace FarFutureWeaponry
 
         static string Key(string what, double seconds) => what + ":" + seconds.ToString("0.00");
 
-        static AudioClip Clip(string key, System.Func<float[]> make)
+        internal static AudioClip Clip(string key, System.Func<float[]> make)
         {
             if (clips.TryGetValue(key, out AudioClip c) && c != null) return c;
             float[] samples = make();
@@ -438,7 +438,7 @@ namespace FarFutureWeaponry
             return any ? Mathf.Max(box.size.x, Mathf.Max(box.size.y, box.size.z)) : 0;
         }
 
-        static float ClosestPart(Vessel v, Vector3 at)
+        internal static float ClosestPart(Vessel v, Vector3 at)
         {
             float best = float.MaxValue;
             foreach (Part p in v.parts) if (p != null) best = Mathf.Min(best, Vector3.Distance(p.transform.position, at));
@@ -446,7 +446,7 @@ namespace FarFutureWeaponry
         }
 
         /// <summary>Kills every Kerbal aboard, except in parts whose armour is above the weapon's penetration level (0: all).</summary>
-        static int KillCrew(Vessel v, int penLevel = 0)
+        internal static int KillCrew(Vessel v, int penLevel = 0)
         {
             int killed = 0;
             if (v.isEVA)

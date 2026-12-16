@@ -2,20 +2,20 @@
 Mirrorball): a 1.25 m faceted ball of dark steel whose 100 faces are mines. Each mine is a chamfered slab cut to its
 face's outline, standing ~2.5 cm proud of the core, with a gemstone pavilion behind it that sits in a matching pit in
 the core; when the mines leave, each face is left with a hole of the mine's shape. A small electric-blue jet engine
-sits under the ball (it doesn't spin), and a hardpoint lug stands on one face at the equator.
+sits under the ball (it doesn't spin); the part attaches by the flat mounting ring round its nozzle's exit.
 
 Run with tools/model.py AerialMinefield. Writes model.mu, AerialMinefield.png (+_NRM, _Emissive).
 
-The faceted body: 102 points spread evenly on a sphere (Fibonacci points, then Lloyd-relaxed), two of them fixed:
-straight down (the engine's face) and -Y at the equator (the lug's face). The body is the intersection of the
+The faceted body: 101 points spread evenly on a sphere (Fibonacci points, then Lloyd-relaxed), one of them fixed
+straight down (the engine's face). The body is the intersection of the
 half-spaces n_i . x <= R_IN, i.e. the dual of the points' convex hull: one flat face per point (pentagons, hexagons,
 heptagons). The other 100 faces carry the mines.
 
-Axes (Blender): the ball's centre is the origin; up is +Z; the engine is under it (-Z) and fires down; the lug is on
-the -Y side at the equator, its mounting face flat at y = -LUG_FACE, facing -Y.
+Axes (Blender): the ball's centre is the origin; up is +Z; the engine is under it (-Z) and fires down. The mounting
+ring's flat underside, round the nozzle's exit at z = JET_Z, is the lowest point of the model (the attach plane).
 Hierarchy (children of the model root):
 - "spinner" (empty, identity, at the centre): spun about its +Z by the runtime code. Children:
-    "core" (the faceted body with its 100 pits), "lug" (the hardpoint lug), "mine00".."mine99".
+    "core" (the faceted body with its 100 pits), "mine00".."mine99".
   Each mine's origin is the centre of its outer face, its local +Z straight out along the face normal; material
   "AerialMinefield" (chamfers, sides, underside and the gemstone back). Its outer face is a child object "faceNN"
   (identity transform) with its own material "MineFace", for the Mirrorball to swap (io_object_mu writes one submesh
@@ -47,21 +47,22 @@ EPS = 0.003             # the pavilion's rim, this far inside the pit's rim
 PAV = (-0.030, 0.58, -0.072)    # the pavilion: its girdle-to-point break (z, scale of the rim there), its point's z
 PIT = (-0.034, 0.62, -0.081)    # the pit: the same, a few mm clear all round
 N_MINES = 100
-LUG_FACE = R_IN + 0.06  # the lug's mounting face (y = -LUG_FACE)
 SEG = 16                # the engine's sections
 # The engine, top down: bearing plate, glowing ring, housing, bell.
 PLATE_Z, PLATE_R = (-0.5875, -0.600), 0.095
 RING_Z, RING_R = (-0.598, -0.614), 0.086
 HOUS = [(-0.612, 0.100), (-0.655, 0.100), (-0.668, 0.084)]
-BELL_OUT = [(-0.666, 0.052), (-0.700, 0.064), (-0.735, 0.078)]
-BELL_IN = [(-0.735, 0.070), (-0.712, 0.056), (-0.697, 0.046)]
+JET_Z = -0.740          # the nozzle's exit and the mounting ring's flat underside (the attach plane)
+# The bell and its mounting ring, as one profile [(z, r, region of the segment that starts there)]: down the outside,
+# out over the ring's top, down its edge, in across its flat underside, then up the inside to the throat ring.
+BELL = [(-0.666, 0.052, 'bell'), (-0.700, 0.064, 'bell'), (-0.726, 0.074, 'housingdark'), (-0.726, 0.092, 'housing'),
+        (JET_Z, 0.092, 'mount'), (JET_Z, 0.068, 'bellin'), (-0.712, 0.056, 'bellin'), (-0.697, 0.046, None)]
 THROAT = (-0.683, 0.032)
-JET_Z = -0.735
 BLUE = np.array([70, 150, 255]) / 255
 SEED = 81
 
 SW = {'table': 0, 'chamfer': 1, 'side': 2, 'under': 3, 'pav': 4, 'ledge': 5, 'pit': 6, 'housing': 7,
-      'housingdark': 8, 'bell': 9, 'bellin': 10, 'emit': 11, 'lug': 12, 'lugplate': 13, 'plain': 14}
+      'housingdark': 8, 'bell': 9, 'bellin': 10, 'emit': 11, 'mount': 12, 'plain': 13}
 
 
 def slot_rect(i, pad=0.07):
@@ -136,10 +137,10 @@ def frame(n):
 
 
 def points():
-    """102 points, evenly spread: indices 0 (down, the engine) and 1 (-Y, the lug) fixed, then the 100 mines."""
+    """101 points, evenly spread: index 0 (down, the engine's face) fixed, then the 100 mines."""
     n = 100
     g = math.pi * (3 - math.sqrt(5))
-    P = [np.array((0, 0, -1.0)), np.array((0, -1.0, 0))]
+    P = [np.array((0, 0, -1.0))]
     for i in range(n):
         z = 1 - 2 * (i + 0.5) / n
         r = math.sqrt(1 - z * z)
@@ -147,7 +148,7 @@ def points():
     P = np.array(P)
     for _ in range(80):                                   # Lloyd: each point to its face's centroid
         polys = faces_of(P)
-        for i in range(2, len(P)):
+        for i in range(1, len(P)):
             poly = polys[i]
             c0 = poly[0]; acc = np.zeros(3); area = 0
             for k in range(1, len(poly) - 1):
@@ -338,51 +339,31 @@ def clearance(f, pav, pitg):
 def plain_face(b, f, pol3, name):
     F(b, [Vector(p) for p in pol3], name, Vector(f[3]))
 
-# ---------------------------------------------------------------- the lug and the engine
-
-def lug(f, pol):
-    """A faceted pedestal on the lug face and a chamfered plate on it, long along Z; its outer face is the mount."""
-    b = B()
-    foot, u, v, n = f
-    W = lambda p2, z: Vector(to3(f, p2, z))
-    nv = Vector(n)
-    base = offset(pol, 0.016); topp = offset(pol, 0.034)
-    lo = [W(p, -0.004) for p in base]; hi = [W(p, 0.028) for p in topp]
-    band(b, lo, hi, 'lug', W((0, 0), 0.01))
-    F(b, hi, 'lug', nv); F(b, lo, 'lug', -nv)
-    # the plate: 7 cm across (x = u), 16 cm along Z (y = v), chamfered all round its outer edge
-    def rect(a, c, ch):
-        return [np.array(p) for p in ((-a + ch, -c), (a - ch, -c), (a, -c + ch), (a, c - ch), (a - ch, c), (-a + ch, c), (-a, c - ch), (-a, -c + ch))]
-    z0, z1, zc = 0.024, LUG_FACE - R_IN, 0.008
-    r0 = [W(p, z0) for p in rect(0.035, 0.08, 0.01)]
-    r1 = [W(p, z1 - zc) for p in rect(0.035, 0.08, 0.01)]
-    r2 = [W(p, z1) for p in offset(rect(0.035, 0.08, 0.01), zc)]
-    band(b, r0, r1, 'lugplate', W((0, 0), z0))
-    band(b, r1, r2, 'lug', W((0, 0), z1 - zc))
-    F(b, r2, 'lugplate', nv); F(b, r0, 'lugplate', -nv)
-    return b
-
+# ---------------------------------------------------------------- the engine
 
 def engine():
     b = B()
     prism(b, [ring(PLATE_R, PLATE_Z[0]), ring(PLATE_R, PLATE_Z[1])], 'housingdark')
     prism(b, [ring(r, z) for z, r in HOUS], 'housing', 'housingdark')
-    # The bell: outside down to the lip, the lip, the inside back up to the throat ring (where the glow takes over).
-    outs = [ring(r, z) for z, r in BELL_OUT]
-    ins = [ring(r, z) for z, r in BELL_IN]
-    F(b, outs[0], 'bell', (0, 0, 1))                       # (inside the housing)
-    for a, c in zip(outs, outs[1:]):
-        band(b, a, c, 'bell', (0, 0, (a[0].z + c[0].z) / 2))
-    band(b, outs[-1], ins[0], 'bell', (0, 0, JET_Z + 0.02), inward=False)
-    for a, c in zip(ins, ins[1:]):
-        band(b, a, c, 'bellin', (0, 0, (a[0].z + c[0].z) / 2), inward=True)
+    # The bell and mounting ring (see BELL); the glow's throat ring carries on from its last ring.
+    rings = [ring(r, z) for z, r, _ in BELL]
+    F(b, rings[0], 'bell', (0, 0, 1))                      # (inside the housing)
+    for k in range(len(BELL) - 1):
+        (z0, r0, name), (z1, r1, _) = BELL[k], BELL[k + 1]
+        nr, nz = -(z1 - z0), (r1 - r0)                     # (the profile runs with the solid on its left)
+        for i in range(SEG):
+            j = (i + 1) % SEG
+            q = [rings[k][i], rings[k][j], rings[k + 1][j], rings[k + 1][i]]
+            m = sum(q, Vector()) / 4
+            radial = Vector((m.x, m.y, 0)).normalized()
+            F(b, q, name, radial * nr + Vector((0, 0, nz)))
     return b
 
 
 def engine_glow():
     b = B()
     prism(b, [ring(RING_R, RING_Z[0]), ring(RING_R, RING_Z[1])], 'emit')
-    last = ring(BELL_IN[-1][1], BELL_IN[-1][0]); th = ring(THROAT[1], THROAT[0])
+    last = ring(BELL[-1][1], BELL[-1][0]); th = ring(THROAT[1], THROAT[0])
     band(b, last, th, 'emit', (0, 0, (last[0].z + th[0].z) / 2), inward=True)
     F(b, th, 'emit', (0, 0, -1))
     return b
@@ -415,7 +396,7 @@ def texture(out):
     spec = {'table': (0.33, 1.0, 0.55), 'chamfer': (0.47, 1.12, 0.7), 'side': (0.35, 1.15, 0.5),
             'under': (0.22, 1.0, 0.35), 'pav': (0.31, 1.0, 0.6), 'ledge': (0.26, 1.0, 0.35), 'pit': (0.12, 1.0, 0.25),
             'housing': (0.39, 1.3, 0.5), 'housingdark': (0.27, 1.35, 0.45), 'bell': (0.31, 1.25, 0.55),
-            'bellin': (0.10, 1.0, 0.3), 'emit': (0.4, 1.0, 0.9), 'lug': (0.37, 1.3, 0.5), 'lugplate': (0.29, 1.35, 0.45),
+            'bellin': (0.10, 1.0, 0.3), 'emit': (0.4, 1.0, 0.9), 'mount': (0.29, 1.35, 0.45),
             'plain': (0.28, 1.0, 0.4)}
     for name, (c, rim, g) in spec.items():
         col = (0.38, 0.62, 1.0) if name == 'emit' else tuple(steel * c)
@@ -466,9 +447,8 @@ def main():
     spinner = mulib.empty('spinner', model, (0, 0, 0))
     core = B()
     plain_face(core, frames[0], polys[0], 'plain')
-    plain_face(core, frames[1], polys[1], 'plain')
     mines, faces, worst = [], [], 1.0
-    order = sorted(range(2, len(P)), key=lambda i: (-P[i][2], math.atan2(P[i][1], P[i][0])))  # top down
+    order = sorted(range(1, len(P)), key=lambda i: (-P[i][2], math.atan2(P[i][1], P[i][0])))  # top down
     for k, i in enumerate(order):
         pitg = pit(core, frames[i], pols2[i], polys[i])
         mb, fb, origin, rot, pav = mine(frames[i], pols2[i])
@@ -482,7 +462,6 @@ def main():
         ob.location = Vector(origin)
         mines.append(ob)
     cob = obj('core', core, (mat,), spinner)
-    lob = obj('lug', lug(frames[1], pols2[1]), (mat,), spinner)
     eob = obj('engine', engine(), (mat,), model)
     gg = mulib.empty('glow', model, (0, 0, 0))
     gob = obj('engineGlow', engine_glow(), (mat,), gg)
@@ -490,7 +469,7 @@ def main():
 
     names = sorted(m.name for m in mines)
     assert names == [f'mine{k:02d}' for k in range(N_MINES)], names
-    obs = [cob, lob, eob, gob] + mines + faces
+    obs = [cob, eob, gob] + mines + faces
     total = sum(tris(x) for x in obs)
     bpy.context.view_layer.update()
     lo = Vector((1e9,) * 3); hi = -lo
@@ -498,17 +477,16 @@ def main():
         for v in ob.data.vertices:
             w = ob.matrix_world @ v.co
             lo = Vector(map(min, lo, w)); hi = Vector(map(max, hi, w))
-    print(f'Aerial minefield: {total} triangles (core {tris(cob)}, mines {sum(tris(m) for m in mines + faces)}, lug {tris(lob)}, '
-          f'engine {tris(eob)}, glow {tris(gob)}); x {lo.x:.3f}..{hi.x:.3f}, y {lo.y:.3f}..{hi.y:.3f}, z {lo.z:.3f}..{hi.z:.3f}')
+    print(f'Aerial minefield: {total} triangles (core {tris(cob)}, mines {sum(tris(m) for m in mines + faces)}'
+          f', engine {tris(eob)}, glow {tris(gob)}); x {lo.x:.3f}..{hi.x:.3f}, y {lo.y:.3f}..{hi.y:.3f}, z {lo.z:.3f}..{hi.z:.3f}')
     print(f'faces by sides: {dict(sorted(sides.items()))}; edges {min(edges):.3f}..{max(edges):.3f} m; '
-          f'smallest pavilion-to-pit clearance {worst * 1000:.1f} mm; {len(mines)} mines')
-    # Collider: one convex hull round the ball, the lug's plate and the bell.
+          f'{len(P)} faces; smallest pavilion-to-pit clearance {worst * 1000:.1f} mm; {len(mines)} mines')
+    # Collider: one convex hull round the ball and the engine's mounting ring.
     g = math.pi * (3 - math.sqrt(5)); pts = []
     for i in range(56):
         z = 1 - 2 * (i + 0.5) / 56; r = math.sqrt(1 - z * z)
         pts.append(Vector((r * math.cos(g * i), r * math.sin(g * i), z)) * 0.625)
-    pts += [Vector((x, -LUG_FACE, z)) for x in (-0.035, 0.035) for z in (-0.08, 0.08)]
-    pts += ring(0.078, JET_Z, 8)
+    pts += ring(0.092, JET_Z, 8)
     col = mulib.hull_collider(model, pts)
     print(f'collider: {len(col.data.polygons)} faces')
     mulib.export(model, os.path.join(out, 'model.mu'))
@@ -535,7 +513,7 @@ def main():
             ('minefield-some-gone.png', (2.8, 2.6, 1.6), show(some)),
             ('minefield-closeup.png', (1.05, 0.95, 0.8), show({k for k in range(100) if k % 4 == 1}), (0.3, 0.3, 0.3)),
             ('minefield-engine.png', (0.75, -0.9, -1.25), show(), (0, 0, -0.66)),
-            ('minefield-lug.png', (0.6, -1.4, 0.35), show(), (0, -0.62, 0)),
+            ('minefield-mount.png', (0.35, -0.55, -1.6), show(), (0, 0, -0.7)),
         ])
 
 

@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.5.1
+
+Minefield changes after testing:
+- The mines spread out to 100 m (was 200), evenly by distance anywhere from 20 to 100 m, so they no longer end up in
+  a near-perfect sphere.
+- The minefields mount by their engine nozzle; the side lug is gone. The jet lights the moment one is fired and
+  pushes it off its mount, then it turns upright and climbs.
+- MD-83-L Mirrorball: the mirrors work. FFW now renders the reflections itself (a cubemap from the core, seeing craft,
+  the ground, the water and the other mines) with its own mirror shader, instead of relying on reflection probes,
+  which didn't show. The lasers come on only once the core has completely stopped spinning.
+- MD-82-C Cloaker: it now cloaks like the BW-1 Cloaking Device instead of vanishing at once. A ripple of light
+  crosses the core, then sweeps out through the minefield, and each mine shimmers and fades to a faint outline as it
+  passes.
+
 ## 1.5.0
 
 Three aerial minefields from Bobleft Weaponry Co., sharing a new model: a 1.25 m, 100-faced ball whose faces are its
