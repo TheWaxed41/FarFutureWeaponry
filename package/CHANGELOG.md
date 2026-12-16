@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.1
+
+- MD-83-L Mirrorball: the mines are mirrors while they're still on the core too (in the editor and in flight), not
+  only once thrown.
+
 ## 1.6.0
 
 New bomb from Bobleft Weaponry Co., with its own model: the **PA-35 Stone Burner**, a 6.8 m armoured grey box.

@@ -49,6 +49,8 @@ namespace FarFutureWeaponry
         Vector3 upLocal = Vector3.up;            // the part's up (away from the engine), in its own frame
         Quaternion spinnerRest;
         internal Field field;
+        internal MirrorSet mirror;
+        internal bool mirrorHandedOver;
         internal Color colour;
         internal int pen;
         bool dying;
@@ -76,6 +78,12 @@ namespace FarFutureWeaponry
             if (spinner != null) spinnerRest = spinner.localRotation;
             if (spinner != null && jet != null && (spinner.position - jet.position).sqrMagnitude > 1e-6f)
                 upLocal = part.transform.InverseTransformDirection((spinner.position - jet.position).normalized);
+            if (IsMirror && (HighLogic.LoadedSceneIsFlight || HighLogic.LoadedSceneIsEditor))
+            {
+                // Mirror faces from the start: on the core, in the editor and in flight (not only once thrown).
+                mirror = new MirrorSet(part.partInfo.title);
+                mirror.Apply(spinner != null ? spinner.GetComponentsInChildren<Renderer>(true) : part.FindModelComponents<Renderer>().ToArray(), faceMaterial);
+            }
             if (!HighLogic.LoadedSceneIsFlight) return;
             Bda.Init();
             FfwShaders.Load();
@@ -111,6 +119,8 @@ namespace FarFutureWeaponry
         {
             GameEvents.onPartDie.Remove(OnPartDie);
             if (field != null) { Mines.Remove(field); field = null; }
+            if (mirror != null && !mirrorHandedOver) mirror.Dispose();    // (handed over: the minefield disposes of it)
+            mirror = null;
         }
 
         public void FixedUpdate()
@@ -224,6 +234,8 @@ namespace FarFutureWeaponry
 
         void Update()
         {
+            if (mirror != null && !dying && spinner != null && (HighLogic.LoadedSceneIsEditor || HighLogic.LoadedSceneIsFlight))
+                mirror.Render(spinner.position, vessel != null ? vessel.mainBody : null, part.transform, restMax * 2 + 100);
             if (!HighLogic.LoadedSceneIsFlight || dying) return;
             float dt = Time.deltaTime;
             // The spin: up to full speed, kept while the mines fly, then winding down.
@@ -324,8 +336,8 @@ namespace FarFutureWeaponry
         float thrownAt, nextBeamTick;
         bool armed;
         internal bool Orphaned, Cloaked;
-        Material cloakMat, mirrorMat, beamMat;
-        ReflectionProbe probe;
+        Material cloakMat, beamMat;
+        internal MirrorSet MirrorFaces;       // (the Mirrorball's mirror faces: the core keeps it up to date while it lives)
         float nextProbe;
         List<(Renderer r, Material[] m)> coreHidden;
         Vector3 lastCore;
@@ -341,6 +353,7 @@ namespace FarFutureWeaponry
             beamDamage = o.beamDamage; beamWidth = o.beamWidth;
             pen = o.pen; colour = o.colour; restMin = o.restMin; restMax = o.restMax; throwSeconds = o.throwSeconds;
             faceMaterial = o.faceMaterial;
+            MirrorFaces = o.mirror; o.mirrorHandedOver = MirrorFaces != null;
             Collect(o.part, o.minePrefix);
             Mines.Add(this);
         }
@@ -377,8 +390,7 @@ namespace FarFutureWeaponry
             m.T.gameObject.layer = 0;
             m.BodyRot = Quaternion.Inverse(body.bodyTransform.rotation) * m.T.rotation;
             Mines.Register(m.C, this, m);
-            if (Mirror) MakeMirror(m);
-            else if (!Cloak) MakeHalo(m);
+            if (!Mirror && !Cloak) MakeHalo(m);
             if (Mirror) MakeBeam(m);
         }
 
@@ -456,7 +468,6 @@ namespace FarFutureWeaponry
                     m.State = MineState.Falling;
                     if (m.Beam != null) m.Beam.enabled = false;
                 }
-            if (probe != null) UnityEngine.Object.Destroy(probe.gameObject);
             Log.Info($"{weapon}: core destroyed; its mines fall.");
         }
 
@@ -672,7 +683,6 @@ namespace FarFutureWeaponry
         public void Tick()
         {
             if (Cloak && Cloaked && !Orphaned) CloakStep();
-            if (Mirror && !Orphaned) Reflections();
             if (Mirror && armed && !Orphaned)
             {
                 float w = beamWidth * (0.85f + 0.15f * Mathf.Sin(Time.time * 40));
@@ -705,98 +715,6 @@ namespace FarFutureWeaponry
             r.sharedMaterial = Mines.HaloMaterial(ring, colour);
             r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false;
             m.Halo = go.transform;
-        }
-
-        int mirrorFaces;
-
-        void MakeMirror(Mine m)
-        {
-            if (mirrorMat == null)
-            {
-                mirrorMat = new Material(Mines.MirrorMaterial()) { name = "FFW mirror" };
-                if (mirrorMat.HasProperty(CubeId)) mirrorMat.SetTexture(CubeId, Cube());
-            }
-            for (int k = 0; k < m.R.Length; k++)
-            {
-                Material[] ms = m.R[k].sharedMaterials;
-                bool changed = false;
-                for (int j = 0; j < ms.Length; j++)
-                    if (ms[j] != null && ms[j].name.StartsWith(faceMaterial)) { ms[j] = mirrorMat; changed = true; mirrorFaces++; }
-                if (changed) m.R[k].sharedMaterials = ms;
-                m.R[k].reflectionProbeUsage = ReflectionProbeUsage.BlendProbes;
-                if (probe != null) m.R[k].probeAnchor = probe.transform;
-            }
-            if (m == mines[mines.Count - 1])
-                Log.Info($"{weapon}: {mirrorFaces} mirror faces ({mirrorMat.shader.name}){(mirrorFaces == 0 ? $": no '{faceMaterial}' material found on the mines" : "")}.");
-        }
-
-        // ---- The mirrors' reflections ----
-        // FFW renders its own cubemap from the core: a hidden camera, one face a frame, seeing craft, the ground, the water
-        // and the other mines. FFW's mirror shader reads it directly; TexturesUnlimited's (without the FFW shader bundle)
-        // gets it through a reflection probe whose texture it is. KSP's own probe sees only scenery, and is often off.
-
-        static readonly int CubeId = Shader.PropertyToID("_Cube");
-        RenderTexture cube;
-        Camera cubeCam;
-        int cubeFace;
-
-        RenderTexture Cube()
-        {
-            if (cube != null) return cube;
-            cube = new RenderTexture(256, 256, 16, RenderTextureFormat.ARGB32)
-            {
-                dimension = TextureDimension.Cube, useMipMap = true, autoGenerateMips = true, name = "FFW mirrorball reflections"
-            };
-            cube.Create();
-            return cube;
-        }
-
-        void Reflections()
-        {
-            if (owner == null || owner.part == null) return;
-            if (cubeCam == null)
-            {
-                var go = new GameObject("FFW mirrorball camera");
-                cubeCam = go.AddComponent<Camera>();
-                cubeCam.enabled = false;
-                cubeCam.renderingPath = RenderingPath.Forward;
-                cubeCam.nearClipPlane = 0.8f;                  // (outside the core itself)
-                cubeCam.farClipPlane = 60000;
-                cubeCam.cullingMask = (1 << 0) | (1 << 4) | (1 << 15) | (1 << 17);
-                cubeCam.clearFlags = CameraClearFlags.SolidColor;
-                cubeCam.allowHDR = false; cubeCam.allowMSAA = false;
-                if (!mirrorMat.HasProperty(CubeId))
-                {
-                    // (TexturesUnlimited: through a reflection probe showing this cubemap)
-                    var pg = new GameObject("FFW mirrorball probe");
-                    pg.transform.SetParent(owner.part.transform, false);
-                    probe = pg.AddComponent<ReflectionProbe>();
-                    probe.mode = ReflectionProbeMode.Custom;
-                    probe.customBakedTexture = Cube();
-                    probe.size = Vector3.one * (restMax * 2 + 100);
-                    probe.importance = 2;
-                    foreach (Mine m in mines) if (m.R != null) foreach (Renderer r in m.R) if (r != null) r.probeAnchor = probe.transform;
-                }
-            }
-            cubeCam.transform.position = Core;
-            cubeCam.backgroundColor = Sky(Core);
-            try { cubeCam.RenderToCubemap(Cube(), 1 << cubeFace); }
-            catch (Exception e) { Log.Warn("Mirrorball reflections failed: " + e.Message); UnityEngine.Object.Destroy(cubeCam.gameObject); cubeCam = null; return; }
-            cubeFace = (cubeFace + 1) % 6;
-        }
-
-        /// <summary>A plain sky colour behind the reflections: blue by day low in an atmosphere, darker with height and at night.</summary>
-        Color Sky(Vector3 at)
-        {
-            ReflectionProbe stock = FlightCamera.fetch != null && FlightCamera.fetch.reflectionProbe != null ? FlightCamera.fetch.reflectionProbe.probeComponent : null;
-            if (stock != null && stock.enabled && stock.backgroundColor.maxColorComponent > 0.01f) return stock.backgroundColor;
-            if (body == null || !body.atmosphere) return Color.black;
-            body.GetLatLonAlt(at, out _, out _, out double alt);
-            double p = body.GetPressure(alt) / body.atmospherePressureSeaLevel;
-            CelestialBody sun = Planetarium.fetch != null ? Planetarium.fetch.Sun : null;
-            float day = 1;
-            if (sun != null) day = Mathf.Clamp01(Vector3.Dot((at - (Vector3)body.position).normalized, ((Vector3)(sun.position - body.position)).normalized) * 3 + 0.4f);
-            return Color.Lerp(Color.black, new Color(0.42f, 0.6f, 0.85f), (float)Math.Sqrt(Math.Max(0, Math.Min(1, p))) * day);
         }
 
         // The Cloaker vanishes as the cloaking device does: a band of light ripples out from the core, across the core in
@@ -890,12 +808,122 @@ namespace FarFutureWeaponry
                 if (m.Beam != null) UnityEngine.Object.Destroy(m.Beam.gameObject);
             }
             mines.Clear();
-            if (probe != null) UnityEngine.Object.Destroy(probe.gameObject);
-            if (cubeCam != null) UnityEngine.Object.Destroy(cubeCam.gameObject);
-            if (cube != null) { cube.Release(); UnityEngine.Object.Destroy(cube); }
-            if (mirrorMat != null) UnityEngine.Object.Destroy(mirrorMat);
+            MirrorFaces?.Dispose(); MirrorFaces = null;
             if (cloakMat != null) UnityEngine.Object.Destroy(cloakMat);
             if (beamMat != null) UnityEngine.Object.Destroy(beamMat);
+        }
+    }
+
+    /// <summary>
+    /// The Mirrorball's mirror faces and their reflections. FFW renders its own cubemap from the core: a hidden camera,
+    /// one face a frame, seeing craft, the ground, the water and the other mines. FFW's mirror shader reads it directly;
+    /// TexturesUnlimited's (without the FFW shader bundle) gets it through a reflection probe showing it. KSP's own probe
+    /// sees only scenery, and is often off.
+    /// </summary>
+    internal class MirrorSet
+    {
+        static readonly int CubeId = Shader.PropertyToID("_Cube");
+        readonly Material mat;
+        readonly List<Renderer> renderers = new List<Renderer>();
+        readonly string who;
+        RenderTexture cube;
+        Camera cam;
+        ReflectionProbe probe;
+        int face;
+
+        public MirrorSet(string who)
+        {
+            this.who = who;
+            mat = new Material(Mines.MirrorMaterial()) { name = "FFW mirror" };
+            if (mat.HasProperty(CubeId)) mat.SetTexture(CubeId, Cube());
+        }
+
+        RenderTexture Cube()
+        {
+            if (cube != null) return cube;
+            cube = new RenderTexture(256, 256, 16, RenderTextureFormat.ARGB32)
+            {
+                dimension = TextureDimension.Cube, useMipMap = true, autoGenerateMips = true, name = "FFW mirrorball reflections"
+            };
+            cube.Create();
+            return cube;
+        }
+
+        /// <summary>Every material whose name starts with faceMaterial becomes the mirror.</summary>
+        public void Apply(IEnumerable<Renderer> rs, string faceMaterial)
+        {
+            int n = 0;
+            foreach (Renderer r in rs)
+            {
+                if (r == null) continue;
+                Material[] ms = r.sharedMaterials;
+                bool changed = false;
+                for (int j = 0; j < ms.Length; j++)
+                    if (ms[j] != null && (ms[j].name.StartsWith(faceMaterial) || ms[j].name.StartsWith("FFW mirror"))) { ms[j] = mat; changed = true; n++; }   // (a copied part: its original's mirror)
+                if (!changed) continue;
+                r.sharedMaterials = ms;
+                r.reflectionProbeUsage = ReflectionProbeUsage.BlendProbes;
+                renderers.Add(r);
+            }
+            Log.Info($"{who}: {n} mirror faces ({mat.shader.name}){(n == 0 ? $": no '{faceMaterial}' material on the model" : "")}.");
+        }
+
+        /// <summary>One more face of the cubemap, seen from <paramref name="at"/>.</summary>
+        public void Render(Vector3 at, CelestialBody body, Transform holder, float size)
+        {
+            if (cam == null)
+            {
+                var go = new GameObject("FFW mirrorball camera");
+                cam = go.AddComponent<Camera>();
+                cam.enabled = false;
+                cam.renderingPath = RenderingPath.Forward;
+                cam.nearClipPlane = 0.8f;                  // (outside the core itself)
+                cam.farClipPlane = 60000;
+                cam.cullingMask = (1 << 0) | (1 << 4) | (1 << 15) | (1 << 17);
+                cam.clearFlags = CameraClearFlags.SolidColor;
+                cam.allowHDR = false; cam.allowMSAA = false;
+                if (!mat.HasProperty(CubeId) && holder != null)
+                {
+                    var pg = new GameObject("FFW mirrorball probe");
+                    pg.transform.SetParent(holder, false);
+                    probe = pg.AddComponent<ReflectionProbe>();
+                    probe.mode = ReflectionProbeMode.Custom;
+                    probe.customBakedTexture = Cube();
+                    probe.size = Vector3.one * size;
+                    probe.importance = 2;
+                    foreach (Renderer r in renderers) if (r != null) r.probeAnchor = probe.transform;
+                }
+            }
+            cam.transform.position = at;
+            cam.backgroundColor = Sky(at, body);
+            try { cam.RenderToCubemap(Cube(), 1 << face); }
+            catch (Exception e) { Log.Warn("Mirrorball reflections failed: " + e.Message); UnityEngine.Object.Destroy(cam.gameObject); cam = null; return; }
+            face = (face + 1) % 6;
+        }
+
+        /// <summary>A plain sky colour behind the reflections: blue by day low in an atmosphere, darker with height and at
+        /// night; a neutral grey in the editor.</summary>
+        static Color Sky(Vector3 at, CelestialBody body)
+        {
+            if (HighLogic.LoadedSceneIsEditor) return new Color(0.45f, 0.47f, 0.5f);
+            ReflectionProbe stock = FlightCamera.fetch != null && FlightCamera.fetch.reflectionProbe != null ? FlightCamera.fetch.reflectionProbe.probeComponent : null;
+            if (stock != null && stock.enabled && stock.backgroundColor.maxColorComponent > 0.01f) return stock.backgroundColor;
+            if (body == null || !body.atmosphere) return Color.black;
+            body.GetLatLonAlt(at, out _, out _, out double alt);
+            double p = body.GetPressure(alt) / body.atmospherePressureSeaLevel;
+            CelestialBody sun = Planetarium.fetch != null ? Planetarium.fetch.Sun : null;
+            float day = 1;
+            if (sun != null) day = Mathf.Clamp01(Vector3.Dot((at - (Vector3)body.position).normalized, ((Vector3)(sun.position - body.position)).normalized) * 3 + 0.4f);
+            return Color.Lerp(Color.black, new Color(0.42f, 0.6f, 0.85f), (float)Math.Sqrt(Math.Max(0, Math.Min(1, p))) * day);
+        }
+
+        public void Dispose()
+        {
+            if (probe != null) UnityEngine.Object.Destroy(probe.gameObject);
+            if (cam != null) UnityEngine.Object.Destroy(cam.gameObject);
+            if (cube != null) { cube.Release(); UnityEngine.Object.Destroy(cube); }
+            if (mat != null) UnityEngine.Object.Destroy(mat);
+            probe = null; cam = null; cube = null;
         }
     }
 
