@@ -50,6 +50,22 @@ namespace FarFutureWeaponry
         /// <summary>A BDArmory type by full name, or null.</summary>
         public static Type FindType(string name) { Init(); return bdaAssembly?.GetType(name); }
 
+        static PropertyInfo uiScale;
+        static bool uiScaleLooked;
+
+        /// <summary>BDArmory's window scale (its UI_SCALE_ACTUAL: KSP's UI scale unless set in BDArmory's settings), so
+        /// FFW's windows match the weapon manager; KSP's UI scale without BDArmory.</summary>
+        public static float UiScale
+        {
+            get
+            {
+                if (!uiScaleLooked) { uiScaleLooked = true; uiScale = FindType("BDArmory.Settings.BDArmorySettings")?.GetProperty("UI_SCALE_ACTUAL", BindingFlags.Public | BindingFlags.Static); }
+                float s = GameSettings.UI_SCALE;
+                try { if (uiScale != null) s = (float)uiScale.GetValue(null, null); } catch (Exception) { }
+                return Mathf.Clamp(s, 0.5f, 4f);
+            }
+        }
+
         public static void Init()
         {
             if (initialised) return;

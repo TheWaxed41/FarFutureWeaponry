@@ -314,23 +314,37 @@ namespace FarFutureWeaponry
             if (!hidden && FlightGlobals.ActiveVessel != null)
             {
                 Style.Build();
+                float s = Bda.UiScale;      // (scaled round each window's corner, as BDArmory does its own)
                 if (OpenSensor(TrackerKind.CommNet) != null)
                 {
-                    if (mapRect.x < 0) mapRect.x = Screen.width - MapW - 260;
-                    mapRect = GUI.Window(MapId, mapRect, MapWindow, TrackerLocks.ViewName(TrackerKind.CommNet), Style.Window);
-                    any |= Over(mapRect);
+                    if (mapRect.x < 0) mapRect.x = Screen.width - MapW * s - 260;
+                    mapRect = ScaledWindow(MapId, mapRect, MapWindow, TrackerKind.CommNet, s);
+                    any |= Over(mapRect, s);
                 }
                 if (OpenSensor(TrackerKind.Consciousness) != null)
                 {
-                    if (eegRect.x < 0) eegRect.x = Screen.width - EegW - 260;
-                    eegRect = GUI.Window(EegId, eegRect, EegWindow, TrackerLocks.ViewName(TrackerKind.Consciousness), Style.Window);
-                    any |= Over(eegRect);
+                    if (eegRect.x < 0) eegRect.x = Screen.width - EegW * s - 260;
+                    eegRect = ScaledWindow(EegId, eegRect, EegWindow, TrackerKind.Consciousness, s);
+                    any |= Over(eegRect, s);
                 }
             }
             if (Event.current.type == EventType.Repaint) SetInputLock(any);
         }
 
-        static bool Over(Rect r) => r.Contains(new Vector2(Input.mousePosition.x, Screen.height - Input.mousePosition.y));
+        static Rect ScaledWindow(int id, Rect r, GUI.WindowFunction f, TrackerKind kind, float s)
+        {
+            // Keep it on screen at this scale.
+            r.x = Mathf.Clamp(r.x, 0, Mathf.Max(0, Screen.width - r.width * s));
+            r.y = Mathf.Clamp(r.y, 0, Mathf.Max(0, Screen.height - r.height * s));
+            Matrix4x4 m = GUI.matrix;
+            if (s != 1) GUIUtility.ScaleAroundPivot(s * Vector2.one, r.position);
+            r = GUI.Window(id, r, f, TrackerLocks.ViewName(kind), Style.Window);
+            GUI.matrix = m;
+            return r;
+        }
+
+        static bool Over(Rect r, float s) =>
+            new Rect(r.position, r.size * s).Contains(new Vector2(Input.mousePosition.x, Screen.height - Input.mousePosition.y));
 
         void SetInputLock(bool on)
         {

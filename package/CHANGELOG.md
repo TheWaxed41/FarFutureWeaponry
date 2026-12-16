@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.2
+
+- The CommNet Signal Map and Consciousness Readout scale with the UI scale, like the weapon manager (BDArmory's UI
+  scale, which follows KSP's unless you set your own in BDArmory's settings).
+
 ## 1.3.1
 
 - Fixed: the CommNet Signal Map's heatmap and markers and the Consciousness Readout's trace didn't show, and a Kerbal
