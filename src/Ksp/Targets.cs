@@ -52,10 +52,19 @@ namespace FarFutureWeaponry
             return false;
         }
 
-        /// <summary>The craft a weapon fired from <paramref name="source"/> goes for: its KSP target, else its guard-mode target.</summary>
-        public static Vessel Choose(Vessel source)
+        /// <summary>
+        /// The craft a weapon fired from <paramref name="source"/> goes for. Optical (and untracked) weapons: its KSP target,
+        /// else its guard-mode target. CommNet and consciousness tracking can't use the KSP target (1.3.0): in guard mode
+        /// they take the weapon manager's target, otherwise only the one picked in that tracker's view (Modules tab).
+        /// </summary>
+        public static Vessel Choose(Vessel source, TrackerKind kind = TrackerKind.None)
         {
             if (source == null) return null;
+            if (kind == TrackerKind.CommNet || kind == TrackerKind.Consciousness)
+            {
+                Vessel g = Bda.GuardMode(source) ? Bda.GuardTarget(source) : TrackerLocks.Get(source, kind);
+                return g != null && g != source ? g : null;
+            }
             Vessel t = null;
             if (source.isActiveVessel && FlightGlobals.fetch != null) t = FlightGlobals.fetch.VesselTarget?.GetVessel();
             if (t == null) t = source.targetObject?.GetVessel();

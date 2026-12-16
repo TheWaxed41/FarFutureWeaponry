@@ -26,7 +26,7 @@ namespace FarFutureWeaponry.Core
 
     public static class Tracking
     {
-        public const double OpticalRange = 20000, ConsciousnessRange = 5000;
+        public const double OpticalRange = 20000, ConsciousnessRange = 5000, CommNetRange = 500000; // the CommNet Signal Map's reach (1.3.0); a lock, once made, follows any distance
 
         public static TrackerKind Parse(string s)
         {

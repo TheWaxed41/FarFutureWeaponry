@@ -37,6 +37,34 @@ def sources():
     return [p for p in sorted((ROOT / 'src').rglob('*.cs')) if '/obj/' not in p.as_posix() and '/bin/' not in p.as_posix()]
 
 
+BRIDGE = NAME + '.BDArmory'
+# The bridge is built against a stand-in for BDArmory holding only what it uses (the weapon manager's Modules-tab
+# interface), so no BDArmory build is needed here; in game it binds to whichever BDArmory (Lite or Continued) is
+# installed, both being assembly "BDArmory" 1.13.1.0. KSP doesn't load it without BDArmory (KSPAssemblyDependency).
+BDA_STUB = """using System.Reflection;
+[assembly: AssemblyVersion("1.13.1.0")]
+namespace BDArmory.UI
+{
+    public interface IBDWMModule { string Name { get; } bool Enabled { get; } void Toggle(); }
+}
+"""
+
+
+def compile_dll(dotnet, csc, out, name, refs, files):
+    args = ['/nostdlib+', '/nologo', '/langversion:9.0', '/target:library', '/optimize+',
+            '/deterministic+', '/warnaserror-', '/nowarn:1591', f'/out:{out / (name + ".dll")}']
+    args += [f'/reference:{r}' for r in refs]
+    args += [str(s) for s in files]
+    rsp = out / f'{name}.rsp'
+    rsp.write_text('\n'.join(f'"{a}"' for a in args) + '\n')
+    result = subprocess.run([dotnet, str(csc), '/noconfig', f'@{rsp}'], cwd=ROOT, text=True, capture_output=True)
+    lines = [l for l in (result.stdout + result.stderr).splitlines() if l.strip()]
+    for l in lines:
+        print(l.replace(str(ROOT) + os.sep, ''))
+    if result.returncode != 0:
+        sys.exit(f'Build of {name} failed: {sum(1 for l in lines if ": error " in l)} error(s).')
+
+
 def main():
     managed = ksp_managed()
     dotnet, csc = compiler()
@@ -50,19 +78,16 @@ def main():
         refs.append(managed / 'netstandard.dll')
         print(f'Note: building against {managed}, which has netstandard.dll (not stock KSP 1.12.5). '
               'Fine for this install; build releases against a stock one.')
-    args = ['/nostdlib+', '/nologo', '/langversion:9.0', '/target:library', '/optimize+',
-            '/deterministic+', '/warnaserror-', '/nowarn:1591', f'/out:{out / (NAME + ".dll")}']
-    args += [f'/reference:{r}' for r in refs]
-    args += [str(s) for s in sources()]
-    rsp = out / 'csc.rsp'
-    rsp.write_text('\n'.join(f'"{a}"' for a in args) + '\n')
-    result = subprocess.run([dotnet, str(csc), '/noconfig', f'@{rsp}'], cwd=ROOT, text=True, capture_output=True)
-    lines = [l for l in (result.stdout + result.stderr).splitlines() if l.strip()]
-    for l in lines:
-        print(l.replace(str(ROOT) + os.sep, ''))
-    if result.returncode != 0:
-        sys.exit(f'Build failed: {sum(1 for l in lines if ": error " in l)} error(s).')
+    compile_dll(dotnet, csc, out, NAME, refs, sources())
     print(f'Built build/{NAME}.dll ({len(sources())} source files).')
+
+    stub_dir = out / 'stub'
+    stub_dir.mkdir(exist_ok=True)
+    (stub_dir / 'BDArmory.cs').write_text(BDA_STUB)
+    compile_dll(dotnet, csc, stub_dir, 'BDArmory', refs[:3], [stub_dir / 'BDArmory.cs'])
+    bridge = sorted((ROOT / 'bridge').glob('*.cs'))
+    compile_dll(dotnet, csc, out, BRIDGE, refs + [stub_dir / 'BDArmory.dll', out / (NAME + '.dll')], bridge)
+    print(f'Built build/{BRIDGE}.dll ({len(bridge)} source files).')
 
 
 if __name__ == '__main__':

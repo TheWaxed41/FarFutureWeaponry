@@ -1,4 +1,4 @@
-# Far Future Weaponry 1.2.0
+# Far Future Weaponry 1.3.0
 
 Experimental weapons for Kerbal Space Program 1.12, built on BDArmory. Works with **BDArmory Lite** and **BDArmory**.
 
@@ -49,7 +49,11 @@ The guns' looks (their glows come up while they fire):
 
 ### Missiles
 
-FFW's own trackers go for your KSP target (right-click a craft, Set as Target), or the weapon manager's target in guard mode. Flares, chaff and jamming don't fool them. **A missile can only lock on if the craft firing it carries the matching tracking sensor** (see Sensors below); otherwise it flies off unguided and says so on screen. The weapon manager lists them as "Unguided" because BDArmory doesn't know these trackers.
+FFW's optical tracking goes for your KSP target (right-click a craft, Set as Target), or the weapon manager's target in guard mode. CommNet and consciousness tracking ignore the KSP target: you pick their target in the sensor's own view, opened from the weapon manager's **Modules** tab (where radars and cameras are); in guard mode the AI picks.
+- **CommNet Signal Map**: a top-down signal heatmap, your heading up and your craft in the middle, out to a range you set (1 to 500 km). Every craft on the CommNet glows red, with a small marker and its height above or below you; click the marker to pick it. Once picked, the lock follows it at any distance.
+- **Consciousness Readout**: one EEG-like trace across the sensor's 120° field of view (straight up out of the jar), left to right. It always flickers; at the bearing of a crewed craft it gets much busier. Click there to pick that craft. Your own craft doesn't show. A Kerbal on EVA reads as a huge spike, and a Kerbal who bails out of the craft you've locked takes the lock (and the missiles already after it).
+
+ Flares, chaff and jamming don't fool them. **A missile can only lock on if the craft firing it carries the matching tracking sensor** (see Sensors below); otherwise it flies off unguided and says so on screen. The weapon manager lists them as "Unguided" because BDArmory doesn't know these trackers.
 
 | Missile | Tracking | What it does |
 |---|---|---|
@@ -98,8 +102,8 @@ FFW's missiles need a matching sensor on the craft that fires them. Each sensor 
 | Part | What it does |
 |---|---|
 | **BW-41 Optical Tracking Camera** | For optically tracked missiles (AIM-9Q Ghost, AIM-50C Chronos). Sees the target out to 20 km unless it's cloaked. A grey sensor ball (after the MTS-B) that turns to follow it, with a full-colour camera view in the weapon manager's modules: it follows your target and marks it in red, and locks GPS coordinates when there's no target, like BDArmory's targeting pod. |
-| **BW-77 CommNet Signal Tracker** | For CommNet-tracked missiles (BW-88 Telemetry Leech, ASM-135K ASAT). Follows any target with a CommNet link. A rugged field radio whose little Yagi turns to point at the target. |
-| **PSY-2 Psionic Target Sensor** | For consciousness-tracked missiles (BW-16 Anti-Personnel, BW-13 K.R.A.K.E.N., XBM-1 Bio-Organic). Finds crewed craft within 5 km. A red brain in a jar of bubbling green fluid, its tendrils over the jar's floor, that pulses slowly, brighter while it tracks. |
+| **BW-77 CommNet Signal Tracker** | For CommNet-tracked missiles (BW-88 Telemetry Leech, ASM-135K ASAT). Follows any target with a CommNet link; pick it on the CommNet Signal Map (weapon manager, Modules tab). A rugged field radio whose little Yagi turns to point at the target. |
+| **PSY-2 Psionic Target Sensor** | For consciousness-tracked missiles (BW-16 Anti-Personnel, BW-13 K.R.A.K.E.N., XBM-1 Bio-Organic). Finds crewed craft within 5 km; pick one on the Consciousness Readout (weapon manager, Modules tab), which looks out straight up from the jar. A red brain in a jar of bubbling green fluid, its tendrils over the jar's floor, that pulses slowly, brighter while it tracks. |
 | **KH-11K Orbital Reconnaissance Camera** | Not a tracking sensor: a long-range targeting camera for looking down from orbit. A big telescope on a turret yoke, with a full-colour camera view in the weapon manager's modules like BDArmory's targeting pod, but it sees and locks GPS points on the ground up to 500 km away (beyond where the terrain has colliders), zooms to 0.02°, and renders a sharper picture (twice BDArmory's camera resolution, antialiased). |
 
 ### Other

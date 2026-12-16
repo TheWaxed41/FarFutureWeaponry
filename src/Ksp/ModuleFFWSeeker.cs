@@ -7,7 +7,8 @@ namespace FarFutureWeaponry
     /// <summary>
     /// Guidance for a BDArmory missile by one of FFW's trackers (optical, CommNet, consciousness). The missile is set up
     /// with targetingType = none (BDArmory then leaves its target point alone) and a homing type that flies to that point;
-    /// this module picks the target at launch (the firing craft's KSP target, or its weapon manager's in guard mode) and
+    /// this module picks the target at launch (Targets.Choose: optical, the firing craft's KSP target; CommNet and
+    /// consciousness, the one picked in that tracker's view; in guard mode, the weapon manager's) and
     /// every physics step, while the tracker can see it, points the missile at where it will meet it. Flares, chaff and
     /// radar jamming do nothing to it. When the tracker loses the target the missile flies on to where it last saw it.
     /// </summary>
@@ -47,8 +48,8 @@ namespace FarFutureWeaponry
             switch (Core.Tracking.Parse(tracker))
             {
                 case TrackerKind.Optical: return "<b>Optical tracking:</b> follows the target it was fired at (your KSP target, or the weapon manager's) out to 20 km. Needs an optical tracking camera on the launching craft. Ignores flares, chaff and jamming; fooled by cloaks.";
-                case TrackerKind.CommNet: return "<b>CommNet tracking:</b> rides the target's own radio link. Lost if the target drops off the CommNet. Needs a CommNet signal tracker on the launching craft.";
-                case TrackerKind.Consciousness: return "<b>Consciousness field detection:</b> senses Kerbal minds within 5 km. Uncrewed craft can't be found. Needs a consciousness field sensor on the launching craft.";
+                case TrackerKind.CommNet: return "<b>CommNet tracking:</b> rides the target's own radio link, at any distance. Lost if the target drops off the CommNet. Needs a CommNet signal tracker on the launching craft: pick the target on its CommNet Signal Map (weapon manager, Modules tab; craft within 500 km). In guard mode the AI picks.";
+                case TrackerKind.Consciousness: return "<b>Consciousness field detection:</b> senses Kerbal minds within 5 km. Uncrewed craft can't be found. Needs a consciousness field sensor on the launching craft: pick the target on its Consciousness Readout (weapon manager, Modules tab). In guard mode the AI picks. A Kerbal who bails out of the target draws the missile to them.";
             }
             return "";
         }
@@ -61,7 +62,7 @@ namespace FarFutureWeaponry
             {
                 picked = true;
                 Vessel source = Bda.MissileSource(missile);
-                Target = Targets.Choose(source);
+                Target = Targets.Choose(source, kind);
                 pickedAt = Time.time;
                 // No lock without a matching sensor aboard the craft that fired it.
                 if (Target != null && !ModuleFFWSensor.Has(source, kind))
@@ -72,6 +73,8 @@ namespace FarFutureWeaponry
                     Target = null;
                     noSensor = true;
                 }
+                if (Target == null && !noSensor && kind != TrackerKind.Optical && source != null && source.isActiveVessel)
+                    ScreenMessages.PostScreenMessage($"{part.partInfo.title}: no target. Pick one on the {TrackerLocks.ViewName(kind)} (weapon manager, Modules tab).", 5, ScreenMessageStyle.UPPER_CENTER);
                 Log.Info($"{part.partInfo.title}: {Core.Tracking.Name(kind)} seeker on {(Target != null ? Target.vesselName : "nothing (no target set)")}.");
             }
             Vector3 me = part.transform.position;
@@ -80,6 +83,17 @@ namespace FarFutureWeaponry
             {
                 Log.Info($"{part.partInfo.title}: lost {Target.vesselName} (its locks were broken).");
                 Target = null;
+            }
+            // A Kerbal bailed out of the target: a loose Kerbal's mind is far louder than a crew behind a hull.
+            if (kind == TrackerKind.Consciousness && Target != null)
+            {
+                Vessel kerbal = TrackerLocks.BailedOut(Target, pickedAt);
+                if (kerbal != null)
+                {
+                    Log.Info($"{part.partInfo.title}: a Kerbal left {Target.vesselName}: going for {kerbal.vesselName}.");
+                    Target = kerbal;
+                    pickedAt = Time.time;
+                }
             }
             Tracking = Target != null && Targets.CanSee(kind, me, Target);
             // A cloaked craft's holograms still show: optical tracking can't see the craft, only them, and goes for one.

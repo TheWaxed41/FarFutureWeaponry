@@ -109,7 +109,7 @@ def resolve(pkg, value):
 
 def main():
     pkg = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / 'build' / 'GameData' / NAME
-    src = '\n'.join(p.read_text() for p in (ROOT / 'src').rglob('*.cs'))
+    src = '\n'.join(p.read_text() for d in ('src', 'bridge') for p in (ROOT / d).rglob('*.cs'))
     ffw_modules = set(re.findall(r'class (\w+)\s*:\s*PartModule', src))
 
     configs = {p: parse(p) for p in sorted(pkg.rglob('*.cfg'))}
@@ -189,7 +189,7 @@ def main():
             if n.name == 'FFW_BULLET_TRAIL' and n.get('bullet') not in bullets:
                 problem(f'{rel}: FFW_BULLET_TRAIL bullet {n.get("bullet")} is not defined')
 
-    for need in ('Plugins/FarFutureWeaponry.dll', 'LICENSE', 'README.md', 'CHANGELOG.md'):
+    for need in ('Plugins/FarFutureWeaponry.dll', 'Plugins/FarFutureWeaponry.BDArmory.dll', 'LICENSE', 'README.md', 'CHANGELOG.md'):
         if not (pkg / need).is_file():
             problem(f'{need} missing from the package')
 

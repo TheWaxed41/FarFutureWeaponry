@@ -7,6 +7,7 @@ Usage:
 
 Layout of the package:
     Plugins/FarFutureWeaponry.dll      the plugin (tools/build.py)
+    Plugins/FarFutureWeaponry.BDArmory.dll   its weapon-manager bridge (loaded only with BDArmory)
     Shaders/farfutureweaponry-windows.bundle   its shaders (tools/shaders.py, Windows; without them the plugin
                                        falls back on plainer effects)
     Parts/<Part>/                      part.cfg (configs/) + model, textures, sounds (assets/)
@@ -41,6 +42,10 @@ def assemble(out):
     if not dll.exists():
         sys.exit(f'build/{NAME}.dll not found: run tools/build.py first.')
     copy(dll, out / 'Plugins' / dll.name)
+    bridge = ROOT / 'build' / (NAME + '.BDArmory.dll')
+    if not bridge.exists():
+        sys.exit(f'build/{bridge.name} not found: run tools/build.py first.')
+    copy(bridge, out / 'Plugins' / bridge.name)
     bundle = ROOT / 'build' / 'shader-bundle' / 'farfutureweaponry-windows.bundle'
     if bundle.exists() and bundle.read_bytes()[:7] == b'UnityFS':
         copy(bundle, out / 'Shaders' / bundle.name)

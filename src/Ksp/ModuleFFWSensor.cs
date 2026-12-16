@@ -64,6 +64,23 @@ namespace FarFutureWeaponry
             return false;
         }
 
+        public TrackerKind Kind => kind;
+        public bool Powered => powered;
+
+        /// <summary>The craft's sensor of this kind: a powered one if there is one, else any; null if none.</summary>
+        public static ModuleFFWSensor Find(Vessel v, TrackerKind k)
+        {
+            ModuleFFWSensor any = null;
+            if (v == null) return null;
+            foreach (ModuleFFWSensor s in all)
+                if (s != null && s.vessel == v && s.kind == k && s.part.State != PartStates.DEAD)
+                {
+                    if (s.powered) return s;
+                    any = any ?? s;
+                }
+            return any;
+        }
+
         public override void OnStart(StartState state)
         {
             kind = Core.Tracking.Parse(tracker);
@@ -118,8 +135,8 @@ namespace FarFutureWeaponry
             switch (Core.Tracking.Parse(tracker))
             {
                 case TrackerKind.Optical: what = "Optical tracking: sees the target out to 20 km unless it's cloaked. The camera turns to follow it."; break;
-                case TrackerKind.CommNet: what = "CommNet signal tracking: follows the target's radio link, anywhere it's connected."; break;
-                case TrackerKind.Consciousness: what = "Consciousness field sensing: finds Kerbal minds within 5 km."; break;
+                case TrackerKind.CommNet: what = "CommNet signal tracking: follows the target's radio link at any distance. Pick targets on its CommNet Signal Map (weapon manager, Modules tab), which shows craft within 500 km."; break;
+                case TrackerKind.Consciousness: what = "Consciousness field sensing: finds Kerbal minds within 5 km, in a 120° field of view straight up out of the jar. Pick targets on its Consciousness Readout (weapon manager, Modules tab)."; break;
                 default: what = ""; break;
             }
             return $"<b>Tracking sensor.</b> {what} FFW missiles with this kind of tracking can only lock on when fired from a craft carrying one. {ecPerSecond:0.##} EC/s.";
@@ -137,9 +154,9 @@ namespace FarFutureWeaponry
             if (!powered) { status = name + ": NO POWER"; target = null; seeing = false; return; }
             if (Time.time < nextLook) return;       // (5 times a second is plenty for the display and the camera head)
             nextLook = Time.time + 0.2f;
-            target = Targets.Choose(vessel);
+            target = Targets.Choose(vessel, kind);
             seeing = target != null && Targets.CanSee(kind, part.transform.position, target);
-            if (target == null) status = name + ": no target";
+            if (target == null) status = name + (kind == TrackerKind.Optical ? ": no target" : ": no target (pick one: weapon manager, Modules tab)");
             else if (!seeing) status = $"{name}: can't see {target.vesselName}";
             else status = $"{name}: tracking {target.vesselName} ({Vector3.Distance(part.transform.position, Targets.Position(target)) / 1000:0.0} km)";
         }

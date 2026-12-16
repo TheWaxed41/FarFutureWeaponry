@@ -342,6 +342,37 @@ static class Program
         Check(Rms(se, 6000, 20000) > Rms(se, 140000, 170000), "seismic sound rings out");
     }
 
+    static void TrackerDisplayTests()
+    {
+        Check(Near(TrackerDisplay.RangeAt(0), 1000) && Near(TrackerDisplay.RangeAt(1), 500000), "map range slider: 1 km to 500 km");
+        Check(Near(TrackerDisplay.RangeAt(TrackerDisplay.SliderOf(50000)), 50000) && TrackerDisplay.RangeAt(0.5) < 30000, "slider is logarithmic and inverts");
+        Check(TrackerDisplay.MapPoint(0, 5000, 10000, out double u, out double v) && Near(u, 0) && Near(v, 0.5), "dead ahead at half range: halfway up");
+        Check(!TrackerDisplay.MapPoint(8000, 8000, 10000, out _, out _), "outside the round map");
+        var blobs = new[] { new HeatBlob(0.3, -0.2, 1) };
+        double hot = TrackerDisplay.Heat(0.3, -0.2, blobs, 4), cold = TrackerDisplay.Heat(-0.6, 0.5, blobs, 4);
+        Check(hot > 0.85 && cold < 0.3, $"red where a craft is, haze elsewhere ({hot:0.00}, {cold:0.00})");
+        TrackerDisplay.HeatColour(1, out double r, out double g, out double b);
+        Check(r > 0.9 && g < 0.4 && b < 0.4, "the hottest heat is red");
+        TrackerDisplay.HeatColour(0, out r, out g, out b);
+        Check(r < 0.1 && g < 0.1 && b < 0.1, "no heat is the dark panel");
+        Check(TrackerDisplay.ContactStrength(1, 2000, 5000, true) > 3 * TrackerDisplay.ContactStrength(8, 2000, 5000, false), "a Kerbal on EVA: a massive spike");
+        Check(TrackerDisplay.ContactStrength(4, 500, 5000, false) > TrackerDisplay.ContactStrength(4, 4500, 5000, false), "nearer minds read stronger");
+        var minds = new[] { new EegContact(-30, 1) };
+        double calmMax = 0, busyMax = 0;
+        for (int i = 0; i < 400; i++)
+        {
+            double time = i * 0.037;
+            calmMax = Math.Max(calmMax, Math.Abs(TrackerDisplay.Trace(30, time, minds)));
+            busyMax = Math.Max(busyMax, Math.Abs(TrackerDisplay.Trace(-30, time, minds)));
+        }
+        Check(calmMax > 0.02 && calmMax < 0.35 && busyMax > 0.6, $"the trace always moves a little, a lot at a mind ({calmMax:0.00}, {busyMax:0.00})");
+        Check(TrackerDisplay.Trace(10, 1, null) != TrackerDisplay.Trace(10, 1.2, null), "the trace fluctuates over time");
+        var two = new[] { new EegContact(-20, 0.8), new EegContact(25, 4) };
+        Check(TrackerDisplay.Pick(-18, two) == 0 && TrackerDisplay.Pick(28, two) == 1 && TrackerDisplay.Pick(0, two) == -1, "clicking picks the busy spot under it, else nothing");
+        for (double x = -3; x < 3; x += 0.37) for (double y = -3; y < 3; y += 0.41)
+        { double n = TrackerDisplay.Noise(x, y); if (n < 0 || n > 1) { Check(false, "noise in 0..1"); break; } }
+    }
+
     static void TrackingTests()
     {
         Check(Tracking.Parse("Optical") == TrackerKind.Optical && Tracking.Parse("commnet") == TrackerKind.CommNet &&
@@ -359,6 +390,8 @@ static class Program
         var scrambled = near; scrambled.Scrambled = true;
         Check(!Tracking.CanSee(TrackerKind.CommNet, scrambled), "scrambled: CommNet can't follow");
         Check(!Tracking.CanSee(TrackerKind.None, near), "no tracker sees nothing");
+        var beyond = near; beyond.Distance = 2000000;
+        Check(Tracking.CanSee(TrackerKind.CommNet, beyond), "a CommNet lock follows any distance (only the map stops at 500 km)");
 
         // Lead: a target 1000 m ahead crossing at 100 m/s, missile at 500 m/s.
         Tracking.Lead(0, 0, 1000, 100, 0, 0, 500, 60, out double ax, out double ay, out double az);
@@ -413,6 +446,7 @@ static class Program
     static int Main()
     {
         TrackingTests();
+        TrackerDisplayTests();
         RustDartSlowTests();
         FieldTests();
         ShatterTests();

@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.3.0
+
+- **Tracker views.** CommNet and consciousness tracking no longer use your KSP target. Instead, each sensor has its own
+  view in BDArmory's weapon manager, Modules tab. In guard mode the AI still picks the target itself.
+  - **CommNet Signal Map**: a signal heatmap seen from above, with your heading up. The range runs from 1 to 500 km.
+    Every craft on the CommNet glows red and has a marker showing its height above or below you; click the marker to
+    lock it. A lock follows its target at any distance, as before.
+  - **Consciousness Readout**: one restless EEG-like trace across the sensor's 120° view, pointing straight up out of
+    the jar. The trace gets much busier at the bearing of a crewed craft; click there to lock it.
+- **Kerbals on EVA** read as a huge spike on the Consciousness Readout. If a Kerbal bails out of a craft that has a
+  consciousness lock on it, the lock and any missiles already in flight switch to the Kerbal.
+- New `FarFutureWeaponry.BDArmory.dll`: a small bridge that puts the views in the weapon manager. KSP loads it only
+  when BDArmory is installed.
+
 ## 1.2.0
 
 - **Penetration levels** for BDArmory Lite 2.5.0's armour levels. Every Far Future weapon has one (shown in its part

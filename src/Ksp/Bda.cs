@@ -39,7 +39,7 @@ namespace FarFutureWeaponry
         static PropertyInfo missileHasFired, missileTargetPosition, missileTargetVelocity, missileTargetAcquired, missileSourceVessel;
         static MethodInfo missileDetonate, missileDetonateForce, addDamage;
         static MethodInfo penLevelOf, penPenetrates;   // BDArmory Lite 2.5.0+: BDArmory.Armor.Penetration
-        static FieldInfo wmCurrentTarget, cloakEnabled, cloakOptical;
+        static FieldInfo wmCurrentTarget, wmGuardMode, cloakEnabled, cloakOptical;
 
         static readonly HashSet<string> warned = new HashSet<string>();
 
@@ -88,6 +88,7 @@ namespace FarFutureWeaponry
             Type wm = bda.GetType("BDArmory.Control.MissileFire");
             wmType = wm;
             wmCurrentTarget = wm?.GetField("currentTarget", Any);
+            wmGuardMode = wm?.GetField("guardMode", Any);
             Type ext = bda.GetType("BDArmory.Extensions.PartExtensions");
             addDamage = ext?.GetMethod("AddDamage", BindingFlags.Public | BindingFlags.Static, null, new[] { typeof(Part), typeof(float) }, null);
             Type pen = bda.GetType("BDArmory.Armor.Penetration");
@@ -330,6 +331,15 @@ namespace FarFutureWeaponry
             Type t = info.GetType();
             if (!vesselProp.TryGetValue(t, out PropertyInfo pi)) vesselProp[t] = pi = t.GetProperty("Vessel");
             return pi?.GetValue(info, null) as Vessel;
+        }
+
+        /// <summary>A weapon manager aboard is in guard mode (the AI is fighting).</summary>
+        public static bool GuardMode(Vessel v)
+        {
+            if (v == null || wmType == null || wmGuardMode == null) return false;
+            foreach (PartModule m in Of(v).Wm)
+                if (m != null && wmGuardMode.GetValue(m) is bool on && on) return true;
+            return false;
         }
 
         public static Vessel GuardTarget(Vessel v)
