@@ -346,13 +346,13 @@ static class Program
     {
         Check(Near(StoneBurner.Reach(0, 50000), 0) && Near(StoneBurner.Reach(1.2, 50000), 50000) && Near(StoneBurner.Reach(5, 50000), 50000)
               && StoneBurner.Reach(0.6, 50000) > 30000, "column reaches 50 km in 1.2 s, fast at first");
-        Check(Near(StoneBurner.Strength(3), 1) && StoneBurner.Strength(9) < 1 && StoneBurner.Strength(9) > 0 && Near(StoneBurner.Strength(11), 0), "column holds, then fades by 11 s");
+        Check(Near(StoneBurner.Strength(30), 1) && StoneBurner.Strength(45) < 1 && StoneBurner.Strength(45) > 0 && Near(StoneBurner.Strength(55), 0), "column holds 35 s, then fades by 55 s");
         Check(Near(StoneBurner.RadiusAt(0, 250, 1), 250) && Near(StoneBurner.RadiusAt(1, 250, 1), 75) && Near(StoneBurner.RadiusAt(-1, 250, 1), 75), "column tapers to 30% at both ends");
         Check(Near(StoneBurner.FadeAt(0), 1) && Near(StoneBurner.FadeAt(1), 0) && StoneBurner.FadeAt(0.5) < 0.5, "column fades towards its ends");
         Check(StoneBurner.Inside(0, 240, 2, 50000, 250) && !StoneBurner.Inside(0, 260, 2, 50000, 250), "250 m radius at the blast");
         Check(StoneBurner.Inside(-30000, 100, 2, 50000, 250) && StoneBurner.Inside(30000, 100, 2, 50000, 250), "reaches both up and down");
         Check(!StoneBurner.Inside(40000, 10, 0.1, 50000, 250), "not yet that far up 0.1 s in");
-        Check(!StoneBurner.Inside(51000, 0, 3, 50000, 250) && !StoneBurner.Inside(0, 0, 12, 50000, 250), "nothing beyond 50 km, nothing once faded");
+        Check(!StoneBurner.Inside(51000, 0, 3, 50000, 250) && !StoneBurner.Inside(0, 0, 56, 50000, 250), "nothing beyond 50 km, nothing once faded");
         Check(StoneBurner.AtAltitude(990, 1000, -30) && !StoneBurner.AtAltitude(990, 1000, 5) && !StoneBurner.AtAltitude(5, 0, -30),
               "goes off falling through its set height; 0 means on impact only");
         Check(Near(StoneBurner.ChuteDecel(35, 35, 9.81, 1, 60), 9.81) && Near(StoneBurner.ChuteDecel(300, 35, 9.81, 1, 60), 60) && Near(StoneBurner.ChuteDecel(35, 35, 9.81, 0, 60), 0),

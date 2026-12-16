@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.2
+
+- PA-35 Stone Burner: its blast lasts five times as long. The flash holds 7.5 s and fades over 20 s; the column holds
+  35 s and fades out by 55 s, destroying whatever enters it until then. Its core glows much brighter, and lights up
+  the bay.
+
 ## 1.6.1
 
 - MD-83-L Mirrorball: the mines are mirrors while they're still on the core too (in the editor and in flight), not

@@ -44,6 +44,7 @@ namespace FarFutureWeaponry
         readonly List<(Transform t, Vector3 rest, Vector3 slide)> doorList = new List<(Transform, Vector3, Vector3)>();
         AudioSource audio;
         Color colour;
+        Light coreLight;
 
         public float Activity => opened ? 1 : 0;
         public float LastEvent => lastEvent;
@@ -187,6 +188,16 @@ namespace FarFutureWeaponry
             if (opened && open < 1) { open = Mathf.Min(1, open + dt / Mathf.Max(0.1f, doorSeconds)); Doors(); }
             if (core != null && opened)
             {
+                // A blue light in the bay, so the core lights its surroundings (brighter in the countdown's last seconds).
+                if (coreLight == null)
+                {
+                    var lg = new GameObject("FFW Stone Burner core light");
+                    lg.transform.SetParent(core, false);
+                    coreLight = lg.AddComponent<Light>();
+                    coreLight.type = LightType.Point; coreLight.color = colour; coreLight.range = 12; coreLight.shadows = LightShadows.None;
+                }
+                bool last = countdownAt >= 0 && countdownSeconds - (Time.time - countdownAt) < 3;
+                coreLight.intensity = Mathf.SmoothStep(0, 1, open) * (last ? 6 : 3) * (0.9f + 0.1f * Mathf.Sin(Time.time * 7));
                 bool final = countdownAt >= 0 && countdownSeconds - (Time.time - countdownAt) < 3;
                 angle = Mathf.Repeat(angle + coreSpin * (final ? 3 : 1) * Mathf.SmoothStep(0, 1, open) * dt, 360);
                 core.localRotation = coreRest * Quaternion.AngleAxis(angle, Vector3.up);
@@ -402,12 +413,12 @@ namespace FarFutureWeaponry
             Fill(beam, bv, bc);
             // The flash: a 750 m sphere of blue light, swelling fast and fading over a few seconds, and its shock ring.
             float grow = 1 - Mathf.Pow(1 - Mathf.Clamp01(t / 0.5f), 3);
-            float glow = t < 1.5f ? 1 : Mathf.Clamp01(1 - (t - 1.5f) / 4f);
+            float glow = t < 7.5f ? 1 : Mathf.Clamp01(1 - (t - 7.5f) / 20f);      // (holds 7.5 s, fades over 20 s)
             Quaternion face = cam != null ? cam.transform.rotation : Quaternion.identity;
             glowT.rotation = coreT.rotation = ringT.rotation = face;
             glowT.localScale = Vector3.one * blast * 2.6f * grow;
             coreT.localScale = Vector3.one * blast * 1.3f * grow;
-            float rt = Mathf.Clamp01(t / 2.5f);
+            float rt = Mathf.Clamp01(t / 6f);
             ringT.localScale = Vector3.one * blast * (0.4f + 2.6f * rt);
             glowMat.SetColor("_TintColor", new Color(colour.r, colour.g, colour.b, 1) * 0.8f * glow);
             coreMat.SetColor("_TintColor", new Color(0.85f, 0.93f, 1, 1) * 0.9f * glow * glow);

@@ -8,7 +8,7 @@ namespace FarFutureWeaponry.Core
     /// </summary>
     public static class StoneBurner
     {
-        public const double GrowSeconds = 1.2, HoldUntil = 7, FadeUntil = 11;
+        public const double GrowSeconds = 1.2, HoldUntil = 35, FadeUntil = 55;     // (1.6.2: five times as long as at first)
 
         /// <summary>How far up (and down) the column reaches t seconds after it went off: out to full height in GrowSeconds, easing in.</summary>
         public static double Reach(double t, double height)
