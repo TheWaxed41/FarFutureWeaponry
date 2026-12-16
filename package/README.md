@@ -1,8 +1,8 @@
-# Far Future Weaponry 1.5.1
+# Far Future Weaponry 1.6.0
 
 Experimental weapons for Kerbal Space Program 1.12, built on BDArmory. Works with **BDArmory Lite** and **BDArmory**.
 
-43 parts: guns and turrets, bombs, minefields, missiles, countermeasures and tracking sensors. Almost every part has its own model;
+44 parts: guns and turrets, bombs, minefields, missiles, countermeasures and tracking sensors. Almost every part has its own model;
 the XBM-1 Bio-Organic Missile is North Kerbin Dynamics' Exocet in living flesh, and the BW-1 Cloaking Device uses
 BDArmory Extended's cloaking device model.
 
@@ -87,6 +87,7 @@ Drop them like any BDArmory bomb.
 | **"Mirror Image" Pair-Annihilation Bomb** | About 500 megatons, drawn as an antimatter blast. Anything loaded within about 40 km is destroyed. Its purple circuit traces glow faintly, brighter once armed. |
 | **SB-3 Blue Rinse Solinium Bomb** | A solid electric-blue sphere spreads out to 1 km. Every Kerbal inside it dies, aboard a craft or on EVA, under a blue wave over the hull; it then carries on spreading and fades away. Nothing else is harmed. |
 | **BW-12 Seismic Charge** | A beat of silence, a deep ringing "bwaaang", and a flat electric-blue ring races out to 1 km, level with the ground. Every part it passes through (within 6 m of its plane) takes 4000 damage; buildings in its path come down. Anything above or below it is untouched. |
+| **PA-35 Stone Burner** (Bobleft) | A big grey box. On release its top and bottom doors slide open on a spinning blue core and, if switched on in the part's window, a drogue chute slows it to about 35 m/s. It goes off at its set height above the ground (0-20 km; 0: on impact), or 10 s after a manual Detonate (part window or action group; works on the carrier too, with a beeping countdown). A 750 m flash of electric-blue light, then a column of light 250 m in radius reaching 50 km up and 50 km down, tapering and fading towards its ends: everything inside it is destroyed, buildings included, and every Kerbal within 2 km dies. Penetration level 5. |
 | **Mushroom Bomb** | About 2 megatons, with a green flash, green flames and a dark green cloud. Danger radius about 9 km. |
 
 ### Minefields (Bobleft)

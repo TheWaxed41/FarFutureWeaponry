@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.6.0
+
+New bomb from Bobleft Weaponry Co., with its own model: the **PA-35 Stone Burner**, a 6.8 m armoured grey box.
+- On release its top and bottom doors slide apart on a spinning, glowing blue crystal, and a drogue chute (switchable
+  in the part's window) comes out of the tail and slows it to about 35 m/s.
+- It goes off at its set height above the ground (0-20 km; 0: on impact), or 10 s after a manual Detonate, which
+  works even on the carrying craft (a beeping countdown; the core spins faster at the end).
+- The blast: a 750 m electric-blue flash with a shock ring, then a column of blue light 250 m in radius reaching 50 km
+  up and 50 km down, tapering and fading towards both ends. Everything inside it is destroyed, buildings included;
+  every Kerbal within 2 km dies. Penetration level 5 with BDArmory Lite.
+
 ## 1.5.1
 
 Minefield changes after testing:

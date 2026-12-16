@@ -54,6 +54,7 @@ DOOR_Y = (0.005, 1.225) # a fore door's y extent when closed (aft doors mirrored
 DOOR_Z = (0.975, 1.005, 1.033)   # door slab bottom, slab top, rib top (|z|)
 DOOR_SLIDE = 1.24       # how far each door slides to open
 PANEL_H = 0.035         # raised panels' height above the hull
+END_H = 0.035           # the end cap plates' height
 LUG_Y = 2.25            # the lugs' y (+/-)
 SADDLE_TOP = A + 0.10
 EYE_ZC, EYE_R, EYE_HOLE, EYE_T = SADDLE_TOP + 0.06, 0.12, 0.055, 0.10
@@ -212,10 +213,8 @@ def eye(b, base, A_, N, T, half_w, zc, R, hole, thick, name='lug'):
     above `base` along N; its foot sunk 5 mm into the surface."""
     base = Vector(base); A_, N, T = Vector(A_), Vector(N), Vector(T)
     foot = -0.005
-    angs = [math.pi * i / 8 for i in range(9)]
     ca = math.atan2(foot - zc, half_w)
-    angs += [math.pi - ca + 2 * math.pi if False else math.pi + abs(ca) if False else 2 * math.pi + ca - math.pi * 2 + 0, ]
-    # the corners and the bottom middle, going on round from pi to 2 pi
+    # round the top, then the two foot corners and the bottom middle
     angs = [math.pi * i / 8 for i in range(9)] + [math.pi - ca, 1.5 * math.pi, 2 * math.pi + ca]
     angs = sorted(set(round(a, 9) for a in angs))
 
@@ -339,18 +338,17 @@ def panels(b):
         top_h = A + PANEL_H
         vc = Vector((0, 0, 0.05))
         vw, vh = 0.62, 0.34
-        rloft(b, vc, N, Y, vw, vh, 0.04, [(0.07, top_h - 0.01, None), (0.07, top_h + 0.03, 'trim'), (0.055, top_h + 0.045, 'trim'),
-                                         (0, top_h + 0.045, 'trim'), (0, top_h + 0.01, 'vent')], 'vent')
+        rloft(b, vc, N, Y, vw, vh, 0.04, [(0.07, top_h - 0.01, None), (0.07, top_h + 0.04, 'trim'), (0.055, top_h + 0.055, 'trim'),
+                                         (0, top_h + 0.055, 'trim'), (0, top_h + 0.01, 'vent')], 'vent')
         ns = 6
         tilt = math.radians(35)
-        Vs = Z * math.cos(tilt) + N * (-math.sin(tilt)) * 1
+        Vs = Z * math.cos(tilt) - N * math.sin(tilt)
         for i in range(ns):
             z = -vh + 2 * vh * (i + 0.5) / ns + 0.05
-            box(b, Vector((sx * (top_h + 0.03), 0, z)), (0.012 + 0.0, 2 * vw - 0.01, 0.11), (N, Y, Vs), 'slat') if False else \
-                box(b, Vector((sx * (top_h + 0.028), 0, z)), (2 * vw - 0.01, 0.10, 0.014), (Y, Vs, Vs.cross(Y).normalized()), 'slat')
-        for dy in (-0.68, 0.68):
-            for dz in (-0.33, 0.43):
-                bolt(b, (0, dy, dz), N, top_h + 0.03, top_h + 0.06, 0.028)
+            box(b, Vector((sx * (top_h + 0.02), 0, z)), (2 * vw + 0.02, 0.08, 0.014), (Y, Vs, Vs.cross(Y).normalized()), 'slat')
+        for dy in (-0.4, 0.0, 0.4):
+            for dz in (0.05 - 0.3675, 0.05 + 0.3675):
+                bolt(b, (0, dy, dz), N, top_h + 0.045, top_h + 0.075, 0.024)
         # middle panel bolts at its ends
         for y in (-0.98, 0.98):
             for z in (-0.5, 0.0, 0.5):
@@ -385,7 +383,7 @@ def lugs(b):
                 bolt(b, (dx, y + dy, 0), Z, SADDLE_TOP - 0.01, SADDLE_TOP + 0.022, 0.03)
         eye(b, Vector((0, y, SADDLE_TOP)), Y, Z, X, EYE_R, EYE_ZC - SADDLE_TOP, EYE_R, EYE_HOLE, EYE_T, 'eye')
         # sway-brace pads either side
-        for dx in (-0.48, 0.48):
+        for dx in (-0.40, 0.40):
             for dy in (-0.42, 0.42):
                 plate(b, Vector((dx, y + dy, 0)), Z, X, 0.09, 0.12, 0.02, A + 0.02, A + 0.065, 0.012, 'lug', 'pad')
 
@@ -402,20 +400,26 @@ def handling(b):
             eye(b, c + Nn * 0.037, Y, Nn, T, 0.07, 0.065, 0.07, 0.032, 0.05, 'eye')
     for sx in (1, -1):
         for y in (-2.45, 2.45):
-            c = Vector((sx * 0.42, y, 0))
+            c = Vector((sx * 0.36, y, 0))
             plate(b, c, -Z, X, 0.15, 0.15, 0.04, A + 0.02, A + 0.075, 0.015, 'lug', 'lugplate')
             lathe(b, c, -Z, X, [(0.085, A + 0.07, None), (0.085, A + 0.09, 'pad'), (0.07, A + 0.1, 'pad')], 12, cap='pad')
 
 
+def end_plate(b, y, N):
+    """The slim cap plate on a box end."""
+    rloft(b, Vector((0, y, 0)), N, Z, 0.70, 0.70, 0.22, [(0, -0.01, None), (0, END_H - 0.015, 'trim'), (-0.015, END_H, 'trim')], 'nose')
+
+
 def nose(b):
     c = Vector((0, L2, 0))
+    end_plate(b, L2, Y); end_plate(b, -L2, -Y)
     rloft(b, c, Y, Z, 0.34, 0.34, 0.12, [(0, -0.01, None), (0, 0.06, 'nose'), (-0.03, 0.09, 'nose')], 'trim')
     lathe(b, c, Y, Z, [(0.15, 0.08, None), (0.15, 0.13, 'nose'), (0.12, 0.155, 'nose')], 16, cap='trim')
     lathe(b, c, Y, Z, [(0.045, 0.15, None), (0.045, 0.20, 'bolt'), (0.02, 0.225, 'bolt')], 12, cap='bolt')
     for sx in (-1, 1):
         for sz in (-1, 1):
-            bolt(b, (sx * 0.52, L2, sz * 0.52), Y, -0.01, 0.03, 0.04)
-            bolt(b, (sx * 0.52, -L2, sz * 0.52), -Y, -0.01, 0.03, 0.04)
+            bolt(b, (sx * 0.52, L2, sz * 0.52), Y, END_H - 0.01, END_H + 0.03, 0.04)
+            bolt(b, (sx * 0.52, -L2, sz * 0.52), -Y, END_H - 0.01, END_H + 0.03, 0.04)
     for k in range(4):
         a = math.pi / 4 + k * math.pi / 2
         bolt(b, (0.24 * math.cos(a), L2 + 0.09, 0.24 * math.sin(a)), Y, -0.01, 0.022, 0.028)
@@ -427,15 +431,15 @@ def canister(b):
     lathe(b, c, -Y, Z, [(r0, -0.02, None), (r0, ln - 0.04, 'trim'), (r1, ln, 'trim'), (r2, ln, 'trim'), (r2, fl, 'canin')], 24,
           cap='canin', rot=math.pi / 24)
     # the riser eye on the well floor (its tip is the chute's confluence)
-    eye(b, c - Y * fl, Z, -Y, X, 0.05, 0.03, 0.03, 0.014, 0.03, 'eye')
+    eye(b, c - Y * fl, Z, -Y, X, 0.03, 0.03, 0.03, 0.014, 0.03, 'eye')
     # hinge block and latch on the rim
     for a in (0.5 * math.pi, 1.5 * math.pi):
-        p = c - Y * (ln + 0.005) + (Z * math.sin(a) + X * math.cos(a)) * (r1 + 0.02)
-        box(b, p, (0.14, 0.05, 0.06) if a < math.pi else (0.10, 0.05, 0.06), (X, Y, Z), 'trim')
+        p = c - Y * (ln + 0.015) + (Z * math.sin(a) + X * math.cos(a)) * 0.43
+        box(b, p, (0.14, 0.04, 0.06) if a < math.pi else (0.10, 0.04, 0.06), (X, Y, Z), 'trim')
     # stencilled ring of bolts round the canister base
     for k in range(8):
         a = 2 * math.pi * (k + 0.5) / 8
-        bolt(b, (0.62 * math.cos(a), -L2, 0.62 * math.sin(a)), -Y, -0.01, 0.03, 0.035)
+        bolt(b, (0.60 * math.cos(a), -L2, 0.60 * math.sin(a)), -Y, END_H - 0.01, END_H + 0.03, 0.035)
 
 
 def chute_hatch(b):
@@ -464,7 +468,7 @@ def door(s, fore):
     rloft(b, c, N, X, DOOR_HX, hv, 0.0, [(0, DOOR_Z[0], None), (0, DOOR_Z[1] - 0.012, 'door'), (-0.012, DOOR_Z[1], 'door')],
           'door', 'baydark')
     # ribs across the door, and a seal bar on the meeting edge
-    for t in (-0.40, -0.10, 0.20):
+    for t in (-0.30, 0.0, 0.30):
         rc = Vector((0, yc + sy * t, 0))
         rloft(b, rc, N, X, DOOR_HX - 0.05, 0.045, 0.0, [(0, DOOR_Z[1] - 0.005, None), (0, DOOR_Z[2] - 0.01, 'doorrib'),
                                                       (-0.01, DOOR_Z[2], 'doorrib')], 'doorrib')
@@ -472,7 +476,7 @@ def door(s, fore):
     rloft(b, sc, N, X, DOOR_HX - 0.03, 0.03, 0.0, [(0, DOOR_Z[1] - 0.005, None), (0, DOOR_Z[2] - 0.008, 'trim'),
                                                  (-0.008, DOOR_Z[2], 'trim')], 'trim')
     for x in (-0.5, -0.17, 0.17, 0.5):
-        bolt(b, (x, yc + sy * 0.05, 0), N, DOOR_Z[1] - 0.01, DOOR_Z[1] + 0.015, 0.025)
+        bolt(b, (x, yc + sy * 0.45, 0), N, DOOR_Z[1] - 0.01, DOOR_Z[1] + 0.015, 0.025)
     origin = Vector((0, yc, s * (DOOR_Z[0] + DOOR_Z[2]) / 2))
     return b, origin
 
@@ -486,10 +490,10 @@ def cradle():
     for k in range(8):
         a = math.pi / 8 + k * math.pi / 4
         d = X * math.cos(a) + Y * math.sin(a)
-        box(b, d * (ri - 0.015), (0.08, 0.12, 0.15), (d, Z.cross(d), Z), 'emitter')
+        box(b, d * ri, (0.08, 0.12, 0.15), (d, Z.cross(d), Z), 'emitter')
     for sy in (1, -1):
         box(b, (0, sy * (ro + CY + 0.03) / 2, 0), (0.12, CY + 0.03 - ro + 0.04, 0.09), (X, Y, Z), 'cradle')
-        box(b, (0, sy * (CY - 0.03), 0), (0.30, 0.06, 0.30), (X, Y, Z), 'trim')
+        box(b, (0, sy * (CY - 0.02), 0), (0.30, 0.06, 0.30), (X, Y, Z), 'trim')
     for sx in (1, -1):
         box(b, (sx * (ro + CX + 0.03) / 2, 0, 0), (CX + 0.03 - ro + 0.04, 0.12, 0.09), (X, Y, Z), 'cradle')
     return b
@@ -508,7 +512,7 @@ def cage():
     # balance weights on the rings' equator crossings
     for a in range(4):
         d = X * math.cos(a * math.pi / 2) + Y * math.sin(a * math.pi / 2)
-        box(b, d * 0.70, (0.07, 0.10, 0.12), (d, Z.cross(d), Z), 'hub')
+        box(b, d * 0.69, (0.06, 0.10, 0.12), (d, Z.cross(d), Z), 'hub')
     return b
 
 
@@ -532,7 +536,7 @@ def crystal():
             if i % 2 == 0:          # rb is turned half a step ahead
                 t1 = [ra[k], ra[(k + 1) % n], rb[k]]; t2 = [rb[k], rb[(k + 1) % n], ra[(k + 1) % n]]
             else:
-                t1 = [rb[k], rb[(k + 1) % n], ra[(k + 1) % n]] if False else [ra[k], ra[(k + 1) % n], rb[(k + 1) % n]]
+                t1 = [ra[k], ra[(k + 1) % n], rb[(k + 1) % n]]
                 t2 = [rb[k], rb[(k + 1) % n], ra[k]]
             for t in (t1, t2): F(b, t, 'crystal', sum(t, Vector()) / 3)
     return b
@@ -568,7 +572,10 @@ def canopy():
             F(b, q, name, sum(q, Vector()) / 4 - centre, uvs)
             q = [inner[i][j], inner[i][j2], inner[i + 1][j2], inner[i + 1][j]]
             F(b, q, name, centre - sum(q, Vector()) / 4, uvs)
-    # rims joining the two surfaces at the skirt and round the vent
+    # smooth cloth: weld each surface's corners (the two surfaces stay 2.5 cm apart) and shade smooth
+    bmesh.ops.remove_doubles(b.bm, verts=b.bm.verts[:], dist=0.001)
+    for f in b.bm.faces: f.smooth = True
+    # rims joining the two surfaces at the skirt and round the vent (flat, not welded)
     for i, k in ((0, 1), (len(PHI) - 1, len(PHI) - 2)):
         for j in range(nth):
             j2 = (j + 1) % nth
@@ -610,7 +617,7 @@ def texture(out):
         alb[y0:y1, x0:x1] = col; gl[y0:y1, x0:x1] = g * (1 + 0.25 * edge)
         hg[y0:y1, x0:x1] = (np.clip(d / wear, 0, 1) * 2 if rim != 1 else 0) + grain[y0:y1, x0:x1] * 0.4
         if glow is not None:
-            em[y0:y1, x0:x1] = np.array(glow) * (0.8 + 0.2 * (1 - edge))[..., None]
+            em[y0:y1, x0:x1] = np.array(glow) * (0.5 + 0.5 * (1 - edge))[..., None]
 
     grey = lambda v: (v, v, v * 1.02)
     spec = {'hull': (0.53, 1.12, 0.45), 'hullch': (0.49, 1.15, 0.45), 'panel': (0.40, 1.2, 0.5), 'panelch': (0.45, 1.18, 0.55),
@@ -626,7 +633,7 @@ def texture(out):
     cloth = {'white': (0.90, 0.90, 0.88), 'cgrey': (0.68, 0.69, 0.70), 'cblue': (0.22, 0.42, 0.80), 'line': (0.80, 0.80, 0.78)}
     for name, c in cloth.items():
         paint(slot_rect(SLOTS.index(name), 0), REG[name], c, 0.97, 0.12, wear=0.04)
-    paint(slot_rect(SLOTS.index('crystal'), 0), REG['crystal'], (0.55, 0.78, 1.0), 0.75, 0.9, glow=(1.0, 1.0, 1.0), wear=0.12)
+    paint(slot_rect(SLOTS.index('crystal'), 0), REG['crystal'], (0.26, 0.52, 0.98), 0.6, 0.9, glow=(1.0, 1.0, 1.0), wear=0.16)
     # the stencil plates: panel paint, then the letters in a lighter grey
     cap_u = 2.82 - 1.17 - 2 * 0.02; cap_v = 2 * 0.72 - 2 * 0.02
     for name, text, u0 in (('pa35', 'PA-35', 0.0), ('bobleft', 'BOBLEFT', 0.5)):
@@ -733,7 +740,7 @@ def main():
         mix.inputs['B'].default_value = (*BLUE, 1)
         gmat.node_tree.links.new(te.outputs['Color'], mix.inputs['A'])
         gmat.node_tree.links.new(mix.outputs['Result'], bsdf.inputs['Emission Color'])
-        bsdf.inputs['Emission Strength'].default_value = 6
+        bsdf.inputs['Emission Strength'].default_value = 2.5
         closed = {k: v.location.copy() for k, v in doors.items()}
 
         def state(opened=False, chute_on=False, spin=0.0):
@@ -749,12 +756,12 @@ def main():
         mulib.render_previews(f, [
             ('stoneburner-closed.png', (9.5, 10.5, 6.0), state()),
             ('stoneburner-closed-rear.png', (-8.0, -11.0, -4.0), state()),
-            ('stoneburner-side.png', (14.0, 0.4, 0.6), state()),
-            ('stoneburner-side-left.png', (-14.0, -0.4, 0.6), state()),
+            ('stoneburner-side.png', (16.0, 0.4, 0.6), state()),
+            ('stoneburner-side-left.png', (-16.0, -0.4, 0.6), state()),
             ('stoneburner-open-top.png', (4.2, 4.6, 7.5), state(True, spin=20), (0, 0, 0.3)),
             ('stoneburner-open-bottom.png', (-4.0, -4.4, -7.2), state(True, spin=20), (0, 0, -0.3)),
             ('stoneburner-core-closeup.png', (1.3, 1.6, 3.6), state(True, spin=20), (0, 0, 0.2)),
-            ('stoneburner-chute.png', (26.0, 12.0, 11.0), state(chute_on=True), (0, -5.5, 0)),
+            ('stoneburner-chute.png', (34.0, 14.0, 14.0), state(chute_on=True), (0, -5.5, 0)),
             ('stoneburner-chute-front.png', (5.0, 10.0, 4.0), state(chute_on=True), (0, -6.0, 0)),
             ('stoneburner-tail.png', (2.2, -6.0, 1.5), state(), (0, -3.3, 0)),
             ('stoneburner-tail-open.png', (1.6, -5.5, 1.2), state(chute_on=True), (0, -3.3, 0)),
