@@ -121,20 +121,27 @@ namespace FarFutureWeaponry
 
         void Start()
         {
-            GameEvents.onCrewOnEva.Add(TrackerLocks.OnEva);
-            GameEvents.onHideUI.Add(OnHide);
-            GameEvents.onShowUI.Add(OnShow);
             mapTex = new Texture2D(MapRes, MapRes, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
             plotTex = new Texture2D(PlotW, PlotH, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
             mapPx = new Color32[MapRes * MapRes];
             plotPx = new Color32[PlotW * PlotH];
             ring = Ring(new Color(0.9f, 0.9f, 0.9f)); ringHot = Ring(Style.Title); ringOn = Ring(Style.Accent);
             chevron = Chevron(); white = Solid(Color.white);
+            // (Instance methods only: KSP's GameEvents throw on a static handler, which here stopped Start before.)
+            try
+            {
+                GameEvents.onCrewOnEva.Add(OnEva);
+                GameEvents.onHideUI.Add(OnHide);
+                GameEvents.onShowUI.Add(OnShow);
+            }
+            catch (Exception e) { Log.Warn("Tracker views: couldn't hook game events: " + e); }
         }
+
+        void OnEva(GameEvents.FromToAction<Part, Part> a) => TrackerLocks.OnEva(a);
 
         void OnDestroy()
         {
-            GameEvents.onCrewOnEva.Remove(TrackerLocks.OnEva);
+            GameEvents.onCrewOnEva.Remove(OnEva);
             GameEvents.onHideUI.Remove(OnHide);
             GameEvents.onShowUI.Remove(OnShow);
             open.Clear();
@@ -157,8 +164,21 @@ namespace FarFutureWeaponry
 
         // ---- Readings (Update: the textures are drawn here, not in OnGUI, which runs several times a frame) ----
 
+        bool updateFailed;
+
         void Update()
         {
+            try { UpdateViews(); }
+            catch (Exception e)
+            {
+                if (!updateFailed) Log.Warn("Tracker views: " + e);       // (once: Update runs every frame)
+                updateFailed = true;
+            }
+        }
+
+        void UpdateViews()
+        {
+            if (mapTex == null) return;
             var map = OpenSensor(TrackerKind.CommNet);
             if (map != null && Time.time >= nextMap) { nextMap = Time.time + 0.1f; ReadMap(map); DrawMap(map.Powered); }
             var mind = OpenSensor(TrackerKind.Consciousness);

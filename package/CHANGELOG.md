@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.1
+
+- Fixed: the CommNet Signal Map's heatmap and markers and the Consciousness Readout's trace didn't show, and a Kerbal
+  bailing out didn't take the consciousness lock. The views' setup failed before it made them.
+
 ## 1.3.0
 
 - **Tracker views.** CommNet and consciousness tracking no longer use your KSP target. Instead, each sensor has its own
