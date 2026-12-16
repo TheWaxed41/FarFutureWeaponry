@@ -114,6 +114,7 @@ def main():
 
     configs = {p: parse(p) for p in sorted(pkg.rglob('*.cfg'))}
     bullets = {n.get('name') for root in configs.values() for n in root.walk() if n.name == 'BULLET'}
+    known_resources = RESOURCES | {n.get('name') for root in configs.values() for n in root.walk() if n.name == 'RESOURCE_DEFINITION'}
     parts, expl_used = {}, set()
 
     for path, root in configs.items():
@@ -175,11 +176,11 @@ def main():
                         if b not in bullets:
                             problem(f'{rel}: bulletType {b} is not defined')
                     for key in ('ammoName', 'secondaryAmmoName'):
-                        if m.get(key) and m.get(key) not in RESOURCES:
-                            problem(f'{rel}: {key} = {m.get(key)} is not ElectricCharge or Antimatter')
+                        if m.get(key) and m.get(key) not in known_resources:
+                            problem(f'{rel}: {key} = {m.get(key)} is not a known resource (stock, Antimatter or one FFW defines)')
             for r in (x for x in part.nodes if x.name == 'RESOURCE'):
-                if r.get('name') not in RESOURCES:
-                    problem(f'{rel}: resource {r.get("name")} is not ElectricCharge or Antimatter')
+                if r.get('name') not in known_resources:
+                    problem(f'{rel}: resource {r.get("name")} is not a known resource (stock, Antimatter or one FFW defines)')
 
     for path, root in configs.items():
         rel = path.relative_to(pkg)

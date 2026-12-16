@@ -20,7 +20,11 @@ namespace FarFutureWeaponry
     {
         public const string GravityPulse = "FarFutureWeaponry/FX/Hits/gravityPulseEMP";
         public const string Trigger = "FarFutureWeaponry/FX/Hits/triggerEMP";
+        public const string Plasma = "FarFutureWeaponry/FX/Hits/plasmaBlastEMP";
         static readonly string[] Paths = { GravityPulse, Trigger };
+        // Always hidden, with or without VFX Reconfigured (1.6.0): the Plasma Cannon's blast is smokeless, FFW's flashes only.
+        static readonly string[] Always = { Plasma };
+        bool vfxr;
 
         readonly List<Renderer> renderers = new List<Renderer>();
         readonly List<Light> lights = new List<Light>();
@@ -30,7 +34,8 @@ namespace FarFutureWeaponry
         {
             Bda.Init();
             Vfxr.Init();
-            if (!Vfxr.Present || !Bda.ExplosionsReadable) { enabled = false; return; }
+            vfxr = Vfxr.Present;
+            if (!Bda.ExplosionsReadable) { enabled = false; return; }
             Camera.onPreCull += BeforeDrawing;
         }
 
@@ -44,9 +49,10 @@ namespace FarFutureWeaponry
         {
             if (Time.frameCount == lastFrame) return;
             lastFrame = Time.frameCount;
-            for (int p = 0; p < Paths.Length; p++)
+            int count = (vfxr ? Paths.Length : 0) + Always.Length;
+            for (int p = 0; p < count; p++)
             {
-                IList pool = Bda.ExplosionPool(Paths[p]);
+                IList pool = Bda.ExplosionPool(p < Always.Length ? Always[p] : Paths[p - Always.Length]);
                 if (pool == null) continue;
                 for (int i = 0; i < pool.Count; i++)
                 {

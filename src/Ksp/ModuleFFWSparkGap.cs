@@ -18,6 +18,7 @@ namespace FarFutureWeaponry
         [KSPField] public int idleSparks = 2;
         [KSPField] public int firedSparks = 7;
         [KSPField] public float hold = 0.06f;           // s a spark stays on one gap before it jumps elsewhere
+        [KSPField] public float burstSeconds = 0.4f;    // on a gun (1.5.0): fired sparks for this long after each shot
 
         Transform root;
         readonly List<Vector3> points = new List<Vector3>();
@@ -25,6 +26,7 @@ namespace FarFutureWeaponry
         readonly List<Spark> sparks = new List<Spark>();
         Material mat;
         PartModule missile;
+        IFFWActivity gun;              // (a gun's ModuleFFWWeaponState: its shots)
         Color colour;
         const int Kinks = 6;
 
@@ -58,13 +60,19 @@ namespace FarFutureWeaponry
                 lr.enabled = false;
                 sparks.Add(new Spark { Line = lr, A = -1 });
             }
-            if (HighLogic.LoadedSceneIsFlight) { Bda.Init(); missile = Bda.FindMissile(part); }
+            if (HighLogic.LoadedSceneIsFlight)
+            {
+                Bda.Init(); missile = Bda.FindMissile(part);
+                if (missile == null) gun = part.FindModuleImplementing<ModuleFFWWeaponState>();
+            }
         }
 
         void Update()
         {
             if (root == null) return;
-            int live = missile != null && Bda.MissileFired(missile) ? firedSparks : idleSparks;
+            bool firing = missile != null ? Bda.MissileFired(missile)
+                : gun != null && gun.LastEvent >= 0 && Time.time - gun.LastEvent < burstSeconds;
+            int live = firing ? firedSparks : idleSparks;
             for (int i = 0; i < sparks.Count; i++)
             {
                 Spark s = sparks[i];

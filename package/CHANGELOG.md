@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.4.0
+
+Three new weapons from a new maker, **Bobleft Weaponry Co.**, with their own models:
+- **CE-96 Shieldbreaker**: blue laser bolts at 400 rounds a minute that barely scratch a hull. A bolt that hits a
+  craft behind a force field knocks the field out for 15 s and sets off a blast there (penetration level 4), however
+  heavily the hull is armoured. Overheats after about 10 s of fire; its heat sinks glow as it heats up.
+- **EX-13 Eviscerator**: a long-range magnetic shotgun: 50 tungsten pellets per shot in a tight cone, once a second,
+  with sparks crackling over its coils. New ammo: Tungsten Shot Shell (40 in the gun), plus 150 EC a shot.
+- **PLAS-45 Plasma Cannon**: a turret that fires slow, glowing blue/white/violet plasma balls bursting in a smokeless
+  plasma blast with a shock ring.
+- Penetration levels with BDArmory Lite: Shieldbreaker 3 (its blast 4), Eviscerator 4, Plasma Cannon 3.
+
 ## 1.3.2
 
 - The CommNet Signal Map and Consciousness Readout scale with the UI scale, like the weapon manager (BDArmory's UI

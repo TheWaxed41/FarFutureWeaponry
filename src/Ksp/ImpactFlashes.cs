@@ -22,6 +22,7 @@ namespace FarFutureWeaponry
             public float Size = 6, Duration = 0.5f, LightRange = 40, LightIntensity = 4;
             public float SlowFactor = 1, SlowSeconds, Rust, Damage;   // tachyon hits (TachyonHit): slowing, rust over the craft, damage to the part hit
             public int Sparkles;                      // glints thrown out where it hits
+            public bool Ring;                         // shape = ring (1.6.0): an expanding shock ring, fading as it grows
             public readonly Dictionary<GameObject, float> Seen = new Dictionary<GameObject, float>();
         }
 
@@ -58,6 +59,7 @@ namespace FarFutureWeaponry
                 n.TryGetValue("rust", ref d.Rust);
                 n.TryGetValue("damage", ref d.Damage);
                 n.TryGetValue("sparkles", ref d.Sparkles);
+                d.Ring = n.GetValue("shape") == "ring";
                 defs.Add(d);
             }
             if (defs.Count > 0 && !Bda.ExplosionsReadable)
@@ -96,7 +98,7 @@ namespace FarFutureWeaponry
                 if (!f.Busy) continue;
                 if (Chrono.Active) f.Start += Time.deltaTime * (1 - Chrono.SpeedAt(Visuals.FromFrame(f.Where)));
                 float t = now - f.Start, dur = f.Def.Duration;
-                float k = FxCurves.Flash(t, dur);
+                float k = f.Def.Ring ? Mathf.Pow(Mathf.Clamp01(1 - t / dur), 1.5f) : FxCurves.Flash(t, dur);
                 if (t >= dur)
                 {
                     f.Busy = false;
@@ -105,7 +107,7 @@ namespace FarFutureWeaponry
                 }
                 f.T.position = Visuals.FromFrame(f.Where);
                 if (cam != null) f.T.rotation = cam.transform.rotation;
-                f.T.localScale = Vector3.one * (f.Def.Size * FxCurves.FlashSize(t, dur));
+                f.T.localScale = Vector3.one * (f.Def.Size * (f.Def.Ring ? 0.15f + 0.85f * Mathf.Sqrt(Mathf.Clamp01(t / dur)) : FxCurves.FlashSize(t, dur)));
                 Color c = f.Def.Color;
                 f.Mat.SetColor("_TintColor", new Color(c.r, c.g, c.b, c.a * k * 0.5f));   // additive particles double the tint
                 f.Light.intensity = f.Def.LightIntensity * k;
@@ -135,6 +137,7 @@ namespace FarFutureWeaponry
                 flashes.Add(f);
             }
             f.Def = d;
+            f.Mat.mainTexture = d.Ring ? RingTexture() : Visuals.Glow;
             f.Where = Visuals.ToFrame(pos);
             f.Start = now;
             f.Busy = true;
@@ -143,6 +146,29 @@ namespace FarFutureWeaponry
             f.Light.intensity = 0;
             f.T.position = pos;
             f.Go.SetActive(true);
+        }
+
+        static Texture2D ring;
+
+        /// <summary>A soft glowing annulus (white; tinted by the material).</summary>
+        static Texture2D RingTexture()
+        {
+            if (ring != null) return ring;
+            const int n = 128;
+            ring = new Texture2D(n, n, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            var px = new Color32[n * n];
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    float dx = (x + 0.5f) / n * 2 - 1, dy = (y + 0.5f) / n * 2 - 1, r = Mathf.Sqrt(dx * dx + dy * dy);
+                    float a = Mathf.Exp(-Mathf.Pow((r - 0.82f) / 0.07f, 2)) + 0.25f * Mathf.Exp(-Mathf.Pow((r - 0.7f) / 0.18f, 2));
+                    if (r > 0.98f) a = 0;
+                    byte v = (byte)(255 * Mathf.Clamp01(a));
+                    px[y * n + x] = new Color32(v, v, v, v);
+                }
+            ring.SetPixels32(px);
+            ring.Apply(false, true);
+            return ring;
         }
 
         void OnDestroy()

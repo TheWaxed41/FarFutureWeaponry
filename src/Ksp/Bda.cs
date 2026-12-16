@@ -38,7 +38,7 @@ namespace FarFutureWeaponry
         static Type missileType, wmType, cloakType;
         static PropertyInfo missileHasFired, missileTargetPosition, missileTargetVelocity, missileTargetAcquired, missileSourceVessel;
         static MethodInfo missileDetonate, missileDetonateForce, addDamage;
-        static MethodInfo penLevelOf, penPenetrates;   // BDArmory Lite 2.5.0+: BDArmory.Armor.Penetration
+        static MethodInfo penLevelOf, penPenetrates, penPush, penPop;   // BDArmory Lite 2.5.0+: BDArmory.Armor.Penetration
         static FieldInfo wmCurrentTarget, wmGuardMode, cloakEnabled, cloakOptical;
 
         static readonly HashSet<string> warned = new HashSet<string>();
@@ -110,6 +110,8 @@ namespace FarFutureWeaponry
             Type pen = bda.GetType("BDArmory.Armor.Penetration");
             penLevelOf = pen?.GetMethod("LevelOf", BindingFlags.Public | BindingFlags.Static, null, new[] { typeof(Part) }, null);
             penPenetrates = pen?.GetMethod("Penetrates", BindingFlags.Public | BindingFlags.Static, null, new[] { typeof(int), typeof(Part) }, null);
+            penPush = pen?.GetMethod("Push", BindingFlags.Public | BindingFlags.Static, null, new[] { typeof(int) }, null);
+            penPop = pen?.GetMethod("Pop", BindingFlags.Public | BindingFlags.Static, null, new[] { typeof(int) }, null);
             cloakType = bda.GetType("BDArmory.CounterMeasure.ModuleCloakingDevice");
             cloakEnabled = cloakType?.GetField("cloakEnabled", Any);
             cloakOptical = cloakType?.GetField("OpticalCloaking", Any);
@@ -241,6 +243,17 @@ namespace FarFutureWeaponry
         // ---- Damage ----
 
         /// <summary>Armour and penetration levels exist (BDArmory Lite 2.5.0+). Without them every weapon penetrates.</summary>
+        /// <summary>Runs <paramref name="a"/> as damage of this penetration level (BDArmory Lite 2.5.0+: explosions made
+        /// inside keep it); without armour levels, just runs it.</summary>
+        public static void WithPenetration(int level, Action a)
+        {
+            Init();
+            if (penPush == null || penPop == null || level <= 0) { a(); return; }
+            object previous = penPush.Invoke(null, new object[] { level });
+            try { a(); }
+            finally { penPop.Invoke(null, new[] { previous }); }
+        }
+
         public static bool HasArmourLevels { get { Init(); return penLevelOf != null && penPenetrates != null; } }
 
         /// <summary>The penetration level of the weapon on this part (FFW's MMPatches/Penetration.cfg), 0 without armour levels.

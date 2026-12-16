@@ -57,6 +57,13 @@ MANIFEST = [
     ('BDAX', 'Parts/Lasers/TorsionCannon/Beam4.png', 'FX/Guns/RepulsorBeam/Beam4.png', None),
     ('BDAX', 'Parts/Lasers/TorsionCannon/TorsionFire.ogg', 'FX/Guns/RepulsorBeam/fire.ogg', None),
     ('BDAX', 'Parts/Lasers/TorsionCannon/BeamEnd.ogg', 'FX/Guns/RepulsorBeam/end.ogg', None),
+    # Bobleft guns (1.4.0+). Shieldbreaker: the scatter laser's shot, the plasma beam's vent when it overheats.
+    ('BDAX', 'Parts/Lasers/Scatterlaser/scatterLas.wav', 'FX/Guns/Shieldbreaker/fire.wav', None),
+    ('BDAX', 'Parts/Lasers/PlasmaBeam/Plasmavent.ogg', 'FX/Guns/Shieldbreaker/overheat.ogg', None),
+    # Eviscerator: the shrapnel cannon's shot. Plasma Cannon: the large laser's shot, the flak laser's burst.
+    ('BDAX', 'Parts/FixedGuns/flakCannon/ShrapnelCannon.ogg', 'FX/Guns/Eviscerator/fire.ogg', None),
+    ('BDAX', 'Parts/Lasers/largeLaser/LaserLarge.ogg', 'FX/Guns/PlasmaCannon/fire.ogg', None),
+    ('BDAX', 'Parts/Lasers/FlakLaser/laserExplo.ogg', 'FX/Guns/PlasmaCannon/blast.ogg', None),
     # Cloaking Device: BDArmory Extended's cloaking device, as it was (0.32.0: it replaces that part, which BDArmory Lite
     # 2.3.0 dropped).
     ('BDAX', 'Parts/CloakingDevice/model.mu', 'Parts/CloakingDevice/model.mu', None),
@@ -87,6 +94,8 @@ MANIFEST = [
     ('BDA', 'Models/explosion/30mmExplosion.mu', 'FX/Hits/triggerEMP.mu', None),
     ('BDA', 'Models/explosion/30mmExplosion.mu', 'FX/Hits/tachyonHit.mu', None),
     ('BDA', 'Models/explosion/explosionLarge.mu', 'FX/Hits/rodBlast.mu', None),
+    # Plasma Cannon (1.6.0): its own pool, whose picture QuietBlasts always hides (FFW draws the smokeless blast).
+    ('BDA', 'Models/explosion/30mmExplosion.mu', 'FX/Hits/plasmaBlastEMP.mu', None),
     ('BDA', 'Models/explosion/ExpTex2.png', 'FX/Hits/ExpTex2.png', None),
     ('BDA', 'Models/explosion/ExpTex4.png', 'FX/Hits/ExpTex4.png', None),
     ('BDA', 'Models/explosion/smokeCm.png', 'FX/Hits/smokeCm.png', None),

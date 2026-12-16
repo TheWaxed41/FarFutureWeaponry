@@ -65,7 +65,7 @@ namespace FarFutureWeaponry
         public void FixedUpdate()
         {
             if (!HighLogic.LoadedSceneIsFlight || vessel == null) return;
-            bool want = fieldOn;
+            bool want = fieldOn && Time.time >= knockedOutUntil;
             if (want)
             {
                 double need = idleEc * TimeWarp.fixedDeltaTime;
@@ -79,7 +79,49 @@ namespace FarFutureWeaponry
             }
             if (up) fields[vessel] = this;
             else if (fields.TryGetValue(vessel, out var f) && f == this) fields.Remove(vessel);
-            status = !fieldOn ? "off" : up ? "up" : "NO POWER";
+            status = !fieldOn ? "off" : up ? "up" : Time.time < knockedOutUntil ? $"KNOCKED OUT ({knockedOutUntil - Time.time:0} s)" : "NO POWER";
+            if (blast != null)
+            {
+                var b = blast.Value;
+                blast = null;
+                Bda.WithPenetration(b.pen, () => Bda.CreateExplosion(b.at, b.tnt, b.model, b.sound, b.source, b.weapon));
+            }
+        }
+
+        // ---- Shieldbreaker (1.4.0) ----
+
+        float knockedOutUntil = -1;
+        (Vector3 at, float tnt, int pen, string model, string sound, string source, string weapon)? blast;
+
+        /// <summary>A Shieldbreaker bolt hit: the field drops for a while, and a blast goes off where the bolt hit (in the
+        /// next physics step, outside BDArmory's damage code).</summary>
+        void KnockOut(ModuleFFWShieldbreaker by, Part at)
+        {
+            knockedOutUntil = Time.time + by.knockoutSeconds;
+            Flash(at);
+            up = false; upSince = Time.time;
+            if (vessel != null && fields.TryGetValue(vessel, out var f) && f == this) fields.Remove(vessel);
+            string source = by.vessel != null ? by.vessel.vesselName : "";
+            blast = (ModuleFFWShieldbreaker.CurrentAt, by.blastTnt, by.blastPenetration, by.blastModelPath, by.blastSoundPath, source, by.part.partInfo.title);
+            Log.Info($"{vessel.vesselName}: force field knocked out for {by.knockoutSeconds:0} s by {source}'s {by.part.partInfo.title}.");
+            if (vessel.isActiveVessel || by.vessel != null && by.vessel.isActiveVessel)
+                ScreenMessages.PostScreenMessage($"{vessel.vesselName}: force field knocked out for {by.knockoutSeconds:0} s.", 4, ScreenMessageStyle.UPPER_CENTER);
+        }
+
+        /// <summary>A Shieldbreaker bolt struck this part: knock out the field round its craft, if one is up.</summary>
+        internal static void ShieldbreakerHit(Part p, ModuleFFWShieldbreaker by)
+        {
+            ModuleFFWForceField f = FieldOn(p);
+            if (f != null) f.KnockOut(by, p);
+        }
+
+        /// <summary>The damage being dealt now is a Shieldbreaker bolt's: knock the field out and let it through.</summary>
+        static bool BrokenBy(ModuleFFWForceField f, Part p)
+        {
+            var by = ModuleFFWShieldbreaker.Current;
+            if (by == null) return false;
+            f.KnockOut(by, p);
+            return true;
         }
 
         void LateUpdate()
@@ -175,6 +217,7 @@ namespace FarFutureWeaponry
             Part p = (__instance as PartModule)?.part;
             ModuleFFWForceField f = FieldOn(p);
             if (f == null || partdamage <= 0) return true;
+            if (BrokenBy(f, p)) return true;
             if (!f.Pay(partdamage * f.ecPerDamage, p)) return true;
             f.Flash(p);
             return false;
@@ -185,6 +228,7 @@ namespace FarFutureWeaponry
             Part p = (__instance as PartModule)?.part;
             ModuleFFWForceField f = FieldOn(p);
             if (f == null || massToReduce <= 0) return true;
+            if (BrokenBy(f, p)) return true;
             return !f.Pay(massToReduce * f.ecPerArmor, p);
         }
 
@@ -192,6 +236,7 @@ namespace FarFutureWeaponry
         {
             ModuleFFWForceField f = FieldOn(kerbal != null ? kerbal.part : null);
             if (f == null || damage <= 0) return true;
+            if (BrokenBy(f, kerbal.part)) return true;
             if (!f.Pay(damage * f.ecPerDamage, kerbal.part)) return true;
             f.Flash(kerbal.part);
             return false;
