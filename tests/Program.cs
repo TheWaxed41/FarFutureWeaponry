@@ -342,6 +342,32 @@ static class Program
         Check(Rms(se, 6000, 20000) > Rms(se, 140000, 170000), "seismic sound rings out");
     }
 
+    static void MinefieldTests()
+    {
+        Check(Near(Minefield.ClimbSpeed(10000, 120, 25), 120) && Near(Minefield.ClimbSpeed(50, 120, 25), 50) && Near(Minefield.ClimbSpeed(-50, 120, 25), -50),
+              "climb: full speed far off, braking to stop at the top, back down if it overshot");
+        Check(Near(Minefield.ClimbSpeed(0, 120, 25), 0), "climb: stopped at the top");
+        Check(Near(Minefield.RestDistance(0, 40, 200), 40) && Near(Minefield.RestDistance(1, 40, 200), 200), "rest distance spans the shell");
+        double half = Minefield.RestDistance(0.5, 40, 200);
+        Check(half > 150 && half < 165, $"rest distance: half the mines beyond ~159 m (even through the volume): {half:0.0}");
+        Check(Near(Minefield.Flown(150, 3, 0), 0) && Near(Minefield.Flown(150, 3, 3), 150) && Near(Minefield.Flown(150, 3, 9), 150) && Minefield.Flown(150, 3, 1.5) > 100,
+              "mines fly out fast and brake to a stop at their spot");
+        var pts = new System.Collections.Generic.List<double[]> { new double[] { 0, 0, 0 }, new double[] { 10, 0, 0 }, new double[] { 25, 0, 0 }, new double[] { 100, 0, 0 } };
+        int[][] ch = Minefield.Chains(pts);
+        Check(ch[0][0] == 0 && ch[0][1] == 1 && ch[0][2] == 2, "chain 0: its mine, then the nearest, then the nearest to that one");
+        Check(ch[3][1] == 2 && ch[3][2] == 1, "chain 3 reflects back along the line");
+        Check(Minefield.Chains(new System.Collections.Generic.List<double[]> { new double[] { 0, 0, 0 } })[0][1] == -1, "a lone mine: no reflection");
+        double d2 = Minefield.SegmentDist2(new double[] { 5, 3, 0 }, new double[] { 0, 0, 0 }, new double[] { 10, 0, 0 }, out double at);
+        Check(Near(d2, 9) && Near(at, 0.5), "a craft passing 3 m from a mine mid-step");
+        Check(Near(Minefield.SegmentDist2(new double[] { -4, 0, 0 }, new double[] { 0, 0, 0 }, new double[] { 10, 0, 0 }, out at), 16) && at == 0, "behind the path's start");
+        var lla = new System.Collections.Generic.List<double[]> { new double[] { -0.0972, -74.5577, 812.3456 }, new double[] { 1.5, 2.25, 100 } };
+        var alive = new System.Collections.Generic.List<bool> { true, false };
+        var lla2 = new System.Collections.Generic.List<double[]>(); var alive2 = new System.Collections.Generic.List<bool>();
+        Check(Minefield.Unpack(Minefield.Pack(lla, alive), lla2, alive2) && lla2.Count == 2 && lla2[0][0] == -0.0972 && Near(lla2[0][2], 812.35, 1e-3) && alive2[0] && !alive2[1],
+              "mines' rest points and state survive a save");
+        Check(!Minefield.Unpack("1,2;x", lla2, alive2) && lla2.Count == 0, "a damaged save gives nothing");
+    }
+
     static void TrackerDisplayTests()
     {
         Check(Near(TrackerDisplay.RangeAt(0), 1000) && Near(TrackerDisplay.RangeAt(1), 500000), "map range slider: 1 km to 500 km");
@@ -447,6 +473,7 @@ static class Program
     {
         TrackingTests();
         TrackerDisplayTests();
+        MinefieldTests();
         RustDartSlowTests();
         FieldTests();
         ShatterTests();

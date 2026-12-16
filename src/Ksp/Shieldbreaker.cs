@@ -40,7 +40,8 @@ namespace FarFutureWeaponry
         static FieldInfo sourceWeapon;
         static PropertyInfo position, hitOf;
 
-        static void InstallPatches()
+        /// <summary>The bullet-hit patch (also used by the minefields: bullets striking a mine).</summary>
+        internal static void InstallPatches()
         {
             if (patched) return;
             patched = true;
@@ -65,6 +66,9 @@ namespace FarFutureWeaponry
             Current = null;
             try
             {
+                RaycastHit rh = default;
+                bool hasHit = hitOf != null && bulletHit != null && hitOf.GetValue(bulletHit, null) is RaycastHit h && (rh = h).collider != null;
+                if (hasHit && Mines.BulletStruck(rh.collider)) return;
                 if (!(sourceWeapon.GetValue(__instance) is Part w) || w == null) return;
                 var m = w.FindModuleImplementing<ModuleFFWShieldbreaker>();
                 if (m == null) return;
@@ -72,7 +76,7 @@ namespace FarFutureWeaponry
                 Current = m;
                 // Knock the field out right here, from the part struck: before BDArmory's armour (BDArmory Lite's levels)
                 // can stop the bolt's damage, so it works on any hull. (The damage prefixes catch it otherwise.)
-                if (hitOf != null && bulletHit != null && hitOf.GetValue(bulletHit, null) is RaycastHit rh && rh.collider != null)
+                if (hasHit)
                 {
                     Part struck = rh.collider.GetComponentInParent<Part>();
                     if (struck != null && struck.vessel != w.vessel) { CurrentAt = rh.point; ModuleFFWForceField.ShieldbreakerHit(struck, m); }

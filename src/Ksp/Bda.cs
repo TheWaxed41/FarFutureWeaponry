@@ -230,6 +230,18 @@ namespace FarFutureWeaponry
             }
         }
 
+        static readonly Dictionary<Type, PropertyInfo> rangeProps = new Dictionary<Type, PropertyInfo>();
+
+        /// <summary>A live explosion's blast radius (ExplosionFx.Range), 0 if it has none.</summary>
+        public static float ExplosionRange(Behaviour fx)
+        {
+            if (fx == null) return 0;
+            Type t = fx.GetType();
+            if (!rangeProps.TryGetValue(t, out PropertyInfo p)) rangeProps[t] = p = t.GetProperty("Range", Any);
+            try { return p != null && p.GetValue(fx, null) is float r ? r : 0; }
+            catch { return 0; }
+        }
+
         /// <summary>The part an explosion's projectile hit (a laser pulse, a shell), or null.</summary>
         public static Part ExplosionHitPart(GameObject go)
         {

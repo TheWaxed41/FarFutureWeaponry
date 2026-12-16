@@ -134,10 +134,19 @@ def main():
                 problem(f'{rel}: duplicate part name {name}')
             parts[name] = path
             mesh = part.get('mesh')
-            model = path.parent / mesh if mesh else None
-            if model is None or not model.is_file():
-                problem(f'{rel}: mesh "{mesh}" not found next to the config')
-                continue
+            borrowed = [n.get('model') for n in part.nodes if n.name == 'MODEL']
+            if borrowed:
+                # (a model borrowed from another part: MODEL { model = FarFutureWeaponry/Parts/X/model })
+                b = borrowed[0]
+                model = pkg / (b[len(NAME) + 1:] + '.mu') if b and b.startswith(NAME + '/') else None
+                if model is None or not model.is_file():
+                    problem(f'{rel}: MODEL model = {b}: no such .mu in the package')
+                    continue
+            else:
+                model = path.parent / mesh if mesh else None
+                if model is None or not model.is_file():
+                    problem(f'{rel}: mesh "{mesh}" not found next to the config')
+                    continue
             names = Mu(model)
             for tex in names.textures:
                 tex = tex.strip()

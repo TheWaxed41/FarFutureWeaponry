@@ -151,7 +151,7 @@ namespace FarFutureWeaponry
         static Texture2D ring;
 
         /// <summary>A soft glowing annulus (white; tinted by the material).</summary>
-        static Texture2D RingTexture()
+        internal static Texture2D RingTexture()
         {
             if (ring != null) return ring;
             const int n = 128;

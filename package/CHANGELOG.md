@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.5.0
+
+Three aerial minefields from Bobleft Weaponry Co., sharing a new model: a 1.25 m, 100-faced ball whose faces are its
+mines, on a small engine. Fire one like a bomb. It climbs straight up to its set hover height (100-3000 m above the
+launch point), spins up and throws out 100 mines that stop 40-200 m out and hold their place. Gunfire and nearby
+explosions destroy mines; if the core is destroyed, they fall. The mines hit every craft, yours included.
+- **MD-81 Aerial Minefield**: a mine goes off when a craft comes within 5 m. Penetration level 4.
+- **MD-82-C Cloaker**: once armed, the core and its mines turn invisible, leaving faint outlines. Penetration level 3.
+- **MD-83-L Mirrorball**: mirrored mines facing the core; thin blue lasers bounce between them, doing 40 hp/s to what
+  they cross. True mirrors with TexturesUnlimited installed (optional), polished steel without. Penetration level 3.
+
 ## 1.4.1
 
 - CE-96 Shieldbreaker fires faster: 600 rounds a minute (was 400). It still overheats after about 10 s of fire.

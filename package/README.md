@@ -1,8 +1,8 @@
-# Far Future Weaponry 1.4.1
+# Far Future Weaponry 1.5.0
 
 Experimental weapons for Kerbal Space Program 1.12, built on BDArmory. Works with **BDArmory Lite** and **BDArmory**.
 
-40 parts: guns and turrets, bombs, missiles, countermeasures and tracking sensors. Almost every part has its own model;
+43 parts: guns and turrets, bombs, minefields, missiles, countermeasures and tracking sensors. Almost every part has its own model;
 the XBM-1 Bio-Organic Missile is North Kerbin Dynamics' Exocet in living flesh, and the BW-1 Cloaking Device uses
 BDArmory Extended's cloaking device model.
 
@@ -16,7 +16,8 @@ BDArmory Extended's cloaking device model.
 - Physics Range Extender
 - ModuleManager
 
-Optional: Far Future Technologies (its antimatter tanks feed the Antimatter-ial Rifle).
+Optional: Far Future Technologies (its antimatter tanks feed the Antimatter-ial Rifle); TexturesUnlimited (true mirrors
+on the MD-83-L Mirrorball).
 
 ## Parts
 
@@ -88,6 +89,20 @@ Drop them like any BDArmory bomb.
 | **SB-3 Blue Rinse Solinium Bomb** | A solid electric-blue sphere spreads out to 1 km. Every Kerbal inside it dies, aboard a craft or on EVA, under a blue wave over the hull; it then carries on spreading and fades away. Nothing else is harmed. |
 | **BW-12 Seismic Charge** | A beat of silence, a deep ringing "bwaaang", and a flat electric-blue ring races out to 1 km, level with the ground. Every part it passes through (within 6 m of its plane) takes 4000 damage; buildings in its path come down. Anything above or below it is untouched. |
 | **Mushroom Bomb** | About 2 megatons, with a green flash, green flames and a dark green cloud. Danger radius about 9 km. |
+
+### Minefields (Bobleft)
+
+Fire them like a bomb, through the weapon manager. Each climbs straight up on a small blue jet, whatever the launching
+craft's attitude, to its hover height (set in the part's window before launch: 100-3000 m above the launch point). There
+it holds, spins up and throws out the 100 mines that make up its skin; they brake to a stop 40-200 m out and hold their
+place. Every mine is destroyed by gunfire or by an explosion near it, and if the core is destroyed the mines fall. They
+hit every craft, yours included.
+
+| Minefield | What it does |
+|---|---|
+| **MD-81 Aerial Minefield** | A mine goes off (3 kg) when any craft comes within 5 m of it. Each mine carries a faint shimmer, and the core glows dim blue while it hovers. Penetration level 4. |
+| **MD-82-C Cloaker** | The same, but once its mines are out the core and every mine turn invisible, leaving faint outlines. Optical tracking can't see the core. Penetration level 3. |
+| **MD-83-L Mirrorball** | The mines turn their mirrored faces to the core, which fires a thin blue laser from each mine's empty socket. Each beam bounces from its mine to the nearest one and on to a third, doing 40 hitpoints a second to the first part in its way. The mines don't explode. With TexturesUnlimited installed the mines are true mirrors, reflecting craft and the other mines; without it they're polished steel. Penetration level 3. |
 
 ### Countermeasures
 
