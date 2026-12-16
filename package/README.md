@@ -1,4 +1,4 @@
-# Far Future Weaponry 1.4.0
+# Far Future Weaponry 1.4.1
 
 Experimental weapons for Kerbal Space Program 1.12, built on BDArmory. Works with **BDArmory Lite** and **BDArmory**.
 
@@ -35,9 +35,9 @@ All of them are in the Utility category and in BDArmory's own part filter.
 
 | **TPR-10 Tachyon Pulse Rifle** | Rapid thin green pulses. Each hit slows time on the target by 10% for 2 seconds, rusts the whole craft a little and damages the part it hits, with a burst of green sparkles. Rust spreads in patches and is saved with the craft. Parts it destroys break apart rather than explode (unless they hold something like antimatter). No effect on craft with an active Tachyon-B-Gone. |
 | **BW-7 Gravitolium Repulsor Beam** | A dark violet beam of bent space that pushes (or pulls: switch it in the part's window) whatever it holds, hard. Barely any damage. |
-| **CE-96 Shieldbreaker** (Bobleft) | Blue laser bolts at 400 rounds a minute, 6 EC each, that barely scratch a hull. A bolt that hits a craft behind a force field knocks the field out for 15 s and sets off a blast there (penetration level 4). Overheats after about 10 s of continuous fire, then needs about 10 s to cool; its heat sinks glow hotter as it heats up. |
+| **CE-96 Shieldbreaker** (Bobleft) | Blue laser bolts at 600 rounds a minute, 6 EC each, that barely scratch a hull. A bolt that hits a craft behind a force field knocks the field out for 15 s and sets off a blast there (penetration level 4). Overheats after about 10 s of continuous fire, then needs about 10 s to cool; its heat sinks glow hotter as it heats up. |
 | **EX-13 Eviscerator** (Bobleft) | A long-range magnetic shotgun: 50 tungsten pellets in a tight cone, once a second, with electricity crackling over its coils. Each shot uses a Tungsten Shot Shell (40 carried) and 150 EC. |
-| **PLAS-45 Plasma Cannon** (Bobleft) | Turret. A slow, glowing ball of blue, white and violet plasma that bursts on impact in a smokeless plasma blast (40 kg), about every 7.5 s. 400 EC per shot. |
+| **PLAS-45 Plasma Cannon** (Bobleft) | Turret. A slow, glowing ball of blue, white and violet plasma that bursts on impact in a smokeless plasma blast (40 kg), every 3 s. 400 EC per shot. |
 
 The guns' looks (their glows come up while they fire):
 - **BW-82 Antimatter-ial Rifle**: a caged antimatter cell (after Far Future Technologies' antimatter tanks: a dark tank in a braced silver cage, foil patches, a magenta window band and status lights, lit while it holds any antimatter and flickering if its power fails) behind a chunky breech, and a long barrel through four accelerator collars that flash with each shot, ending in a muzzle brake; a scope on top. The **Containment Trap** is the same cell, a little bigger, on a cradle.

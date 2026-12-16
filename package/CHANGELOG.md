@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.1
+
+- CE-96 Shieldbreaker fires faster: 600 rounds a minute (was 400). It still overheats after about 10 s of fire.
+- PLAS-45 Plasma Cannon fires faster: every 3 s (20 a minute; was 8).
+
 ## 1.4.0
 
 Three new weapons from a new maker, **Bobleft Weaponry Co.**, with their own models:
