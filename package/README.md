@@ -1,8 +1,8 @@
-# Far Future Weaponry 1.7.0
+# Far Future Weaponry 1.8.0
 
 Experimental weapons for Kerbal Space Program 1.12, built on BDArmory. Works with **BDArmory Lite** and **BDArmory**.
 
-46 parts: guns and turrets, bombs, minefields, drone swarms, missiles, countermeasures and tracking sensors. Almost every part has its own model;
+47 parts: guns and turrets, bombs, minefields, drone swarms, an adjustable missile tube, missiles, countermeasures and tracking sensors. Almost every part has its own model;
 the XBM-1 Bio-Organic Missile is North Kerbin Dynamics' Exocet in living flesh, and the BW-1 Cloaking Device uses
 BDArmory Extended's cloaking device model.
 
@@ -89,6 +89,17 @@ Drop them like any BDArmory bomb.
 | **BW-12 Seismic Charge** | A beat of silence, a deep ringing "bwaaang", and a flat electric-blue ring races out to 1 km, level with the ground. Every part it passes through (within 6 m of its plane) takes 4000 damage; buildings in its path come down. Anything above or below it is untouched. |
 | **PA-35 Stone Burner** (Bobleft) | A big grey box. On release its top and bottom doors slide open on a spinning blue core and, if switched on in the part's window, a drogue chute slows it to about 35 m/s. It goes off at its set height above the ground (0-20 km; 0: on impact), or 10 s after a manual Detonate (part window or action group; works on the carrier too, with a beeping countdown). A 750 m flash of electric-blue light, then a column of light 250 m in radius reaching 50 km up and 50 km down, tapering and fading towards its ends. The flash lasts about half a minute and the column almost a minute: everything inside it is destroyed, buildings included, and every Kerbal within 2 km dies. Penetration level 5. |
 | **Mushroom Bomb** | About 2 megatons, with a green flash, green flames and a dark green cloud. Danger radius about 9 km. |
+
+### LT-12 Adjustable Missile Tube (Bobleft)
+
+A launch tube for any BDArmory missile or torpedo, built to the size you set in the editor: bore radius 0.1-5 m,
+length 0.5-30 m, round or square, with a plain, ribbed, armoured or canister body and a hinged lid, sliding shutter,
+iris or blow-out cap. Attach a missile to the tube (anywhere on it) and it's seated in the bore, nose out; the tube's
+menu says whether it fits, and "Fit tube to missile" sizes the tube for it. "Open hatch" previews the hatch in the
+editor. Firing the missile (from the weapon manager or the missile's own menu) opens the hatch first, then the tube
+pushes the missile out at the eject speed (2-30 m/s) with its engine off, and it lights the ignition delay (0-3 s)
+after clearing the mouth. The hatch closes again behind it; a blow-out cap is blown off and stays gone. Mass and cost
+follow the tube's size and body.
 
 ### Drone swarms (Bobleft)
 

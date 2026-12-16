@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using FarFutureWeaponry.Core;
 
 // Tests for the pure logic (src/Core): antimatter energy, containment, effect curves, colours, trail points.
@@ -342,6 +343,101 @@ static class Program
         Check(Rms(se, 6000, 20000) > Rms(se, 140000, 170000), "seismic sound rings out");
     }
 
+    static void ExportTubes(string dir)
+    {
+        System.IO.Directory.CreateDirectory(dir);
+        // the part's placeholder (its editor icon): the default tube, 0.35 m bore x 3 m, plain, hinged lid
+        System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "placeholder.obj"), MissileTube.Obj(MissileTube.Build(0.35, 3, false, TubeBody.Plain, TubeHatch.Lid)));
+        foreach (bool sq in new[] { false, true })
+            foreach (TubeBody b in Enum.GetValues(typeof(TubeBody)))
+            {
+                TubeHatch h = (TubeHatch)(((int)b + (sq ? 2 : 0)) % 4);
+                var m = MissileTube.Build(0.5, 4, sq, b, h);
+                System.IO.File.WriteAllText(System.IO.Path.Combine(dir, $"{(sq ? "square" : "round")}_{b}_{h}.obj"), MissileTube.Obj(m));
+            }
+        foreach (var (r, l, name) in new[] { (0.1, 0.5, "tiny"), (5.0, 30.0, "huge"), (0.15, 6.0, "thin"), (3.0, 3.0, "squat") })
+            System.IO.File.WriteAllText(System.IO.Path.Combine(dir, $"{name}.obj"), MissileTube.Obj(MissileTube.Build(r, l, name == "squat", TubeBody.Canister, TubeHatch.Iris)));
+        Console.WriteLine("exported to " + dir);
+    }
+
+    static void TubeTests()
+    {
+        int bad = 0, worstVerts = 0;
+        string firstBad = null;
+        foreach (bool sq in new[] { false, true })
+            foreach (TubeBody b in Enum.GetValues(typeof(TubeBody)))
+                foreach (TubeHatch h in Enum.GetValues(typeof(TubeHatch)))
+                    foreach (var (r, l) in new[] { (0.1, 0.5), (0.1, 30.0), (0.35, 3.0), (5.0, 0.5), (5.0, 30.0), (1.7, 11.3) })
+                    {
+                        TubeModel m = MissileTube.Build(r, l, sq, b, h);
+                        var meshes = new List<MeshData> { m.Body };
+                        foreach (TubePiece p in m.Hatch) meshes.Add(p.Mesh);
+                        foreach (MeshData d in meshes)
+                        {
+                            worstVerts = Math.Max(worstVerts, d.Count);
+                            string why = TubeMeshProblem(d, m);
+                            if (why != null) { bad++; firstBad ??= $"{(sq ? "square" : "round")} {b} {h} r {r} l {l}: {why}"; }
+                        }
+                        if (m.Hatch.Count == 0) { bad++; firstBad ??= $"{b} {h}: no hatch"; }
+                    }
+        Check(bad == 0, "every tube style, hatch and size builds a sound mesh" + (firstBad != null ? $" ({bad} bad; first: {firstBad})" : ""));
+        Check(worstVerts < 200000, $"the biggest mesh is a sensible size ({worstVerts} vertices)");
+        var tube = MissileTube.Build(0.3, 3, false, TubeBody.Plain, TubeHatch.Lid);
+        Check(Near(tube.Bore, 0.3) && tube.Outer > 0.3 && tube.Outer < 0.4 && Near(tube.Length, 3), "sizes: bore 0.3, outer a little more, length 3");
+        Check(MissileTube.Build(0.01, 100, false, TubeBody.Plain, TubeHatch.Lid).Bore == 0.1 && MissileTube.Build(0.01, 100, false, TubeBody.Plain, TubeHatch.Lid).Length == 30, "sizes clamp to 0.1-5 m and 0.5-30 m");
+        Check(tube.Colliders.Count == 13 && MissileTube.Build(0.3, 3, true, TubeBody.Plain, TubeHatch.Lid).Colliders.Count == 5, "colliders: a floor and the walls (12 round, 4 square)");
+        double[] fit = MissileTube.FitTo(0.2, 2.5);
+        Check(fit[0] >= 0.21 && fit[0] < 0.25 && fit[1] >= 2.5 + MissileTube.FloorHeight(fit[0], 30) && fit[1] < 2.8, $"fits a 0.4 m x 2.5 m missile ({fit[0]:0.00} x {fit[1]:0.00})");
+        Check(Near(MissileTube.ClearTime(0.3, 3, 10), (3 - MissileTube.FloorHeight(0.3, 3) + 0.3) / 10), "clear time = travel / eject speed");
+        Check(MissileTube.Mass(0.3, 3, false, TubeBody.Plain) > 0.03 && MissileTube.Mass(0.3, 3, false, TubeBody.Plain) < 0.2, $"a small tube's mass is modest ({MissileTube.Mass(0.3, 3, false, TubeBody.Plain):0.000} t)");
+        Check(MissileTube.Mass(5, 30, false, TubeBody.Armoured) < 40 && MissileTube.Mass(0.3, 3, false, TubeBody.Armoured) > MissileTube.Mass(0.3, 3, false, TubeBody.Plain), "armour weighs more; the largest stays under 40 t");
+        Check(Near(MissileTube.Perimeter(true, 1), 8 * 0.82 + 4 * 0.18 * Math.Sqrt(2)), "the square section's perimeter");
+        var lid = tube.Hatch[0];
+        double[] tip = { 0, 3.05, -0.25 }, rel = { tip[0] - lid.Pivot[0], tip[1] - lid.Pivot[1], tip[2] - lid.Pivot[2] };
+        double ang = lid.Angle * Math.PI / 180;
+        double[] ax = lid.Axis, cr = { ax[1] * rel[2] - ax[2] * rel[1], ax[2] * rel[0] - ax[0] * rel[2], ax[0] * rel[1] - ax[1] * rel[0] };
+        double ry = rel[1] * Math.Cos(ang) + cr[1] * Math.Sin(ang) + ax[1] * (ax[0] * rel[0] + ax[1] * rel[1] + ax[2] * rel[2]) * (1 - Math.Cos(ang));
+        Check(ry + lid.Pivot[1] > 3.2, "opening the lid lifts it (the axis turns the right way)");
+        var iris = MissileTube.Build(0.5, 3, false, TubeBody.Plain, TubeHatch.Iris);
+        Check(iris.Hatch.Count == 6 && MissileTube.Build(0.5, 3, true, TubeBody.Plain, TubeHatch.Iris).Hatch.Count == 4, "iris: 6 petals round, 4 square");
+        foreach (TubePiece p in iris.Hatch)
+        {
+            double[] d = { -p.Pivot[0], 0, -p.Pivot[2] };          // towards the centre
+            double a2 = p.Angle * Math.PI / 180;
+            double[] c2 = { p.Axis[1] * d[2] - p.Axis[2] * d[1], p.Axis[2] * d[0] - p.Axis[0] * d[2], p.Axis[0] * d[1] - p.Axis[1] * d[0] };
+            if (c2[1] * Math.Sin(a2) <= 0) { Check(false, "every iris petal lifts as it opens"); break; }
+        }
+        Check(MissileTube.Build(0.5, 3, false, TubeBody.Plain, TubeHatch.Cap).Hatch[0].BlowsOff, "the cap blows off");
+        Check(MissileTube.Build(0.5, 3, false, TubeBody.Plain, TubeHatch.Shutter).Hatch[0].Slide[0] > 1, "the shutter slides clear of the bore");
+    }
+
+    /// <summary>Null if sound: indices in range, no degenerate or NaN data, faces turned the way their normals point, UVs inside the atlas, inside the tube's size.</summary>
+    static string TubeMeshProblem(MeshData d, TubeModel m)
+    {
+        if (d.T.Count == 0 || d.T.Count % 3 != 0) return "no triangles";
+        foreach (int i in d.T) if (i < 0 || i >= d.Count) return "index out of range";
+        foreach (float f in d.V) if (float.IsNaN(f) || float.IsInfinity(f)) return "NaN position";
+        foreach (float f in d.UV) if (float.IsNaN(f) || f < 0 || f > 1) return "UV outside the atlas";
+        double reach = m.Outer * 4 + m.Bore * 6 + 1;
+        for (int i = 0; i < d.Count; i++)
+            if (Math.Abs(d.V[3 * i]) > reach || Math.Abs(d.V[3 * i + 2]) > reach || d.V[3 * i + 1] < -0.01 || d.V[3 * i + 1] > m.Length + m.Outer * 2 + 0.5)
+                return $"vertex {i} far outside ({d.V[3 * i]:0.##}, {d.V[3 * i + 1]:0.##}, {d.V[3 * i + 2]:0.##})";
+        int flipped = 0;
+        for (int k = 0; k < d.T.Count; k += 3)
+        {
+            int a = d.T[k], b = d.T[k + 1], c = d.T[k + 2];
+            double[] pa = { d.V[3 * a], d.V[3 * a + 1], d.V[3 * a + 2] }, pb = { d.V[3 * b], d.V[3 * b + 1], d.V[3 * b + 2] }, pc = { d.V[3 * c], d.V[3 * c + 1], d.V[3 * c + 2] };
+            double[] u = { pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2] }, v = { pc[0] - pa[0], pc[1] - pa[1], pc[2] - pa[2] };
+            double[] n = { u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0] };
+            double area = Math.Sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+            if (area < 1e-12) continue;
+            double dot = 0;
+            foreach (int q in new[] { a, b, c }) dot += n[0] * d.N[3 * q] + n[1] * d.N[3 * q + 1] + n[2] * d.N[3 * q + 2];
+            if (dot <= 0) flipped++;
+        }
+        return flipped > 0 ? $"{flipped} triangles face away from their normals" : null;
+    }
+
     static void DroneTests()
     {
         double ti = Drones.InterceptTime(new double[] { 1000, 0, 0 }, new double[] { 0, 0, 0 }, 100);
@@ -506,8 +602,10 @@ static class Program
         Check(Near(Slow.Factor(250, 1), 0.996) && Slow.Factor(0, 1) == 1 && Slow.Factor(0.5, 1) == 0, "velocity factor");
     }
 
-    static int Main()
+    static int Main(string[] args)
     {
+        if (args.Length == 2 && args[0] == "--export-tubes") { ExportTubes(args[1]); return 0; }
+        TubeTests();
         TrackingTests();
         TrackerDisplayTests();
         MinefieldTests();

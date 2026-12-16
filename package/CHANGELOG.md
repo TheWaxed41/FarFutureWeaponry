@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.8.0
+
+- New: **LT-12 Adjustable Missile Tube** (Bobleft Weaponry Co.). A launch tube for any BDArmory missile or torpedo,
+  built in code to the size and style set in the editor: bore radius 0.1-5 m, length 0.5-30 m, round or square;
+  plain, ribbed, armoured or canister body; hinged lid, sliding shutter, iris or blow-out cap. An attached missile is
+  seated in the bore automatically ("Fit tube to missile" sizes the tube). Firing opens the hatch, pushes the missile
+  out at an adjustable eject speed with its engine off (a cold launch), and lights it after an adjustable delay.
+
 ## 1.7.0
 
 Two drone swarm pods from Bobleft Weaponry Co., with their own models (drones with folding rotor arms in tubes):
