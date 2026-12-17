@@ -99,6 +99,7 @@ namespace FarFutureWeaponry
             PenLevel = Bda.PenetrationOf(part);
             Vfxr.Init();
             if (!string.IsNullOrEmpty(look)) Vfxr.SetPartLook(part, look);
+            if (!string.IsNullOrEmpty(look) && look != "none" && HighLogic.LoadedSceneIsFlight) BdNukes.Install();   // (1.10.0) who draws it with BDNukes
             FieldManager.Prepare(Spec());   // (sounds made now, not as it goes off)
             GameEvents.onPartDie.Add(OnPartDie);
             subscribed = true;

@@ -30,6 +30,7 @@ namespace FarFutureWeaponry
         [KSPField] public string doors = "";              // name:x,y,z;... (each door's slide, in its parent's frame, to fully open)
         [KSPField] public float doorSeconds = 1.5f;
         [KSPField] public string coreName = "core", chuteName = "chute", hatchName = "chuteHatch";
+        [KSPField] public float radiationKilotons = 5000;  // (1.10.0) what BDNukes counts it as: radiation belt, fronts, alert, fallout
         [KSPField] public float coreSpin = 180;           // degrees a second when open (three times that in the last seconds)
         [KSPField] public string color = "70, 150, 255, 255";
         [KSPField] public string blastSound = "FarFutureWeaponry/Sounds/explode1";
@@ -304,6 +305,7 @@ namespace FarFutureWeaponry
             string source = vessel != null ? vessel.vesselName : part.partInfo.title;
             Log.Info($"{part.partInfo.title} detonated at {(vessel != null ? vessel.radarAltitude : 0):0} m above the ground.");
             StoneBurnerBlast.Create(at, vessel != null ? vessel.mainBody : FlightGlobals.currentMainBody, this, pen, source);
+            BdNukes.Radiate(at, vessel != null ? vessel.mainBody : FlightGlobals.currentMainBody, radiationKilotons);
             if (destroySelf) part.explode();
         }
     }

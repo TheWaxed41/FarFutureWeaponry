@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.10.0
+
+- Works with BDNukes (CRsquared64, optional; phase 7). BDNukes draws BDArmory's nukes with its own cloud and adds
+  fallout, radiation belts and fronts and alerts. FFW's coloured looks are split by where they go off: in space BDNukes
+  draws them (FFW tells VFX Reconfigured to stand back); in air VFX Reconfigured draws its antimatter and mushroom looks
+  and BDNukes' cloud is skipped for that one blast (its radiation belt, fronts and alerts still run). Antimatter
+  leaves no fission products, so those make no fallout plume.
+- PA-35 Stone Burner: counts as a 5 Mt burst for BDNukes' radiation (radiationKilotons): the alert, the radiation belt
+  and fronts, and in air fallout rising from the ground under its column (BDNukes' own fallout, no mushroom cloud).
+- Needs VFX Reconfigured 0.16.0 for the split (older versions draw every nuke alongside BDNukes).
+
 ## 1.9.4
 
 - Removed: the MD-82-C Cloaker minefield (too like the MD-81). Craft saved with one will lose that part.

@@ -1,4 +1,4 @@
-# Far Future Weaponry 1.9.4
+# Far Future Weaponry 1.10.0
 
 Experimental weapons for Kerbal Space Program 1.12, built on BDArmory. Works with **BDArmory Lite** and **BDArmory**.
 
@@ -17,6 +17,8 @@ BDArmory Extended's cloaking device model.
 - ModuleManager
 
 Optional: Far Future Technologies (its antimatter tanks feed the Antimatter-ial Rifle).
+
+Optional: [BDNukes](https://github.com/CRsquared64/BDNukes). With it installed, it draws the nuclear explosions, with its own radiation (fallout, radiation belts and fronts, alerts). FFW's coloured blasts (antimatter's violet, the Mushroom Bomb's green) are drawn by VFX Reconfigured in air, and by BDNukes in space. The PA-35 Stone Burner counts as a 5 Mt burst for BDNukes' radiation, with fallout from the ground under its column, without BDNukes' mushroom cloud.
 
 ## Parts
 
