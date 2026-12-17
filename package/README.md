@@ -1,8 +1,8 @@
-# Far Future Weaponry 1.9.3
+# Far Future Weaponry 1.9.4
 
 Experimental weapons for Kerbal Space Program 1.12, built on BDArmory. Works with **BDArmory Lite** and **BDArmory**.
 
-48 parts: guns and turrets, bombs, minefields, drone swarms, an adjustable missile tube, missiles, countermeasures and tracking sensors. Almost every part has its own model;
+47 parts: guns and turrets, bombs, minefields, drone swarms, an adjustable missile tube, missiles, countermeasures and tracking sensors. Almost every part has its own model;
 the XBM-1 Bio-Organic Missile is North Kerbin Dynamics' Exocet in living flesh, and the BW-1 Cloaking Device uses
 BDArmory Extended's cloaking device model.
 
@@ -128,8 +128,7 @@ hit every craft, yours included.
 | Minefield | What it does |
 |---|---|
 | **MD-81 Aerial Minefield** | A mine goes off (3 kg) when any craft comes within 5 m of it. Each mine carries a faint shimmer, and the core glows dim blue while it hovers. Penetration level 4. |
-| **MD-82-C Cloaker** | The same, but once its mines are out it cloaks like the Cloaking Device: a ripple of light crosses the core and sweeps out through the minefield, and everything it passes turns invisible, leaving faint outlines. Optical tracking can't see the core. Penetration level 3. |
-| **MD-83-L Mirrorball** | The mines turn their mirrored faces to the core. Once the core has stopped spinning, it fires a thin blue laser from each mine's empty socket. Each beam bounces from its mine to the nearest one and on to a third, doing 40 hitpoints a second to the first part in its way. The mines don't explode. The mines are true mirrors, reflecting craft, the ground and the other mines (FFW renders the reflections itself; TexturesUnlimited isn't needed). Penetration level 3. |
+| **MD-83-L Mirrorball** | The mines turn their mirrored faces to the core. Once the core has stopped spinning, it fires a thin blue laser from each mine's empty socket. Each beam bounces from its mine to the nearest one and on to a third, stopping at the first part in its way (cut off there with a shower of sparks, and the bounces after it go dark until it's clear) and doing 40 hitpoints a second to it. The mines don't explode. The mines are true mirrors, reflecting craft, the ground and the other mines (FFW renders the reflections itself; TexturesUnlimited isn't needed). Penetration level 3. |
 
 ### Countermeasures
 

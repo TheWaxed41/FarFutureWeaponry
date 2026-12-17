@@ -1,4 +1,4 @@
-"""MD-81 Aerial Minefield (Bobleft Weaponry Co.; the model is shared by the MD-82-C Cloaker and the MD-83-L
+"""MD-81 Aerial Minefield (Bobleft Weaponry Co.; the model is shared by the MD-83-L
 Mirrorball): a 1.25 m faceted ball of dark steel whose 100 faces are mines. Each mine is a chamfered slab cut to its
 face's outline, standing ~2.5 cm proud of the core, with a gemstone pavilion behind it that sits in a matching pit in
 the core; when the mines leave, each face is left with a hole of the mine's shape. A small electric-blue jet engine

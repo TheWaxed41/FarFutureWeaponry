@@ -41,9 +41,6 @@ namespace FarFutureWeaponry
         static readonly Dictionary<Vessel, ModuleFFWCloak> owners = new Dictionary<Vessel, ModuleFFWCloak>();   // (one per craft draws and hides)
         public static bool IsCloaked(Vessel v) => v != null && cloaked.Contains(v);
 
-        /// <summary>A craft cloaked by something other than this module (a Cloaker minefield's core): hidden from optical tracking.</summary>
-        internal static void SetCloaked(Vessel v, bool on) { if (v == null) return; if (on) cloaked.Add(v); else if (!owners.ContainsKey(v)) cloaked.Remove(v); }
-
         bool active;            // powered and on
         public float Activity => active ? 1 : 0;
         public float LastEvent => switchedAt;

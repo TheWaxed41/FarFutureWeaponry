@@ -12,7 +12,6 @@ namespace FarFutureWeaponry
     /// launcher's attitude, holds there, spins up and throws out the 100 mines that make up its skin (model transforms
     /// mine00..mine99). They brake to a stop 40-200 m out and hold their place.
     /// - mines (MD-81): a mine goes off when any craft (the launcher included) comes within triggerRadius of it.
-    /// - cloak (MD-82-C): the same, but once armed the core and its mines vanish, leaving faint outlines.
     /// - mirror (MD-83-L): the mines turn their mirror faces to the core, which fires a laser at each of them from its
     ///   hole; each beam bounces to the nearest mine and on to the next. The beams damage what they hit; the mines don't explode.
     /// Mines are destroyed by bullets and by explosions near them. If the core is destroyed the mines fall.
@@ -58,16 +57,14 @@ namespace FarFutureWeaponry
         Light plumeLight;
         AudioSource audio;
 
-        public float Activity => phase == Climbing || phase == Spinning || phase == Throwing ? 1 : phase == Armed && (field == null || !field.Cloaked) ? 0.35f : 0;
+        public float Activity => phase == Climbing || phase == Spinning || phase == Throwing ? 1 : phase == Armed ? 0.35f : 0;
         public float LastEvent => lastEvent;
         internal bool IsMirror => variant == "mirror";
-        internal bool IsCloak => variant == "cloak";
 
         public override string GetInfo() =>
             $"Climbs straight up to its set hover height (100-3000 m above the launch point) and throws out 100 mines that stop {restMin:0}-{restMax:0} m out.\n" +
             (IsMirror ? $"Lasers from the core bounce between the mines: {beamDamage:0} hp/s per beam to whatever they cross.\n"
                       : $"A mine goes off ({mineTnt:0.#} kg) when any craft comes within {triggerRadius:0} m.\n") +
-            (IsCloak ? "Once armed, the core and its mines are invisible.\n" : "") +
             "Mines are destroyed by gunfire and nearby explosions; if the core is destroyed, they fall.";
 
         public override void OnStart(StartState state)
@@ -259,7 +256,7 @@ namespace FarFutureWeaponry
 
         void Plume()
         {
-            float size = phase == Climbing ? 1 : phase == Stowed ? 0 : field != null && field.Cloaked ? 0 : 0.3f;
+            float size = phase == Climbing ? 1 : phase == Stowed ? 0 : 0.3f;
             if (jet == null || (size <= 0 && plume == null)) return;
             if (plume == null)
             {
@@ -315,7 +312,6 @@ namespace FarFutureWeaponry
         public Vector3 World;                // where it is this frame
         public Transform Halo;
         public LineRenderer Beam;
-        public bool Cloaked;
         public int[] Chain;
     }
 
@@ -335,11 +331,10 @@ namespace FarFutureWeaponry
         readonly string faceMaterial;
         float thrownAt, nextBeamTick;
         bool armed;
-        internal bool Orphaned, Cloaked;
-        Material cloakMat, beamMat;
+        internal bool Orphaned;
+        Material beamMat;
         internal MirrorSet MirrorFaces;       // (the Mirrorball's mirror faces: the core keeps it up to date while it lives)
         float nextProbe;
-        List<(Renderer r, Material[] m)> coreHidden;
         Vector3 lastCore;
 
         public int Alive { get { int n = 0; foreach (Mine m in mines) if (m.State == MineState.Resting || m.State == MineState.Flying) n++; return n; } }
@@ -359,7 +354,6 @@ namespace FarFutureWeaponry
         }
 
         bool Mirror => variant == "mirror";
-        bool Cloak => variant == "cloak";
 
         Vector3 Core => !Orphaned && owner != null && owner.spinner != null ? (lastCore = owner.spinner.position) : lastCore;
 
@@ -390,7 +384,7 @@ namespace FarFutureWeaponry
             m.T.gameObject.layer = 0;
             m.BodyRot = Quaternion.Inverse(body.bodyTransform.rotation) * m.T.rotation;
             Mines.Register(m.C, this, m);
-            if (!Mirror && !Cloak) MakeHalo(m);
+            if (!Mirror) MakeHalo(m);
             if (Mirror) MakeBeam(m);
         }
 
@@ -440,12 +434,11 @@ namespace FarFutureWeaponry
             Arm(false);
         }
 
-        /// <summary>The mines are in place. (animate: the Cloaker's ripple plays; not when it's reloaded already cloaked.)</summary>
+        /// <summary>The mines are in place.</summary>
         public void Arm(bool animate = true)
         {
             armed = true;
             foreach (Mine m in mines) if (m.State == MineState.Flying) m.State = MineState.Resting;
-            if (Cloak) SetCloak(true, animate);
             if (Mirror) Rechain();
         }
 
@@ -456,11 +449,10 @@ namespace FarFutureWeaponry
             return MF.Pack(lla, alive);
         }
 
-        /// <summary>The core is gone: the mines drop, inert (and visible again).</summary>
+        /// <summary>The core is gone: the mines drop, inert .</summary>
         public void Orphan()
         {
             Orphaned = true;
-            if (Cloaked) SetCloak(false);
             foreach (Mine m in mines)
                 if (m.State == MineState.Flying || m.State == MineState.Resting)
                 {
@@ -650,23 +642,52 @@ namespace FarFutureWeaponry
                 path.Clear();
                 path.Add(owner.spinner.TransformPoint(m.Socket));
                 foreach (int k in m.Chain) if (k >= 0 && mines[k].State == MineState.Resting) path.Add(mines[k].World); else break;
-                m.Beam.positionCount = path.Count;
-                for (int i = 0; i < path.Count; i++) m.Beam.SetPosition(i, path[i]);
-                if (!tick) continue;
+                // (1.9.4) The beam stops at the first craft in its way: cut off there, and the legs it would have bounced
+                // on to stay dark until it is clear again. Cast every frame for the look; damage every 0.1 s.
+                int n = 1;
+                Part struck = null;
                 for (int i = 0; i + 1 < path.Count; i++)
                 {
                     Vector3 a = path[i], d = path[i + 1] - a;
                     float len = d.magnitude;
-                    if (len < 0.5f) continue;
-                    d /= len;
-                    if (Physics.Raycast(a + d * 0.3f, d, out RaycastHit hit, len - 0.6f, (1 << 0) | (1 << 17), QueryTriggerInteraction.Ignore))
+                    if (len >= 0.5f)
                     {
-                        Part p = hit.collider.GetComponentInParent<Part>();
-                        if (p == null || p == owner.part) continue;
-                        if (Bda.Penetrates(pen, p)) Bda.AddDamage(p, beamDamage * 0.1f);
+                        d /= len;
+                        if (FirstPart(a + d * 0.3f, d, len - 0.6f, out RaycastHit hit, out struck))
+                        {
+                            path[i + 1] = hit.point;
+                            n = i + 2;
+                            break;
+                        }
                     }
+                    n = i + 2;
+                }
+                m.Beam.positionCount = n;
+                for (int i = 0; i < n; i++) m.Beam.SetPosition(i, path[i]);
+                if (tick && struck != null)
+                {
+                    Visuals.Sparkle(path[n - 1], 3, colour, 0.15f, 2);     // sparks where it strikes
+                    if (Bda.Penetrates(pen, struck)) Bda.AddDamage(struck, beamDamage * 0.1f);
                 }
             }
+        }
+
+        static readonly RaycastHit[] hits = new RaycastHit[16];
+
+        /// <summary>The nearest part of any craft (not the core's own) along the ray, if any.</summary>
+        bool FirstPart(Vector3 from, Vector3 dir, float len, out RaycastHit best, out Part part)
+        {
+            best = default; part = null;
+            int k = Physics.RaycastNonAlloc(from, dir, hits, len, (1 << 0) | (1 << 17), QueryTriggerInteraction.Ignore);
+            float nearest = float.MaxValue;
+            for (int i = 0; i < k; i++)
+            {
+                if (hits[i].distance >= nearest) continue;
+                Part p = hits[i].collider.GetComponentInParent<Part>();
+                if (p == null || (owner != null && p == owner.part)) continue;
+                nearest = hits[i].distance; best = hits[i]; part = p;
+            }
+            return part != null;
         }
 
         void MakeBeam(Mine m)
@@ -682,7 +703,6 @@ namespace FarFutureWeaponry
 
         public void Tick()
         {
-            if (Cloak && Cloaked && !Orphaned) CloakStep();
             if (Mirror && armed && !Orphaned)
             {
                 float w = beamWidth * (0.85f + 0.15f * Mathf.Sin(Time.time * 40));
@@ -717,90 +737,8 @@ namespace FarFutureWeaponry
             m.Halo = go.transform;
         }
 
-        // The Cloaker vanishes as the cloaking device does: a band of light ripples out from the core, across the core in
-        // 0.8 s and then out through the mines; each thing it passes drops to a faint outline (CloakOverlay's sweep).
-        const float CoreRipple = 0.8f, FieldRipple = 2.4f;
-        static readonly int WaveId = Shader.PropertyToID("_Wave"), StateId = Shader.PropertyToID("_CloakState");
-        float cloakAt = -1, cloakFar;
-        List<Renderer> corePending;
-
-        void SetCloak(bool on, bool animate = true)
-        {
-            if (on == Cloaked) return;
-            Cloaked = on;
-            ModuleFFWCloak.SetCloaked(vessel, on);
-            if (on)
-            {
-                if (cloakMat == null && FfwShaders.Cloak != null)
-                {
-                    cloakMat = new Material(FfwShaders.Cloak);
-                    cloakMat.SetColor("_Color", new Color(0.45f, 0.7f, 1, 1));
-                    cloakMat.SetVector(StateId, new Vector4(1, 0.25f, 0, 0));
-                    cloakMat.SetVector(WaveId, new Vector4(0, 0, 0, -1));
-                }
-                coreHidden = new List<(Renderer, Material[])>();
-                corePending = new List<Renderer>();
-                if (owner != null && owner.part != null)
-                    foreach (Renderer r in owner.part.FindModelComponents<Renderer>()) if (r != null && !r.name.StartsWith("FFW ")) corePending.Add(r);
-                Vector3 c = Core;
-                cloakFar = 2;
-                foreach (Mine m in mines) if (m.State == MineState.Resting) cloakFar = Mathf.Max(cloakFar, (m.World - c).magnitude + 2);
-                cloakAt = animate ? Time.time : -1000;
-                CloakStep();
-            }
-            else if (coreHidden != null)
-            {
-                foreach (var (r, ms) in coreHidden) if (r != null) { r.sharedMaterials = ms; r.enabled = true; }
-                coreHidden = null; corePending = null;
-                foreach (Mine m in mines) m.Cloaked = false;
-                cloakAt = -1;
-            }
-        }
-
-        float Wave(float t) => t < CoreRipple ? 1.5f * t / CoreRipple : 1.5f + (cloakFar - 1.5f) * Mathf.Clamp01((t - CoreRipple) / FieldRipple);
-
-        /// <summary>The ripple's progress: everything it has reached is hidden behind the outline.</summary>
-        void CloakStep()
-        {
-            if (!Cloaked || coreHidden == null) return;
-            float t = Time.time - cloakAt;
-            bool rippling = t < CoreRipple + FieldRipple;
-            float wave = rippling ? Wave(t) : float.MaxValue;
-            Vector3 c = Core;
-            if (corePending != null)
-                for (int i = corePending.Count - 1; i >= 0; i--)
-                {
-                    Renderer r = corePending[i];
-                    if (r == null) { corePending.RemoveAt(i); continue; }
-                    if ((r.bounds.center - c).magnitude <= wave) { Hide(r); corePending.RemoveAt(i); }
-                }
-            foreach (Mine m in mines)
-            {
-                if (m.Cloaked || m.R == null || (m.State != MineState.Resting && m.State != MineState.Flying)) continue;
-                if ((m.World - c).magnitude > wave) continue;
-                foreach (Renderer r in m.R) if (r != null) Hide(r);
-                m.Cloaked = true;
-                if (rippling) Visuals.Sparkle(m.World, 5, new Color(0.45f, 0.7f, 1, 1), 0.12f, 2);
-            }
-            if (cloakMat != null)
-            {
-                cloakMat.SetVector(WaveId, rippling ? new Vector4(c.x, c.y, c.z, wave) : new Vector4(0, 0, 0, -1));
-                cloakMat.SetVector(StateId, rippling ? new Vector4(1, 0.6f, 1, 0) : new Vector4(1, 0.25f, 0, 0));
-            }
-        }
-
-        void Hide(Renderer r)
-        {
-            coreHidden.Add((r, r.sharedMaterials));
-            if (cloakMat == null) { r.enabled = false; return; }
-            var ms = new Material[r.sharedMaterials.Length];
-            for (int i = 0; i < ms.Length; i++) ms[i] = cloakMat;
-            r.sharedMaterials = ms;
-        }
-
         public void Dispose()
         {
-            if (Cloaked) ModuleFFWCloak.SetCloaked(vessel, false);
             foreach (Mine m in mines)
             {
                 if (m.C != null) Mines.Unregister(m.C);
@@ -809,7 +747,6 @@ namespace FarFutureWeaponry
             }
             mines.Clear();
             MirrorFaces?.Dispose(); MirrorFaces = null;
-            if (cloakMat != null) UnityEngine.Object.Destroy(cloakMat);
             if (beamMat != null) UnityEngine.Object.Destroy(beamMat);
         }
     }

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.9.4
+
+- Removed: the MD-82-C Cloaker minefield (too like the MD-81). Craft saved with one will lose that part.
+- MD-83-L Mirrorball: a laser stops at the first craft in its way, cut off where it strikes (with sparks), and the
+  beams it would have bounced on to stay dark until it is clear again. Only what it strikes takes damage.
+
 ## 1.9.3
 
 - PA-35 Stone Burner: the screen glare is gentler (at most about 60% as strong) and falls off quickly with distance
