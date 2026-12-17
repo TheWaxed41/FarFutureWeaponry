@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.9.3
+
+- PA-35 Stone Burner: the screen glare is gentler (at most about 60% as strong) and falls off quickly with distance
+  (about three quarters at 2 km, under half at 5 km, an eighth at 10 km) and is gone beyond 20 km (your note: it
+  turned the view almost white kilometres away).
+
 ## 1.9.2
 
 - PA-35 Stone Burner: still broke dropped from a cargo bay once its chute slowed it (your note). Two causes, both fixed:

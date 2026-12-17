@@ -12,6 +12,11 @@ namespace FarFutureWeaponry.Core
         /// <summary>The flash sphere outlasts the column a little; the faint halo lingers on after it.</summary>
         public const double FlashHold = 25, FlashGone = 48, HaloHold = 48, HaloGone = 64;
 
+        /// <summary>(1.9.3) How much of the screen glare reaches a camera d metres from the light: falling off fast, gone at
+        /// GlareRange (about 73% at 2 km, 42% at 5 km, 13% at 10 km).</summary>
+        public const double GlareRange = 20000;
+        public static double Glare(double d) { double k = Math.Max(0, 1 - Math.Max(0, d) / GlareRange); return k * k * k; }
+
         /// <summary>The flash sphere's strength t s after it went off (holds, then fades to nothing at FlashGone).</summary>
         public static double Flash(double t) => t < 0 ? 0 : t <= FlashHold ? 1 : Math.Max(0, 1 - (t - FlashHold) / (FlashGone - FlashHold));
 

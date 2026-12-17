@@ -541,7 +541,7 @@ namespace FarFutureWeaponry
                 if (d < 1) { want = Mathf.Max(want, k); continue; }
                 float align = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0.55f, 0.97f, Vector3.Dot(fwd, to / d)));
                 if (align <= 0 || !Visible(eye, p, d)) continue;
-                float far = Mathf.Clamp01(1.3f - d / 200000f);
+                float far = (float)SB.Glare(d);
                 want = Mathf.Max(want, k * align * far);
             }
             dazzle = Mathf.MoveTowards(dazzle, want, Time.deltaTime * (want > dazzle ? 6 : 1.5f));
@@ -562,8 +562,8 @@ namespace FarFutureWeaponry
             dazzleT.localPosition = new Vector3(0, 0, dist);
             dazzleT.localRotation = Quaternion.identity;
             dazzleT.localScale = new Vector3(hh * 2 * cam.aspect, hh * 2, 1);
-            Color w = Color.Lerp(colour, Color.white, 0.6f) * (0.5f * dazzle);
-            w.a = 0.5f * dazzle;
+            Color w = Color.Lerp(colour, Color.white, 0.6f) * (0.3f * dazzle);     // (1.9.3: was 0.5, too bright)
+            w.a = 0.3f * dazzle;
             dazzleMat.SetColor("_TintColor", w);
         }
 
