@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using UnityEngine;
 using UnityEngine.Rendering;
 using SB = FarFutureWeaponry.Core.StoneBurner;
@@ -81,6 +82,7 @@ namespace FarFutureWeaponry
 
         public override void OnStart(StartState state)
         {
+            if (HighLogic.LoadedSceneIsFlight) InstallPatch();
             colour = Core.Rgba.Parse(color, new Core.Rgba(0.27f, 0.59f, 1, 1)).ToColor();
             core = part.FindModelTransform(coreName);
             if (core != null) coreRest = core.localRotation;
@@ -137,6 +139,40 @@ namespace FarFutureWeaponry
 
         /// <summary>(1.9.1) Dropped from a bay: the bomb no longer collides with the craft that carried it (it kept striking
         /// the bay's walls and breaking).</summary>
+        bool unbreakable;
+        static bool patched;
+
+        /// <summary>BDArmory "detonates" an armed missile on any collision, which for the Stone Burner (no BDArmory warhead)
+        /// only removes the part: skipped while it is unbreakable (set to go off at a height or on its timer).</summary>
+        static void InstallPatch()
+        {
+            if (patched) return;
+            patched = true;
+            Bda.Init();
+            MethodInfo m = Bda.FindType("BDArmory.Weapons.Missiles.MissileBase")?.GetMethod("CollisionEnter", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+            if (m == null || !HarmonyBridge.Patch(m, typeof(ModuleFFWStoneBurner).GetMethod(nameof(CollisionPrefix), BindingFlags.Static | BindingFlags.NonPublic), null))
+                Log.Warn("Stone Burner: couldn't patch BDArmory's missile collisions: a released Stone Burner may still break when it strikes something.");
+        }
+
+        static bool CollisionPrefix(PartModule __instance)
+        {
+            var sb = __instance?.part?.FindModuleImplementing<ModuleFFWStoneBurner>();
+            return sb == null || !sb.unbreakable;
+        }
+
+        /// <summary>(1.9.2) Set to go off at a height (or counting down), nothing breaks it once released: not knocks against the
+        /// craft that dropped it or anything else, its chute's pull, air pressure or heat. (On impact it still goes off.)</summary>
+        void Unbreakable()
+        {
+            unbreakable = true;
+            part.crashTolerance = 1e9f;
+            part.gTolerance = 1e9;
+            part.maxPressure = 1e12;
+            part.maxTemp = part.skinMaxTemp = 1e6;
+            part.breakingForce = part.breakingTorque = float.PositiveInfinity;
+            Log.Info($"{part.partInfo.title}: unbreakable until it goes off.");
+        }
+
         void IgnoreCarrier()
         {
             if (carrier == null || carrier.parts == null) return;
@@ -155,13 +191,19 @@ namespace FarFutureWeaponry
         public void FixedUpdate()
         {
             if (!HighLogic.LoadedSceneIsFlight || vessel == null || gone) return;
-            if (!released) carrier = vessel;
+            // (1.9.2) The carrier: remembered only while the bomb is still one of its parts (by the frame BDArmory reports the
+            // release the bomb is already its own vessel, so 1.9.1 "ignored" only itself), or BDArmory's source vessel.
+            if (!released && vessel.parts != null && vessel.parts.Count > 1) carrier = vessel;
             if (!released && missile != null && Bda.MissileFired(missile))
             {
+                Vessel src = Bda.MissileSource(missile);
+                if (src != null && src != vessel) carrier = src;
                 IgnoreCarrier();
+                if (detonationHeight > 0 || countdownAt >= 0) Unbreakable();
                 released = true; opened = true; releasedAt = Time.time; lastEvent = Time.time;
                 Log.Info($"{part.partInfo.title} released: {(detonationHeight > 0 ? $"goes off at {detonationHeight:0} m" : "goes off on impact")}, chute {(chuteOn ? "on" : "off")}.");
             }
+            if (released && part.crashTolerance < 1e8f && (detonationHeight > 0 || countdownAt >= 0)) Unbreakable();
             if (countdownAt >= 0)
             {
                 float left = countdownSeconds - (Time.time - countdownAt);

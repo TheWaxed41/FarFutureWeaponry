@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.9.2
+
+- PA-35 Stone Burner: still broke dropped from a cargo bay once its chute slowed it (your note). Two causes, both fixed:
+  1.9.1 remembered the wrong craft as its carrier (by the moment of release the bomb is its own craft), so it still
+  struck the carrier; and BDArmory "detonates" an armed missile on any collision, which for the Stone Burner only
+  removed the part. Set to go off at a height or on its timer, it is now unbreakable once released: no collision,
+  g-force, pressure or heat breaks it, and BDArmory's contact fuse is off. (On impact mode it still goes off on impact.)
+
 ## 1.9.1
 
 - PA-35 Stone Burner (your notes):
