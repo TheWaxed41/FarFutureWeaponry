@@ -8,7 +8,15 @@ namespace FarFutureWeaponry.Core
     /// </summary>
     public static class StoneBurner
     {
-        public const double GrowSeconds = 1.2, HoldUntil = 35, FadeUntil = 55;     // (1.6.2: five times as long as at first)
+        public const double GrowSeconds = 1.2, HoldUntil = 25, FadeUntil = 45;     // (1.9.1: fading 10 s sooner than 1.6.2's)
+        /// <summary>The flash sphere outlasts the column a little; the faint halo lingers on after it.</summary>
+        public const double FlashHold = 25, FlashGone = 48, HaloHold = 48, HaloGone = 64;
+
+        /// <summary>The flash sphere's strength t s after it went off (holds, then fades to nothing at FlashGone).</summary>
+        public static double Flash(double t) => t < 0 ? 0 : t <= FlashHold ? 1 : Math.Max(0, 1 - (t - FlashHold) / (FlashGone - FlashHold));
+
+        /// <summary>The halo's strength: up over 1.5 s, held until HaloHold, gone by HaloGone.</summary>
+        public static double Halo(double t) => t <= 0 ? 0 : Math.Min(1, t / 1.5) * (t <= HaloHold ? 1 : Math.Max(0, 1 - (t - HaloHold) / (HaloGone - HaloHold)));
 
         /// <summary>How far up (and down) the column reaches t seconds after it went off: out to full height in GrowSeconds, easing in.</summary>
         public static double Reach(double t, double height)

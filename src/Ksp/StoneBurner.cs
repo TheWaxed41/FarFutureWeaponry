@@ -133,11 +133,32 @@ namespace FarFutureWeaponry
             if (!gone && HighLogic.LoadedSceneIsFlight && !FieldManager.SceneChanging && Bda.Detonated(part)) Go(false);
         }
 
+        Vessel carrier;
+
+        /// <summary>(1.9.1) Dropped from a bay: the bomb no longer collides with the craft that carried it (it kept striking
+        /// the bay's walls and breaking).</summary>
+        void IgnoreCarrier()
+        {
+            if (carrier == null || carrier.parts == null) return;
+            var mine = part.GetComponentsInChildren<Collider>(true);
+            int n = 0;
+            foreach (Part p in carrier.parts)
+            {
+                if (p == null || p == part) continue;
+                foreach (Collider c in p.GetComponentsInChildren<Collider>(true))
+                    foreach (Collider m in mine)
+                        if (c != null && m != null) { Physics.IgnoreCollision(c, m, true); n++; }
+            }
+            Log.Info($"{part.partInfo.title}: collisions with {carrier.vesselName} ignored ({n} collider pairs).");
+        }
+
         public void FixedUpdate()
         {
             if (!HighLogic.LoadedSceneIsFlight || vessel == null || gone) return;
+            if (!released) carrier = vessel;
             if (!released && missile != null && Bda.MissileFired(missile))
             {
+                IgnoreCarrier();
                 released = true; opened = true; releasedAt = Time.time; lastEvent = Time.time;
                 Log.Info($"{part.partInfo.title} released: {(detonationHeight > 0 ? $"goes off at {detonationHeight:0} m" : "goes off on impact")}, chute {(chuteOn ? "on" : "off")}.");
             }
@@ -387,7 +408,7 @@ namespace FarFutureWeaponry
         void LateUpdate()
         {
             float t = Time.time - t0;
-            if (t > SB.FadeUntil + 0.5f) { Destroy(gameObject); return; }
+            if (t > Mathf.Max((float)SB.FadeUntil, (float)SB.HaloGone) + 0.5f) { Destroy(gameObject); return; }
             Vector3 c = Centre, axis = Axis;
             transform.position = c;
             Camera cam = Visuals.Camera;
@@ -431,8 +452,8 @@ namespace FarFutureWeaponry
             // The flash: a sphere of blue light (flashRadius, 1.5 km), swelling fast, holding 7.5 s and fading over 20 s;
             // a much fainter halo (haloRadius, 3 km) that lingers on after it; and the shock ring.
             float grow = 1 - Mathf.Pow(1 - Mathf.Clamp01(t / 0.5f), 3);
-            float glow = t < 7.5f ? 1 : Mathf.Clamp01(1 - (t - 7.5f) / 20f);
-            float halo = Mathf.Clamp01(t / 1.5f) * (t < 27.5f ? 1 : Mathf.Clamp01(1 - (t - 27.5f) / 20f));
+            float glow = (float)SB.Flash(t);
+            float halo = (float)SB.Halo(t);
             float rt = Mathf.Clamp01(t / 6f);
             // (1.8.1) In 3D with VFX Reconfigured 0.15+: glowing volumes; otherwise the flat camera-facing look.
             bool volumes = Volumes(c, axis, t, s, reach, grow, glow, halo);
@@ -447,7 +468,74 @@ namespace FarFutureWeaponry
             coreMat.SetColor("_TintColor", new Color(0.85f, 0.93f, 1, 1) * glow * glow);
             ringMat.SetColor("_TintColor", new Color(colour.r, colour.g, colour.b, 1) * 0.6f * (1 - rt) * (1 - rt));
             flash.range = flashRadius * 5;
+            Dazzle(cam, c, axis, glow, s);
             flash.intensity = 8 * Mathf.Max(Mathf.Max(glow * glow, 0.3f * s), 0.15f * halo);
+        }
+
+        // ---- (1.9.1) Looking at it whites out the view ----
+
+        Transform dazzleT;
+        Material dazzleMat;
+        float dazzle;
+
+        /// <summary>
+        /// Looking towards the blast brightens the whole view: a full-screen glow just in front of the flight camera,
+        /// strongest looking straight at the flash, gentler for the column, none with the ground or the planet in the way.
+        /// </summary>
+        void Dazzle(Camera cam, Vector3 c, Vector3 axis, float glow, float s)
+        {
+            if (cam == null) return;
+            Vector3 eye = cam.transform.position, fwd = cam.transform.forward;
+            float want = 0;
+            // the flash at the centre, and the column at a few heights above and below it
+            float[] hs = { 0, 3000, 12000, -3000, -12000 };
+            for (int i = 0; i < hs.Length; i++)
+            {
+                float k = i == 0 ? Mathf.Max(glow, 0.45f * s) : 0.4f * s * (1 - Mathf.Abs(hs[i]) / height);
+                if (k <= 0.01f) continue;
+                Vector3 p = c + axis * hs[i];
+                Vector3 to = p - eye;
+                float d = to.magnitude;
+                if (d < 1) { want = Mathf.Max(want, k); continue; }
+                float align = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0.55f, 0.97f, Vector3.Dot(fwd, to / d)));
+                if (align <= 0 || !Visible(eye, p, d)) continue;
+                float far = Mathf.Clamp01(1.3f - d / 200000f);
+                want = Mathf.Max(want, k * align * far);
+            }
+            dazzle = Mathf.MoveTowards(dazzle, want, Time.deltaTime * (want > dazzle ? 6 : 1.5f));
+            if (dazzleT == null)
+            {
+                dazzleMat = Visuals.Additive(Visuals.White, Color.black);
+                var go = new GameObject("FFW Stone Burner dazzle");
+                go.AddComponent<MeshFilter>().sharedMesh = Visuals.Quad();
+                var mr = go.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = dazzleMat;
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; mr.receiveShadows = false;
+                dazzleT = go.transform;
+            }
+            if (dazzleT.parent != cam.transform) dazzleT.SetParent(cam.transform, false);
+            dazzleT.gameObject.SetActive(dazzle > 0.003f);
+            float dist = cam.nearClipPlane * 2f;
+            float hh = dist * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad) * 1.3f;
+            dazzleT.localPosition = new Vector3(0, 0, dist);
+            dazzleT.localRotation = Quaternion.identity;
+            dazzleT.localScale = new Vector3(hh * 2 * cam.aspect, hh * 2, 1);
+            Color w = Color.Lerp(colour, Color.white, 0.6f) * (0.5f * dazzle);
+            w.a = 0.5f * dazzle;
+            dazzleMat.SetColor("_TintColor", w);
+        }
+
+        /// <summary>No terrain (and not the planet itself) between the eye and the point.</summary>
+        bool Visible(Vector3 eye, Vector3 p, float d)
+        {
+            if (body != null)
+            {
+                // the planet's sea-level sphere in the way?
+                Vector3 o = (Vector3)body.position, dir = (p - eye) / d;
+                float tc = Vector3.Dot(o - eye, dir);
+                if (tc > 0 && tc < d && ((eye + dir * tc) - o).magnitude < (float)body.Radius * 0.999f) return false;
+            }
+            return !Physics.Raycast(eye, (p - eye) / d, d - 50, 1 << 15, QueryTriggerInteraction.Ignore);
         }
 
         /// <summary>The blast in 3D (VFX Reconfigured's glowing volumes): the column above and below (tapering), the bright
@@ -461,8 +549,21 @@ namespace FarFutureWeaponry
                 float r0 = (float)SB.RadiusAt(0, radius, s), r1 = (float)SB.RadiusAt(reach / height, radius, s);
                 ok &= Vfxr.GlowVolume(c, c + axis * reach, r0, r1, colour, 2.2f * s, core, 0.3f);
                 ok &= Vfxr.GlowVolume(c, c - axis * reach, r0, r1, colour, 2.2f * s, core, 0.3f);
+                // (1.9.1) Where it meets the ground or the sea: a pool of light, so it plainly goes in rather than stopping.
+                if (body != null)
+                {
+                    body.GetLatLonAlt(c, out double la, out double lo, out double alt);
+                    double ground = body.TerrainAltitude(la, lo, false);
+                    if (body.ocean) ground = System.Math.Max(ground, 0);
+                    float down = (float)(alt - ground);
+                    if (down > 0 && down < reach)
+                    {
+                        float rr = (float)SB.RadiusAt(down / height, radius, s);
+                        ok &= Vfxr.GlowVolume(c - axis * down, c - axis * down, rr * 2.2f, rr * 2.2f, colour, 1.6f * s, core, 0.35f);
+                    }
+                }
             }
-            if (halo > 0.003f) ok &= Vfxr.GlowVolume(c, c, haloRadius * Mathf.Max(grow, 0.05f), haloRadius * Mathf.Max(grow, 0.05f), colour, 0.35f * halo, colour, 0.5f);
+            if (halo > 0.003f) ok &= Vfxr.GlowVolume(c, c, haloRadius * Mathf.Max(grow, 0.05f), haloRadius * Mathf.Max(grow, 0.05f), colour, 0.9f * halo, colour, 0.5f);
             if (glow > 0.003f) ok &= Vfxr.GlowVolume(c, c, flashRadius * Mathf.Max(grow, 0.05f), flashRadius * Mathf.Max(grow, 0.05f), colour, 4f * glow, core, 0.45f);
             return ok && (s > 0.003f || halo > 0.003f || glow > 0.003f);
         }
@@ -476,7 +577,8 @@ namespace FarFutureWeaponry
 
         void OnDestroy()
         {
-            foreach (Material m in new[] { columnMat, beamMat, glowMat, coreMat, ringMat }) if (m != null) Destroy(m);
+            foreach (Material m in new[] { columnMat, beamMat, glowMat, coreMat, ringMat, dazzleMat }) if (m != null) Destroy(m);
+            if (dazzleT != null) Destroy(dazzleT.gameObject);
             if (column != null) Destroy(column);
             if (beam != null) Destroy(beam);
         }

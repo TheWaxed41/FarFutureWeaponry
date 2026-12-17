@@ -4,8 +4,13 @@ lines), with bolt heads, access hatches, a louvred cooling vent over the core ba
 jack pads underneath, a fuze boss on the nose and a drogue-chute canister on the tail. Two hardpoint lugs stand on the
 top face, one near each end. In the middle of the top and bottom faces a 2.4 m x 1.4 m bay opening is closed by two
 ribbed door panels that slide fore and aft into slots just under the skin, showing the core bay: a small, smooth,
-glowing blue orb (the light source) inside a spinning gyroscope of three nested steel gimbal rings on pivot pins, inside
-a static containment ring with emitter pads.
+glowing blue orb (the light source) inside a spinning gyroscope of three nested steel gimbal rings on pivot pins, held
+tight round it, inside a static containment ring with eight emitter pylons pointing at the core. The chamber round it is
+packed with machinery, mirrored top and bottom: banks of hazard-banded capacitors on the side and end walls, power
+cabinets with conduits, copper coolant lines along the side walls and from the ring into the end walls, corner coolant
+risers that the ring is braced to, junction boxes feeding cable trays. All of it stays below the door slots, inside the
+hull, out of the columns above and below the core, and at least SWEEP_MARGIN outside the gyroscope's sweep sphere (the
+build checks the clearances).
 A drogue chute (9.5 m canopy, sixteen gores, white and light grey with a blue band) deploys from the tail.
 
 Run with tools/model.py StoneBurner. Writes model.mu, StoneBurner.png (+_NRM, _Emissive).
@@ -14,17 +19,17 @@ Axes (Blender; io_object_mu writes Blender (x, y, z) as Unity (x, z, y)): the bo
 runs along +Y (the nose, Unity +Z), its top along +Z (Unity +Y). The lugs' mounting plane is z = LUG_TOP.
 Hierarchy (children of the model root, all identity rotation):
 - "body": hull, panels, lugs, bay interior, nose, tail canister. Material "StoneBurner".
-- "cradle": the static containment ring round the core. Material "StoneBurner".
+- "cradle": the static containment ring round the core and the machinery filling the chamber. Material "StoneBurner".
 - "core" (empty, origin at the centre; spun about its +Z = Unity +Y by the runtime code), with:
   - "coreGlow" (empty, glow group) with "orb": a smooth UV-sphere (radius ORB_R) at the centre, material
     "StoneBurnerGlow", default _EmissiveColor 0.4 x BLUE (the plugin drives it; its glow swatch is a near-white blue).
   - the gyroscope: three nested gimbal rings (material "StoneBurner"), each a child of the next one out, all with their
     origins at the centre and identity rest rotation; each spins about an axis that lies in its parent ring's plane:
-    - "gyroOuter" (radius 0.55 m, in Blender's XZ plane = Unity's XY plane): spin about Unity +Y (Blender +Z), the axis
+    - "gyroOuter" (radius 0.352 m, in Blender's XZ plane = Unity's XY plane): spin about Unity +Y (Blender +Z), the axis
       of the bearing nubs on its top and bottom. Carries bearing bosses at Blender +/-X for the middle ring's pins.
-    - "gyroMiddle" (0.45 m, in Blender's XY plane = Unity's XZ plane), child of gyroOuter: spin about its local Unity +X
+    - "gyroMiddle" (0.285 m, in Blender's XY plane = Unity's XZ plane), child of gyroOuter: spin about its local Unity +X
       (Blender +X), the axis of its pins into gyroOuter's bosses. Carries bosses at Blender +/-Y for the inner ring's pins.
-    - "gyroInner" (0.35 m, in Blender's YZ plane = Unity's ZY plane), child of gyroMiddle: spin about its local Unity +Z
+    - "gyroInner" (0.235 m, in Blender's YZ plane = Unity's ZY plane), child of gyroMiddle: spin about its local Unity +Z
       (Blender +Y), the axis of its pins into gyroMiddle's bosses.
 - "doorTopFore", "doorTopAft", "doorBottomFore", "doorBottomAft": origins at their closed centres; each opens by
   moving DOOR_SLIDE along +/-Y (Unity +/-Z).
@@ -33,7 +38,8 @@ Hierarchy (children of the model root, all identity rotation):
   with "canopy" (outer and inner surfaces) and "rigging" (riser and suspension lines): material "StoneBurnerCanopy".
 - "collider": one convex hull round the box (no doors, no chute).
 Texture (1024 x 1024): v 0-0.5 thirty-two swatches (8 x 4); each flat face maps onto a whole swatch, whose painted
-rim (edge wear, a bevel in the normal map) follows the face's outline. v 0.5-1: the stencil plates, "PA-35"
+rim (edge wear, a bevel in the normal map) follows the face's outline. Three swatches carry colour for the bay
+machinery: 'capbody' (blue-grey), 'capband' (hazard yellow) and 'pipe' (copper). v 0.5-1: the stencil plates, "PA-35"
 (u 0-0.5) and "BOBLEFT" (u 0.5-1), on the side panels fore and aft of the bay.
 """
 import math, os, sys
@@ -73,9 +79,11 @@ CAN = (0.50, 0.46, 0.40, 0.16, 0.02)   # tail canister: outer r, chamfer r, well
 HATCH_R, HATCH_H = 0.385, (0.115, 0.140, 0.155)
 CONFLUENCE_Y = -L2 - (CAN[4] + 0.06)  # the riser eye's tip on the canister floor
 ORB_R = 0.18                          # the glowing orb's radius
-GYRO = {'outer': (0.55, 0.025, 0.030), 'middle': (0.45, 0.022, 0.026), 'inner': (0.35, 0.020, 0.022)}  # ring: r, radial half, axial half
+GYRO = {'outer': (0.352, 0.015, 0.020), 'middle': (0.285, 0.014, 0.018), 'inner': (0.235, 0.013, 0.016)}  # ring: r, radial half, axial half
 GSEG = 32                             # the gimbal rings' segments (a multiple of 4: a flat facet faces each pin)
-STAT = (0.79, 0.88, 0.05)             # static containment ring: inner r, outer r, half height
+STAT = (0.52, 0.60, 0.045)            # static containment ring: inner r, outer r, half height
+STAT_R = 0.56                         # ... its centre line (where the coolant lines enter its faces)
+SWEEP_MARGIN = 0.04                   # static machinery keeps at least this far outside the gyroscope's sweep sphere
 CHUTE_RISER, CHUTE_LINES = 1.5, 6.5   # riser length; lines' reach back from the riser end to the skirt
 CANOPY_RM, CANOPY_DM, NGORE, GSUB = 4.9, 2.6, 16, 4
 PHI = [-15, -5, 5, 15, 25, 35, 45, 55, 65, 75, 84]   # canopy rows (deg); band 15-25 blue
@@ -86,7 +94,7 @@ TEX = 1024
 SLOTS = ['hull', 'hullch', 'panel', 'panelch', 'trim', 'bay', 'door', 'doorrib',
          'bolt', 'lug', 'lugplate', 'hatch', 'vent', 'slat', 'cradle', 'cage',
          'canin', 'orb', 'white', 'cgrey', 'cblue', 'line', 'pad', 'hub',
-         'chutehatch', 'eye', 'nose', 'baydark', 'emitter', 'spare1', 'spare2', 'spare3']
+         'chutehatch', 'eye', 'nose', 'baydark', 'emitter', 'capbody', 'capband', 'pipe']
 
 
 def slot_rect(i, pad=0.07):
@@ -492,21 +500,137 @@ def door(s, fore):
     return b, origin
 
 
+def perp(d):
+    """A unit vector at right angles to d."""
+    d = Vector(d).normalized()
+    a = X if abs(d.x) < 0.9 else Y
+    return (a - d * a.dot(d)).normalized()
+
+
+def pipe(b, pts, r, name, sides=8, bend=0.06, caps=False):
+    """A round pipe along a polyline, its corners bent round arcs of radius `bend` (ends open: bury them)."""
+    pts = [Vector(p) for p in pts]
+    path = [pts[0]]
+    for i in range(1, len(pts) - 1):
+        a, c, d = pts[i - 1], pts[i], pts[i + 1]
+        u1, u2 = (c - a).normalized(), (d - c).normalized()
+        ang = u1.angle(u2)
+        if ang < 1e-3: path.append(c); continue
+        inward = (u2 - u1 * u1.dot(u2)).normalized()
+        ctr = c - u1 * (bend * math.tan(ang / 2)) + inward * bend
+        k = max(2, int(math.ceil(ang / math.radians(31))))
+        path += [ctr + (-inward * math.cos(ang * j / k) + u1 * math.sin(ang * j / k)) * bend for j in range(k + 1)]
+    path.append(pts[-1])
+    n = len(path)
+    tang = [(path[min(i + 1, n - 1)] - path[max(i - 1, 0)]).normalized() for i in range(n)]
+    nrm = perp(tang[0])
+    rings = []
+    for i in range(n):
+        nrm = (nrm - tang[i] * nrm.dot(tang[i])).normalized()
+        bi = tang[i].cross(nrm)
+        rings.append([path[i] + (nrm * math.cos(2 * math.pi * k / sides) + bi * math.sin(2 * math.pi * k / sides)) * r
+                      for k in range(sides)])
+    uvs = [(0.25, 0.25), (0.75, 0.25), (0.75, 0.75), (0.25, 0.75)]
+    for i in range(n - 1):
+        m = (path[i] + path[i + 1]) / 2
+        for k in range(sides):
+            k2 = (k + 1) % sides
+            q = [rings[i][k], rings[i][k2], rings[i + 1][k2], rings[i + 1][k]]
+            F(b, q, name, sum(q, Vector()) / 4 - m, uvs)
+    if caps:
+        F(b, rings[0], name, -tang[0]); F(b, rings[-1], name, tang[-1])
+
+
+def flange(b, c, d, r, w=0.011, name='hub', seg=8):
+    """A flange (a short fat disc) round a pipe at c, along direction d."""
+    lathe(b, c, d, perp(d), [(r, -w, None), (r, w, name)], seg, cap=name, cap0=name, rot=math.pi / seg)
+
+
+def capacitor(b, x, y, sz, h0, h1, r, wall, reach):
+    """A cylindrical capacitor standing along Z * sz from |z| = h0 to h1, with hazard-banded ends, an insulator post on
+    its top, and two brackets back to the wall (horizontal unit vector `wall`, its face `reach` from the capacitor's
+    axis)."""
+    c, N, e = Vector((x, y, 0)), Z * sz, 0.008
+    lathe(b, c, N, X, [(r + e, h0, None), (r + e, h0 + 0.05, 'capband'), (r, h0 + 0.05, 'capband'), (r, h1 - 0.10, 'capbody'),
+                       (r + e, h1 - 0.10, 'capband'), (r + e, h1 - 0.04, 'capband'), (r - 0.02, h1, 'capband')], 10,
+          cap='trim', cap0='capband', rot=math.pi / 10)
+    lathe(b, c, N, X, [(r * 0.4, h1 - 0.01, None), (r * 0.4, h1 + 0.03, 'hub'), (r * 0.28, h1 + 0.04, 'hub')], 6, cap='hub')
+    w = Vector(wall)
+    for h in (h0 + 0.16, h1 - 0.22):
+        box(b, c + N * h + w * ((reach + 0.01 + r * 0.5) / 2), (reach + 0.01 - r * 0.5, 0.045, 0.035) if abs(w.x) > 0.5 else
+            (0.045, reach + 0.01 - r * 0.5, 0.035), (X, Y, Z), 'trim')
+
+
 def cradle():
-    """The static containment ring round the core, its mounts and emitter pads."""
+    """The static containment ring round the core with its emitter pylons, arms and bracing struts, and the machinery
+    filling the core chamber round it: capacitor banks, coolant lines, cabinets, junction boxes and cable trays."""
     b = B()
     ri, ro, hz = STAT
     lathe(b, (0, 0, 0), Z, X, [(ro, -hz, None), (ro, hz, 'cradle'), (ri, hz, 'cradle'), (ri, -hz, 'cradle'), (ro, -hz, 'cradle')], 24,
           rot=math.pi / 24)
+    # emitter pylons on the ring's inner face, pointing at the core
     for k in range(8):
         a = math.pi / 8 + k * math.pi / 4
         d = X * math.cos(a) + Y * math.sin(a)
-        box(b, d * ri, (0.08, 0.12, 0.15), (d, Z.cross(d), Z), 'emitter')
+        box(b, d * (ri + 0.005), (0.07, 0.09, 0.11), (d, Z.cross(d), Z), 'emitter')
+        lathe(b, (0, 0, 0), -d, Z, [(0.032, -ri + 0.02, None), (0.032, -ri + 0.045, 'hub'), (0.018, -ri + 0.065, 'emitter')], 8,
+              cap='emitter', rot=math.pi / 8)
+    # arms to the chamber walls, with mounting plates
     for sy in (1, -1):
-        box(b, (0, sy * (ro + CY + 0.03) / 2, 0), (0.12, CY + 0.03 - ro + 0.04, 0.09), (X, Y, Z), 'cradle')
+        box(b, (0, sy * (ro + CY + 0.03) / 2, 0), (0.12, CY + 0.03 - ro + 0.04, 0.08), (X, Y, Z), 'cradle')
         box(b, (0, sy * (CY - 0.02), 0), (0.30, 0.06, 0.30), (X, Y, Z), 'trim')
     for sx in (1, -1):
-        box(b, (sx * (ro + CX + 0.03) / 2, 0, 0), (CX + 0.03 - ro + 0.04, 0.12, 0.09), (X, Y, Z), 'cradle')
+        box(b, (sx * (ro + CX + 0.03) / 2, 0, 0), (CX + 0.03 - ro + 0.04, 0.12, 0.08), (X, Y, Z), 'cradle')
+        box(b, (sx * (CX - 0.02), 0, 0), (0.06, 0.30, 0.30), (X, Y, Z), 'trim')
+    # corner coolant risers (floor to ceiling) and the bracing struts from the ring to them
+    for sx in (1, -1):
+        for sy in (1, -1):
+            rc = Vector((sx * 0.86, sy * 1.17, 0))
+            pipe(b, [rc - Z * 0.985, rc + Z * 0.985], 0.04, 'pipe')
+            for z in (-0.45, 0.45):
+                flange(b, rc + Z * z, Z, 0.058)
+            p0 = Vector((sx * 0.40, sy * 0.40, 0)); u = (rc - p0).normalized()
+            box(b, (p0 + rc) / 2, ((rc - p0).length, 0.05, 0.05), (u, Z.cross(u), Z), 'cradle')
+    for sz in (1, -1):
+        # side walls: four capacitors in the bays between the wall ribs, a power cabinet in the middle, and a pair of
+        # coolant lines along the wall, the lower one branching into the ring
+        for sx in (1, -1):
+            for y in (-0.835, -0.615, 0.615, 0.835):
+                capacitor(b, sx * 0.80, y, sz, 0.33, 0.86, 0.085, X * sx, CX - 0.80)
+            N = -X * sx
+            cc = Vector((0, 0, sz * 0.575))
+            rloft(b, cc, N, Y, 0.30, 0.215, 0.02, [(0, -(CX + 0.01), None), (0, -(CX - 0.12) - 0.015, 'panelch'),
+                                                   (-0.015, -(CX - 0.12), 'panelch')], 'hatch')
+            plate(b, cc, N, Y, 0.20, 0.14, 0.02, -(CX - 0.12) - 0.005, -(CX - 0.12) + 0.016, 0.008, 'panelch', 'panel')
+            box(b, Vector((sx * (CX - 0.12 - 0.03), 0.13, sz * 0.575)), (0.03, 0.04, 0.12), (X, Y, Z), 'capband')
+            for y in (-0.15, 0.15):
+                pipe(b, [(sx * 0.86, y, sz * 0.77), (sx * 0.86, y, sz * 0.985)], 0.02, 'hub', 6)
+            for z, fy in ((0.17, 0.55), (0.25, 0.95)):
+                pipe(b, [(sx * 0.76, -CY - 0.02, sz * z), (sx * 0.76, CY + 0.02, sz * z)], 0.03, 'pipe')
+                for y in (-fy, fy):
+                    flange(b, (sx * 0.76, y, sz * z), Y, 0.044)
+            for y in (-0.72, 0.0, 0.72):
+                box(b, (sx * 0.825, y, sz * 0.21), (0.21, 0.05, 0.18), (X, Y, Z), 'trim')
+            for sy in (1, -1):
+                yb = sy * 0.36; xb = sx * math.sqrt(STAT_R ** 2 - 0.36 ** 2)
+                pipe(b, [(sx * 0.76, yb, sz * 0.17), (xb, yb, sz * 0.17), (xb, yb, sz * 0.02)], 0.028, 'pipe', bend=0.05)
+        # end walls: two big capacitors, coolant lines from the ring, junction boxes feeding a cable tray
+        for sy in (1, -1):
+            for sx in (1, -1):
+                capacitor(b, sx * 0.66, sy * 1.10, sz, 0.33, 0.86, 0.10, Y * sy, CY - 1.10)
+                N = -Y * sy
+                jc = Vector((sx * 0.28, 0, sz * 0.56))
+                rloft(b, jc, N, X, 0.09, 0.12, 0.015, [(0, -(CY + 0.01), None), (0, -(CY - 0.09) - 0.012, 'panelch'),
+                                                     (-0.012, -(CY - 0.09), 'panelch')], 'hatch')
+                box(b, Vector((sx * 0.28, sy * (CY - 0.09 - 0.012), sz * 0.60)), (0.05, 0.03, 0.035), (X, Y, Z), 'capband')
+                for dx in (-0.04, 0.04):
+                    pipe(b, [(sx * 0.28 + dx, sy * (CY - 0.045), sz * 0.67), (sx * 0.28 + dx, sy * (CY - 0.045), sz * 0.83)],
+                         0.016, 'hub', 6)
+            box(b, (0, sy * (CY - 0.03), sz * 0.84), (0.80, 0.08, 0.05), (X, Y, Z), 'trim')
+            for x in (-0.12, 0.0, 0.12):
+                y0 = sy * math.sqrt(STAT_R ** 2 - x * x)
+                pipe(b, [(x, y0, sz * 0.02), (x, y0, sz * 0.20), (x, sy * (CY + 0.02), sz * 0.20)], 0.03, 'pipe', bend=0.05)
+                flange(b, (x, sy * 1.12, sz * 0.20), Y, 0.044)
     return b
 
 
@@ -523,7 +647,7 @@ def gimbal_ring(N, U, key):
 def boss(b, d, r0, r1, rad):
     """A round bearing boss on a ring's outer face, along direction d from the centre (its base sunk into the ring)."""
     U = X if abs(Vector(d).x) < 0.9 else Y
-    lathe(b, (0, 0, 0), d, U, [(rad, r0, None), (rad, r1 - 0.01, 'hub'), (rad - 0.01, r1, 'hub')], 12, cap='hub', cap0='hub')
+    lathe(b, (0, 0, 0), d, U, [(rad, r0, None), (rad, r1 - 0.006, 'hub'), (rad - 0.006, r1, 'hub')], 12, cap='hub', cap0='hub')
 
 
 def pin(b, d, r0, r1, rad):
@@ -538,8 +662,8 @@ def gyro_outer():
     b = gimbal_ring(Y, X, 'outer')
     r, dr, _ = GYRO['outer']
     for s in (1, -1):
-        boss(b, Z * s, r + dr - 0.012, r + dr + 0.045, 0.045)
-        boss(b, X * s, r + dr - 0.012, r + dr + 0.03, 0.04)
+        boss(b, Z * s, r + dr - 0.008, r + dr + 0.030, 0.032)
+        boss(b, X * s, r + dr - 0.008, r + dr + 0.022, 0.028)
     return b
 
 
@@ -549,8 +673,8 @@ def gyro_middle():
     r, dr, _ = GYRO['middle']
     ro = GYRO['outer']
     for s in (1, -1):
-        pin(b, X * s, r, ro[0] + ro[1] + 0.02, 0.016)
-        boss(b, Y * s, r + dr - 0.012, r + dr + 0.028, 0.035)
+        pin(b, X * s, r, ro[0] + ro[1] + 0.012, 0.012)
+        boss(b, Y * s, r + dr - 0.008, r + dr + 0.016, 0.024)
     return b
 
 
@@ -560,7 +684,7 @@ def gyro_inner():
     r, dr, _ = GYRO['inner']
     rm = GYRO['middle']
     for s in (1, -1):
-        pin(b, Y * s, r, rm[0] + rm[1] + 0.02, 0.014)
+        pin(b, Y * s, r, rm[0] + rm[1] + 0.008, 0.010)
     return b
 
 
@@ -662,10 +786,12 @@ def texture(out):
             'hatch': (0.47, 1.15, 0.5), 'vent': (0.17, 1.0, 0.25), 'slat': (0.34, 1.2, 0.5), 'cradle': (0.33, 1.25, 0.55),
             'cage': (0.38, 1.3, 0.65), 'canin': (0.19, 1.05, 0.3), 'pad': (0.27, 1.15, 0.4), 'hub': (0.30, 1.3, 0.6),
             'chutehatch': (0.46, 1.18, 0.5), 'eye': (0.37, 1.3, 0.6), 'nose': (0.44, 1.2, 0.5), 'emitter': (0.26, 1.2, 0.5),
-            'spare1': (0.4, 1, 0.4), 'spare2': (0.4, 1, 0.4), 'spare3': (0.4, 1, 0.4)}
+            }
     for name, (v, rim, g) in spec.items():
         i = SLOTS.index(name); a = slot_rect(i, 0)
         paint(a, REG[name], grey(v), rim, g)
+    for name, c, g in (('capbody', (0.30, 0.37, 0.46), 0.55), ('capband', (0.80, 0.62, 0.18), 0.45), ('pipe', (0.70, 0.45, 0.28), 0.7)):
+        paint(slot_rect(SLOTS.index(name), 0), REG[name], c, 1.2, g)
     cloth = {'white': (0.90, 0.90, 0.88), 'cgrey': (0.68, 0.69, 0.70), 'cblue': (0.22, 0.42, 0.80), 'line': (0.80, 0.80, 0.78)}
     for name, c in cloth.items():
         paint(slot_rect(SLOTS.index(name), 0), REG[name], c, 0.97, 0.12, wear=0.04)
@@ -707,6 +833,23 @@ def obj(name, b, mat, parent, origin=None):
 
 def tris(ob):
     return sum(len(p.vertices) - 2 for p in ob.data.polygons)
+
+
+def nearest(ob):
+    """The distance from the centre to the nearest point of the object's faces (its origin is the centre)."""
+    from mathutils.geometry import closest_point_on_tri
+    o, best, vs = Vector(), 1e9, ob.data.vertices
+    for p in ob.data.polygons:
+        q = [vs[i].co for i in p.vertices]
+        for k in range(1, len(q) - 1):
+            best = min(best, closest_point_on_tri(o, q[0], q[k], q[k + 1]).length)
+    return best
+
+
+def sweep(ob, axis, pin_r):
+    """The radius of the sphere an object sweeps turning freely about the centre, leaving out its pins along `axis` (the
+    axis it turns about inside its parent, so they don't sweep) out to pin_r from that axis."""
+    return max(v.co.length for v in ob.data.vertices if (v.co - axis * v.co.dot(axis)).length > pin_r + 1e-4)
 
 
 def bbox(obs):
@@ -752,6 +895,17 @@ def main():
     chute = mulib.empty('chute', model, (0, CONFLUENCE_Y, 0))
     can = obj('canopy', canopy(), cmat, chute)
     rig = obj('rigging', rigging(), cmat, chute)
+
+    # clearances: the orb inside the inner ring, each ring's sweep inside the next, the whole gyroscope's sweep inside
+    # the static machinery
+    near_in, near_mid, near_out = nearest(g_in), nearest(g_mid), nearest(g_out)
+    sw_in, sw_mid, sw_out = sweep(g_in, Y, 0.010), sweep(g_mid, X, 0.012), sweep(g_out, Z, 0.0)
+    near_static = min(nearest(crad), nearest(body))
+    gaps = {'orb/inner': near_in - ORB_R, 'inner/middle': near_mid - sw_in, 'middle/outer': near_out - sw_mid,
+            'gyroscope/static': near_static - sw_out}
+    print(f'gyro: inner {near_in:.4f}..{sw_in:.4f}, middle {near_mid:.4f}..{sw_mid:.4f}, outer {near_out:.4f}..{sw_out:.4f};'
+          f' static machinery from {near_static:.4f}; gaps ' + ', '.join(f'{k} {v * 1000:.1f} mm' for k, v in gaps.items()))
+    assert min(gaps.values()) > 0.012 and gaps['gyroscope/static'] >= SWEEP_MARGIN, gaps
 
     parts = [body, crad, g_out, g_mid, g_in, orb_ob, hatch] + list(doors.values())
     total = sum(tris(x) for x in parts + [can, rig])
@@ -803,6 +957,8 @@ def main():
             ('stoneburner-open-top.png', (4.2, 4.6, 7.5), state(True, spin=20, gyro=(25, 35, 50)), (0, 0, 0.3)),
             ('stoneburner-open-bottom.png', (-4.0, -4.4, -7.2), state(True, spin=20, gyro=(25, 35, 50)), (0, 0, -0.3)),
             ('stoneburner-core-closeup.png', (1.3, 1.6, 3.6), state(True, spin=20, gyro=(25, 35, 50)), (0, 0, 0.2)),
+            ('stoneburner-bay-top.png', (2.0, 2.9, 4.4), state(True, spin=20, gyro=(25, 35, 50)), (0, 0, 0.0)),
+            ('stoneburner-bay-bottom.png', (-2.0, -2.9, -4.4), state(True, spin=20, gyro=(25, 35, 50)), (0, 0, 0.0)),
             ('stoneburner-chute.png', (34.0, 14.0, 14.0), state(chute_on=True), (0, -5.5, 0)),
             ('stoneburner-chute-front.png', (5.0, 10.0, 4.0), state(chute_on=True), (0, -6.0, 0)),
             ('stoneburner-tail.png', (2.2, -6.0, 1.5), state(), (0, -3.3, 0)),

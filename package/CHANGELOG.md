@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.9.1
+
+- PA-35 Stone Burner (your notes):
+  - The gyroscope is tighter round the (unchanged) glowing orb, and the bay is filled with machinery: capacitor
+    banks, copper coolant lines, power cabinets, junction boxes and emitter pylons round a smaller containment ring.
+  - Three quarters of its old size. Once released it can't collide with the craft that dropped it (it kept striking
+    the bay's walls and breaking), and it takes much harder knocks (crash tolerance 120 m/s, was 20).
+  - The column starts fading 10 s sooner (holds 25 s, gone by 45 s); the flash sphere lasts just longer (gone by 48 s);
+    the 3 km halo is over twice as bright and lingers to 64 s.
+  - A pool of light where the column meets the ground or the sea; with VFX Reconfigured 0.15.1 the column sinks into
+    the surface instead of ending in a flat edge.
+  - Looking towards the blast brightens your whole view (strongest at the flash, not through terrain or the planet).
+
 ## 1.9.0
 
 - New: **PT-5 Photon Torpedo (Optical)** (Bobleft Weaponry Co.), with its own model: a dark casing with a violet

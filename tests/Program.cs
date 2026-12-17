@@ -470,7 +470,9 @@ static class Program
     {
         Check(Near(StoneBurner.Reach(0, 50000), 0) && Near(StoneBurner.Reach(1.2, 50000), 50000) && Near(StoneBurner.Reach(5, 50000), 50000)
               && StoneBurner.Reach(0.6, 50000) > 30000, "column reaches 50 km in 1.2 s, fast at first");
-        Check(Near(StoneBurner.Strength(30), 1) && StoneBurner.Strength(45) < 1 && StoneBurner.Strength(45) > 0 && Near(StoneBurner.Strength(55), 0), "column holds 35 s, then fades by 55 s");
+        Check(Near(StoneBurner.Strength(20), 1) && StoneBurner.Strength(35) < 1 && StoneBurner.Strength(35) > 0 && Near(StoneBurner.Strength(45), 0), "column holds 25 s, then fades by 45 s");
+        Check(StoneBurner.Flash(46) > 0 && StoneBurner.Flash(48.1) == 0 && Near(StoneBurner.Flash(25), 1), "the flash outlasts the column a little (gone at 48 s)");
+        Check(StoneBurner.Halo(50) > 0.5 && StoneBurner.Halo(64) == 0 && StoneBurner.Halo(30) == 1, "the halo lingers after the flash");
         Check(Near(StoneBurner.RadiusAt(0, 250, 1), 250) && Near(StoneBurner.RadiusAt(1, 250, 1), 75) && Near(StoneBurner.RadiusAt(-1, 250, 1), 75), "column tapers to 30% at both ends");
         Check(Near(StoneBurner.FadeAt(0), 1) && Near(StoneBurner.FadeAt(1), 0) && StoneBurner.FadeAt(0.5) < 0.5, "column fades towards its ends");
         Check(StoneBurner.Inside(0, 240, 2, 50000, 250) && !StoneBurner.Inside(0, 260, 2, 50000, 250), "250 m radius at the blast");
