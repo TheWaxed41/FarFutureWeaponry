@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.10.1
+
+- PA-35 Stone Burner with BDNukes: its fallout cloud was drawn magenta (BDNukes' materials are only set up by its
+  own mushroom cloud, which the Stone Burner doesn't make); FFW now sets them up first (NukeAssets.Init).
+
 ## 1.10.0
 
 - Works with BDNukes (CRsquared64, optional; phase 7). BDNukes draws BDArmory's nukes with its own cloud and adds

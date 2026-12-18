@@ -26,7 +26,7 @@ namespace FarFutureWeaponry
         static Assembly asm;
         static Type settingsT, paramsT, windT, falloutT, beltT, waveT, alertT, fxT;
         static PropertyInfo current, fxTime, fxInstance, windHeading;
-        static MethodInfo falloutSpawn, falloutLife, beltOn, waveOn, alertOn;
+        static MethodInfo falloutSpawn, falloutLife, beltOn, waveOn, alertOn, assetsInit;
 
         /// <summary>BDNukes is installed.</summary>
         public static bool Present { get { Look(); return asm != null; } }
@@ -49,6 +49,7 @@ namespace FarFutureWeaponry
                 waveT = asm.GetType("BDNukes.NukeRadiationWave");
                 alertT = asm.GetType("BDNukes.NukeAlert");
                 fxT = asm.GetType("BDNukes.NukeFXManager");
+                assetsInit = asm.GetType("BDNukes.NukeAssets")?.GetMethod("Init", S, null, Type.EmptyTypes, null);
                 current = settingsT?.GetProperty("Current", S);
                 fxTime = fxT?.GetProperty("FxTime", S);
                 fxInstance = fxT?.GetProperty("Instance", S);
@@ -169,6 +170,10 @@ namespace FarFutureWeaponry
         {
             object s = Settings();
             if (s == null || falloutSpawn == null || paramsT == null || windT == null) return;
+            // (1.10.1) Its materials are made by NukeAssets.Init, which only its own cloud calls: without it the fallout
+            // was drawn magenta. No Init, no fallout.
+            if (assetsInit == null) { Log.Warn("BDNukes fallout skipped: NukeAssets.Init not found."); return; }
+            assetsInit.Invoke(null, null);
             if (!Get(s, "falloutCloud", true) && !Get(s, "falloutRadiation", true)) return;
             double lat = body.GetLatitude(pos), lon = body.GetLongitude(pos);
             double ground = body.pqsController != null ? body.TerrainAltitude(lat, lon, true) : 0;
