@@ -232,7 +232,7 @@ namespace FarFutureWeaponry
             object wind = Activator.CreateInstance(windT, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance, null,
                 new object[] { heading, Get(s, "windSpeed", 8f), shear, UnityEngine.Random.Range(0, 100000), life + 60f }, null);
             object p = Activator.CreateInstance(paramsT, true);
-            Color dust = new Color(0.47f, 0.39f, 0.31f), dark = new Color(0.34f, 0.29f, 0.25f);
+            Color dust = new Color(0.24f, 0.21f, 0.18f), dark = new Color(0.14f, 0.12f, 0.11f);   // (2.2.2: dark, not pale tan)
             Set(p, "body", body); Set(p, "lat", lat); Set(p, "lon", lon); Set(p, "groundAlt", ground);
             Set(p, "W", W); Set(p, "R", R); Set(p, "hb", 0f); Set(p, "yieldTimeScale", yts);
             Set(p, "spawnTime", fxTime != null ? (double)fxTime.GetValue(null, null) : 0d); Set(p, "delay", 0f);

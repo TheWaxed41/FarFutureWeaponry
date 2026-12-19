@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.2.2
+
+- The fallout plume raised from the ground under the Mushroom Bomb's column (through BDNukes) is dark grey-brown, not pale
+  tan, matching VFX Reconfigured 1.3.4's darker ground dust.
+
 ## 2.2.1
 
 - With VFX Reconfigured 1.3.1, the Mushroom Bomb's lingering cloud lies at the height of the weather's cloud deck, not
