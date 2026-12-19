@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.2.1
+
+- With VFX Reconfigured 1.3.1, the Mushroom Bomb's lingering cloud lies at the height of the weather's cloud deck, not
+  high in the sky, and it rumbles with thunder.
+
 ## 2.2.0
 
 - **Mushroom Bomb** (with VFX Reconfigured 1.3):

@@ -1,4 +1,4 @@
-# Far Future Weaponry 2.2.0
+# Far Future Weaponry 2.2.1
 
 Experimental weapons for Kerbal Space Program 1.12, built on BDArmory. Works with **BDArmory Lite** and **BDArmory**.
 
@@ -95,7 +95,7 @@ Drop them like any BDArmory bomb.
 | **SB-3 Blue Rinse Solinium Bomb** | A solid electric-blue sphere spreads out to 1 km. Every Kerbal inside it dies, aboard a craft or on EVA, under a blue wave over the hull; it then carries on spreading and fades away. Nothing else is harmed. |
 | **BW-12 Seismic Charge** | A beat of silence, a deep ringing "bwaaang", and a flat electric-blue ring races out to 1 km, level with the ground. Every part it passes through (within 6 m of its plane) takes 4000 damage; buildings in its path come down. Anything above or below it is untouched. |
 | **PA-35 Stone Burner** (Bobleft) | A big grey box. On release its top and bottom doors slide open on a glowing blue light inside a spinning gyroscope and, if switched on in the part's window, a drogue chute slows it to about 35 m/s. It goes off at its set height above the ground (0-20 km; 0: on impact), or 10 s after a manual Detonate (part window or action group; works on the carrier too, with a beeping countdown). A blinding sphere of electric-blue light 1.5 km in radius, with a fainter 3 km glow that lingers after it, and a column of light 250 m in radius reaching 50 km up and 50 km down, tapering and fading towards its ends. The column holds for 25 s and fades by 45 s, the flash just outlasts it, and the halo lingers about 15 s more; looking towards the blast brightens your view (less with distance, none beyond 20 km). Set to go off at a height or on its timer, nothing breaks it once released (not the craft that dropped it, the ground, its chute, heat or pressure). everything inside the column (and within 750 m of the blast) is destroyed, buildings included, and every Kerbal within 2 km dies. With VFX Reconfigured 0.15.0 or later the flash, glow and column are drawn in 3D. Penetration level 5. |
-| **Mushroom Bomb** | About 2 megatons, with a green flash and a dark green mushroom cloud with green fire pulsing in its stem and cap, and lightning. It leaves a dark cloud high in the sky that spreads out to about 100 km and stays for three days, letting little light through and tinting what does get through green (with VFX Reconfigured 1.3). Danger radius about 9 km. |
+| **Mushroom Bomb** | About 2 megatons, with a green flash and a dark green mushroom cloud with green fire pulsing in its stem and cap, and lightning. It leaves a dark cloud at the height of the weather's clouds that spreads out to about 100 km, rumbling with thunder, and stays for three days, letting little light through and tinting what does get through green (with VFX Reconfigured 1.3). Danger radius about 9 km. |
 
 ### LT-12 Adjustable Missile Tube (Bobleft)
 
