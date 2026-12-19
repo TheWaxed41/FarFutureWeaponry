@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.1.2
+
+- With BDNukes: FFW's antimatter weapons and Mushroom Bomb now clear holes in EVE's volumetric cloud decks, as BDNukes'
+  own nukes do. BDNukes clears the clouds from inside its own mushroom cloud, which FFW skips in air for these weapons,
+  so FFW now asks BDNukes for the hole itself, at BDNukes' own size. BDNukes' "Blasts clear EVE clouds" setting still
+  applies.
+- For explosions that change shape with the atmosphere (stalling at the tropopause into an anvil, a dome stretched
+  upward), use VFX Reconfigured 1.2.3.
+
 ## 2.1.1
 
 - The CommNet and Consciousness tracker windows keep their dark background. It disappeared after a scene change, when

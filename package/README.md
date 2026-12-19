@@ -1,4 +1,4 @@
-# Far Future Weaponry 2.1.1
+# Far Future Weaponry 2.1.2
 
 Experimental weapons for Kerbal Space Program 1.12, built on BDArmory. Works with **BDArmory Lite** and **BDArmory**.
 

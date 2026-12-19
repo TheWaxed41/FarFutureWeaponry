@@ -14,7 +14,8 @@ namespace FarFutureWeaponry
     ///  - in space (air thinner than BDNukes' vacuumLookDensity), BDNukes draws them: the part is tagged look "none" for
     ///    VFX Reconfigured, which then leaves it alone;
     ///  - in air, VFX Reconfigured draws its look and BDNukes' cloud for that one explosion is skipped (NukeCinematic.Spawn).
-    ///    BDNukes' radiation belt, fronts and alerts still run (they come before the cloud in its patch); antimatter leaves
+    ///    BDNukes' radiation belt, fronts and alerts still run (they come before the cloud in its patch), and FFW asks it to
+    ///    clear EVE's clouds as its own cloud would have (2.1.2, <see cref="ClearClouds"/>); antimatter leaves
     ///    no fission products, so there is no fallout plume.
     /// The Stone Burner has no BDArmory warhead: it hands BDNukes its radiation itself (<see cref="Radiate"/>) as a burst
     /// of radiationKilotons, with fallout from the ground under the column, and no BDNukes cloud.
@@ -26,7 +27,7 @@ namespace FarFutureWeaponry
         static Assembly asm;
         static Type settingsT, paramsT, windT, falloutT, beltT, waveT, alertT, fxT;
         static PropertyInfo current, fxTime, fxInstance, windHeading;
-        static MethodInfo falloutSpawn, falloutLife, beltOn, waveOn, alertOn, assetsInit;
+        static MethodInfo falloutSpawn, falloutLife, beltOn, waveOn, alertOn, assetsInit, cloudClear;
 
         /// <summary>BDNukes is installed.</summary>
         public static bool Present { get { Look(); return asm != null; } }
@@ -60,7 +61,9 @@ namespace FarFutureWeaponry
                 beltOn = beltT?.GetMethod("OnDetonation", S, null, burst, null);
                 waveOn = waveT?.GetMethod("OnDetonation", S, null, burst, null);
                 alertOn = alertT?.GetMethod("OnDetonation", S, null, burst, null);
-                Log.Info($"BDNukes found: radiation {(beltOn != null && waveOn != null && alertOn != null ? "ok" : "partly missing")}, fallout {(falloutSpawn != null && windT != null ? "ok" : "missing")}.");
+                cloudClear = asm.GetType("BDNukes.NukeCloudClearing")?.GetMethod("Blast", S, null,
+                    new[] { typeof(CelestialBody), typeof(Vector3), typeof(double), typeof(float), typeof(float), typeof(float) }, null);
+                Log.Info($"BDNukes found: radiation {(beltOn != null && waveOn != null && alertOn != null ? "ok" : "partly missing")}, fallout {(falloutSpawn != null && windT != null ? "ok" : "missing")}, cloud clearing {(cloudClear != null ? "ok" : "missing")}.");
             }
             catch (Exception e) { Log.Warn("BDNukes found, but couldn't read it: " + e.Message); }
         }
@@ -144,7 +147,41 @@ namespace FarFutureWeaponry
 
         static void After() { skipCloud = false; }
 
-        static bool SpawnPrefix() { if (!skipCloud) return true; skipCloud = false; return false; }
+        static bool SpawnPrefix(Vector3 worldPos, float yield)
+        {
+            if (!skipCloud) return true;
+            skipCloud = false;
+            ClearClouds(worldPos, yield);
+            return false;
+        }
+
+        /// <summary>
+        /// (2.1.2) BDNukes blows a hole in EVE's volumetric cloud decks from inside the cloud it spawns
+        /// (NukeCinematic.Setup), which FFW skips for its looks in air; so FFW asks for the hole itself, sized as BDNukes
+        /// sizes it (BDNukes 2.1.0: out to about the 1 psi ring and well past the cap, the front at the speed of sound,
+        /// healing over 300 s x its yield time scale). BDNukes still checks its own "Blasts clear EVE clouds" setting and
+        /// whether EVE's raymarched clouds are there.
+        /// </summary>
+        static void ClearClouds(Vector3 pos, float W)
+        {
+            if (cloudClear == null) return;
+            try
+            {
+                CelestialBody body = FlightGlobals.currentMainBody;
+                if (body == null || !body.atmosphere) return;
+                object s = Settings();
+                float size = Get(s, "sizeScale", 1f), heightScale = Get(s, "cloudHeightScale", 0.6f), c = Get(s, "speedOfSound", 420f);
+                W = Mathf.Max(W, 1e-4f);
+                float R = 70f * Mathf.Pow(W, 0.4f) * size;
+                float H = 5800f * Mathf.Pow(W, 0.26f) * heightScale * size;
+                float capRadius = Mathf.Max(1.6f * R, 0.28f * H, 0.45f * H * Mathf.Pow(W / 1000f, 0.15f));
+                float clear = Mathf.Max(4f * Mathf.Max(3f * R, 0.45f * 650f * Mathf.Pow(W, 1f / 3f) * size), 2.2f * capRadius);
+                float heal = 300f * Mathf.Max(1f, Mathf.Pow(W / 20f, 0.12f));
+                cloudClear.Invoke(null, new object[] { body, pos, body.GetAltitude(pos), clear, c, heal });
+                Log.Info($"BDNukes: asked it to clear EVE clouds out to {clear:0} m for FFW's look.");
+            }
+            catch (Exception e) { Log.Warn("BDNukes cloud clearing: " + (e.InnerException ?? e).Message); }
+        }
 
         // ---- The Stone Burner's radiation ----
 
