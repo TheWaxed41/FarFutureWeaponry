@@ -1,4 +1,4 @@
-# Far Future Weaponry 1.10.2
+# Far Future Weaponry 2.0.0
 
 Experimental weapons for Kerbal Space Program 1.12, built on BDArmory. Works with **BDArmory Lite** and **BDArmory**.
 
@@ -11,14 +11,15 @@ BDArmory Extended's cloaking device model.
 - Kerbal Space Program 1.12.x
 - BDArmory Lite 2.4.0 or newer, or BDArmory Continued 1.13.1 (BDArmory Extended and North Kerbin Dynamics aren't
   needed: what FFW borrows from them is included). With BDArmory Lite, its parts that overlap with FFW's are hidden.
-- VFX Reconfigured 0.11.0 or newer
+- VFX Reconfigured 1.1.0 or newer, with Ishiaki's Volumetric Explosion FX and Volumetric Ground FX (which it
+  requires)
 - Harmony (HarmonyKSP): for the force field, the cloak's radar hiding, CommNet blackouts and quiet tractor beams
 - Physics Range Extender
 - ModuleManager
 
 Optional: Far Future Technologies (its antimatter tanks feed the Antimatter-ial Rifle).
 
-Optional: [BDNukes](https://github.com/CRsquared64/BDNukes). With it installed, it draws the nuclear explosions, with its own radiation (fallout, radiation belts and fronts, alerts). FFW's coloured blasts (antimatter's violet, the Mushroom Bomb's green) are drawn by VFX Reconfigured in air, and by BDNukes in space. The PA-35 Stone Burner counts as a 5 Mt burst for BDNukes' radiation, with fallout from the ground under its column, without BDNukes' mushroom cloud.
+Optional: [BDNukes](https://github.com/CRsquared64/BDNukes). With it installed, it draws the nuclear explosions, with its own radiation (fallout, radiation belts and fronts, alerts). FFW's coloured blasts (antimatter's violet, the Mushroom Bomb's green) are drawn over Volumetric Explosion FX's blast by VFX Reconfigured in air, and by BDNukes in space. The PA-35 Stone Burner counts as a 5 Mt burst for BDNukes' radiation, with fallout from the ground under its column, without BDNukes' mushroom cloud.
 
 ## Parts
 

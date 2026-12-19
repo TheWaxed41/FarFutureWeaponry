@@ -1,7 +1,7 @@
 # Far Future Weaponry
 
 Experimental weapons and armour for KSP 1.12.5, built on BDArmory. One package works with **BDArmory Lite** and full
-**BDArmory**. Requires VFX Reconfigured 0.11.0+, Physics Range Extender, ModuleManager and Harmony (HarmonyKSP; bound by reflection, so not needed to build). The player README and changelog are
+**BDArmory**. Requires VFX Reconfigured 1.1.0+ (with Volumetric Explosion FX and Volumetric Ground FX), Physics Range Extender, ModuleManager and Harmony (HarmonyKSP; bound by reflection, so not needed to build). The player README and changelog are
 in `package/`.
 
 ## Layout

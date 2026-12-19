@@ -1,5 +1,27 @@
 # Changelog
 
+## 2.0.0
+
+The third design round, finished: everything since 0.34.0 in one release. The sections below list each step.
+
+- **Bobleft Weaponry Co.**, a second maker with ten new parts, each with its own model:
+  - CE-96 Shieldbreaker, EX-13 Eviscerator and the Plasma Cannon (guns);
+  - MD-81 Aerial Minefield and MD-83-L Mirrorball (minefields that hover where you fire them);
+  - PA-35 Stone Burner (a column of light 50 km up and down);
+  - G-50 and G-60 drone swarms (seeker drones you fire like a missile pod);
+  - LT-12 Adjustable Missile Tube (any BDArmory missile, sized and styled in the editor, with a cold launch);
+  - PT-5 Photon Torpedo (antimatter warhead, EMP, blind zone and a lingering radiation cloud).
+- **Penetration levels** for BDArmory Lite 2.5's armour levels.
+- **Tracker views** for the CommNet Signal Map and the Consciousness Readout, in the weapon manager's Modules tab.
+- **Works with BDArmory Continued 1.13.1** as well as BDArmory Lite, with **Volumetric Explosions** (through VFX
+  Reconfigured 1.1, now an addon to it), and with **BDNukes** (optional: it draws the nukes and adds their radiation).
+
+Changes since 1.10.1:
+- G-50 and G-60 drone swarms are fixed pods now, like missile pods: no turret, so the mouse isn't turned into an
+  aiming reticle; point the craft at the target and fire.
+- A drone swarm launches a drone on every shot even with BDArmory's infinite-ammo cheat on.
+- Requirements updated: VFX Reconfigured 1.1.0 or newer (with Volumetric Explosion FX and Volumetric Ground FX).
+
 ## 1.10.2
 
 - G-50 and G-60 drone swarms are fixed pods now, like missile pods: no turret, so the mouse isn't turned into an
