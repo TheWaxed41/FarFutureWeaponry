@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.10.2
+
+- G-50 and G-60 drone swarms are fixed pods now, like missile pods: no turret, so the mouse isn't turned into an
+  aiming reticle; point the craft at the target and fire. (The invisible turret was only there so the AI could fire
+  at any angle.)
+- A drone swarm launches a drone on every shot even with BDArmory's infinite-ammo cheat on (its tubes never emptied, so
+  it launched nothing); a shot with no drone to launch is logged.
+
 ## 1.10.1
 
 - PA-35 Stone Burner with BDNukes: its fallout cloud was drawn magenta (BDNukes' materials are only set up by its

@@ -8,8 +8,8 @@ using FarFutureWeaponry.Core;
 namespace FarFutureWeaponry
 {
     /// <summary>
-    /// G-50 / G-60 Drone Swarm pods (1.7.0). The pod is a BDArmory gun (ModuleWeapon on an invisible full-circle turret,
-    /// firing a harmless dummy round; its ammo is the drones themselves), so the weapon manager and the AI use it like any
+    /// G-50 / G-60 Drone Swarm pods (1.7.0). The pod is a BDArmory gun (a fixed ModuleWeapon, no turret: it fires along its tubes
+    /// like a rocket pod, firing a harmless dummy round; its ammo is the drones themselves), so the weapon manager and the AI use it like any
     /// gun. Every shot launches the next drone from its tube: it pops out with a small flash, unfolds its rotors and flies
     /// at the target (FFW optical tracking: the craft's target, else the weapon manager's), leading it, up to its top
     /// speed. It explodes within its fuse distance of the target craft, on hitting the ground, or after its flight time.
@@ -29,6 +29,7 @@ namespace FarFutureWeaponry
 
         PartModule weapon;
         float lastFired = -1;
+        int cycle;
         int pen;
         readonly List<Transform> drones = new List<Transform>();
 
@@ -76,7 +77,10 @@ namespace FarFutureWeaponry
             {
                 lastFired = fired;
                 int idx = drones.Count - Stowed() - 1;     // (BDArmory has already taken the round)
+                // 1.10.2: with infinite ammo (BDArmory's cheat) the tubes never empty: it went through the tubes in turn instead of not launching
+                if (idx < 0 && drones.Count > 0) idx = cycle++ % drones.Count;
                 if (idx >= 0 && idx < drones.Count) Launch(drones[idx]);
+                else Log.Warn($"{part.partInfo.title}: fired, but no drone to launch (stowed {Stowed()} of {drones.Count}).");
             }
             ShowStowed();
         }
