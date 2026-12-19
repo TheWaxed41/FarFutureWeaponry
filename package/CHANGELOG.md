@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.2.0
+
+- **Mushroom Bomb** (with VFX Reconfigured 1.3):
+  - Its mushroom cloud is darker, with green fire glowing and pulsing in its stem and cap for a couple of minutes,
+    and lightning flickering in it, some of it striking the ground.
+  - It leaves a dark cloud high in the sky. The cloud spreads out to about 100 km over the first hour and stays for
+    three game days, through time warp, scene changes and reloads. Under it, little light gets through and what does
+    is green. Lightning flickers in it too.
+  - Both can be switched off in VFX Reconfigured's settings.
+
 ## 2.1.2
 
 - With BDNukes: FFW's antimatter weapons and Mushroom Bomb now clear holes in EVE's volumetric cloud decks, as BDNukes'
