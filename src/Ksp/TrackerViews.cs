@@ -500,7 +500,8 @@ namespace FarFutureWeaponry
             static Texture2D Box(Color fill, Color border)
             {
                 const int n = 8;
-                var t = new Texture2D(n, n, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
+                // (kept through scene changes: KSP unloads unused assets then, and a texture only a GUIStyle holds counts as unused)
+                var t = new Texture2D(n, n, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, hideFlags = HideFlags.HideAndDontSave };
                 for (int y = 0; y < n; y++)
                     for (int x = 0; x < n; x++)
                         t.SetPixel(x, y, x == 0 || y == 0 || x == n - 1 || y == n - 1 ? border : fill);
@@ -509,7 +510,7 @@ namespace FarFutureWeaponry
 
             public static void Build()
             {
-                if (Window != null) return;
+                if (Window != null && Window.normal.background != null && Button.normal.background != null) return;
                 GUISkin skin = HighLogic.Skin;
                 Window = new GUIStyle(skin.window) { fontStyle = FontStyle.Bold, alignment = TextAnchor.UpperCenter, border = new RectOffset(2, 2, 2, 2) };
                 var wb = Box(WindowBg, WindowBorder);

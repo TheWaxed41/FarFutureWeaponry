@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.1.1
+
+- The CommNet and Consciousness tracker windows keep their dark background. It disappeared after a scene change, when
+  KSP unloads unused assets: the textures were only held by the windows' styles. The self-destruct countdown's
+  backing is kept the same way.
+- For the new antimatter and Mushroom Bomb explosions, use VFX Reconfigured 1.2.2. They now form a mushroom cloud,
+  with a shock dome, a ground dust ring and a bright flash.
+
 ## 2.1.0
 
 - **New ammunition.** Four new ammo stores, each with its own model:

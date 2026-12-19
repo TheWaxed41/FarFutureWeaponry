@@ -297,11 +297,11 @@ namespace FarFutureWeaponry
             float phase = Mathf.Clamp01((Time.time - lastBeep) / Mathf.Max(0.05f, beatLength));   // 0 at each beep, rising to 1
             float flare = left <= 0 ? 1 : Mathf.Clamp01(1 - phase / 0.35f);
             float ui = Mathf.Max(0.5f, GameSettings.UI_SCALE);
-            if (style == null)
+            if (style == null || black == null)
             {
                 style = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.UpperCenter, fontStyle = FontStyle.Bold, wordWrap = false };
                 shadow = new GUIStyle(style) { alignment = TextAnchor.LowerCenter };
-                black = new Texture2D(1, 1); black.SetPixel(0, 0, Color.white); black.Apply();
+                black = new Texture2D(1, 1) { hideFlags = HideFlags.HideAndDontSave }; black.SetPixel(0, 0, Color.white); black.Apply();
             }
             style.fontSize = Mathf.RoundToInt(24 * ui);
             shadow.fontSize = Mathf.RoundToInt(52 * ui);
