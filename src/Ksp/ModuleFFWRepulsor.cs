@@ -3,7 +3,7 @@ using UnityEngine;
 namespace FarFutureWeaponry
 {
     /// <summary>
-    /// The Gravitolium Repulsor Beam: a BDArmory impulse beam (it pushes the part it hits; very little damage), with a
+    /// The Graviolium Repulsor Beam: a BDArmory impulse beam (it pushes the part it hits; very little damage), with a
     /// Push/Pull switch in the part's window that flips the impulse's sign, and space bent along the beam while it fires
     /// (a string of small gravitational lenses from the muzzle to where it hits, through VFX Reconfigured).
     /// </summary>

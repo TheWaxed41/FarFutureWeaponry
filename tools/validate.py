@@ -114,7 +114,7 @@ def main():
 
     configs = {p: parse(p) for p in sorted(pkg.rglob('*.cfg'))}
     bullets = {n.get('name') for root in configs.values() for n in root.walk() if n.name == 'BULLET'}
-    known_resources = RESOURCES | {n.get('name') for root in configs.values() for n in root.walk() if n.name == 'RESOURCE_DEFINITION'}
+    known_resources = RESOURCES | {n.get('name') for root in configs.values() for n in root.walk() if n.name.split(':')[0] == 'RESOURCE_DEFINITION'}
     parts, expl_used = {}, set()
 
     for path, root in configs.items():

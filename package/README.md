@@ -1,10 +1,9 @@
-# Far Future Weaponry 2.0.0
+# Far Future Weaponry 2.1.0
 
 Experimental weapons for Kerbal Space Program 1.12, built on BDArmory. Works with **BDArmory Lite** and **BDArmory**.
 
-47 parts: guns and turrets, bombs, minefields, drone swarms, an adjustable missile tube, missiles, countermeasures and tracking sensors. Almost every part has its own model;
-the XBM-1 Bio-Organic Missile is North Kerbin Dynamics' Exocet in living flesh, and the BW-1 Cloaking Device uses
-BDArmory Extended's cloaking device model.
+51 parts: guns and turrets, bombs, minefields, drone swarms, an adjustable missile tube, missiles, countermeasures and tracking sensors. Almost every part has its own model;
+the XBM-1 Bio-Organic Missile is North Kerbin Dynamics' Exocet in living flesh.
 
 ## Requirements
 
@@ -29,17 +28,21 @@ All of them are in the Utility category and in BDArmory's own part filter.
 |---|---|
 | **BW-82 Antimatter-ial Rifle** | 5-round magazine of antimatter rounds. Each one annihilates on impact with about 3 kg of TNT's force and a bright pink flash. Fed from its own small containment trap (about 28 rounds) and from any antimatter on the craft. 25 EC per shot. |
 | **NPB-30 Neutral Particle Beam Gun** | Thin electric-blue pulse beam. Every pulse sets off a small explosion with a bright flash where it lands. 200 EC/s while firing. |
-| **RG-90 Twin-Rail Gauss Cannon** | Fires at once, then needs 10 s to recover: a 6 kg slug at 4.5 km/s that punches through several parts. No splash. Leaves a blue beam in the air that slowly fades. 800 EC per shot. |
-| **RG-90T Gyro-Mount Gauss Turret** | The same gun on a fast 360° turret. |
+| **RG-90 Twin-Rail Gauss Cannon** | Fires at once, then needs 10 s to recover: a 6 kg slug at 4.5 km/s that punches through several parts. No splash. Leaves a blue beam in the air that slowly fades. Each shot uses a Gauss slug (5 carried) and 300 EC. |
+| **RG-90T Gyro-Mount Gauss Turret** | The same gun on a fast 360° turret (10 slugs carried). |
 | **BW-50 Point-Defense Laser Array** | Shoots down incoming missiles and bombs within 2.5 km with 20 steady magenta heat beams. It also engages craft when nothing is incoming. 160 EC/s while firing. |
-| **GT-8 Gravitolium Tractor Beam** | Turret. Pulls everything in its thin cone (out to 250 m) in and holds it 5 m in front of the muzzle. No damage, muzzle flash or hit sparks; 200 ElectricCharge a second while it fires. |
+| **GT-8 Graviolium Tractor Beam** | Turret. Pulls everything in its thin cone (out to 250 m) in and holds it 5 m in front of the muzzle. No damage, muzzle flash or hit sparks; 0.01 Graviolium and 80 ElectricCharge a second while it fires (0.5 Graviolium carried). |
 | **THEL-5 High-Energy Laser** | Slow, heavy turret with a huge continuous orange beam out to 5 km (a white-hot core in a wide, flickering glow, twisting strands round it and a blaze at each end): extremely high damage, next to no splash, and the craft it burns slowly heats up all over. Heavy ElectricCharge draw. |
 | **BW-82M Antimatter Containment Trap** | Holds 0.2 units of antimatter (about 570 rifle rounds). |
+| **TC-12 Tachyon Stasis Cell** | Holds 600 pulses of tachyons for the TPR-10, in a field that needs 1 EC/s; without power they leak away (nothing explodes). |
+| **GV-5 Graviolium Containment Flask** | Holds 5 Graviolium for the BW-7 and GT-8 beams (about 500 s of fire). Blueshift's Graviolium tanks feed them too. |
+| **RG-90S Gauss Slug Magazine** | Holds 40 slugs for the RG-90 and RG-90T. |
+| **EX-13S Tungsten Shot Box** (Bobleft) | Holds 60 Tungsten Shot Shells for the EX-13 Eviscerator. |
 
-| **TPR-10 Tachyon Pulse Rifle** | Rapid thin green pulses. Each hit slows time on the target by 10% for 2 seconds, rusts the whole craft a little and damages the part it hits, with a burst of green sparkles. Rust spreads in patches and is saved with the craft. Parts it destroys break apart rather than explode (unless they hold something like antimatter). No effect on craft with an active Tachyon-B-Gone. |
-| **BW-7 Gravitolium Repulsor Beam** | A dark violet beam of bent space that pushes (or pulls: switch it in the part's window) whatever it holds, hard. Barely any damage. |
+| **TPR-10 Tachyon Pulse Rifle** | Rapid thin green pulses. Each hit slows time on the target by 10% for 2 seconds, rusts the whole craft a little and damages the part it hits, with a burst of green sparkles. Rust spreads in patches and is saved with the craft. Parts it destroys break apart rather than explode (unless they hold something like antimatter). No effect on craft with an active Tachyon-B-Gone. Each pulse uses a unit of Tachyons (40 carried, kept in stasis at 0.5 EC/s) and 5 EC. |
+| **BW-7 Graviolium Repulsor Beam** | A dark violet beam of bent space that pushes (or pulls: switch it in the part's window) whatever it holds, hard. Barely any damage. 0.01 Graviolium and 125 EC a second while it fires (0.5 Graviolium carried). |
 | **CE-96 Shieldbreaker** (Bobleft) | Blue laser bolts at 600 rounds a minute, 6 EC each, that barely scratch a hull. A bolt that hits a craft behind a force field knocks the field out for 15 s and sets off a blast there (penetration level 4). Overheats after about 10 s of continuous fire, then needs about 10 s to cool; its heat sinks glow hotter as it heats up. |
-| **EX-13 Eviscerator** (Bobleft) | A long-range magnetic shotgun: 50 tungsten pellets in a tight cone, once a second, with electricity crackling over its coils. Each shot uses a Tungsten Shot Shell (40 carried) and 150 EC. |
+| **EX-13 Eviscerator** (Bobleft) | A long-range magnetic shotgun: 50 tungsten pellets in a tight cone, once a second, with electricity crackling over its coils. Each shot uses a Tungsten Shot Shell (40 carried; EX-13S boxes carry more) and 150 EC. |
 | **PLAS-45 Plasma Cannon** (Bobleft) | Turret. A slow, glowing ball of blue, white and violet plasma that bursts on impact in a smokeless plasma blast (40 kg), every 3 s. 400 EC per shot. |
 
 The guns' looks (their glows come up while they fire):
@@ -47,11 +50,11 @@ The guns' looks (their glows come up while they fire):
 - **NPB-30 Neutral Particle Beam Gun**: a linac gun in clinical white: an electron-gun housing, a klystron feeding a waveguide, and a stack of ten accelerating cavities whose windows and beam port glow blue.
 - **RG-90 Twin-Rail Gauss Cannon**: a breech with a bank of navy capacitor cans and copper bus bars, and two copper rails in windowed covers whose gap flashes blue on each shot; bare, or in a faceted fairing (part variants). The **turret** is the same cannon in a pair of gyro rings on an armoured base.
 - **BW-50 Point-Defense Laser Array**: a box of 20 magenta emitters (5 x 4), taped together, on a swivel and hinge, with 20 steady beams.
-- **GT-8 Gravitolium Tractor Beam**: a faceted emitter dish (a ribbed bowl of pale emitter panels, a yellow paneled back) on a
+- **GT-8 Graviolium Tractor Beam**: a faceted emitter dish (a ribbed bowl of pale emitter panels, a yellow paneled back) on a
   safety-yellow I-beam yoke with drive motors, on a vented turntable; three coil-collared prongs hold a pale blue lens.
 - **THEL-5 High-Energy Laser**: after the Exodus laser on Star Citizen's Idris-K: a long stepped charcoal housing on side trunnions, with glowing orange capacitor slots, vents and emitter.
 - **TPR-10 Tachyon Pulse Rifle**: a chronometer rifle: a long octagonal gunmetal shroud with brass bands and rails, green emitter slots and a green crystal at the muzzle, and a chronometer dial on the receiver whose hands race while it fires.
-- **BW-7 Gravitolium Repulsor Beam**: a tiny black hole in a faceted containment cage with field coils, a receiver with capacitor cans behind it, and a pair of segmented, collared horns in front.
+- **BW-7 Graviolium Repulsor Beam**: a tiny black hole in a faceted containment cage with field coils, a receiver with capacitor cans behind it, and a pair of segmented, collared horns in front.
 - **CE-96 Shieldbreaker** (Bobleft): a pulsed-laser stage: a capacitor bank, a block of wrap-around radiator fins that glow orange-red as it heats, a receiver with louvred vents, and a lean barrel through five blue focusing stages to a blue lens.
 - **EX-13 Eviscerator** (Bobleft): a coil shotgun: a breech and shell magazine with copper shell bases in its windows, capacitor racks on both sides feeding a copper bus spine, five chunky coil bands with blue-white glowing grooves (sparks jump between them as it fires), and a flared rectangular muzzle horn.
 - **PLAS-45 Plasma Cannon** (Bobleft): a futuristic old cannon: a long armoured gun with six ribbed copper coils angled back from its top, a coolant pipe and a ribbed bronze muzzle cone, all glowing violet at the tips, carried on side trunnions between two tall cheek plates on a turntable.
@@ -138,8 +141,8 @@ hit every craft, yours included.
 | Part | What it does |
 |---|---|
 | **Tachyon-B-Gone** | A grey canister round a green coil that glows while it's on. While it's on, the craft is immune to tachyon weapons (Mk 5 Tachyon Void Bomb, TPR-10 Tachyon Pulse Rifle, AIM-50C Chronos). |
-| **BW-1 Cloaking Device** | BDArmory Extended's cloaking device (an inline 1.25 m part; it also fits on a surface): its panels glow and its rings spin, brighter and faster while it's on. Light ripples over the craft and each part vanishes as the ripple reaches it; engine plumes vanish at once. A faint blue outline is all that's left. Fools optical, infrared and anti-radiation tracking. 10 EC/s. |
-| **DS-20 Deflector Shield Projector** | A ribbed grey generator (after the old radial repulsorlift) with a bowl of glowing blue field liquid and a turning crystal. A shimmer, then a steady electric-blue outline. Blocks incoming damage, each hit flashing blue, paid for in ElectricCharge (2 EC per point of damage). Collapses when the charge runs out. Tachyon weapons and phase-shifted missiles get through. |
+| **BW-1 Cloaking Device** | An inline 1.25 m part (it also fits on a surface): white ribs round a graphite core with cyan light strips; its strips glow and its inner spinners turn, brighter and faster while it's on. Light ripples over the craft and each part vanishes as the ripple reaches it; engine plumes vanish at once. A faint blue outline is all that's left. Fools optical, infrared and anti-radiation tracking. 10 EC/s. |
+| **DS-20 Deflector Shield Projector** | A ribbed grey generator (after the old radial repulsorlift) with a bowl of glowing blue field liquid and a turning crystal. A shimmer spreading out from it over the hull with a faint hexagonal grid behind it, then a steady electric-blue outline. Blocks incoming damage, each hit flashing blue, paid for in ElectricCharge (2 EC per point of damage). Collapses when the charge runs out. Tachyon weapons and phase-shifted missiles get through. |
 | **ALE-60 Holographic Decoy Projector** | Press its button: six glitchy, semi-transparent copies of the craft (its own colours, tinted a little blue) fly round it for 30 s. Optical tracking likely follows one of them. They stay visible while you're cloaked. 1500 EC, 60 s recharge. |
 | **BW-99 Signal Scrambler** | Craft within 5 km lose radar and CommNet for 20 s, and remotely flown ones can't be controlled. Hides you from CommNet tracking. Your screen and interface glitch. 2000 EC, 60 s recharge. |
 | **BW-15 CommNet Manager** | Shows the craft's CommNet link and its strength, and switches CommNet on and off (PAW or action group). Off, the craft drops off CommNet: it can't be CommNet-tracked, transmit science, or be flown without Kerbals aboard. |
@@ -174,6 +177,6 @@ Without Far Future Technologies (or the Community Resource Pack), this mod defin
 
 ## Licence
 
-Code: MIT. Configs and assets: CC BY-SA 4.0. Every model is the mod's own, except the XBM-1 Bio-Organic Missile's (North Kerbin Dynamics' Exocet, by Harpwner, re-skinned)
-and the Cloaking Device's (BDArmory Extended's cloaking device, by SuicidalInsanity, CC BY-SA 4.0). Some sounds and beam textures come from BDArmory
+Code: MIT. Configs and assets: CC BY-SA 4.0. Every model is the mod's own, except the XBM-1 Bio-Organic Missile's (North Kerbin Dynamics' Exocet, by Harpwner, re-skinned). The BW-1 Cloaking Device's model (2.1.0) is FFW's own, after BDArmory Extended's cloaking device by
+SuicidalInsanity. Some sounds and beam textures come from BDArmory
 (CC BY-SA 2.0) and BDArmory Extended (CC BY-SA 4.0); see `LICENSE` and `Licences/`.

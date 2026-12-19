@@ -9,6 +9,8 @@ namespace FarFutureWeaponry
     /// overheats and explodes. If the part also has a BDArmory weapon that fires this resource, the window shows how
     /// many shots are left. Its state shows on the model (<see cref="IFFWActivity"/>): 1 while it holds antimatter,
     /// flickering while it's losing power, 0 when empty.
+    /// 2.1.0: <see cref="leak"/> (the TC-12 Tachyon Stasis Cell and the Tachyon Pulse Rifle): without power the contents
+    /// just leak away at <see cref="annihilationRate"/>, with no heat and no explosion.
     /// </summary>
     public class ModuleFFWContainment : PartModule, IFFWActivity
     {
@@ -16,6 +18,8 @@ namespace FarFutureWeaponry
         [KSPField] public float ecPerSecond = 1;
         [KSPField] public float gracePeriod = 2;
         [KSPField] public float annihilationRate = 0.001f;   // units/s once containment has failed
+        [KSPField] public bool leak;                           // 2.1.0: the contents leak away instead of annihilating
+        [KSPField] public string roundsName = "Antimatter rounds";
 
         [KSPField(guiActive = true, guiName = "Containment")] public string status = "";
         [KSPField(guiActive = false, guiName = "Antimatter rounds")] public string rounds = "";
@@ -49,6 +53,7 @@ namespace FarFutureWeaponry
             trap.GracePeriod = gracePeriod;
             trap.AnnihilationRate = annihilationRate;
             resource = part.Resources.Get(resourceName);
+            if (ecPerSecond <= 0) Fields[nameof(status)].guiActive = false;   // (stable contents: nothing to show)
             if (!HighLogic.LoadedSceneIsFlight) return;
             Bda.Init();
             weapon = Bda.FindWeapon(part);
@@ -56,11 +61,16 @@ namespace FarFutureWeaponry
             {
                 perShot = shot;
                 Fields[nameof(rounds)].guiActive = true;
+                Fields[nameof(rounds)].guiName = roundsName;
             }
         }
 
         public override string GetInfo()
         {
+            if (ecPerSecond <= 0) return $"Holds {resourceName}: stable, no power needed.";
+            if (leak)
+                return $"Stasis containment.\n<b>Containment:</b> {ecPerSecond:0.##} EC/s while holding {resourceName}.\n" +
+                       $"Without power for {gracePeriod:0.#} s the {resourceName} leak away ({annihilationRate:0.###} units/s). Nothing explodes.";
             return $"Magnetic antimatter containment.\n<b>Containment:</b> {ecPerSecond:0.##} EC/s while holding {resourceName}.\n" +
                    $"Without power for {gracePeriod:0.#} s the {resourceName} starts to annihilate " +
                    $"({annihilationRate * Antimatter.KJPerUnit / 1000:N0} MW of heat) until the part explodes.\n" +
@@ -78,17 +88,17 @@ namespace FarFutureWeaponry
             if (burnt > 0)
             {
                 burnt = part.RequestResource(resourceName, burnt, ResourceFlowMode.NO_FLOW);
-                part.AddThermalFlux(Antimatter.HeatKW(burnt, dt));
+                if (!leak) part.AddThermalFlux(Antimatter.HeatKW(burnt, dt));
             }
             if (trap.Status != lastStatus)
             {
                 if (trap.Status == ContainmentStatus.Failing && vessel.isActiveVessel)
-                    ScreenMessages.PostScreenMessage($"{part.partInfo.title}: antimatter containment is losing power!", 4, ScreenMessageStyle.UPPER_CENTER);
+                    ScreenMessages.PostScreenMessage($"{part.partInfo.title}: {(leak ? "stasis field" : "antimatter containment")} is losing power!", 4, ScreenMessageStyle.UPPER_CENTER);
                 if (trap.Status == ContainmentStatus.Annihilating)
                 {
-                    Log.Warn($"{part.partInfo.title} on {vessel.vesselName}: containment failed, {amount:0.####} {resourceName} annihilating.");
+                    Log.Warn($"{part.partInfo.title} on {vessel.vesselName}: containment failed, {amount:0.####} {resourceName} {(leak ? "leaking" : "annihilating")}.");
                     if (vessel.isActiveVessel)
-                        ScreenMessages.PostScreenMessage($"{part.partInfo.title}: CONTAINMENT FAILED. Antimatter is annihilating!", 5, ScreenMessageStyle.UPPER_CENTER);
+                        ScreenMessages.PostScreenMessage(leak ? $"{part.partInfo.title}: stasis failed. {resourceName} are leaking away!" : $"{part.partInfo.title}: CONTAINMENT FAILED. Antimatter is annihilating!", 5, ScreenMessageStyle.UPPER_CENTER);
                 }
                 lastStatus = trap.Status;
             }
@@ -100,9 +110,9 @@ namespace FarFutureWeaponry
             switch (trap.Status)
             {
                 case ContainmentStatus.Empty: status = "Empty"; break;
-                case ContainmentStatus.Contained: status = $"Contained ({ecPerSecond:0.##} EC/s)"; break;
+                case ContainmentStatus.Contained: status = ecPerSecond > 0 ? $"Contained ({ecPerSecond:0.##} EC/s)" : "Stable"; break;
                 case ContainmentStatus.Failing: status = $"NO POWER ({gracePeriod - trap.UnpoweredFor:0.0} s)"; break;
-                default: status = "FAILED: annihilating"; break;
+                default: status = leak ? "FAILED: leaking" : "FAILED: annihilating"; break;
             }
             if (perShot > 0) rounds = Antimatter.ShotsLeft(resource.amount, perShot).ToString();
         }

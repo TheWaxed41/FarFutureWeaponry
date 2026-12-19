@@ -1,5 +1,34 @@
 # Changelog
 
+## 2.1.0
+
+- **New ammunition.** Four new ammo stores, each with its own model:
+  - **TC-12 Tachyon Stasis Cell**: 600 pulses of Tachyons, a new resource. Its field needs 1 EC/s; without power the
+    tachyons leak away, and nothing explodes.
+  - **GV-5 Graviolium Containment Flask**: 5 Graviolium, Blueshift's resource, shared with it, so Blueshift's tanks feed
+    the beams too. FFW defines it only when Blueshift and Flying Saucers are missing.
+  - **RG-90S Gauss Slug Magazine**: 40 Gauss slugs, a new resource (6 kg ferro-tungsten slugs).
+  - **EX-13S Tungsten Shot Box** (Bobleft): 60 Tungsten Shot Shells.
+- **Weapons fire ammunition plus less electricity:**
+  - TPR-10 Tachyon Pulse Rifle: 1 Tachyon and 5 EC a pulse (was 15 EC). It holds 40 in stasis, at 0.5 EC/s.
+  - RG-90 and RG-90T Gauss guns: 1 slug and 300 EC a shot (was 800 EC). The cannon holds 5 slugs, the turret 10.
+  - BW-7 Repulsor Beam: 0.01 Graviolium and 125 EC a second (was 300 EC). It holds 0.5 Graviolium.
+  - GT-8 Tractor Beam: 0.01 Graviolium and 80 EC a second (was 200 EC). It holds 0.5 Graviolium.
+- "Gravitolium" is now spelled Graviolium, as in Blueshift: the BW-7 and GT-8 are renamed.
+- **BW-1 Cloaking Device remodelled**, after BDArmory Extended's but cleaner and more modern:
+  - white ribs round a graphite core with cyan light strips;
+  - two counter-rotating spinners with hex pods;
+  - end plates with a glowing emitter ring instead of the green circuit boards.
+- **BDArmory Lite's own cloaking device is hidden** while FFW is installed. Craft that carry it still load.
+- **DS-20 Deflector Shield:** as it comes up, the shimmer now spreads out from the generator itself, with a faint
+  hexagonal grid behind it that stays on the hull. This needs the new shader bundle.
+- **Antimatter weapons and the Mushroom Bomb have their own explosions** with VFX Reconfigured 1.2:
+  - a white-hot fireball rising into a mushroom cloud, violet-white for antimatter and green for the Mushroom Bomb;
+  - in space, a flash and a glowing plasma shell;
+  - VEFX's recoloured blast is no longer used for them.
+  
+  With BDNukes, BDNukes still draws them in space.
+
 ## 2.0.0
 
 The third design round, finished: everything since 0.34.0 in one release. The sections below list each step.

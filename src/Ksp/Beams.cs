@@ -22,6 +22,8 @@ namespace FarFutureWeaponry
         [KSPField] public float stiffness = 1.5f;       // 1/s^2 (critically damped)
         [KSPField] public float maxAccel = 60;          // m/s^2
         [KSPField] public float ecPerSecond = 200;
+        [KSPField] public string fuelResource = "";      // 2.1.0: e.g. Graviolium, used while it fires
+        [KSPField] public float fuelPerSecond = 0;
         [KSPField] public string color = "140, 200, 255, 255";
         [KSPField] public float lensStrength = 0.12f;
         [KSPField] public string muzzleTransform = "fireTransform";
@@ -56,7 +58,8 @@ namespace FarFutureWeaponry
         }
 
         public override string GetInfo() =>
-            $"<b>Tractor beam:</b> pulls everything in its cone (out to {range:0} m) in and holds it {holdDistance:0} m from the muzzle. No damage. {ecPerSecond:0} ElectricCharge a second while it fires.";
+            $"<b>Tractor beam:</b> pulls everything in its cone (out to {range:0} m) in and holds it {holdDistance:0} m from the muzzle. No damage. {ecPerSecond:0} ElectricCharge" +
+            (fuelPerSecond > 0 ? $" and {fuelPerSecond:0.###} {fuelResource}" : "") + " a second while it fires.";
 
         public void FixedUpdate()
         {
@@ -72,6 +75,16 @@ namespace FarFutureWeaponry
             }
             paid = false; holding = 0;
             if (!firing) return;
+            if (fuelPerSecond > 0 && !string.IsNullOrEmpty(fuelResource))
+            {
+                double fuel = fuelPerSecond * TimeWarp.fixedDeltaTime;
+                if (part.RequestResource(fuelResource, fuel) < fuel * 0.95)
+                {
+                    if (!warned && vessel.isActiveVessel) ScreenMessages.PostScreenMessage($"Tractor beam: out of {fuelResource}.", 3, ScreenMessageStyle.UPPER_CENTER);
+                    warned = true;
+                    return;
+                }
+            }
             double need = ecPerSecond * TimeWarp.fixedDeltaTime;
             double got = part.RequestResource("ElectricCharge", need);
             paid = got >= need * 0.95;

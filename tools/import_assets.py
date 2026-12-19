@@ -64,11 +64,7 @@ MANIFEST = [
     ('BDAX', 'Parts/FixedGuns/flakCannon/ShrapnelCannon.ogg', 'FX/Guns/Eviscerator/fire.ogg', None),
     ('BDAX', 'Parts/Lasers/largeLaser/LaserLarge.ogg', 'FX/Guns/PlasmaCannon/fire.ogg', None),
     ('BDAX', 'Parts/Lasers/FlakLaser/laserExplo.ogg', 'FX/Guns/PlasmaCannon/blast.ogg', None),
-    # Cloaking Device: BDArmory Extended's cloaking device, as it was (0.32.0: it replaces that part, which BDArmory Lite
-    # 2.3.0 dropped).
-    ('BDAX', 'Parts/CloakingDevice/model.mu', 'Parts/CloakingDevice/model.mu', None),
-    ('BDAX', 'Parts/CloakingDevice/cloakmodule.png', 'Parts/CloakingDevice/cloakmodule.png', None),
-    ('BDAX', 'Parts/CloakingDevice/cloakmodule_E.png', 'Parts/CloakingDevice/cloakmodule_E.png', None),
+    # (Cloaking Device: BDArmory Extended's model until 2.1.0; now FFW's own, models/CloakingDevice/build.py.)
     # Heavy Laser Cannon: the plasma beam's textures, the beam laser's sound.
     ('BDAX', 'Parts/Lasers/PlasmaBeam/pBeam0.png', 'FX/Guns/HeavyLaser/pBeam0.png', ORANGE),
     ('BDAX', 'Parts/Lasers/PlasmaBeam/pBeam1.png', 'FX/Guns/HeavyLaser/pBeam1.png', ORANGE),

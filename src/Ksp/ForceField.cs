@@ -10,7 +10,7 @@ namespace FarFutureWeaponry
     /// through BDArmory's HitpointTracker) is blocked and paid for in ElectricCharge instead, in proportion to the damage.
     /// When the charge runs short the field collapses and damage gets through. Tachyon weapons pass through it, as does the
     /// Quantum Phase-Shift Missile. Needs Harmony (the damage is intercepted with prefixes on BDArmory's methods).
-    /// Looks: a shimmer sweeps over the hull as it comes up, then a steady electric-blue layer over the part contours;
+    /// Looks: a shimmer sweeps over the hull from the generator as it comes up, with a faint hexagonal grid spreading out behind it (2.1.0), then a steady electric-blue layer over the part contours;
     /// each blocked hit flashes bright blue.
     /// </summary>
     public class ModuleFFWForceField : PartModule, IFFWActivity
@@ -52,6 +52,9 @@ namespace FarFutureWeaponry
         static readonly Dictionary<Vessel, float> pierced = new Dictionary<Vessel, float>();
         static int bypass;
         static readonly int WaveId = Shader.PropertyToID("_Wave"), ColourId = Shader.PropertyToID("_Color"), StateId = Shader.PropertyToID("_ShieldState");
+        static readonly int HexId = Shader.PropertyToID("_Hex"), HexFrameId = Shader.PropertyToID("_HexFrame");
+        [KSPField] public float hexSize = 0.6f, hexStrength = 0.22f, hexWidth = 0.07f, hexSeconds = 1.2f;   // 2.1.0
+        float reach;   // how far from the generator the craft reaches (m), measured as it comes up
         static readonly int[] HitIds = { Shader.PropertyToID("_Hit0"), Shader.PropertyToID("_Hit1"), Shader.PropertyToID("_Hit2"), Shader.PropertyToID("_Hit3") };
 
         public override void OnStart(StartState state)
@@ -134,9 +137,17 @@ namespace FarFutureWeaponry
             if (overlays.Count == 0) for (int i = 0; i < 4; i++) hits[i] = new Vector4(0, 0, 0, -1);
             overlays.Sync(vessel, FfwShaders.Shield, "FFW force field");
             float t = Time.time - upSince;
-            float size = Mathf.Max(5, vessel.vesselSize.magnitude);
-            // Coming up: a shimmer sweeping out over the hull, then the steady layer; going down: fading out.
-            Vector3 c = vessel.CoM;
+            // Coming up: a shimmer sweeping out over the hull from the generator (2.1.0: was the craft's centre), then the
+            // steady layer; the hex grid spreads out behind it and stays; going down: fading out.
+            Vector3 c = part.transform.position;
+            if (t < Time.deltaTime * 2 || reach <= 0)
+            {
+                reach = 5;
+                foreach (Part q in vessel.parts) if (q != null) reach = Mathf.Max(reach, Vector3.Distance(c, q.transform.position) + 3);
+            }
+            float size = reach / 0.7f;   // (the sweep reaches the farthest part as it ends)
+            float hexReach = up ? (t < hexSeconds ? reach * t / hexSeconds : 1e6f) : 1e6f;
+            Matrix4x4 frame = vessel.rootPart != null ? vessel.rootPart.transform.worldToLocalMatrix : Matrix4x4.identity;
             float level = up ? Mathf.Clamp01(t / 0.6f) : 1 - Mathf.Clamp01(t / 0.6f);
             for (int i = 0; i < 4; i++)
             {
@@ -149,6 +160,8 @@ namespace FarFutureWeaponry
                 o.Block.SetVector(WaveId, new Vector4(c.x, c.y, c.z, up ? size * 0.7f * t / 0.6f : -1));
                 o.Block.SetVector(StateId, new Vector4(level, Time.time, 0, 0));
                 o.Block.SetColor(ColourId, colour);
+                o.Block.SetVector(HexId, new Vector4(hexReach, hexSize, hexStrength, hexWidth));
+                o.Block.SetMatrix(HexFrameId, frame);
                 for (int i = 0; i < 4; i++) o.Block.SetVector(HitIds[i], hits[i]);
                 o.Apply();
             }
