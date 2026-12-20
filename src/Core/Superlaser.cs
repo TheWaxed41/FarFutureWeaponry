@@ -155,6 +155,7 @@ namespace FarFutureWeaponry.Core
             var passed = new HashSet<int> { generator.Id };
             var crystals = new List<BeamPart>();
             double travelled = 0;
+            bool focused = false;                 // (guide coils only bend a beam that has been through a focusing coil)
             while (true)
             {
                 // the nearest part along the line from here
@@ -185,7 +186,7 @@ namespace FarFutureWeaponry.Core
                 double offset = (w - dir * along).Length;
                 double angle = V3.AngleDeg(dir, a);
                 bool centred = offset <= tu.Opening * hit.Radius + 1e-9;
-                if (hit.Kind == BeamPartKind.GuideCoil && centred && angle <= tu.MaxBendDeg + 1e-9)
+                if (hit.Kind == BeamPartKind.GuideCoil && focused && centred && angle <= tu.MaxBendDeg + 1e-9)
                 {
                     // turned onto the coil's axis, from its middle
                     passed.Add(hit.Id); tr.Through.Add(hit.Id); tr.ThroughAt.Add(travelled + Math.Max(along, 0));
@@ -194,12 +195,13 @@ namespace FarFutureWeaponry.Core
                     tr.Path.Add(origin);
                     continue;
                 }
-                if (PassesStraight(hit.Kind) && centred && angle <= tu.AlignDeg + 1e-9)
+                if ((PassesStraight(hit.Kind) || hit.Kind == BeamPartKind.GuideCoil) && centred && angle <= tu.AlignDeg + 1e-9)
                 {
                     passed.Add(hit.Id); tr.Through.Add(hit.Id); tr.ThroughAt.Add(travelled + Math.Max(along, 0));
                     switch (hit.Kind)
                     {
                         case BeamPartKind.FocusCoil:
+                            focused = true;
                             if ((hit.Pos - muzzle).Length <= tu.FocusReach * generator.Length + 1e-9) tr.FocusCoils++;
                             break;
                         case BeamPartKind.Chamber:

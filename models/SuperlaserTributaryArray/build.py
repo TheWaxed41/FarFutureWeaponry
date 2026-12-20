@@ -2,11 +2,14 @@
 tributary beams. Same base as the TB-T Targeting Array (models/SuperlaserTargetingArray/slkit_arrays.py), a different
 head: a gimballed crown emitter that points up the stack axis at rest.
 
-A 3.75 m round base drum, 1.0 m tall, with the 2.4 m opening the beam comes up through (glowing green rings round its
-rim and the beam port), a stencilled TB-X plate on its -Y bay; on it a turntable carrying two slim fork posts with
+A 3.75 m round base drum, 1.0 m tall, with the 2.4 m opening the beam comes up through (its floor an annulus round a
+1.8 m intake hole straight through to the bottom face; glowing green rings round the opening's rim and the hole), a
+stencilled TB-X plate on its -Y bay; on it a turntable carrying two slim fork posts with
 bearing hubs. Between the posts, on trunnions along X, a gimbal ring (2.8 m across, copper-wound, four armoured
 clamps) braced by a cross bar through the emitter column: a 1.0 m column (copper winding pack, pale collar) whose top
-holds a glowing green emitter crystal in a dark glass lens, and whose foot reaches down into the turntable's opening.
+holds a glowing green emitter crystal in a dark glass lens, and whose foot, reaching down into the turntable's
+opening, is the beam intake: an open bell (1.36 m lip) lined with a glowing funnel up to a lens, so the beam rising
+up the axis from the bottom node enters it at every pitch.
 Round it a crown of six curved prongs rises from a steel collar, bows out past the column and converges over the
 emitter, each with a copper inner face, a glowing strip down it and a glowing crystal tip.
 
@@ -22,9 +25,10 @@ Transforms (driven by FFW's own code):
 - "fireTransform" (empty at (0, 0, FIRE_Z) in the pitch frame, child of pitchTransform, turned +90 deg about X): its
   +Y (Unity +Z, forward) points up the stack axis at rest (Blender +Z = KSP/Unity part +Y); its +Z (Unity up) points
   along Blender -Y (Unity part -Z).
-- Glow groups (empties with their meshes under them): "emitter" (the crystal and the ring round the column's top)
+- Glow groups (empties with their meshes under them): "emitter" (the crystal, the ring round the column's top and
+  the intake's funnel, lens and lip ring)
   and "prongs" (the prongs' tips and strips), children of pitchTransform; "base" (the rings round the opening and the
-  beam port), a child of the model root.
+  intake hole), a child of the model root. Colliders: sector hulls round the hole and the turntable's ring.
 Texture (1024 x 1024): v 0-0.5 swatches (slkit_arrays.NAMES), v 0.5-0.75 the TB-X plate.
 """
 import math, os, sys
@@ -68,13 +72,18 @@ def head(b, eg, pg):
     # The cross bar through the column, to the ring's clamps on X.
     oblk(b, None, (-RING_RI - 0.02, -0.14, -0.11), (RING_RI + 0.02, 0.14, 0.11), 'hulldark', 0.03, 'hull', axis='x')
     # The emitter column.
-    prof = [(-0.9, 0.0), (-0.9, 0.35), (-0.8, 0.5), (-0.35, 0.5), (-0.35, 0.62), (-0.15, 0.62), (-0.15, 0.48),
+    # Its foot is the beam intake: an open bell (lip 1.36 m across at z = -0.97) lined with a glowing funnel
+    # (emitter group, below) up to a lens at z = -0.62; the hull starts at the funnel's mouth.
+    prof = [(-0.95, 0.58), (-0.97, 0.60), (-0.97, 0.68), (-0.88, 0.68), (-0.72, 0.5), (-0.35, 0.5), (-0.35, 0.62), (-0.15, 0.62), (-0.15, 0.48),
             (0.55, 0.48), (0.55, 0.56), (0.75, 0.56), (0.9, 0.44), (0.9, 0.36), (0.84, 0.36), (0.84, 0.0)]
-    names = ['hulldark', 'trim', 'panel', 'hulldark', 'steel', 'hulldark', 'coil', 'hulldark', 'trim', 'hull',
+    names = ['trim', 'trim', 'hull', 'hulldark', 'panel', 'hulldark', 'steel', 'hulldark', 'coil', 'hulldark', 'trim', 'hull',
              'hulldark', 'recess', 'recess']
     zlathe(b, prof, 24, 'hull', names=names)
     S.bolt_ring(b, (0, 0, -0.15), 0.56, 12, (0, 0, 1), 0.02, math.pi / 12)
-    S.bolt_ring(b, (0, 0, -0.9), 0.2, 6, (0, 0, -1), 0.025, 0)
+    # The intake's glowing funnel and lens (open to below; a beam up the axis meets it at every pitch) and a ring
+    # under the lip.
+    zlathe(eg, [(-0.62, 0.0), (-0.62, 0.14), (-0.95, 0.58)], 24, 'emit', names=['emit', 'glow'])
+    zlathe(eg, [(-0.972, 0.62), (-0.972, 0.66)], 24, 'glow')
     # The emitter: a crystal in a dark glass lens, a glowing ring round the collar.
     zlathe(eg, [(0.845, 0.37), (0.86, 0.30), (0.9, 0.14), (0.99, 0.0)], 24, 'emit', names=['emit', 'lens', 'emit'])
     zlathe(eg, [(0.62, 0.55), (0.62, 0.568), (0.68, 0.568), (0.68, 0.55), (0.62, 0.55)], 24, 'glow')
@@ -118,6 +127,7 @@ def rot_x(co, deg):
 
 def floor_at(w):
     r = math.hypot(w.x, w.y)
+    if r < S.HOLE_R: return -9
     if r < S.OPEN_R: return S.WELL_Z
     if r < S.TT_RI: return S.DRUM_H
     if r < S.TT_RO + 0.02: return S.TT_TOP
@@ -147,6 +157,24 @@ def main():
     print(f'{PART}: clearance over pitch {PITCH}: {worst[0] * 100:.1f} cm at {worst[1]} deg (vertex {worst[2]}); '
           f'head half width (off the stubs) {side:.3f} m vs posts at {POST_X0}; head z {min(c.z for c in hverts):.2f}..'
           f'{max(c.z for c in hverts):.2f} (pitch frame)')
+    # The beam's path: origin -> pivot clear of the drum, its glow and the yoke at every yaw (rays on the axis and
+    # 10 cm round it), and at every pitch the line meets the column first at the intake's glow.
+    from mathutils.bvhtree import BVHTree
+    hits = 0
+    for t in (BVHTree.FromBMesh(bb.bm), BVHTree.FromBMesh(bg.bm), BVHTree.FromBMesh(yb.bm)):
+        for yaw in range(0, 360, 10):
+            for k in range(9):
+                a = math.radians(45 * k + yaw); rr = 0.10 if k < 8 else 0.0
+                if t.ray_cast(Vector((rr * math.cos(a), rr * math.sin(a), -0.01)), Vector((0, 0, 1)), PIVOT_Z + 0.01)[0]:
+                    hits += 1
+    print(f'{PART}: beam path origin -> pivot: {hits} hits on non-head geometry (should be 0)')
+    ht, gt = BVHTree.FromBMesh(hb.bm), BVHTree.FromBMesh(eg.bm)
+    bad = []
+    for deg in range(PITCH[0], PITCH[1] + 1, 2):
+        d = rot_x(Vector((0, 0, -1)), -deg); o_ = d * 3.0
+        dh, dg = ht.ray_cast(o_, -d, 3.0)[3], gt.ray_cast(o_, -d, 3.0)[3]
+        if dg is None or (dh is not None and dh < dg): bad.append(deg)
+    print(f'{PART}: pitches where the beam line meets bare hull before the intake glow: {bad or "none"}')
     drum = K.mesh('drum', bb, mat, model)
     be = mulib.empty('base', model, (0, 0, 0)); bgo = K.mesh('baseGlow', bg, mat, be)
     yaw = mulib.empty('yawTransform', model, (0, 0, 0))
@@ -180,7 +208,19 @@ def main():
         mulib.render_previews(o['preview'], [
             ('tx-tilt30.png', (11.0, -7.0, 5.0), posed(30, 0), (0, 0, 2.4)),
             ('tx-tilt-30-yaw45.png', (8.5, -9.5, 6.5), posed(-30, 45), (0, 0, 2.4)),
+            # The beam intake: from straight below, from below at an angle, the column's foot tilted.
+            ('tx-below.png', (0.6, -1.2, -12.0), posed(0, 0), (0, 0, 1.0)),
+            ('tx-hole.png', (7.5, -8.0, -4.5), posed(0, 0), (0, 0, 0.6)),
+            ('tx-below-tilt30.png', (0.6, -1.2, -12.0), posed(30, 0), (0, 0, 1.0)),
+            ('tx-hole-tilt30.png', (7.5, -8.0, -4.5), posed(30, 0), (0, 0, 0.6)),
         ])
+        import numpy as np
+        tot = 0
+        for n in ('tx-below.png', 'tx-hole.png', 'tx-below-tilt30.png', 'tx-hole-tilt30.png', 'tx-tilt30.png'):
+            px = np.array(bpy.data.images.load(os.path.join(o['preview'], n)).pixels[:]).reshape(-1, 4)
+            m = int(((px[:, 0] > 0.6) & (px[:, 1] < 0.25) & (px[:, 2] > 0.6)).sum()); tot += m
+            print(f'Back-face check {n}: {m} magenta pixels')
+        print(f'Back-face check (extra views) total: {tot} magenta pixels')
 
 
 main()

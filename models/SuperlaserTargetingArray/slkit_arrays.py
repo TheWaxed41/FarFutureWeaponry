@@ -227,19 +227,22 @@ def bolt_ring(b, c, r, n, normal, size=0.03, phase=0.0, axis='z'):
 DRUM_R, DRUM_H = 1.875, 1.0            # the base drum: 3.75 m across, 1.0 m tall
 WALL_R = 1.80                          # its wall between the bottom flange and the top lip
 OPEN_R = 1.2                           # the opening the beam comes up through (2.4 m)
-WELL_Z = 0.25                          # the floor of the opening
+WELL_Z = 0.25                          # the floor of the opening (an annulus round the intake hole)
+HOLE_R = 0.9                           # the beam intake: a 1.8 m hole through the floor and the bottom face
 TT_RI, TT_RO, TT_TOP = 1.44, 1.80, 1.30   # the turntable (inner and outer radius, top)
 SEG = 48
 
 
 def drum(b):
     """The static base drum (part frame, Z up): flange, panelled wall with ribs and vents, lip, the top annulus with a
-    groove for the glow ring round the opening, the opening's wall and floor."""
-    prof = [(0.0, 0.0), (0.0, DRUM_R), (0.10, DRUM_R), (0.10, WALL_R), (0.86, WALL_R), (0.86, DRUM_R),
+    groove for the glow ring round the opening, the opening's wall and its floor: an annulus with a glow groove round
+    the beam intake, a 1.8 m hole (chamfered lips) straight through to the bottom face, which is an annulus too."""
+    prof = [(0.0, HOLE_R + 0.03), (0.0, DRUM_R), (0.10, DRUM_R), (0.10, WALL_R), (0.86, WALL_R), (0.86, DRUM_R),
             (0.96, DRUM_R), (DRUM_H, 1.835), (DRUM_H, 1.31), (0.95, 1.31), (0.95, 1.24), (DRUM_H, 1.24),
-            (DRUM_H, OPEN_R), (WELL_Z, OPEN_R), (WELL_Z, 0.62), (WELL_Z + 0.04, 0.58), (WELL_Z + 0.04, 0.0)]
+            (DRUM_H, OPEN_R), (WELL_Z, OPEN_R), (WELL_Z, 1.08), (WELL_Z - 0.025, 1.08), (WELL_Z - 0.025, 1.00),
+            (WELL_Z, 1.00), (WELL_Z, HOLE_R + 0.06), (WELL_Z - 0.06, HOLE_R), (0.03, HOLE_R), (0.0, HOLE_R + 0.03)]
     names = ['hulldark', 'trim', 'hulldark', 'panel', 'hulldark', 'trim', 'trim', 'hull', 'recess', 'recess', 'recess',
-             'trim', 'hulldark', 'recess', 'steel', 'recess']
+             'trim', 'hulldark', 'recess', 'recess', 'recess', 'recess', 'steel', 'trim', 'hulldark', 'trim']
     zlathe(b, prof, SEG, 'hull', names=names)
     for k in range(12):                                   # ribs between the bays
         phi = 15 + 30 * k
@@ -271,10 +274,11 @@ def drum_plate(b, size=(0.78, 0.34), z=(0.33, 0.67)):
 
 
 def drum_glow(g):
-    """Glow group "base": the ring in the groove round the opening and a ring round the beam port in the floor."""
+    """Glow group "base": the ring in the groove round the opening, the intake ring in the floor's groove round the
+    hole, and a band round the hole's wall."""
     zlathe(g, [(0.975, 1.302), (0.975, 1.248)], SEG, 'glow')
-    zlathe(g, [(WELL_Z + 0.002, 0.70), (WELL_Z + 0.002, 0.64)], SEG, 'glow')
-    zlathe(g, [(WELL_Z + 0.045, 0.50), (WELL_Z + 0.045, 0.0)], 32, 'lens')
+    zlathe(g, [(WELL_Z - 0.023, 1.078), (WELL_Z - 0.023, 1.002)], SEG, 'glow')
+    zlathe(g, [(WELL_Z - 0.075, HOLE_R - 0.002), (WELL_Z - 0.135, HOLE_R - 0.002)], SEG, 'glow')
 
 
 def turntable(b):
@@ -322,11 +326,22 @@ def cheek_plate(b, x1, sgn, z0, z1, w, ):
             K.bolt(b, (sgn * (x1 + 0.012), y, z), (sgn, 0, 0), 0.012, 0.009)
 
 
+def sector_colliders(parent, r0, r1, z0, z1, n=8):
+    """n convex sector hulls round an open middle (r0..r1, z0..z1), as SuperlaserShaft's bore colliders."""
+    r1 = r1 / math.cos(math.pi / 16)
+    for i in range(n):
+        a0, a1 = 2 * math.pi * i / n, 2 * math.pi * (i + 1) / n
+        pts = [Vector((r * math.cos(a), r * math.sin(a), z)) for r in (r0, r1)
+               for a in [a0 + (a1 - a0) * t / 4 for t in range(5)] for z in (z0, z1)]
+        mulib.hull_collider(parent, pts, 'collider')
+
+
 def base_collider(model):
-    pts = [Vector((DRUM_R * math.cos(a), DRUM_R * math.sin(a), z)) for a in [2 * math.pi * k / 16 for k in range(16)] for z in (0, DRUM_H)]
-    mulib.hull_collider(model, pts)
+    """The drum: sector hulls round the intake hole (the floor) and round the opening (the wall), so the beam's path
+    up the axis stays open."""
+    sector_colliders(model, HOLE_R, OPEN_R, 0.0, WELL_Z)
+    sector_colliders(model, OPEN_R, DRUM_R, 0.0, DRUM_H)
 
 
 def turntable_collider(yaw):
-    pts = [Vector((TT_RO * math.cos(a), TT_RO * math.sin(a), z)) for a in [2 * math.pi * k / 16 for k in range(16)] for z in (DRUM_H, TT_TOP)]
-    mulib.hull_collider(yaw, pts)
+    sector_colliders(yaw, TT_RI, TT_RO, DRUM_H, TT_TOP)

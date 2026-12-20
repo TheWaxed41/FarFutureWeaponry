@@ -1,5 +1,22 @@
 # Changelog
 
+## 3.1.0
+
+- **Superlaser fixes and changes** (from the first test):
+  - Its parts have their own section in the part list, **Starkiller** (with VAB Organizer).
+  - The **Amplification Crystal** is now its own part: place it on the amplification chamber's new centre node. It
+    does nothing anywhere else, and shatters (the part is destroyed) when the beam is too strong for it. (The
+    Amplification Crystal resource is gone: chambers on craft built with 3.0.0 are empty.)
+  - Capacitor banks have up to 8 radial ports for conduits, evenly spaced, set in the editor, each with a node. The
+    generator's four power sockets have nodes too, and so do the beam shaft's four containment coil pads (with a
+    matching node on the coil's base).
+  - Bending a power conduit moves its top node with the bent end, and bends its symmetry counterparts too.
+  - Guide coils bend the beam anywhere after its first focusing coil, before the amplification chamber too.
+  - The targeting array's base has a hole for the beam, which rises through it to the head and is turned out of its
+    mouth.
+  - The unfocused beam is drawn as a proper cone (in the editor, a red one), not a broken flat strip.
+  - The log records each superlaser part that is destroyed or breaks off, and when and why a generator fires.
+
 ## 3.0.0
 
 - **Superlaser, first stage: a tributary beam built from parts.** Eleven new 3.75 m parts with their own models: a

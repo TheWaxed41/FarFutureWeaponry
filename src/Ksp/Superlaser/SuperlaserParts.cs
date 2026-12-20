@@ -25,7 +25,33 @@ namespace FarFutureWeaponry
 
         public override void OnAwake() => Parse();
         public override void OnLoad(ConfigNode node) => Parse();
-        public override void OnStart(StartState state) => Parse();
+        public override void OnStart(StartState state)
+        {
+            Parse();
+            if (!HighLogic.LoadedSceneIsFlight) return;
+            // (to find out what happens to them: logged when one dies or comes off)
+            GameEvents.onPartDie.Add(OnDie);
+            GameEvents.onPartJointBreak.Add(OnJointBreak);
+        }
+
+        void OnDestroy()
+        {
+            GameEvents.onPartDie.Remove(OnDie);
+            GameEvents.onPartJointBreak.Remove(OnJointBreak);
+        }
+
+        void OnDie(Part p)
+        {
+            if (p != part) return;
+            Log.Info($"superlaser: {part.partInfo?.name} destroyed on {vessel?.vesselName}: {part.temperature:0}/{part.maxTemp:0} K, " +
+                $"{(vessel != null && vessel.situation == Vessel.Situations.PRELAUNCH ? "on the pad" : vessel?.situation.ToString())}");
+        }
+
+        void OnJointBreak(PartJoint j, float force)
+        {
+            if (j == null || (j.Host != part && j.Target != part)) return;
+            Log.Info($"superlaser: {part.partInfo?.name} joint broke ({j.Host?.partInfo?.name} to {j.Target?.partInfo?.name}, force {force:0})");
+        }
         void Parse() { if (Enum.TryParse(kind, true, out BeamPartKind k)) Kind = k; }
 
         /// <summary>This part for the beam model, in world space.</summary>
@@ -97,8 +123,8 @@ namespace FarFutureWeaponry
     /// <summary>
     /// A power conduit: carries the capacitor banks' charge to a beam generator (they must be linked through conduits,
     /// attached end to end). It bends at its knuckle, 0 to 90 degrees in 5 degree steps: <see cref="bendTransform"/>
-    /// turns about its own <see cref="bendAxis"/>, and the top node (and whatever is attached to it, in the editor) turns
-    /// with it.
+    /// turns about its own <see cref="bendAxis"/>; the top node rides on the bent end (it's held in bendTransform's own
+    /// space), and in the editor whatever is attached to it turns with it. Its symmetry counterparts bend with it.
     /// </summary>
     public class ModuleFFWConduit : PartModule
     {
@@ -111,7 +137,8 @@ namespace FarFutureWeaponry
 
         Transform bendT;
         AttachNode node;
-        Vector3 nodePos0, nodeDir0, pivot, axisPart;
+        Vector3 nodeLocal, dirLocal;      // the top node in bendTransform's own space (at no bend)
+        Quaternion rest;
         bool ready;
         float applied = -1;
 
@@ -120,39 +147,141 @@ namespace FarFutureWeaponry
             bendT = part.FindModelTransform(bendTransform);
             node = part.FindAttachNode(bentNode);
             if (bendT == null || node == null) { Log.Warn($"{part.partInfo?.name}: conduit without {bendTransform} or node {bentNode}"); return; }
-            nodePos0 = node.originalPosition; nodeDir0 = node.originalOrientation;
-            // (the knuckle and the bend's axis, in the part's own space; bendTransform rests at identity in its parent)
-            pivot = part.transform.InverseTransformPoint(bendT.position);
-            axisPart = part.transform.InverseTransformDirection((bendT.parent != null ? bendT.parent : bendT).TransformDirection(bendAxis)).normalized;
+            rest = bendT.localRotation;
+            bendT.localRotation = rest;
+            Transform t = part.transform;
+            nodeLocal = bendT.InverseTransformPoint(t.TransformPoint(node.originalPosition));
+            dirLocal = bendT.InverseTransformDirection(t.TransformDirection(node.originalOrientation));
             ready = true;
             Apply(false);
-            if (HighLogic.LoadedSceneIsEditor) Fields[nameof(bend)].uiControlEditor.onFieldChanged = (f, o) => Apply(true);
+            if (HighLogic.LoadedSceneIsEditor) Fields[nameof(bend)].uiControlEditor.onFieldChanged = (f, o) => Changed();
         }
 
         public override string GetInfo() => "Carries a capacitor bank's charge to a beam generator.\nBends 0–90° in 5° steps (set in the editor).";
+
+        void Changed()
+        {
+            Apply(true);
+            foreach (Part s in part.symmetryCounterparts)
+            {
+                ModuleFFWConduit c = s != null ? s.FindModuleImplementing<ModuleFFWConduit>() : null;
+                if (c == null) continue;
+                c.bend = bend;
+                c.Apply(true);
+            }
+            if (EditorLogic.fetch != null) GameEvents.onEditorShipModified.Fire(EditorLogic.fetch.ship);
+        }
 
         void Apply(bool moveChild)
         {
             if (!ready) return;
             bend = Mathf.Clamp(Mathf.Round(bend / 5) * 5, 0, 90);
             if (Mathf.Approximately(applied, bend)) return;
-            Quaternion r = Quaternion.AngleAxis(bend, axisPart);
+            Transform t = part.transform;
             Vector3 oldPos = node.position, oldDir = node.orientation;
-            bendT.localRotation = Quaternion.AngleAxis(bend, bendAxis);
-            node.position = pivot + r * (nodePos0 - pivot);
-            node.orientation = r * nodeDir0;
+            bendT.localRotation = rest * Quaternion.AngleAxis(bend, bendAxis);
+            node.position = t.InverseTransformPoint(bendT.TransformPoint(nodeLocal));
+            node.orientation = t.InverseTransformDirection(bendT.TransformDirection(dirLocal)).normalized;
+            if (node.icon != null) node.icon.transform.position = t.TransformPoint(node.position);
             applied = bend;
             if (!moveChild) return;
             // (in the editor: carry whatever hangs on the node round with it)
             Part child = node.attachedPart;
             if (child == null || child.parent != part) return;
-            Transform t = part.transform;
             Quaternion delta = Quaternion.FromToRotation(t.TransformDirection(oldDir), t.TransformDirection(node.orientation));
             Vector3 from = t.TransformPoint(oldPos), to = t.TransformPoint(node.position);
             child.transform.position = to + delta * (child.transform.position - from);
             child.transform.rotation = delta * child.transform.rotation;
             child.attPos0 = child.transform.localPosition; child.attRotation0 = child.transform.localRotation;
+        }
+    }
+
+    /// <summary>
+    /// Radial ports for power conduits (the capacitor bank): 0 to <see cref="maxPorts"/>, set in the editor, evenly round
+    /// the part's axis from its +X. The model has one port (<see cref="portTransform"/>, facing +X); the others are copies
+    /// of it turned round the axis. Each port has a stack node (port1, port2, ... in the config), moved to its port; the
+    /// nodes of ports it doesn't have are taken away. The count can't change while anything is attached to a port.
+    /// </summary>
+    public class ModuleFFWPorts : PartModule
+    {
+        [KSPField] public string portTransform = "port";
+        [KSPField] public int maxPorts = 8;
+        [KSPField] public float portRadius = 2.0f;     // the ports' mating faces: this far out ...
+        [KSPField] public float portHeight = 0;         // ... at this height
+        [KSPField(isPersistant = true, guiActiveEditor = true, guiName = "Conduit ports"),
+         UI_FloatRange(minValue = 0, maxValue = 8, stepIncrement = 1, scene = UI_Scene.Editor)]
+        public float ports = 2;
+
+        Transform portT;
+        readonly List<GameObject> copies = new List<GameObject>();
+        readonly List<AttachNode> nodes = new List<AttachNode>();
+        int shown = -1;
+
+        public override void OnStart(StartState state)
+        {
+            portT = part.FindModelTransform(portTransform);
+            for (int i = 1; i <= maxPorts; i++) { AttachNode n = part.FindAttachNode("port" + i); if (n != null) nodes.Add(n); }
+            maxPorts = Math.Min(maxPorts, nodes.Count);
+            ((UI_FloatRange)Fields[nameof(ports)].uiControlEditor).maxValue = maxPorts;
+            Apply();
+            if (HighLogic.LoadedSceneIsEditor) Fields[nameof(ports)].uiControlEditor.onFieldChanged = (f, o) => Changed(o is float v ? v : ports);
+        }
+
+        public override string GetInfo() => $"Up to {maxPorts} radial ports for power conduits (set in the editor).";
+
+        void Changed(float was)
+        {
+            if (Busy() && Mathf.RoundToInt(ports) != shown)
+            {
+                ports = shown;
+                ScreenMessages.PostScreenMessage("Detach the conduits from its ports first.", 3, ScreenMessageStyle.UPPER_CENTER);
+                return;
+            }
+            Apply();
+            foreach (Part s in part.symmetryCounterparts)
+            {
+                ModuleFFWPorts m = s != null ? s.FindModuleImplementing<ModuleFFWPorts>() : null;
+                if (m == null || m.Busy()) continue;
+                m.ports = ports; m.Apply();
+            }
             if (EditorLogic.fetch != null) GameEvents.onEditorShipModified.Fire(EditorLogic.fetch.ship);
+        }
+
+        bool Busy() { foreach (AttachNode n in nodes) if (n.attachedPart != null) return true; return false; }
+
+        void Apply()
+        {
+            int n = Mathf.Clamp(Mathf.RoundToInt(ports), 0, maxPorts);
+            ports = n;
+            if (n == shown) return;
+            shown = n;
+            foreach (GameObject g in copies) if (g != null) Destroy(g);
+            copies.Clear();
+            Vector3 axisPart = Vector3.up;
+            for (int i = 0; i < nodes.Count; i++)
+            {
+                AttachNode node = nodes[i];
+                bool on = i < n;
+                if (on)
+                {
+                    Quaternion r = Quaternion.AngleAxis(360f * i / Math.Max(n, 1), axisPart);
+                    node.position = node.originalPosition = r * new Vector3(portRadius, portHeight, 0);
+                    node.orientation = node.originalOrientation = r * Vector3.right;
+                    if (!part.attachNodes.Contains(node)) part.attachNodes.Add(node);
+                    if (node.icon != null) node.icon.transform.position = part.transform.TransformPoint(node.position);
+                    if (portT != null && i > 0)
+                    {
+                        GameObject g = Instantiate(portT.gameObject, portT.parent);
+                        g.name = portT.name + "Copy" + i;
+                        Vector3 ax = portT.parent != null ? portT.parent.InverseTransformDirection(part.transform.TransformDirection(axisPart)) : axisPart;
+                        g.transform.localPosition = portT.localPosition;
+                        g.transform.localRotation = Quaternion.AngleAxis(360f * i / n, ax) * portT.localRotation;
+                        copies.Add(g);
+                    }
+                }
+                else if (node.attachedPart == null) part.attachNodes.Remove(node);
+            }
+            if (portT != null) portT.gameObject.SetActive(n > 0);
         }
     }
 
@@ -195,115 +324,106 @@ namespace FarFutureWeaponry
         }
     }
 
-    /// <summary>A crystal that can sit in an amplification chamber (an FFW_CRYSTAL config node, named for its resource).</summary>
-    public sealed class CrystalType
-    {
-        public string Name, Title;
-        public double Multiplier = 4, MaxPower = 1e6;
-        public Color Colour = new Color(0.35f, 1, 0.45f, 1);
-        static List<CrystalType> all;
-        public static List<CrystalType> All
-        {
-            get
-            {
-                if (all != null) return all;
-                all = new List<CrystalType>();
-                foreach (ConfigNode n in GameDatabase.Instance.GetConfigNodes("FFW_CRYSTAL"))
-                {
-                    var c = new CrystalType { Name = n.GetValue("name"), Title = n.GetValue("title") ?? n.GetValue("name") };
-                    if (string.IsNullOrEmpty(c.Name)) continue;
-                    double.TryParse(n.GetValue("multiplier"), out c.Multiplier);
-                    double.TryParse(n.GetValue("maxPower"), out c.MaxPower);
-                    c.Colour = Rgba.Parse(n.GetValue("color"), new Rgba(0.35f, 1, 0.45f, 1)).ToColor();
-                    all.Add(c);
-                }
-                return all;
-            }
-        }
-    }
-
     /// <summary>
-    /// An amplification chamber: whichever crystal it holds (a crystal resource, 1 unit) multiplies the beam's power and
-    /// colours it; a beam stronger than the crystal can put out breaks it. Empty, the beam goes through unamplified.
+    /// An amplification crystal (its own part): placed in an amplification chamber, on the chamber's centre node, it
+    /// multiplies the beam's power by <see cref="multiplier"/> and colours it; a beam stronger than <see cref="maxPower"/>
+    /// shatters it. Anywhere else it does nothing.
     /// </summary>
-    public class ModuleFFWCrystalChamber : PartModule, IFFWActivity
+    public class ModuleFFWCrystal : PartModule, IFFWActivity
     {
-        [KSPField] public string crystalTransform = "crystal";
-        [KSPField(guiActive = true, guiActiveEditor = true, guiName = "Crystal")] public string crystalName = "";
+        [KSPField] public string crystalTitle = "Amplification Crystal";
+        [KSPField] public double multiplier = 4;
+        [KSPField] public double maxPower = 250000;
+        [KSPField] public string color = "90, 255, 115, 255";
+        [KSPField] public string gemTransform = "crystal";
+        [KSPField(guiActive = true, guiActiveEditor = true, guiName = "Crystal")] public string state = "";
 
-        Transform crystalT;
-        Renderer[] crystalRenderers;
-        CrystalType shown;
-        bool shownSet;
+        public Color Colour { get; private set; } = new Color(0.35f, 1, 0.45f, 1);
         public float Lit;
         public float Activity => Lit;
         public float LastEvent => -1;
-
+        Renderer[] gem = new Renderer[0];
         float glow;
-        List<Material> mats;
-        List<Material> Mats()
+
+        public override void OnStart(StartState s)
         {
-            if (mats != null) return mats;
-            mats = new List<Material>();
-            foreach (Renderer rd in crystalRenderers) mats.AddRange(rd.materials);
-            return mats;
+            Colour = Rgba.Parse(color, new Rgba(0.35f, 1, 0.45f, 1)).ToColor();
+            Transform g = part.FindModelTransform(gemTransform);
+            gem = g != null ? g.GetComponentsInChildren<Renderer>(true) : new Renderer[0];
+            foreach (Renderer rd in gem)
+                foreach (Material m in rd.materials)
+                    if (m.HasProperty("_Color")) m.color = new Color(Colour.r, Colour.g, Colour.b, m.color.a);
         }
 
-        public override void OnStart(StartState state)
-        {
-            crystalT = part.FindModelTransform(crystalTransform);
-            crystalRenderers = crystalT != null ? crystalT.GetComponentsInChildren<Renderer>(true) : new Renderer[0];
-        }
+        public override string GetInfo() =>
+            $"Multiplies a superlaser beam's power x{multiplier:0.##}, colouring it.\nShatters if the beam it puts out would be over {maxPower:N0} power.\n" +
+            "Place it in an amplification chamber, on its centre node; it does nothing anywhere else.";
 
-        public override string GetInfo()
-        {
-            var sb = new System.Text.StringBuilder("Holds an amplification crystal, which multiplies a superlaser beam's power. Empty, the beam passes through much weaker.\n");
-            foreach (CrystalType c in CrystalType.All) sb.Append($"\n<b>{c.Title}</b>: x{c.Multiplier:0.##}, breaks above {c.MaxPower:N0} power");
-            return sb.ToString();
-        }
-
-        public CrystalType Installed
+        /// <summary>The chamber it sits in (on the chamber's crystal node), if it does.</summary>
+        public ModuleFFWCrystalChamber Chamber
         {
             get
             {
-                foreach (CrystalType c in CrystalType.All)
+                foreach (AttachNode n in part.attachNodes)
                 {
-                    PartResource r = part.Resources.Get(c.Name);
-                    if (r != null && r.amount >= 0.5) return c;
+                    ModuleFFWCrystalChamber c = n.attachedPart != null ? n.attachedPart.FindModuleImplementing<ModuleFFWCrystalChamber>() : null;
+                    if (c != null && c.Holds == this) return c;
                 }
                 return null;
             }
         }
 
-        public void Break(CrystalType c)
+        void Update()
         {
-            if (c == null) return;
-            PartResource r = part.Resources.Get(c.Name);
-            if (r != null) r.amount = 0;
-            Visuals.Sparkle(crystalT != null ? crystalT.position : part.transform.position, 40, c.Colour, 0.5f, 25);
-            ScreenMessages.PostScreenMessage($"{part.partInfo.title}: the beam is too strong for its {c.Title} — it shatters!", 5, ScreenMessageStyle.UPPER_CENTER);
+            if (Lit > 0) Lit = Mathf.Max(0, Lit - Time.deltaTime * 2);
+            if ((HighLogic.LoadedSceneIsEditor || HighLogic.LoadedSceneIsFlight) && Time.frameCount % 15 == 0)
+                state = Chamber != null ? $"in its chamber: x{multiplier:0.##}, max {maxPower:N0}" : "NOT IN A CHAMBER (place it on a chamber's centre node)";
+            glow = Mathf.MoveTowards(glow, 0.5f + 2.5f * Lit, Time.deltaTime * 4);
+            Color e = Colour * (glow * (1 + 0.15f * Mathf.Sin(Time.time * 31) * Lit));
+            foreach (Renderer rd in gem)
+                if (rd != null) foreach (Material m in rd.materials) if (m.HasProperty("_EmissiveColor")) m.SetColor("_EmissiveColor", e);
+        }
+
+        public void Shatter()
+        {
+            Visuals.Sparkle(part.transform.position, 40, Colour, 0.5f, 25);
+            ScreenMessages.PostScreenMessage($"The beam is too strong for its {crystalTitle}: it shatters!", 5, ScreenMessageStyle.UPPER_CENTER);
+            Log.Info($"superlaser: {part.partInfo?.name} shattered (beam over {maxPower:N0})");
+            part.Die();
+        }
+    }
+
+    /// <summary>
+    /// An amplification chamber: the crystal part on its centre node (<see cref="crystalNode"/>) multiplies the beam's
+    /// power and colours it. Without one, the beam passes through unamplified.
+    /// </summary>
+    public class ModuleFFWCrystalChamber : PartModule, IFFWActivity
+    {
+        [KSPField] public string crystalNode = "crystal";
+        [KSPField(guiActive = true, guiActiveEditor = true, guiName = "Crystal")] public string crystalName = "";
+        public float Lit;
+        public float Activity => Lit;
+        public float LastEvent => -1;
+
+        public override string GetInfo() =>
+            "Holds an amplification crystal (a part: place it on the chamber's centre node), which multiplies a superlaser beam's power. Empty, the beam passes through unamplified.";
+
+        /// <summary>The crystal on its centre node, if any.</summary>
+        public ModuleFFWCrystal Holds
+        {
+            get
+            {
+                AttachNode n = part.FindAttachNode(crystalNode);
+                return n != null && n.attachedPart != null ? n.attachedPart.FindModuleImplementing<ModuleFFWCrystal>() : null;
+            }
         }
 
         void Update()
         {
             if (Lit > 0) Lit = Mathf.Max(0, Lit - Time.deltaTime * 2);
-            CrystalType c = Installed;
-            // (its glow: its own colour, blazing while the beam goes through it)
-            if (c != null)
-            {
-                glow = Mathf.MoveTowards(glow, 0.5f + 2.5f * Lit, Time.deltaTime * 4);
-                Color e = c.Colour * (glow * (1 + 0.15f * Mathf.Sin(Time.time * 31)));
-                foreach (Material m in Mats()) if (m.HasProperty("_EmissiveColor")) m.SetColor("_EmissiveColor", e);
-            }
-            if (shownSet && c == shown) return;
-            shown = c; shownSet = true;
-            crystalName = c != null ? c.Title : "None";
-            if (crystalT != null) crystalT.gameObject.SetActive(c != null);
-            if (c == null) return;
-            foreach (Material m in Mats())
-                {
-                    if (m.HasProperty("_Color")) m.color = new Color(c.Colour.r, c.Colour.g, c.Colour.b, m.color.a);
-                }
+            if (Time.frameCount % 15 != 0) return;
+            ModuleFFWCrystal c = Holds;
+            crystalName = c != null ? c.crystalTitle : "None (place one on its centre node)";
         }
     }
 
@@ -315,19 +435,22 @@ namespace FarFutureWeaponry
     public class ModuleFFWTargetingArray : PartModule
     {
         [KSPField] public string muzzleTransform = "fireTransform";
+        [KSPField] public string pivotTransform = "pitchTransform";   // where the head turns the beam (it comes up the axis to it)
         PartModule weapon;
-        Transform muzzle;
+        Transform muzzle, pivot;
 
         public override void OnStart(StartState state)
         {
+            muzzle = part.FindModelTransform(muzzleTransform);
+            pivot = part.FindModelTransform(pivotTransform);
             if (!HighLogic.LoadedSceneIsFlight) return;
             Bda.Init();
             weapon = Bda.FindWeapon(part);
-            muzzle = part.FindModelTransform(muzzleTransform);
         }
 
         public bool Trigger => weapon != null && Bda.LaserBeam(weapon, out _, out _);
         public Vector3 Mouth => muzzle != null ? muzzle.position : part.transform.position;
         public Vector3 Forward => muzzle != null ? muzzle.forward : part.transform.up;
+        public Vector3 Pivot => pivot != null ? pivot.position : part.transform.position + part.transform.up * 2.5f;
     }
 }

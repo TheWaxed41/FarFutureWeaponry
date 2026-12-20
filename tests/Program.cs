@@ -710,6 +710,24 @@ static class Program
         tr = Superlaser.Trace(gen, slight, tu);
         Check(tr.Through.Contains(4), "a quarter of its opening off: still through");
 
+        // a guide coil between the focusing coils and the chamber bends it there; the chamber and the rest follow the new line
+        {
+            var early = new List<BeamPart> { gen, parts[1], parts[2], P(4, BeamPartKind.GuideCoil, 0, 3.25, 0, bent, 0.5, 1) };
+            V3 g = new V3(0, 3.25, 0), ch = g + bent * 1.5, ar = g + bent * 3.0;
+            var chamber = P(3, BeamPartKind.Chamber, ch.X, ch.Y, ch.Z, bent, 2, 1); chamber.CrystalMultiplier = 4; chamber.CrystalMaxPower = 1e6;
+            early.Add(chamber); early.Add(P(20, BeamPartKind.TargetingArray, ar.X, ar.Y, ar.Z, bent, 1, 1));
+            tr = Superlaser.Trace(gen, early, tu);
+            Check(tr.End == BeamEnd.TargetingArray && Near(tr.Power, 148000) && V3.AngleDeg(tr.ExitDir, bent) < 0.01,
+                "a guide coil before the chamber (after the focusing coils) bends the beam into it (" + tr.End + " " + tr.Power + ")");
+            // before any focusing coil it doesn't bend it: tilted, it's struck; straight, the beam goes through it
+            var first = new List<BeamPart> { gen, P(4, BeamPartKind.GuideCoil, 0, 1.25, 0, bent, 0.5, 1), P(1, BeamPartKind.FocusCoil, 0, 2.0, 0, up, 1, 0.8) };
+            tr = Superlaser.Trace(gen, first, tu);
+            Check(tr.End == BeamEnd.Cone, "a tilted guide coil before any focusing coil: not bent; the beam never reaches a focusing coil, so it sprays out in a cone (" + tr.End + ")");
+            first[1] = P(4, BeamPartKind.GuideCoil, 0, 1.25, 0, up, 0.5, 1);
+            tr = Superlaser.Trace(gen, first, tu);
+            Check(tr.Through.Contains(4) && tr.FocusCoils == 1 && tr.End == BeamEnd.Open, "a straight guide coil before the focusing coil: through");
+        }
+
         var bare = parts.FindAll(p => p.Kind != BeamPartKind.ContainmentCoil);
         tr = Superlaser.Trace(gen, bare, tu);
         Check(tr.Containment(5, tu) == 0 && tr.End == BeamEnd.TargetingArray, "a shaft with no containment coils (it will overheat)");
