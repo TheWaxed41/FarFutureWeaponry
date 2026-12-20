@@ -127,7 +127,7 @@ def ring_glow(b, rr, M, n):
 
 def core_glow():
     g = mulib.Builder()
-    K.sphere(g, CORE_R, 'grav', 12, 24, c=C)
+    # (no core sphere since 3.4.0: a black hole appears there while it works, drawn by ModuleFFWDampener)
     zlathe(g, [(BZ, 0.0), (BZ, 0.33), (BZ + 0.004, 0.33), (BZ + 0.004, 0.0)], 24, 'gravglow')
     for s in (-1, 1):
         p, d = projector(s)

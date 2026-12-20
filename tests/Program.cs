@@ -688,7 +688,7 @@ static class Program
 
         var weak = parts.ConvertAll(p => p); weak[3] = P(3, BeamPartKind.Chamber, 0, 4.5, 0, up, 2, 1); weak[3].CrystalMultiplier = 4; weak[3].CrystalMaxPower = 30000;
         tr = Superlaser.Trace(gen, weak, tu);
-        Check(tr.CrystalsBreaking.Count == 1 && tr.CrystalsBreaking[0] == 3 && Near(tr.Power, 38500), "a crystal too weak for the beam breaks (no x4)");
+        Check(tr.CrystalOver.Count == 1 && Near(tr.CrystalOver[3], 154000 - 30000) && Near(tr.Power, 154000), "a crystal too weak for the beam still multiplies it, overloaded by what it puts out over its limit");
 
         var noGuide = parts.FindAll(p => p.Kind != BeamPartKind.GuideCoil);
         tr = Superlaser.Trace(gen, noGuide, tu);
@@ -735,7 +735,7 @@ static class Program
             var c9 = P(3, BeamPartKind.Chamber, 0, 1 + 11.25 + 1.5, 0, up, 3, 1); c9.CrystalMultiplier = 4; c9.CrystalMaxPower = 250000;
             nine.Add(c9);
             tr = Superlaser.Trace(gen, nine, tu);
-            Check(tr.FocusCoils == 9 && tr.CrystalsBreaking.Contains(3), "nine stacked focusing coils all count, and break a 250,000 crystal (" + tr.FocusCoils + ", x" + tr.FocusFactor + ")");
+            Check(tr.FocusCoils == 9 && tr.CrystalOver.ContainsKey(3), "nine stacked focusing coils all count, and overload a 250,000 crystal (" + tr.FocusCoils + ", x" + tr.FocusFactor + ")");
             nine.RemoveAll(p => p.Id >= 104 && p.Id < 109); nine.Remove(c9);
             tr = Superlaser.Trace(gen, nine, tu);
             Check(tr.FocusCoils == 4 && 20000 * tr.FocusFactor * 4 < 250000, "four of them don't (" + 20000 * tr.FocusFactor * 4 + ")");
@@ -784,6 +784,31 @@ static class Program
             Check(Superlaser.Trace(gen, tilted, tu).End == BeamEnd.Struck, "a splitter tilted off the beam: struck");
             var noCoil = new List<BeamPart> { gen, P(40, BeamPartKind.Splitter, 0, 2, 0, up, 1.5, 1) };
             Check(Superlaser.Trace(gen, noCoil, tu).End == BeamEnd.Cone, "unfocused: still a cone");
+
+            // a merger (a splitter turned round) above the splitter: guide coils turn each half back into its arms, and
+            // they leave it straight up as one beam with the power of both
+            double h = 45 * Math.PI / 180;
+            V3 l1 = new V3(-Math.Sin(h), Math.Cos(h), 0), r1 = new V3(Math.Sin(h), Math.Cos(h), 0);
+            // each half: a guide coil turns it straight up, a second turns it back in towards the middle, into an arm
+            V3 sc = new V3(0, 4, 0), gl = sc + l1 * 4, gr = sc + r1 * 4, gl2 = gl + up * 4, gr2 = gr + up * 4;
+            V3 mc = gl2 + r1 * 4;
+            var rejoin = new List<BeamPart>(basic) {
+                P(50, BeamPartKind.GuideCoil, gl.X, gl.Y, gl.Z, up, 0.5, 1), P(51, BeamPartKind.GuideCoil, gr.X, gr.Y, gr.Z, up, 0.5, 1),
+                P(53, BeamPartKind.GuideCoil, gl2.X, gl2.Y, gl2.Z, r1, 0.5, 1), P(54, BeamPartKind.GuideCoil, gr2.X, gr2.Y, gr2.Z, l1, 0.5, 1) };
+            var mg = P(52, BeamPartKind.Merger, mc.X, mc.Y, mc.Z, up, 1.5, 1.875); mg.Side = new V3(1, 0, 0); rejoin.Add(mg);
+            tr = Superlaser.Trace(gen, rejoin, tu);
+            Check(tr.BeamCount == 1 && Near(tr.TotalPower, 38500), "split and merged again: one beam with the whole power (" + tr.BeamCount + ", " + tr.TotalPower + ")");
+            BeamTrace outBeam = null; foreach (BeamTrace l in tr.Leaves()) outBeam = l;
+            Check(outBeam != null && outBeam.FromMerger == 52 && V3.AngleDeg(outBeam.ExitDir, up) < 0.01 && outBeam.Joined.Count == 1, "it leaves the merger along its axis");
+            Check(Near(Superlaser.Trace(gen, rejoin, tu, id => id == 52 ? 100000 : 0).TotalPower, 138500), "another generator's beam into the merger adds its power");
+            // only one beam into it: it goes through at its own power
+            var half = rejoin.FindAll(p => p.Id != 54);
+            tr = Superlaser.Trace(gen, half, tu);
+            int outs = 0; double outP = 0; foreach (BeamTrace l in tr.Leaves()) if (l.FromMerger == 52) { outs++; outP = l.Power; }
+            Check(outs == 1 && Near(outP, 19250), "one beam into a merger: through at its own power");
+            // coming in straight along its axis (not into an arm): struck
+            var straight = new List<BeamPart> { gen, parts[1], parts[2], P(52, BeamPartKind.Merger, 0, 5, 0, up, 1.5, 1.875) };
+            Check(Superlaser.Trace(gen, straight, tu).End == BeamEnd.Struck, "a beam straight into a merger's base: struck");
         }
 
         var bare = parts.FindAll(p => p.Kind != BeamPartKind.ContainmentCoil);

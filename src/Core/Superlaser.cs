@@ -34,6 +34,7 @@ namespace FarFutureWeaponry.Core
         Generator, FocusCoil, Chamber, GuideCoil, Shaft, ContainmentCoil, TargetingArray, TributaryArray,
         Capacitor, Conduit, Dampener, Lens, Other,
         Splitter,         // forks the beam into two of half its power, at +-SplitDeg in its own X-Y plane (Side)
+        Merger,           // a splitter turned round: beams coming into its arms (+-SplitDeg off its axis) leave along its axis as one
     }
 
     /// <summary>
@@ -49,7 +50,7 @@ namespace FarFutureWeaponry.Core
         public double Length = 1, Radius = 1;
         public double BasePower;              // a generator's
         public double CrystalMultiplier;      // a chamber's crystal (0: empty)
-        public double CrystalMaxPower;        // the most power the crystal can put out before it breaks
+        public double CrystalMaxPower;        // the most power the crystal can put out without taking damage
     }
 
     /// <summary>The numbers the beam model runs on.</summary>
@@ -87,6 +88,8 @@ namespace FarFutureWeaponry.Core
         Struck,           // runs into a part it can't pass through
         Open,             // leaves the ship without an array: straight out, not aimable
         Split,            // goes into a splitter: it goes on as its Branches
+        Merge,            // goes into a merger's arm: the first beam there goes on as its one Branch (with the others' power
+                          // added); any other beam of the same generator into it ends there
     }
 
     public enum DampingState { Enough, Short, None }
@@ -101,7 +104,9 @@ namespace FarFutureWeaponry.Core
         public double FocusFactor = 1;
         public double Power;
         public V3 ExitPoint, ExitDir;         // where and which way it leaves the ship (or the cone's mouth and axis)
-        public BeamTrace Parent;              // the beam it was split from (null: the generator's own)
+        public BeamTrace Parent;              // the beam it was split from, or the first beam into the merger it leaves (null: the generator's own)
+        public int FromMerger = -1;           // it leaves this merger (with the power of every beam into it)
+        public readonly List<BeamTrace> Joined = new List<BeamTrace>();   // leaving a merger: the generator's other beams into it
         public double StartAt;                // how far along the beam (m from the muzzle) it starts
         public readonly List<BeamTrace> Branches = new List<BeamTrace>();   // split: the two beams it goes on as
         internal readonly List<BeamPart> Crystals = new List<BeamPart>();
@@ -113,10 +118,10 @@ namespace FarFutureWeaponry.Core
             foreach (BeamTrace b in Branches) foreach (BeamTrace c in b.All()) yield return c;
         }
 
-        /// <summary>The beams that leave the ship or strike something (not split again).</summary>
+        /// <summary>The beams that leave the ship or strike something (not split again, nor merged into another).</summary>
         public IEnumerable<BeamTrace> Leaves()
         {
-            foreach (BeamTrace t in All()) if (t.Branches.Count == 0) yield return t;
+            foreach (BeamTrace t in All()) if (t.Branches.Count == 0 && t.End != BeamEnd.Merge) yield return t;
         }
 
         /// <summary>All its beams' power together (its own power, if it isn't split).</summary>
@@ -125,13 +130,14 @@ namespace FarFutureWeaponry.Core
         /// <summary>How many beams it ends as.</summary>
         public int BeamCount { get { int n = 0; foreach (BeamTrace _ in Leaves()) n++; return n; } }
 
-        /// <summary>A crystal on any of its beams will break.</summary>
-        public bool AnyCrystalBreaking { get { foreach (BeamTrace t in All()) if (t.CrystalsBreaking.Count > 0) return true; return false; } }
+        /// <summary>A crystal on any of its beams is overloaded (it takes damage).</summary>
+        public bool AnyCrystalOver { get { foreach (BeamTrace t in All()) if (t.CrystalOver.Count > 0) return true; return false; } }
         public readonly List<int> Through = new List<int>();          // the parts it passed through, in order
         public readonly List<double> ThroughAt = new List<double>();  // how far along the beam (m from the muzzle) each one is
         public double EndAt;                                          // how far along the beam it leaves the ship or strikes
         public readonly List<int> Shafts = new List<int>();
-        public readonly List<int> CrystalsBreaking = new List<int>(); // chambers whose crystal the beam is too strong for
+        public readonly Dictionary<int, double> CrystalOver = new Dictionary<int, double>(); // chambers whose crystal puts out more than its
+                                                                                       // limit: by how much (it takes damage)
         public readonly List<V3> Path = new List<V3>();               // its line: the muzzle, each turn, where it ends
         internal List<BeamPart> Parts;
 
@@ -158,7 +164,7 @@ namespace FarFutureWeaponry.Core
     /// part, by where each part lies and which way it faces (not by what it's attached to).
     ///  - focusing coils by the generator narrow it and raise its power, each less than the last; with none, it sprays
     ///    out in a wide cone;
-    ///  - a chamber's crystal multiplies its power, unless that is more than the crystal can put out (it breaks);
+    ///  - a chamber's crystal multiplies its power; putting out more than its limit, it takes damage (CrystalOver);
     ///  - a guide coil it passes near the middle of turns it by the coil's tilt (up to 45 degrees), onto the coil's axis;
     ///  - a splitter it goes squarely into forks it into two beams of half its power, 45 degrees either side (each
     ///    then followed on its own: a tree of beams);
@@ -190,13 +196,23 @@ namespace FarFutureWeaponry.Core
             k == BeamPartKind.FocusCoil || k == BeamPartKind.Chamber || k == BeamPartKind.Shaft
             || k == BeamPartKind.TargetingArray || k == BeamPartKind.TributaryArray;
 
-        public static BeamTrace Trace(BeamPart generator, List<BeamPart> parts, BeamTuning tu)
+        sealed class Ctx
+        {
+            public List<BeamPart> Parts; public BeamTuning Tu;
+            public readonly Dictionary<int, BeamTrace> Merged = new Dictionary<int, BeamTrace>();   // merger -> the beam leaving it
+        }
+
+        /// <summary>
+        /// Follows a generator's beam through the ship. extra: power other generators' beams bring into a merger (by its
+        /// id) that this beam goes through (null: none).
+        /// </summary>
+        public static BeamTrace Trace(BeamPart generator, List<BeamPart> parts, BeamTuning tu, Func<int, double> extra = null)
         {
             var tr = new BeamTrace { Parts = parts };
             V3 dir = generator.Axis.Normalized;
             V3 muzzle = generator.Pos + dir * (0.5 * generator.Length);
             tr.Path.Add(muzzle);
-            Follow(tr, muzzle, dir, 0, new HashSet<int> { generator.Id }, false, true, 0, 0, parts, tu);
+            Follow(new Ctx { Parts = parts, Tu = tu }, tr, muzzle, dir, 0, new HashSet<int> { generator.Id }, false, true, 0, 0);
             tr.FocusFactor = FocusFactor(tr.FocusCoils, tu);
             if (tr.FocusCoils == 0)
             {
@@ -207,28 +223,62 @@ namespace FarFutureWeaponry.Core
                 tr.Power = generator.BasePower;
                 return tr;
             }
-            SetPower(tr, generator.BasePower * tr.FocusFactor, tu);
+            Repower(tr, generator.BasePower, tu, extra);
             return tr;
         }
 
-        // Its crystals in turn (one too weak for what it would put out breaks, and passes the beam on unchanged), then
-        // its branches with their share.
-        static void SetPower(BeamTrace t, double power, BeamTuning tu)
+        /// <summary>
+        /// Works out the power of each of a traced beam's beams again (a generator of this base power), with this extra
+        /// power from other generators coming into its mergers.
+        /// </summary>
+        public static void Repower(BeamTrace tr, double basePower, BeamTuning tu, Func<int, double> extra = null)
+        {
+            if (tr.End == BeamEnd.Cone) return;
+            // (a beam leaving a merger has the power of the generator's other beams into it too: their power depends on
+            // the beams before them, so go round until it settles)
+            var joined = new Dictionary<int, double>();
+            for (int pass = 0; pass < 6; pass++)
+            {
+                foreach (BeamTrace t in tr.All()) t.CrystalOver.Clear();
+                SetPower(tr, basePower * tr.FocusFactor, tu, joined, extra);
+                bool same = true;
+                var now = new Dictionary<int, double>();
+                foreach (BeamTrace t in tr.All())
+                    if (t.End == BeamEnd.Merge && t.Branches.Count == 0) { now.TryGetValue(t.EndPart, out double v); now[t.EndPart] = v + t.Power; }
+                foreach (var kv in now) if (!joined.TryGetValue(kv.Key, out double o) || Math.Abs(o - kv.Value) > 1e-6) same = false;
+                joined = now;
+                if (same) break;
+            }
+        }
+
+        // Its crystals in turn (one that puts out more than its limit still multiplies it, and takes damage), then its
+        // branches with their share, or the beam leaving a merger with every beam's power into it.
+        static void SetPower(BeamTrace t, double power, BeamTuning tu, Dictionary<int, double> joined, Func<int, double> extra)
         {
             foreach (BeamPart c in t.Crystals)
             {
                 double next = power * c.CrystalMultiplier;
-                if (next > c.CrystalMaxPower) t.CrystalsBreaking.Add(c.Id);
-                else power = next;
+                if (next > c.CrystalMaxPower) t.CrystalOver[c.Id] = next - c.CrystalMaxPower;
+                power = next;
             }
             t.Power = power;
-            foreach (BeamTrace b in t.Branches) SetPower(b, power * tu.SplitShare, tu);
+            foreach (BeamTrace b in t.Branches)
+            {
+                double p = power * tu.SplitShare;
+                if (t.End == BeamEnd.Merge)
+                {
+                    joined.TryGetValue(t.EndPart, out double j);
+                    p = power + j + Math.Max(0, extra?.Invoke(t.EndPart) ?? 0);
+                }
+                SetPower(b, p, tu, joined, extra);
+            }
         }
 
         // Follows one beam from origin along dir, part by part, until it leaves, strikes something, or splits.
-        static void Follow(BeamTrace tr, V3 origin, V3 dir, double travelled, HashSet<int> passed, bool focused, bool focusRun,
-                           double runEnd, int splits, List<BeamPart> parts, BeamTuning tu)
+        static void Follow(Ctx cx, BeamTrace tr, V3 origin, V3 dir, double travelled, HashSet<int> passed, bool focused, bool focusRun,
+                           double runEnd, int splits)
         {
+            List<BeamPart> parts = cx.Parts; BeamTuning tu = cx.Tu;
             while (true)
             {
                 // the nearest part along the line from here
@@ -288,8 +338,25 @@ namespace FarFutureWeaponry.Core
                         V3 d = (a * Math.Cos(r) + side * (sgn * Math.Sin(r))).Normalized;
                         b.Path.Add(hit.Pos);
                         tr.Branches.Add(b);
-                        Follow(b, hit.Pos, d, at, new HashSet<int>(passed), true, false, runEnd, splits + 1, parts, tu);
+                        Follow(cx, b, hit.Pos, d, at, new HashSet<int>(passed), true, false, runEnd, splits + 1);
                     }
+                    return;
+                }
+                if (hit.Kind == BeamPartKind.Merger && focused && centred && IntoArm(dir, hit, tu))
+                {
+                    // into one of its arms: on out along its axis, as one beam with every other beam into it
+                    double at = travelled + Math.Max(along, 0);
+                    passed.Add(hit.Id); tr.Through.Add(hit.Id); tr.ThroughAt.Add(at);
+                    tr.End = BeamEnd.Merge; tr.EndPart = hit.Id; tr.EndAt = at;
+                    tr.ExitPoint = hit.Pos; tr.ExitDir = dir;
+                    tr.Path.Add(hit.Pos);
+                    if (cx.Merged.TryGetValue(hit.Id, out BeamTrace leaving)) { leaving.Joined.Add(tr); return; }
+                    var b = new BeamTrace { Parts = parts, Parent = tr, StartAt = at, FromMerger = hit.Id };
+                    b.Path.Add(hit.Pos);
+                    tr.Branches.Add(b);
+                    cx.Merged[hit.Id] = b;
+                    if (splits < tu.MaxSplits * 2) Follow(cx, b, hit.Pos, a, at, new HashSet<int>(passed), true, false, runEnd, splits + 1);
+                    else { b.End = BeamEnd.Open; b.ExitPoint = hit.Pos; b.ExitDir = a; b.EndAt = at; b.Path.Add(hit.Pos); }
                     return;
                 }
                 if ((PassesStraight(hit.Kind) || hit.Kind == BeamPartKind.GuideCoil) && centred && angle <= tu.AlignDeg + 1e-9)
@@ -329,6 +396,19 @@ namespace FarFutureWeaponry.Core
                 tr.Path.Add(tr.ExitPoint);
                 return;
             }
+        }
+
+        /// <summary>A beam going this way comes squarely into one of a merger's arms (45 degrees off its axis, in its fork's plane).</summary>
+        static bool IntoArm(V3 dir, BeamPart m, BeamTuning tu)
+        {
+            V3 a = m.Axis.Normalized;
+            V3 side = m.Side - a * V3.Dot(m.Side, a);
+            if (side.Length < 1e-6) side = V3.Cross(a, Math.Abs(a.X) < 0.9 ? new V3(1, 0, 0) : new V3(0, 1, 0));
+            side = side.Normalized;
+            double r = tu.SplitDeg * Math.PI / 180;
+            foreach (int sgn in new[] { -1, 1 })
+                if (V3.AngleDeg(dir, a * Math.Cos(r) + side * (sgn * Math.Sin(r))) <= tu.AlignDeg + 1e-9) return true;
+            return false;
         }
 
         /// <summary>

@@ -387,6 +387,12 @@ namespace FarFutureWeaponry
         [KSPField] public string ringA = "ringA";      // its gimbal rings: spin while it works (A about its X, B within A about its Y)
         [KSPField] public string ringB = "ringB";
         [KSPField] public float spinDegrees = 240;
+        // While it works, a small blue black hole in the middle of its gimbal, growing as the rings spin up: a black
+        // horizon, a swirling accretion disc, a photon ring and glow facing the camera, and (VFX Reconfigured) a lens.
+        [KSPField] public float holeRadius = 0.11f;
+        [KSPField] public float discRadius = 0.4f;
+        [KSPField] public string holeColor = "70, 150, 255, 255";
+        [KSPField] public float lensStrength = 0.35f;
         float lastBurn = -10, spin;
         Transform ra, rb;
         public float Activity => Time.time - lastBurn < 0.25f ? 1 : 0;
@@ -396,9 +402,110 @@ namespace FarFutureWeaponry
         void Update()
         {
             spin = Mathf.MoveTowards(spin, Activity * spinDegrees, spinDegrees * 0.5f * Time.deltaTime);
+            Hole(spin / Mathf.Max(spinDegrees, 1));
             if (spin <= 0) return;
             if (ra != null) ra.localRotation *= Quaternion.AngleAxis(spin * Time.deltaTime, Vector3.right);
             if (rb != null) rb.localRotation *= Quaternion.AngleAxis(spin * 1.37f * Time.deltaTime, Vector3.up);
+        }
+
+        GameObject hole, disc, face;
+        Material black, discMat, faceMat;
+        Mesh discMesh, faceMesh, ballMesh;
+        float discTurn;
+
+        void Hole(float level)
+        {
+            if (!HighLogic.LoadedSceneIsFlight) return;
+            if (level <= 0.001f) { if (hole != null) hole.SetActive(false); return; }
+            if (hole == null) MakeHole();
+            hole.SetActive(true);
+            Vector3 centre = ra != null ? ra.position : part.transform.position;
+            hole.transform.position = centre;
+            // (it grows in as the rings come up to speed, and flickers a little)
+            float k = Mathf.SmoothStep(0, 1, level) * (1 + 0.04f * Mathf.Sin(Time.time * 23));
+            hole.transform.localScale = Vector3.one * k;
+            discTurn += Time.deltaTime * (200 + 300 * level);
+            disc.transform.localRotation = Quaternion.AngleAxis(18, Vector3.right) * Quaternion.AngleAxis(discTurn, Vector3.up);
+            Camera cam = Visuals.Camera;
+            if (cam != null) face.transform.rotation = Quaternion.LookRotation(face.transform.position - cam.transform.position, cam.transform.up);
+            Color c = Rgba.Parse(holeColor, new Rgba(0.27f, 0.6f, 1, 1)).ToColor();
+            discMat.SetColor("_TintColor", c * (0.55f + 0.1f * Mathf.Sin(Time.time * 9)) * level);
+            faceMat.SetColor("_TintColor", c * 0.6f * level);
+        }
+
+        void LateUpdate()
+        {
+            if (hole == null || !hole.activeSelf) return;
+            Vfxr.LensCore(hole.transform.position, discRadius * 1.6f * hole.transform.localScale.x, lensStrength * hole.transform.localScale.x, 0, 0, 0);
+        }
+
+        void MakeHole()
+        {
+            hole = new GameObject("FFW dampener black hole");
+            hole.transform.SetParent(part.transform, true);
+            // the horizon: an opaque black ball
+            var ball = new GameObject("horizon"); ball.transform.SetParent(hole.transform, false);
+            ball.transform.localScale = Vector3.one * holeRadius;
+            ball.AddComponent<MeshFilter>().sharedMesh = ballMesh = Visuals.Sphere(24, 12);
+            Shader unlit = Shader.Find("KSP/Unlit") ?? Shader.Find("Unlit/Color");
+            black = unlit != null ? new Material(unlit) { color = Color.black } : Visuals.AlphaBlended(Visuals.White, new Color(0, 0, 0, 1));
+            if (black.HasProperty("_Color")) black.SetColor("_Color", Color.black);
+            if (black.HasProperty("_MainTex")) black.mainTexture = Visuals.White;
+            Renderer br = ball.AddComponent<MeshRenderer>(); br.sharedMaterial = black; br.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; br.receiveShadows = false;
+            // the accretion disc: hottest by the horizon, streaked, spinning
+            disc = new GameObject("disc"); disc.transform.SetParent(hole.transform, false);
+            discMesh = Annulus(holeRadius * 1.35f, discRadius, 64, 6, true);
+            disc.AddComponent<MeshFilter>().sharedMesh = discMesh;
+            discMat = Visuals.Additive(Visuals.White, Color.white);
+            Renderer dr = disc.AddComponent<MeshRenderer>(); dr.sharedMaterial = discMat; dr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; dr.receiveShadows = false;
+            // facing the camera: the photon ring round the horizon and a soft glow
+            face = new GameObject("photon ring"); face.transform.SetParent(hole.transform, false);
+            faceMesh = Annulus(holeRadius * 1.02f, holeRadius * 2.6f, 48, 4, false);
+            face.AddComponent<MeshFilter>().sharedMesh = faceMesh;
+            faceMat = Visuals.Additive(Visuals.White, Color.white);
+            Renderer fr = face.AddComponent<MeshRenderer>(); fr.sharedMaterial = faceMat; fr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; fr.receiveShadows = false;
+        }
+
+        // A flat ring in its X-Z plane (or X-Y, facing Z, for the camera-facing one), its vertex colours falling off
+        // outwards from a bright inner edge; streaked round, for the disc.
+        static Mesh Annulus(float r0, float r1, int around, int rings, bool streaks)
+        {
+            var v = new List<Vector3>(); var col = new List<Color>(); var uv = new List<Vector2>(); var tri = new List<int>();
+            for (int j = 0; j <= rings; j++)
+            {
+                float t = j / (float)rings, r = Mathf.Lerp(r0, r1, t);
+                for (int i = 0; i <= around; i++)
+                {
+                    float a = i / (float)around * Mathf.PI * 2;
+                    v.Add(streaks ? new Vector3(Mathf.Cos(a) * r, 0, Mathf.Sin(a) * r) : new Vector3(Mathf.Cos(a) * r, Mathf.Sin(a) * r, 0));
+                    float b = streaks ? Mathf.Pow(1 - t, 1.6f) * (0.65f + 0.35f * Mathf.PerlinNoise(i * 0.35f, j * 0.9f)) : (j == 0 ? 0.2f : Mathf.Pow(1 - t, 3) * (j == 1 ? 1.6f : 1));
+                    if (streaks && j == 0) b = 0.3f;
+                    if (j == rings) b = 0;
+                    col.Add(new Color(Mathf.Min(1, b * 1.3f), Mathf.Min(1, b * 1.3f), Mathf.Min(1, b * 1.3f), 1));
+                    uv.Add(new Vector2(0.5f, 0.5f));
+                }
+            }
+            for (int j = 0; j < rings; j++)
+                for (int i = 0; i < around; i++)
+                {
+                    int a = j * (around + 1) + i, b = a + around + 1;
+                    tri.AddRange(new[] { a, b, a + 1, a + 1, b, b + 1 });
+                    tri.AddRange(new[] { a, a + 1, b, a + 1, b + 1, b });   // (both sides)
+                }
+            var m = new Mesh { name = "FFW annulus" };
+            m.SetVertices(v); m.SetColors(col); m.SetUVs(0, uv); m.SetTriangles(tri, 0); m.RecalculateBounds();
+            return m;
+        }
+
+        void OnDestroy()
+        {
+            if (hole != null) Destroy(hole);
+            if (black != null) Destroy(black);
+            if (discMat != null) Destroy(discMat);
+            if (faceMat != null) Destroy(faceMat);
+            if (discMesh != null) Destroy(discMesh);
+            if (faceMesh != null) Destroy(faceMesh);
+            if (ballMesh != null) Destroy(ballMesh);
         }
         public float LastEvent => -1;
 
@@ -427,7 +534,11 @@ namespace FarFutureWeaponry
         [KSPField] public double maxPower = 250000;
         [KSPField] public string color = "90, 255, 115, 255";
         [KSPField] public string gemTransform = "crystal";
+        [KSPField] public float maxHp = 1000;
+        [KSPField] public float overPowerPerHp = 250;      // it loses 1 HP a second for every this much power it puts out over maxPower
+        [KSPField(isPersistant = true)] public float hp = -1;
         [KSPField(guiActive = true, guiActiveEditor = true, guiName = "Crystal")] public string state = "";
+        [KSPField(guiActive = true, guiActiveEditor = true, guiName = "Crystal HP")] public string hpState = "";
 
         public Color Colour { get; private set; } = new Color(0.35f, 1, 0.45f, 1);
         public float Lit;
@@ -439,6 +550,7 @@ namespace FarFutureWeaponry
         public override void OnStart(StartState s)
         {
             Colour = Rgba.Parse(color, new Rgba(0.35f, 1, 0.45f, 1)).ToColor();
+            if (hp < 0 || HighLogic.LoadedSceneIsEditor) hp = maxHp;
             Transform g = part.FindModelTransform(gemTransform);
             gem = g != null ? g.GetComponentsInChildren<Renderer>(true) : new Renderer[0];
             foreach (Renderer rd in gem)
@@ -447,7 +559,8 @@ namespace FarFutureWeaponry
         }
 
         public override string GetInfo() =>
-            $"Multiplies a superlaser beam's power x{multiplier:0.##}, colouring it.\nShatters if the beam it puts out would be over {maxPower:N0} power.\n" +
+            $"Multiplies a superlaser beam's power x{multiplier:0.##}, colouring it.\nPutting out over {maxPower:N0} power it takes damage: {maxHp:0} HP, " +
+            $"losing 1 HP/s per {overPowerPerHp:0} power over; at 0 it shatters.\n" +
             "Place it in an amplification chamber, on its centre node; it does nothing anywhere else.";
 
         /// <summary>The chamber it sits in (on the chamber's crystal node), if it does.</summary>
@@ -468,18 +581,38 @@ namespace FarFutureWeaponry
         {
             if (Lit > 0) Lit = Mathf.Max(0, Lit - Time.deltaTime * 2);
             if ((HighLogic.LoadedSceneIsEditor || HighLogic.LoadedSceneIsFlight) && Time.frameCount % 15 == 0)
+            {
                 state = Chamber != null ? $"in its chamber: x{multiplier:0.##}, max {maxPower:N0}" : "NOT IN A CHAMBER (place it on a chamber's centre node)";
+                hpState = $"{Mathf.Max(0, hp):0} / {maxHp:0}" + (Time.time - lastDamage < 0.5f ? $" (OVERLOADED: -{damageRate:0.#}/s)" : "");
+            }
             glow = Mathf.MoveTowards(glow, 0.5f + 2.5f * Lit, Time.deltaTime * 4);
             Color e = Colour * (glow * (1 + 0.15f * Mathf.Sin(Time.time * 31) * Lit));
             foreach (Renderer rd in gem)
                 if (rd != null) foreach (Material m in rd.materials) if (m.HasProperty("_EmissiveColor")) m.SetColor("_EmissiveColor", e);
         }
 
+        float lastDamage = -10, damageRate, lastTold = -100;
+
+        /// <summary>A beam puts out this much power over its limit through it for dt: it loses HP; at 0 it shatters.</summary>
+        public void Overload(double over, float dt)
+        {
+            if (hp <= 0 || over <= 0) return;
+            damageRate = (float)(over / Mathf.Max(overPowerPerHp, 1));
+            hp -= damageRate * dt;
+            lastDamage = Time.time;
+            if (Time.time - lastTold > 8)
+            {
+                lastTold = Time.time;
+                ScreenMessages.PostScreenMessage($"{crystalTitle} overloaded ({over:N0} over its {maxPower:N0}): losing {damageRate:0.#} HP/s, {Mathf.Max(0, hp):0} left", 4, ScreenMessageStyle.UPPER_CENTER);
+            }
+            if (hp <= 0) Shatter();
+        }
+
         public void Shatter()
         {
             Visuals.Sparkle(part.transform.position, 40, Colour, 0.5f, 25);
-            ScreenMessages.PostScreenMessage($"The beam is too strong for its {crystalTitle}: it shatters!", 5, ScreenMessageStyle.UPPER_CENTER);
-            Log.Info($"superlaser: {part.partInfo?.name} shattered (beam over {maxPower:N0})");
+            ScreenMessages.PostScreenMessage($"The {crystalTitle} is worn through: it shatters!", 5, ScreenMessageStyle.UPPER_CENTER);
+            Log.Info($"superlaser: {part.partInfo?.name} shattered (overloaded past {maxPower:N0} until its HP ran out)");
             AudioClip clip = GameDatabase.Instance.GetAudioClip("FarFutureWeaponry/Sounds/superlaserShatter");
             if (clip != null) AudioSource.PlayClipAtPoint(clip, part.transform.position, GameSettings.SHIP_VOLUME);
             part.Die();

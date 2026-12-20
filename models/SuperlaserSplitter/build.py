@@ -212,17 +212,17 @@ def arm_details(s):
     return b
 
 
-def panels(b):
-    """Chevrons up each arm on both flat faces, bolts, the code plate on -Y."""
+def panels(b, chev=1, plate=True):
+    """Chevrons up each arm on both flat faces (chev = -1: pointing down them instead), bolts, the code plate on -Y."""
     for sy in (-1, 1):
         w = Vector((0, sy, 0))
         for s, d in ARMS:
             for k, off in enumerate((0.0, 0.17)):
                 c = Vector((s * 0.72, sy * HY, 0.10)) + d * off
-                S.chevron(b, c, w, d, 0.12, 0.06, 0.05, 0.012, 'hull' if sy < 0 else 'trim')
+                S.chevron(b, c, w, d * chev, 0.12, 0.06, 0.05, 0.012, 'hull' if sy < 0 else 'trim')
         for x, z in ((-0.98, -0.16), (0.98, -0.16), (0.0, 1.22)):
             K.bolt(b, Vector((x, sy * HY, z)), w, 0.024, 0.016)
-    S.obox(b, Vector((0, -HY, 0.55)), Vector((0, -1, 0)), (0, 0, 1), 0.40, 0.15, 0.02, 'trimdark', 'stencil', ch=0.012)
+    if plate: S.obox(b, Vector((0, -HY, 0.55)), Vector((0, -1, 0)), (0, 0, 1), 0.40, 0.15, 0.02, 'trimdark', 'stencil', ch=0.012)
 
 
 # The splitter prism: a crystal blade along Y hanging in the crotch, its lower edge 0.92 m above the split point.
@@ -252,12 +252,12 @@ def colliders(model):
     mulib.hull_collider(model, [Vector((x, y, z)) for x, z in ((0, 1.40), (-0.35, 1.75), (0.35, 1.75)) for y in (-1.2, 1.2)])
 
 
-def beam_checks(bms):
+def beam_checks(bms, lines=None, part=PART):
     """Nothing within BEAM_CLEAR of the beam: the input segment (0,0,Z0)..origin and each output ray out to 30 m.
     (1) The exact nearest-surface distance sampled every 1 cm along each line; (2) bundles of rays along each line at
     0, BEAM_CLEAR / 2 and BEAM_CLEAR off it (8 round at each), counting hits on the mesh."""
     trees = [BVHTree.FromBMesh(bm) for bm in bms]
-    lines = [('input', Vector((0, 0, Z0)), Vector((0, 0, 1)), -Z0)] + \
+    lines = lines or [('input', Vector((0, 0, Z0)), Vector((0, 0, 1)), -Z0)] + \
             [(f'arm {"-X" if s < 0 else "+X"}', Vector(), d, 30.0) for s, d in ARMS]
     total = 0
     for name, o, d, L in lines:
@@ -275,8 +275,8 @@ def beam_checks(bms):
                 o2 = o + (u * math.cos(a) + v * math.sin(a)) * r - d * 0.001
                 hits += sum(1 for t in trees if t.ray_cast(o2, d, L + 0.001)[0] is not None)
         total += hits + (best < BEAM_CLEAR)
-        print(f'{PART}: beam {name}: nearest geometry {best:.3f} m (needs >= {BEAM_CLEAR}); ray bundle hits {hits}')
-    print(f'{PART}: beam clearance problems: {total} (should be 0)')
+        print(f'{part}: beam {name}: nearest geometry {best:.3f} m (needs >= {BEAM_CLEAR}); ray bundle hits {hits}')
+    print(f'{part}: beam clearance problems: {total} (should be 0)')
 
 
 def beam_rod(name, p0, p1, mat, r=0.04):
@@ -290,13 +290,9 @@ def beam_rod(name, p0, p1, mat, r=0.04):
     return ob
 
 
-def main():
-    o = mulib.args(); out = os.path.abspath(o['out']); os.makedirs(out, exist_ok=True)
-    mulib.reset()
-    tex, nrm, glow = S.texture(PART, out, (0.8, 0.3), [('TB-Y', 0.11, 0.66), ('BEAM SPLITTER', 0.05, 0.25)], seed=47)
-    mat = S.material(PART, tex, nrm, glow)
-    model = mulib.root('model')
-    bs = S.Builders()
+def build_geometry(bs, chev=1, plate=True, part=PART):
+    """The whole visible model into bs (S.Builders), in the splitter's frame: the housing (clipped by the column), the
+    collar and arms added and the beam's path cut out, then the details and the prism. chev, plate: see panels."""
     # The housing (clipped by the column), then the collar and arms added and the beam's path cut out.
     h = mulib.Builder(); boolean(housing(), [('INTERSECT', column())], h, h)
     boolean(h, [('UNION', collar())] + [('UNION', lathe_solid(ARM_PROFILE, NA, arm_matrix(s))) for s, _ in ARMS] +
@@ -309,7 +305,7 @@ def main():
             for l0, l1 in zip(f.loops, nf.loops): l1[bs.m.uv].uv = l0[ad.uv].uv
             nf.normal_update()
         ad.bm.free()
-    panels(bs.m)
+    panels(bs.m, chev, plate)
     pg = mulib.Builder(); prism(pg)
     mt = BVHTree.FromBMesh(bs.m.bm)
     def crossings(p, d):
@@ -321,11 +317,20 @@ def main():
     top = [v.co for v in pg.bm.verts if v.co.z > 1.3]
     out_ = sum(1 for p in top if all(crossings(p, d) % 2 == 0 for d in (Vector((0, 0, 1)), Vector((0.3, 0.2, 0.93)).normalized(),
                                                                         Vector((-0.2, 0.3, 0.93)).normalized())))
-    print(f'{PART}: prism top corners outside the housing: {out_} of {len(top)} (should be 0)')
+    print(f'{part}: prism top corners outside the housing: {out_} of {len(top)} (should be 0)')
     for f in pg.bm.faces:
         nf = bs.g.bm.faces.new([bs.g.v(v.co) for v in f.verts]); nf.smooth = False
         for l0, l1 in zip(f.loops, nf.loops): l1[bs.g.uv].uv = l0[pg.uv].uv
         nf.normal_update()
+
+
+def main():
+    o = mulib.args(); out = os.path.abspath(o['out']); os.makedirs(out, exist_ok=True)
+    mulib.reset()
+    tex, nrm, glow = S.texture(PART, out, (0.8, 0.3), [('TB-Y', 0.11, 0.66), ('BEAM SPLITTER', 0.05, 0.25)], seed=47)
+    mat = S.material(PART, tex, nrm, glow)
+    model = mulib.root('model')
+    bs = S.Builders(); build_geometry(bs)
     beam_checks([bs.m.bm, bs.g.bm])
     hull = K.mesh(PART, bs.m, mat, model)
     gl = K.mesh('coilGlow', bs.g, mat, mulib.empty('coil', model, (0, 0, 0)))
@@ -369,4 +374,5 @@ def main():
                                              ('split-beam-below.png', (2.0, -4.5, -9), None, (0, 0, 0.3))])
 
 
-main()
+if __name__ == '__main__':
+    main()

@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.4.0
+
+- **Superlaser:**
+  - New part: the **TB-Z Beam Merger**, a splitter turned round. Beams into its two arms leave its top as one, their
+    power added and their colours blended: the halves of a split beam, or beams from two different generators.
+  - Crystals wear out instead of shattering at once: 1000 HP, losing 1 HP a second for every 250 power they put out
+    over their limit. They keep amplifying until they shatter at 0; the damage stays with the crystal.
+  - Flux dampeners: the violet sphere is gone; while a beam fires and the gimbal spins up, a small blue black hole
+    forms in its middle (with a light-bending lens with VFX Reconfigured).
+
 ## 3.3.0
 
 - **Superlaser:**
