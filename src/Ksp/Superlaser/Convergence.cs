@@ -20,9 +20,35 @@ namespace FarFutureWeaponry
         public Vector3 Focus => part.transform.TransformPoint(focalPoint);
         public Vector3 Axis => part.transform.up;
 
+        // ---- Firing every tributary at once ----
+
+        bool firing;
+
+        [KSPEvent(guiActive = true, guiName = "Fire superlaser")]
+        public void ToggleFire() => SetFiring(!firing);
+        [KSPAction("Fire superlaser (toggle)")] public void ActToggle(KSPActionParam p) => SetFiring(!firing);
+        [KSPAction("Start superlaser")] public void ActStart(KSPActionParam p) => SetFiring(true);
+        [KSPAction("Stop superlaser")] public void ActStop(KSPActionParam p) => SetFiring(false);
+
+        /// <summary>Starts or stops every generator on the ship whose beam leaves a tributary targeting array.</summary>
+        void SetFiring(bool on)
+        {
+            firing = on;
+            Events[nameof(ToggleFire)].guiName = on ? "Stop superlaser" : "Fire superlaser";
+            int n = 0;
+            if (vessel != null)
+                foreach (Part p in vessel.parts)
+                {
+                    ModuleFFWBeamGenerator g = p.FindModuleImplementing<ModuleFFWBeamGenerator>();
+                    if (g != null && g.EndsAtTributaryArray) { g.SetManual(on); n++; }
+                }
+            if (on && n == 0) ScreenMessages.PostScreenMessage("No tributary beams to fire: no generator's beam leaves a tributary targeting array.", 4, ScreenMessageStyle.UPPER_CENTER);
+        }
+
         public override string GetInfo() =>
             $"The tributary beams of the ship's tributary targeting arrays meet at its focus, {focalPoint.magnitude:0.#} m in front of it.\n" +
-            "If every one is aligned (a Resonance Alignment Lens after its crystal) they combine into one beam along its axis; if not, they explode.";
+            "If every one is aligned (a Resonance Alignment Lens after its crystal) they combine into one beam along its axis; if not, they explode.\n" +
+            "Its \"Fire superlaser\" button and action groups fire every tributary at once.";
 
         void Update()
         {
@@ -51,7 +77,7 @@ namespace FarFutureWeaponry
     /// </summary>
     public class Convergence : MonoBehaviour
     {
-        public const float AimDeg = 45;           // how far a tributary array can turn its beam towards the meeting point
+        public const float AimDeg = 60;           // how far a tributary array can turn its beam towards the meeting point
         public const float MeetRange = 5000;      // arrays' lines crossing further off than this don't meet
         const float BlastTntPerPower = 0.0005f;   // the blast: kg of TNT per unit of the beams' power together ...
         const float BlastSeconds = 0.5f;          // ... every this often

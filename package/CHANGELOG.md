@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.5.1
+
+- **Superlaser:**
+  - The focusing dish is twice the size: 24 m across, its focus 16 m out.
+  - Tributary arrays turn their beams up to 60° towards the meeting point (up from 45°), so arrays standing upright
+    round the dish reach its focus. In the editor, an array that can't reach it shows a faint red line to where it
+    should aim (and its generator's window says so).
+  - The dish has a "Fire superlaser" button and action groups (toggle, start, stop) that fire every tributary at once.
+  - The Starkiller parts' descriptions are plain descriptions and stats, without quotes.
+
 ## 3.5.0
 
 - **Superlaser, the tributaries meet:**

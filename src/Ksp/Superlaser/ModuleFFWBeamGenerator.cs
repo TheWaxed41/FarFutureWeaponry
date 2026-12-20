@@ -220,6 +220,15 @@ namespace FarFutureWeaponry
 
         [KSPEvent(guiActive = true, guiName = "Fire beam")]
         public void ToggleFire() { manual = !manual; Events[nameof(ToggleFire)].guiName = manual ? "Stop beam" : "Fire beam"; }
+
+        /// <summary>Starts or stops it by hand (a focusing dish fires every tributary at once).</summary>
+        public void SetManual(bool on) { if (manual != on) ToggleFire(); }
+
+        /// <summary>One of its beams leaves a tributary targeting array.</summary>
+        public bool EndsAtTributaryArray
+        {
+            get { if (trace != null) foreach (BeamTrace l in trace.Leaves()) if (l.End == BeamEnd.TributaryArray) return true; return false; }
+        }
         [KSPAction("Fire beam (toggle)")] public void ActToggle(KSPActionParam p) => ToggleFire();
         [KSPAction("Start beam")] public void ActStart(KSPActionParam p) { if (!manual) ToggleFire(); }
         [KSPAction("Stop beam")] public void ActStop(KSPActionParam p) { if (manual) ToggleFire(); }
@@ -996,9 +1005,12 @@ namespace FarFutureWeaponry
 
         // In the editor: a thin line along each of its beams' paths (its colour where it gets out, red where it strikes a
         // part), or the cone it would spray out in, unfocused (red).
+        readonly List<KeyValuePair<Vector3, Vector3>> miss = new List<KeyValuePair<Vector3, Vector3>>();
+
         void DrawPath()
         {
             int k = 0;
+            miss.Clear();
             if (trace != null && trace.End == BeamEnd.Cone)
                 ShowCone(true, PointOf(trace.ExitPoint), DirOf(trace.ExitDir), 10, new Color(1, 0.2f, 0.15f), 0.8f);
             else
@@ -1021,7 +1033,13 @@ namespace FarFutureWeaponry
                             if (dish) pts.Add(meet + axis * 15);
                         }
                         else if (n.End == BeamEnd.Open || n.End == BeamEnd.TributaryArray)
+                        {
                             pts.Add(PointOf(n.ExitPoint) + DirOf(n.ExitDir) * 6);
+                            // (a tributary array too far off its meeting point: a faint red line to where it should aim)
+                            if (n.End == BeamEnd.TributaryArray && Convergence.TributaryArray(PartOf(n.EndPart), out Vector3 m0, out _)
+                                && Convergence.Point(ShipParts(), out Vector3 meet0, out _, out _))
+                                miss.Add(new KeyValuePair<Vector3, Vector3>(m0, meet0));
+                        }
                         if (pts.Count < 2) continue;
                         if (pathMat == null) pathMat = Visuals.Additive(Visuals.White, Color.white);
                         if (k >= paths.Count) paths.Add(Line("FFW superlaser path", pathMat));
@@ -1033,6 +1051,16 @@ namespace FarFutureWeaponry
                         path.startWidth = path.endWidth = 0.12f;
                         path.enabled = true;
                     }
+            }
+            foreach (var mm in miss)
+            {
+                if (pathMat == null) pathMat = Visuals.Additive(Visuals.White, Color.white);
+                if (k >= paths.Count) paths.Add(Line("FFW superlaser path", pathMat));
+                LineRenderer path = paths[k++];
+                path.positionCount = 2; path.SetPositions(new[] { mm.Key, mm.Value });
+                path.startColor = path.endColor = new Color(1, 0.2f, 0.15f, 0.5f);
+                path.startWidth = path.endWidth = 0.05f;
+                path.enabled = true;
             }
             for (int i = k; i < paths.Count; i++) paths[i].enabled = false;
         }

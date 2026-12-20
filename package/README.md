@@ -1,4 +1,4 @@
-# Far Future Weaponry 3.5.0
+# Far Future Weaponry 3.5.1
 
 Experimental weapons for Kerbal Space Program 1.12, built on BDArmory. Works with **BDArmory Lite** and **BDArmory**.
 
@@ -188,9 +188,9 @@ planets.
 | **TB-S Tributary Beam Shaft** | A 4 m channel for the beam. Needs a ring of four containment coils, on its pads (each pad has a node). | — |
 | **TB-M Magnetic Containment Coil** | Four round each shaft, on its pad nodes (one in symmetry fills all four). | The shaft overheats, glowing from its bore outwards; with none it melts through in seconds. |
 | **TB-T Targeting Coil Array** | The end of the tributary: a BDArmory turret (by hand or the weapon manager, up to 30 km). The beam comes up through the hole in its base into a slot under its hollow head, which turns it out of its mouth wherever it aims. While it fires, the generator feeding it fires. | The beam leaves the ship straight on and can't be aimed. |
-| **TB-X Tributary Targeting Array** | The end of a tributary meant to meet others: it turns its beam (up to 45°) to where the ship's tributaries meet, a focusing dish's focus or, with no dish, where the tributary arrays' axes cross. With nowhere to meet, straight on. | |
+| **TB-X Tributary Targeting Array** | The end of a tributary meant to meet others: it turns its beam (up to 60°) to where the ship's tributaries meet, a focusing dish's focus or, with no dish, where the tributary arrays' axes cross. With nowhere to meet, straight on. | |
 | **TB-R Resonance Alignment Lens** | On a tributary's path after its crystal chamber (lined up like a chamber; a crystal after it undoes it), it aligns the beam so it can meet others. A beam split after it stays aligned; a merged beam is aligned if all the beams into the merger were, or a lens comes after the merger. | Where the tributaries meet, they explode: a huge blast every half second (0.5 kg TNT per 1000 power together) that can wreck your own ship. |
-| **TB-K Focusing Dish** | 12 m across. Every tributary array aims at its focus, 8 m in front of it; there aligned tributaries combine into one beam with all their power, fired along the dish's axis (aim the ship). Its part window shows how many tributary arrays can reach its focus. | Aligned tributaries meeting with no dish scatter into 12-20 thinner beams in random directions, each with a share of the power, burning what they hit out to 2 km (your ship too). |
+| **TB-K Focusing Dish** | 24 m across. Every tributary array aims at its focus, 16 m in front of it; there aligned tributaries combine into one beam with all their power, fired along the dish's axis (aim the ship). Its part window shows how many tributary arrays can reach its focus, and its "Fire superlaser" button and action groups fire every tributary at once. | Aligned tributaries meeting with no dish scatter into 12-20 thinner beams in random directions, each with a share of the power, burning what they hit out to 2 km (your ship too). |
 
 **Firing.** Through its targeting array (a BDArmory weapon), or the generator's "Fire beam" button and action groups
 (with or without an array). The beam crawls through the ship at 10 m/s, lighting each part it reaches, then reaches
