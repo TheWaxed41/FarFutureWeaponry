@@ -844,6 +844,43 @@ static class Program
                   && Superlaser.Meet(2, true, true) == Superlaser.MeetOutcome.Combine && Superlaser.Meet(1, false, false) == Superlaser.MeetOutcome.None,
                   "meeting: any beam unaligned explodes; all aligned scatter with no dish and combine with one; one beam alone doesn't meet");
         }
+        // the beam leans up to 5 degrees to go through the middle of the next guide coil
+        {
+            V3 u = new V3(0, 1, 0);
+            // a guide coil 4 m past the last focusing coil, 0.3 m off the line (4.3 degrees): it leans into its middle
+            var lean = new List<BeamPart> { gen, parts[1], parts[2], P(70, BeamPartKind.GuideCoil, 0.3, 7, 0, u, 0.5, 1) };
+            tr = Superlaser.Trace(gen, lean, tu);
+            Check(tr.Through.Contains(70) && tr.End == BeamEnd.Open && tr.Path.Count >= 3, "it leans to go through the middle of a guide coil a little off its line (" + tr.End + ")");
+            var far = new List<BeamPart> { gen, parts[1], parts[2], P(70, BeamPartKind.GuideCoil, 1.0, 7, 0, u, 0.5, 1) };
+            Check(!Superlaser.Trace(gen, far, tu).Through.Contains(70), "not more than 5 degrees (a coil 1 m off over 4 m)");
+            // a guide coil raised a little above where the tilted one would sit: still reached
+            double q = 45 * Math.PI / 180; V3 tilt = new V3(Math.Sin(q), Math.Cos(q), 0);
+            var raised = new List<BeamPart> { gen, parts[1], parts[2], P(71, BeamPartKind.GuideCoil, 0, 4, 0, u, 0.5, 1), P(72, BeamPartKind.GuideCoil, 0.15, 5.2, 0, tilt, 0.5, 1) };
+            tr = Superlaser.Trace(gen, raised, tu);
+            Check(tr.Through.Contains(72) && V3.AngleDeg(tr.ExitDir, tilt) < 0.01, "a tilted guide coil set a little off the line still turns it");
+        }
+        // more than 5 m of open air between parts: a cone from where it left the last part
+        {
+            V3 u = new V3(0, 1, 0);
+            var gap = new List<BeamPart> { gen, parts[1], parts[2], P(73, BeamPartKind.Shaft, 0, 11, 0, u, 4, 0.8) };
+            tr = Superlaser.Trace(gen, gap, tu);
+            Check(tr.End == BeamEnd.Cone && tr.Unguided && Near(tr.ExitPoint.Y, 3) && Near(tr.Power, 38500), "6 m of open air before the shaft: a cone at the last coil, at its focused power (" + tr.End + " " + tr.ExitPoint + ")");
+            var bridged = new List<BeamPart>(gap) { P(74, BeamPartKind.GuideCoil, 0, 6, 0, u, 0.5, 1) };
+            tr = Superlaser.Trace(gen, bridged, tu);
+            Check(tr.End != BeamEnd.Cone && tr.Through.Contains(73), "a guide coil in the gap carries it across (" + tr.End + ")");
+        }
+        // a power modulator before the chamber holds what the crystal puts out to its setting; the rest is heat
+        {
+            V3 u = new V3(0, 1, 0);
+            var mod = P(80, BeamPartKind.Modulator, 0, 4, 0, u, 2, 1.875); mod.CapPower = 100000;
+            var ch = P(3, BeamPartKind.Chamber, 0, 6, 0, u, 2, 1); ch.CrystalMultiplier = 4; ch.CrystalMaxPower = 120000;
+            var m = new List<BeamPart> { gen, parts[1], parts[2], mod, ch };
+            tr = Superlaser.Trace(gen, m, tu);
+            Check(Near(tr.Power, 100000) && Near(tr.Throttled[80], 54000) && tr.CrystalOver.Count == 0, "set to 100,000: the crystal puts out 100,000, not 154,000 (54,000 held back), and isn't overloaded");
+            mod.CapPower = 200000;
+            tr = Superlaser.Trace(gen, m, tu);
+            Check(Near(tr.Power, 154000) && !tr.Throttled.ContainsKey(80) && tr.CrystalOver.ContainsKey(3), "set above what it makes: no effect");
+        }
 
         var bare = parts.FindAll(p => p.Kind != BeamPartKind.ContainmentCoil);
         tr = Superlaser.Trace(gen, bare, tu);

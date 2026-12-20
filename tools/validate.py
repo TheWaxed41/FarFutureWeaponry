@@ -19,7 +19,7 @@ ASSET_EXT = ('.mu', '.png', '.dds', '.tga', '.ogg', '.wav', '.mbm')
 KNOWN_MODULES = {'ModuleWeapon', 'ModuleTurret', 'ModulePartVariants', 'ModuleCASE', 'MissileLauncher', 'BDExplosivePart', 'BDModuleNuke', 'ModuleCloakingDevice', 'CMDropper', 'ModuleTargetingCamera'}
 LOOKS = {'', 'none', 'antimatter', 'mushroom'}
 EFFECTS = {'none', 'gravity', 'warp', 'tachyon', 'rinse', 'seismic'}
-RESOURCES = {'ElectricCharge', 'Antimatter', 'CMFlare', 'CMChaff'}
+RESOURCES = {'ElectricCharge', 'Antimatter', 'CMFlare', 'CMChaff', 'XenonGas', 'LiquidFuel', 'Oxidizer', 'MonoPropellant', 'Ore', 'IntakeAir', 'SolidFuel'}
 
 problems = []
 

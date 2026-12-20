@@ -16,9 +16,18 @@ namespace FarFutureWeaponry
         public const float Reach = 0.25f;           // m between the two nodes
         const float Facing = -0.94f;                // they must face each other within about 20 degrees
 
-        public static bool IsPowerPart(Part p) =>
-            p != null && (p.FindModuleImplementing<ModuleFFWConduit>() != null || p.FindModuleImplementing<ModuleFFWCapacitor>() != null
-                          || p.FindModuleImplementing<ModuleFFWBeamGenerator>() != null);
+        /// <summary>A part on this network: "power" (conduits, capacitor banks, generators) or "thermal" (thermal
+        /// conduits, power modulators, ionization chambers).</summary>
+        public static bool IsLinkPart(Part p, string net)
+        {
+            if (p == null) return false;
+            ModuleFFWConduit c = p.FindModuleImplementing<ModuleFFWConduit>();
+            if (c != null) return c.network == net;
+            if (net == "thermal") return p.FindModuleImplementing<ModuleFFWModulator>() != null || p.FindModuleImplementing<ModuleFFWIonizer>() != null;
+            return p.FindModuleImplementing<ModuleFFWCapacitor>() != null || p.FindModuleImplementing<ModuleFFWBeamGenerator>() != null;
+        }
+
+        public static bool IsPowerPart(Part p) => IsLinkPart(p, "power");
 
         public static List<Part> ShipParts(Part p)
         {
@@ -26,29 +35,29 @@ namespace FarFutureWeaponry
             return p != null && p.vessel != null ? p.vessel.parts : null;
         }
 
-        static object cacheShip;
-        static int cacheFrame = -1;
-        static readonly List<Part> cache = new List<Part>();
+        sealed class Cache { public object Ship; public int Frame = -1; public readonly List<Part> Parts = new List<Part>(); }
+        static readonly Dictionary<string, Cache> caches = new Dictionary<string, Cache>();
 
-        /// <summary>The ship's power parts (worked out once a frame).</summary>
-        static List<Part> PowerParts(Part p)
+        /// <summary>The ship's parts on a network (worked out once a frame).</summary>
+        static List<Part> LinkParts(Part p, string net)
         {
             List<Part> parts = ShipParts(p);
             if (parts == null) return null;
-            if (!ReferenceEquals(parts, cacheShip) || cacheFrame != Time.frameCount)
+            if (!caches.TryGetValue(net, out Cache c)) caches[net] = c = new Cache();
+            if (!ReferenceEquals(parts, c.Ship) || c.Frame != Time.frameCount)
             {
-                cache.Clear();
-                foreach (Part q in parts) if (IsPowerPart(q)) cache.Add(q);
-                cacheShip = parts; cacheFrame = Time.frameCount;
+                c.Parts.Clear();
+                foreach (Part q in parts) if (IsLinkPart(q, net)) c.Parts.Add(q);
+                c.Ship = parts; c.Frame = Time.frameCount;
             }
-            return cache;
+            return c.Parts;
         }
 
-        /// <summary>The power part whose free stack node touches this free node of p, or null.</summary>
-        public static Part Touching(Part p, AttachNode n)
+        /// <summary>The part on the network whose free stack node touches this free node of p, or null.</summary>
+        public static Part Touching(Part p, AttachNode n, string net = "power")
         {
             if (p == null || n == null || n.attachedPart != null || n.nodeType != AttachNode.NodeType.Stack) return null;
-            List<Part> parts = PowerParts(p);
+            List<Part> parts = LinkParts(p, net);
             if (parts == null) return null;
             Vector3 at = p.transform.TransformPoint(n.position), dir = p.transform.TransformDirection(n.orientation).normalized;
             foreach (Part q in parts)
@@ -67,15 +76,37 @@ namespace FarFutureWeaponry
         }
 
         /// <summary>The parts p is linked to: attached (parent and children) or touching.</summary>
-        public static IEnumerable<Part> Neighbours(Part p)
+        public static IEnumerable<Part> Neighbours(Part p, string net = "power")
         {
             if (p.parent != null) yield return p.parent;
             foreach (Part c in p.children) yield return c;
             foreach (AttachNode n in p.attachNodes)
             {
-                Part t = Touching(p, n);
+                Part t = Touching(p, n, net);
                 if (t != null) yield return t;
             }
+        }
+
+        /// <summary>The parts with module T that p reaches through attached or touching conduits of this network.</summary>
+        public static List<T> Reached<T>(Part p, string net) where T : PartModule
+        {
+            var found = new List<T>();
+            var seen = new HashSet<Part> { p };
+            var queue = new Queue<Part>();
+            queue.Enqueue(p);
+            while (queue.Count > 0)
+            {
+                Part q = queue.Dequeue();
+                foreach (Part n in Neighbours(q, net))
+                {
+                    if (n == null || !seen.Add(n)) continue;
+                    T t = n.FindModuleImplementing<T>();
+                    if (t != null) found.Add(t);
+                    ModuleFFWConduit c = n.FindModuleImplementing<ModuleFFWConduit>();
+                    if (c != null && c.network == net) queue.Enqueue(n);
+                }
+            }
+            return found;
         }
     }
 
@@ -125,6 +156,9 @@ namespace FarFutureWeaponry
         public static void Forget(Part p) => claims.Remove(p);
     }
 
+    /// <summary>A module that sets how hot a part looks (0..1), for ModuleFFWHeatGlow, instead of its temperature.</summary>
+    public interface IFFWHeatLevel { float HeatLevel { get; } }
+
     /// <summary>
     /// A part glowing with heat from the inside out (the beam shaft): its hull drawn over again, additive, each vertex
     /// coloured by how hot it is there. As the part's temperature climbs past <see cref="startShare"/> of its maximum,
@@ -138,6 +172,9 @@ namespace FarFutureWeaponry
         [KSPField] public float inward = 1.3f;            // how much cooler the outside stays than the bore
         [KSPField] public float brightness = 1.4f;
         [KSPField] public float lift = 0.02f;             // m off the hull
+        [KSPField] public Vector3 centre = Vector3.zero;  // with no beam bore: the axis it glows out from (part-local, along +Y) ...
+        [KSPField] public float halfLength = 1;           // ... and how far along it the middle's heat reaches
+        IFFWHeatLevel source; bool looked;
 
         /// <summary>
         /// The mesh's normals averaged over vertices at the same place, so pushing each vertex out along its own keeps
@@ -169,8 +206,8 @@ namespace FarFutureWeaponry
         {
             if (!HighLogic.LoadedSceneIsFlight) return;
             ModuleFFWBeamPart bp = part.FindModuleImplementing<ModuleFFWBeamPart>();
-            Vector3 c = bp != null ? bp.boreCentre : Vector3.zero, axis = bp != null ? bp.boreAxis.normalized : Vector3.up;
-            float half = bp != null ? bp.boreLength * 0.5f : 1;
+            Vector3 c = bp != null ? bp.boreCentre : centre, axis = bp != null ? bp.boreAxis.normalized : Vector3.up;
+            float half = bp != null ? bp.boreLength * 0.5f : halfLength;
             mat = Visuals.Additive(Visuals.White, new Color(0.5f, 0.5f, 0.5f, 1));
             var all = new List<KeyValuePair<MeshFilter, Vector3[]>>();
             float rMin = float.MaxValue, rMax = 0;
@@ -229,7 +266,9 @@ namespace FarFutureWeaponry
         {
             if (meshes.Count == 0 || Time.time < next) return;
             next = Time.time + 0.1f;
-            float level = Mathf.Clamp01(((float)(part.temperature / Math.Max(part.maxTemp, 1)) - startShare) / Mathf.Max(1 - startShare, 0.01f));
+            if (source == null && !looked) { looked = true; foreach (PartModule m in part.Modules) if (m is IFFWHeatLevel h) { source = h; break; } }
+            float level = source != null ? Mathf.Clamp01(source.HeatLevel)
+                : Mathf.Clamp01(((float)(part.temperature / Math.Max(part.maxTemp, 1)) - startShare) / Mathf.Max(1 - startShare, 0.01f));
             if (Mathf.Abs(level - shown) < 0.004f) return;
             shown = level;
             bool on = level > 0;

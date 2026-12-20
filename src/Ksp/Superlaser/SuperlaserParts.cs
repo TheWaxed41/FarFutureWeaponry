@@ -61,7 +61,8 @@ namespace FarFutureWeaponry
             Transform t = part.transform;
             Vector3 c = t.TransformPoint(boreCentre), a = t.TransformDirection(boreAxis).normalized, sd = t.TransformDirection(boreSide).normalized;
             return new BeamPart { Id = id, Kind = Kind, Pos = new V3(c.x, c.y, c.z), Axis = new V3(a.x, a.y, a.z), Side = new V3(sd.x, sd.y, sd.z),
-                                  Length = boreLength, Radius = boreRadius };
+                                  Length = boreLength, Radius = boreRadius,
+                                  CapPower = Kind == BeamPartKind.Modulator ? part.FindModuleImplementing<ModuleFFWModulator>()?.Cap ?? 0 : 0 };
         }
 
         void Update() { if (Lit > 0) Lit = Mathf.Max(0, Lit - Time.deltaTime * 2); }
@@ -130,6 +131,7 @@ namespace FarFutureWeaponry
     /// </summary>
     public class ModuleFFWConduit : PartModule
     {
+        [KSPField] public string network = "power";      // "power" (capacitor banks to generators) or "thermal" (power modulators to ionization chambers)
         [KSPField] public string bendTransform = "bendTransform";
         [KSPField] public Vector3 bendAxis = Vector3.right;
         [KSPField] public string bentNode = "top";
@@ -182,7 +184,7 @@ namespace FarFutureWeaponry
             {
                 if (n.nodeType != AttachNode.NodeType.Stack) continue;
                 if (n.attachedPart != null) { linked++; continue; }
-                if (PowerLinks.Touching(part, n) != null) linked++; else open++;
+                if (PowerLinks.Touching(part, n, network) != null) linked++; else open++;
             }
             ends = open == 0 ? "both linked" : linked == 0 ? "not linked" : "one end open";
         }
@@ -202,7 +204,7 @@ namespace FarFutureWeaponry
             foreach (AttachNode n in part.attachNodes)
             {
                 if (n.nodeType != AttachNode.NodeType.Stack || n.attachedPart != null) continue;
-                Part other = PowerLinks.Touching(part, n);
+                Part other = PowerLinks.Touching(part, n, network);
                 if (other == null || other.Rigidbody == null || other.vessel != vessel) continue;
                 // (two conduits end to end: only one of them joins)
                 if (other.FindModuleImplementing<ModuleFFWConduit>() != null && other.GetInstanceID() < part.GetInstanceID()) continue;
@@ -311,7 +313,8 @@ namespace FarFutureWeaponry
             if (HighLogic.LoadedSceneIsEditor) Fields[nameof(ports)].uiControlEditor.onFieldChanged = (f, o) => Changed(o is float v ? v : ports);
         }
 
-        public override string GetInfo() => $"Up to {maxPorts} radial ports for power conduits (set in the editor).";
+        [KSPField] public string conduits = "power";
+        public override string GetInfo() => $"Up to {maxPorts} radial ports for {conduits} conduits (set in the editor).";
 
         void Changed(float was)
         {

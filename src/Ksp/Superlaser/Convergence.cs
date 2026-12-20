@@ -13,12 +13,36 @@ namespace FarFutureWeaponry
     public class ModuleFFWDish : PartModule, IFFWActivity
     {
         [KSPField] public Vector3 focalPoint = new Vector3(0, 8, 0);
+        // its shape, part-local (scaled), for the tributary beams it would be in the way of: the paraboloid face (focus at
+        // focalPoint) out to dishRadius, the rim to rimRadius and rimTop high, its back down to back (hubBack inside hubRadius)
+        [KSPField] public float dishRadius = 10, rimRadius = 12, rimTop = 2.2f, back = -0.4f, hubRadius = 3.6f, hubBack = -2.2f;
         [KSPField(guiActive = true, guiActiveEditor = true, guiName = "Focus")] public string focusState = "";
 
         public float Activity => HighLogic.LoadedSceneIsFlight ? Convergence.Lit(vessel) : 0;
         public float LastEvent => -1;
         public Vector3 Focus => part.transform.TransformPoint(focalPoint);
         public Vector3 Axis => part.transform.up;
+
+        /// <summary>The line from a to b goes through the dish (its face, rim or back).</summary>
+        public bool Blocks(Vector3 a, Vector3 b)
+        {
+            Transform t = part.transform;
+            Vector3 la = t.InverseTransformPoint(a), lb = t.InverseTransformPoint(b);
+            float f = Mathf.Max(focalPoint.magnitude, 0.1f), len = Vector3.Distance(la, lb);
+            int n = Mathf.Clamp(Mathf.CeilToInt(len / 0.1f), 8, 2000);
+            for (int i = 1; i < n; i++)
+            {
+                Vector3 q = Vector3.Lerp(la, lb, i / (float)n);
+                float r = Mathf.Sqrt(q.x * q.x + q.z * q.z);
+                if (r > rimRadius) continue;
+                float top = r <= dishRadius ? r * r / (4 * f) : rimTop, bottom = r <= hubRadius ? hubBack : back;
+                if (q.y < top - 0.02f && q.y > bottom) return true;
+            }
+            return false;
+        }
+
+        /// <summary>Its fire button back to "Fire superlaser" (the tributaries were shut down).</summary>
+        public void Reset() { firing = false; Events[nameof(ToggleFire)].guiName = "Fire superlaser"; }
 
         // ---- Firing every tributary at once ----
 
@@ -48,6 +72,7 @@ namespace FarFutureWeaponry
         public override string GetInfo() =>
             $"The tributary beams of the ship's tributary targeting arrays meet at its focus, {focalPoint.magnitude:0.#} m in front of it.\n" +
             "If every one is aligned (a Resonance Alignment Lens after its crystal) they combine into one beam along its axis; if not, they explode.\n" +
+            "An array whose beam would cross the dish can't aim at it.\n" +
             "Its \"Fire superlaser\" button and action groups fire every tributary at once.";
 
         void Update()
@@ -55,22 +80,30 @@ namespace FarFutureWeaponry
             if (Time.frameCount % 20 != 0) return;
             List<Part> parts = HighLogic.LoadedSceneIsEditor ? EditorLogic.fetch?.ship?.parts : vessel?.parts;
             if (parts == null) return;
-            int n = 0, aim = 0;
+            int n = 0, aim = 0, far = 0, blocked = 0;
             foreach (Part p in parts)
             {
-                if (!Convergence.TributaryArray(p, out Vector3 mouth, out Vector3 dir)) continue;
+                if (!Convergence.TributaryArray(p, out _, out _)) continue;
                 n++;
-                if (Vector3.Angle(dir, Focus - mouth) <= Convergence.AimDeg) aim++;
+                switch (Convergence.Aim(p, Focus, parts, out _, out _))
+                {
+                    case Convergence.Reach.Ok: aim++; break;
+                    case Convergence.Reach.Dish: blocked++; break;
+                    default: far++; break;
+                }
             }
-            focusState = n == 0 ? "no tributary targeting arrays" : $"{aim} of {n} tributary arrays can aim at it (within {Convergence.AimDeg:0} degrees)";
+            focusState = n == 0 ? "no tributary targeting arrays"
+                : $"{aim} of {n} tributary arrays can aim at it" + (far > 0 ? $"; {far} over {Convergence.AimDeg:0} degrees off" : "") + (blocked > 0 ? $"; {blocked} blocked by the dish" : "");
         }
     }
 
     /// <summary>
     /// Where a ship's tributary beams meet, and what happens there. Each generator whose beam leaves a tributary
-    /// targeting array aims it at the meeting point (the dish's focus, or with no dish where the arrays' lines cross) and
-    /// reports it each physics step; here they meet:
-    ///  - any of them not aligned (no Resonance Alignment Lens after its crystal): a huge blast there, again and again;
+    /// targeting array aims it at the meeting point (the dish's focus, or with no dish a set distance straight out from
+    /// the arrays) and reports it each physics step; here they meet in a glowing sphere, building up for
+    /// <see cref="ChargeSeconds"/> (with its sound) before:
+    ///  - any of them not aligned (no Resonance Alignment Lens after its crystal): at once a huge blast there, and every
+    ///    tributary shut down;
     ///  - all aligned but no dish: they scatter into many thinner beams in random directions;
     ///  - all aligned at a dish's focus: one beam with all their power, along the dish's axis;
     ///  - only one: it carries on straight.
@@ -78,9 +111,9 @@ namespace FarFutureWeaponry
     public class Convergence : MonoBehaviour
     {
         public const float AimDeg = 60;           // how far a tributary array can turn its beam towards the meeting point
-        public const float MeetRange = 5000;      // arrays' lines crossing further off than this don't meet
-        const float BlastTntPerPower = 0.0005f;   // the blast: kg of TNT per unit of the beams' power together ...
-        const float BlastSeconds = 0.5f;          // ... every this often
+        public const float ChargeSeconds = 2.1f;  // from the beams meeting to the main beam firing (the meeting sound's build-up)
+        const float BlastTntPerPower = 0.01f;     // unaligned: one blast, kg of TNT per unit of the beams' power together
+        const float BlastTntMin = 200, BlastTntMax = 50000;
         const float ScatterRange = 2000;
         const int ScatterMin = 12, ScatterMax = 20;
         const int Mask = (1 << 0) | (1 << 15) | (1 << 17);
@@ -101,7 +134,35 @@ namespace FarFutureWeaponry
         static List<Part> cachedFor; static int cachedFrame = -1;
         static bool cachedOk, cachedDish; static Vector3 cachedPoint, cachedAxis;
 
-        /// <summary>Where these parts' tributary beams meet: a dish's focus, or where the tributary arrays' lines cross.</summary>
+        public enum Reach { Ok, NotArray, TooFar, TooClose, Dish }
+
+        /// <summary>
+        /// How a tributary array aims at this meeting point: the mouth of its head turned that way, and the way it points;
+        /// not Ok (too far off its axis, too close, or its beam would cross a dish): its head at rest.
+        /// </summary>
+        public static Reach Aim(Part p, Vector3 meet, List<Part> parts, out Vector3 mouth, out Vector3 dir)
+        {
+            if (!TributaryArray(p, out mouth, out dir)) return Reach.NotArray;
+            ModuleFFWTributaryHead h = p.FindModuleImplementing<ModuleFFWTributaryHead>();
+            Vector3 pivot = h != null && h.Pivot.HasValue ? h.Pivot.Value : mouth;
+            float out_ = h != null ? h.MuzzleDistance : 0;
+            Vector3 axis = dir, to = meet - pivot;
+            mouth = pivot + axis * out_;
+            if (to.magnitude < out_ + 0.5f) return Reach.TooClose;
+            if (Vector3.Angle(axis, to) > AimDeg) return Reach.TooFar;
+            Vector3 m = pivot + to.normalized * out_;
+            if (parts != null)
+                foreach (Part q in parts)
+                {
+                    ModuleFFWDish d = q != null ? q.FindModuleImplementing<ModuleFFWDish>() : null;
+                    if (d != null && d.Blocks(m, meet)) return Reach.Dish;
+                }
+            mouth = m; dir = to.normalized;
+            return Reach.Ok;
+        }
+
+        /// <summary>Where these parts' tributary beams meet: a dish's focus, or the arrays' meeting distance straight out
+        /// from between them.</summary>
         public static bool Point(List<Part> parts, out Vector3 point, out Vector3 axis, out bool dish)
         {
             if (parts == cachedFor && Time.frameCount == cachedFrame) { point = cachedPoint; axis = cachedAxis; dish = cachedDish; return cachedOk; }
@@ -118,10 +179,14 @@ namespace FarFutureWeaponry
                 }
                 if (!ok)
                 {
-                    var from = new List<V3>(); var dirs = new List<V3>();
+                    Vector3 centre = Vector3.zero, way = Vector3.zero; float dist = 0; int n = 0;
                     foreach (Part p in parts)
-                        if (TributaryArray(p, out Vector3 m, out Vector3 dd)) { from.Add(new V3(m.x, m.y, m.z)); dirs.Add(new V3(dd.x, dd.y, dd.z)); }
-                    if (Superlaser.Crossing(from, dirs, MeetRange, out V3 c)) { point = new Vector3((float)c.X, (float)c.Y, (float)c.Z); ok = true; }
+                    {
+                        if (!TributaryArray(p, out Vector3 m, out Vector3 dd)) continue;
+                        ModuleFFWTributaryHead h = p.FindModuleImplementing<ModuleFFWTributaryHead>();
+                        centre += m; way += dd; dist += h != null ? h.meetDistance : 30; n++;
+                    }
+                    if (n > 0 && way.magnitude > 1e-3f) { point = centre / n + way.normalized * (dist / n); axis = way.normalized; ok = true; }
                 }
             }
             cachedFor = parts; cachedFrame = Time.frameCount; cachedOk = ok; cachedPoint = point; cachedAxis = axis; cachedDish = dish;
@@ -142,8 +207,11 @@ namespace FarFutureWeaponry
         {
             public readonly Dictionary<object, Rep> Reps = new Dictionary<object, Rep>();
             public readonly List<Shot> Shots = new List<Shot>();
-            public float NextBlast, LitAt = -10;
+            public float LitAt = -10, Since = -1;      // Since: when they started meeting (-1: not meeting)
+            public bool Blown;                          // they exploded (until they stop arriving)
             public Superlaser.MeetOutcome Last = Superlaser.MeetOutcome.None;
+            public Vector3 At; public float Radius; public Color Colour; public bool Show;
+            public GameObject Ball, Core; public Material BallMat, CoreMat; public AudioSource Sound;
         }
 
         static Convergence instance;
@@ -191,6 +259,18 @@ namespace FarFutureWeaponry
                 ModuleFFWBeamGenerator g = live[0].Gen;
                 Superlaser.MeetOutcome o = Superlaser.Meet(live.Count, aligned, dish);
                 m.LitAt = Time.time;
+                if (m.Blown) { Shots(m, 0, false); continue; }
+                if (m.Since < 0)
+                {
+                    m.Since = Time.time;
+                    PlayMeet(m, at);
+                }
+                // the glowing sphere where they meet: growing as it builds up, then pulsing
+                float t = Time.time - m.Since, full = Mathf.Clamp(0.6f + Mathf.Pow((float)total, 1 / 3f) * 0.03f, 1, 5);
+                m.At = at; m.Colour = c; m.Show = true;
+                m.Radius = full * (t < ChargeSeconds ? Mathf.SmoothStep(0.05f, 1, t / ChargeSeconds) * (1 + 0.08f * Mathf.Sin(t * 30)) : 0.85f + 0.1f * Mathf.Sin(Time.time * 23));
+                if (o == Superlaser.MeetOutcome.Explode) { Blow(v, m, live, at, total, c); continue; }
+                if (t < ChargeSeconds) { Shots(m, 0, false); continue; }
                 if (o != m.Last)
                 {
                     m.Last = o;
@@ -219,20 +299,48 @@ namespace FarFutureWeaponry
                             Fire(v, s, g, at, s.Dir, total / m.Shots.Count, c, ScatterRange, false, dt);
                         }
                         break;
-                    case Superlaser.MeetOutcome.Explode:
-                        Shots(m, 0, false);
-                        if (Time.time >= m.NextBlast)
-                        {
-                            m.NextBlast = Time.time + BlastSeconds;
-                            float tnt = Mathf.Max(1, (float)total * BlastTntPerPower);
-                            if (!Bda.CreateExplosion(at, tnt, "FarFutureWeaponry/FX/Hits/rodBlast", "FarFutureWeaponry/Sounds/superlaserImpact", v.vesselName, "superlaser tributaries"))
-                                Visuals.Sparkle(at, 80, c, 3, 60);
-                            Visuals.Sparkle(at, 30, c, 2, 40);
-                        }
-                        break;
                 }
             }
             foreach (Vessel v in gone) meets.Remove(v);
+        }
+
+        // Unaligned: one huge blast where they meet, and every tributary shut down at once.
+        void Blow(Vessel v, Meet m, List<Rep> live, Vector3 at, double total, Color c)
+        {
+            m.Blown = true; m.Show = false;
+            Shots(m, 0, false);
+            if (m.Sound != null) m.Sound.Stop();
+            float tnt = Mathf.Clamp((float)total * BlastTntPerPower, BlastTntMin, BlastTntMax);
+            Log.Info($"superlaser: unaligned tributaries met on {v.vesselName}: {total:N0} power, a {tnt:N0} kg blast");
+            if (!Bda.CreateExplosion(at, tnt, "FarFutureWeaponry/FX/Hits/rodBlast", "FarFutureWeaponry/Sounds/superlaserImpact", v.vesselName, "superlaser tributaries"))
+                Visuals.Sparkle(at, 200, c, 8, 120);
+            // (its look: more blasts round it, of no strength of their own)
+            float spread = 2 + Mathf.Pow(tnt, 1 / 3f) * 0.6f;
+            for (int i = 0; i < 6; i++)
+                Bda.CreateExplosion(at + Random.onUnitSphere * spread, 1, "FarFutureWeaponry/FX/Hits/rodBlast", "FarFutureWeaponry/Sounds/superlaserImpact", v.vesselName, "superlaser tributaries");
+            Visuals.Sparkle(at, 120, c, 6, 90);
+            Visuals.Sparkle(at, 60, Color.white, 4, 60);
+            var stopped = new HashSet<ModuleFFWBeamGenerator>();
+            foreach (Rep r in m.Reps.Values) if (r.Gen != null && stopped.Add(r.Gen)) r.Gen.Shutdown("");
+            foreach (Part p in v.parts) p.FindModuleImplementing<ModuleFFWDish>()?.Reset();
+            if (v.isActiveVessel)
+                ScreenMessages.PostScreenMessage("The tributary beams weren't aligned: they exploded where they met, and every tributary shut down! (each needs a Resonance Alignment Lens after its crystal)",
+                                                 6, ScreenMessageStyle.UPPER_CENTER);
+        }
+
+        void PlayMeet(Meet m, Vector3 at)
+        {
+            if (m.Sound == null)
+            {
+                var go = new GameObject("FFW superlaser meeting sound");
+                m.Sound = go.AddComponent<AudioSource>();
+                m.Sound.clip = GameDatabase.Instance.GetAudioClip("FarFutureWeaponry/Sounds/superlaserMeet");
+                m.Sound.loop = false; m.Sound.playOnAwake = false; m.Sound.spatialBlend = 1; m.Sound.dopplerLevel = 0;
+                m.Sound.rolloffMode = AudioRolloffMode.Logarithmic; m.Sound.minDistance = 60; m.Sound.maxDistance = 10000;
+            }
+            m.Sound.transform.position = at;
+            m.Sound.volume = GameSettings.SHIP_VOLUME;
+            if (m.Sound.clip != null) m.Sound.Play();
         }
 
         // Keeps this many shots (new ones scattered at random; once scattering, the count stays until it stops).
@@ -281,11 +389,56 @@ namespace FarFutureWeaponry
         void Off(Meet m)
         {
             m.Last = Superlaser.MeetOutcome.None;
+            m.Since = -1; m.Blown = false; m.Show = false;
+            if (m.Sound != null && m.Sound.isPlaying) m.Sound.Stop();
             foreach (Shot s in m.Shots) Kill(s);
             m.Shots.Clear();
         }
 
-        void Hide(Meet m) { foreach (Shot s in m.Shots) Kill(s); m.Shots.Clear(); }
+        void Hide(Meet m)
+        {
+            foreach (Shot s in m.Shots) Kill(s);
+            m.Shots.Clear();
+            if (m.Ball != null) Destroy(m.Ball);
+            if (m.Core != null) Destroy(m.Core);
+            if (m.BallMat != null) Destroy(m.BallMat);
+            if (m.CoreMat != null) Destroy(m.CoreMat);
+            if (m.Sound != null) Destroy(m.Sound.gameObject);
+        }
+
+        // The glowing sphere where they meet: VFX Reconfigured's glow if it can, else an additive shell round a white core.
+        void DrawBall(Meet m)
+        {
+            bool vfx = m.Show && Vfxr.Glow(m.At, m.Radius * 1.6f, 2.5f, 0.35f, m.Colour, Color.white);
+            if (m.Ball == null && m.Show)
+            {
+                m.BallMat = Visuals.Additive(Visuals.Glow, Color.white);
+                m.CoreMat = Visuals.Additive(Visuals.Glow, Color.white);
+                m.Ball = Sphere("FFW superlaser meeting glow", m.BallMat);
+                m.Core = Sphere("FFW superlaser meeting core", m.CoreMat);
+            }
+            if (m.Ball == null) return;
+            m.Ball.SetActive(m.Show); m.Core.SetActive(m.Show);
+            if (!m.Show) return;
+            float flick = 0.9f + 0.1f * Mathf.Sin(Time.time * 41);
+            m.Ball.transform.position = m.Core.transform.position = m.At;
+            m.Ball.transform.localScale = Vector3.one * m.Radius * 2;
+            m.Core.transform.localScale = Vector3.one * m.Radius * 0.9f;
+            float a = vfx ? 0.35f : 0.8f;
+            m.BallMat.SetColor("_TintColor", new Color(m.Colour.r * a * flick, m.Colour.g * a * flick, m.Colour.b * a * flick, 0.6f));
+            m.CoreMat.SetColor("_TintColor", new Color(flick, flick, flick, 0.8f));
+        }
+
+        static GameObject Sphere(string name, Material mat)
+        {
+            var go = new GameObject(name);
+            go.AddComponent<MeshFilter>().sharedMesh = sphere != null ? sphere : (sphere = Visuals.Sphere(32, 16));
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = mat;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; mr.receiveShadows = false;
+            return go;
+        }
+        static Mesh sphere;
 
         void Kill(Shot s)
         {
@@ -296,6 +449,7 @@ namespace FarFutureWeaponry
 
         void Update()
         {
+            foreach (Meet m in meets.Values) DrawBall(m);
             foreach (Meet m in meets.Values)
                 foreach (Shot s in m.Shots)
                 {
@@ -327,6 +481,102 @@ namespace FarFutureWeaponry
         {
             foreach (Meet m in meets.Values) Hide(m);
             if (mat != null) Destroy(mat);
+        }
+    }
+
+    /// <summary>
+    /// A tributary targeting array's gimballed head: it turns (yaw round the stack axis, pitch on its trunnions) to point
+    /// at where the ship's tributary beams meet, when it can (<see cref="Convergence.Aim"/>), and back to rest when it
+    /// can't. With no focusing dish, the arrays meet <see cref="meetDistance"/> straight out from between them.
+    /// </summary>
+    public class ModuleFFWTributaryHead : PartModule
+    {
+        [KSPField] public string yawTransform = "yawTransform";
+        [KSPField] public string pitchTransform = "pitchTransform";
+        [KSPField] public string muzzleTransform = "fireTransform";
+        [KSPField] public float slewDegPerSecond = 40;
+        [KSPField(isPersistant = true, guiActive = true, guiActiveEditor = true, guiName = "Meeting distance (no dish)", guiUnits = " m"),
+         UI_FloatRange(minValue = 10, maxValue = 500, stepIncrement = 5, scene = UI_Scene.All)]
+        public float meetDistance = 30;
+        [KSPField(guiActive = true, guiActiveEditor = true, guiName = "Aim")] public string aimState = "";
+
+        Transform yawT, pitchT, muzzle;
+        Quaternion yawRest, pitchRest;
+        Vector3 yawAxis, trunnionPart;       // the yaw's axis in its own space; the trunnion axis at rest, part-local
+        float yaw, pitch;                     // where it is now, degrees
+        float muzzleOut;
+
+        /// <summary>Where the head turns the beam (it comes up the stack axis to here), or null with no head.</summary>
+        public Vector3? Pivot => pitchT != null ? pitchT.position : (Vector3?)null;
+        /// <summary>How far the head's mouth is from its pivot.</summary>
+        public float MuzzleDistance => muzzleOut;
+
+        public override void OnStart(StartState state)
+        {
+            yawT = part.FindModelTransform(yawTransform);
+            pitchT = part.FindModelTransform(pitchTransform);
+            muzzle = part.FindModelTransform(muzzleTransform);
+            if (yawT != null && pitchT != null)
+            {
+                yawRest = yawT.localRotation; pitchRest = pitchT.localRotation;
+                yawAxis = yawT.InverseTransformDirection(part.transform.up).normalized;
+                trunnionPart = part.transform.InverseTransformDirection(pitchT.TransformDirection(Vector3.right)).normalized;
+                if (muzzle != null) muzzleOut = Vector3.Distance(muzzle.position, pitchT.position);
+            }
+            Fields[nameof(meetDistance)].uiControlEditor.onFieldChanged = Fields[nameof(meetDistance)].uiControlFlight.onFieldChanged = (f, o) => Spread();
+        }
+
+        // (every tributary array on the ship takes the same distance: they meet at one point)
+        void Spread()
+        {
+            List<Part> parts = HighLogic.LoadedSceneIsEditor ? EditorLogic.fetch?.ship?.parts : vessel?.parts;
+            if (parts == null) return;
+            foreach (Part p in parts)
+            {
+                ModuleFFWTributaryHead h = p != null && p != part ? p.FindModuleImplementing<ModuleFFWTributaryHead>() : null;
+                if (h != null) h.meetDistance = meetDistance;
+            }
+        }
+
+        public override string GetInfo() =>
+            $"Its head turns up to {Convergence.AimDeg:0} degrees off its axis to aim its beam at where the tributary beams meet: " +
+            "a focusing dish's focus, or with no dish a set distance (10-500 m) straight out from between the arrays.";
+
+        void Update()
+        {
+            if (yawT == null || pitchT == null) return;
+            if (!HighLogic.LoadedSceneIsFlight && !HighLogic.LoadedSceneIsEditor) return;
+            List<Part> parts = HighLogic.LoadedSceneIsEditor ? EditorLogic.fetch?.ship?.parts : vessel?.parts;
+            float wantYaw = yaw, wantPitch = 0;
+            Convergence.Reach r = Convergence.Reach.NotArray;
+            if (parts != null && Convergence.Point(parts, out Vector3 meet, out _, out bool dish))
+            {
+                r = Convergence.Aim(part, meet, parts, out _, out _);
+                if (r == Convergence.Reach.Ok)
+                {
+                    // yaw so the trunnions lie across the way to it, then pitch up the stack axis onto it (of the two ways
+                    // to do that, the one nearer where it is now)
+                    Vector3 up = part.transform.up, to = (meet - pitchT.position).normalized, across = Vector3.Cross(up, to);
+                    if (across.magnitude > 1e-4f)
+                    {
+                        Vector3 rest = part.transform.TransformDirection(trunnionPart);
+                        float y = Vector3.SignedAngle(rest, across.normalized, up), p = Vector3.SignedAngle(up, to, across.normalized);
+                        float y2 = y + 180;
+                        if (Mathf.Abs(Mathf.DeltaAngle(yaw, y2)) < Mathf.Abs(Mathf.DeltaAngle(yaw, y))) { y = y2; p = -p; }
+                        wantYaw = y; wantPitch = p;
+                    }
+                }
+                aimState = r == Convergence.Reach.Ok ? (dish ? "at the dish's focus" : $"at the meeting point, {Vector3.Distance(part.transform.position, meet):0} m")
+                         : r == Convergence.Reach.TooFar ? $"can't: over {Convergence.AimDeg:0} degrees off"
+                         : r == Convergence.Reach.Dish ? "can't: its beam would cross the dish"
+                         : r == Convergence.Reach.TooClose ? "can't: too close" : "";
+            }
+            else aimState = "no meeting point";
+            float step = HighLogic.LoadedSceneIsEditor ? 360 : slewDegPerSecond * Time.deltaTime;
+            yaw = Mathf.MoveTowardsAngle(yaw, wantYaw, step);
+            pitch = Mathf.MoveTowardsAngle(pitch, wantPitch, step);
+            yawT.localRotation = yawRest * Quaternion.AngleAxis(yaw, yawAxis);
+            pitchT.localRotation = pitchRest * Quaternion.AngleAxis(pitch, Vector3.right);
         }
     }
 }

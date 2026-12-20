@@ -1,5 +1,36 @@
 # Changelog
 
+## 3.6.0
+
+- **Superlaser, the meeting:**
+  - Tributary arrays' heads turn to aim at the meeting point (in the editor at once, in flight at 40°/s), and back to
+    rest when they can't.
+  - An array whose beam to the dish's focus would cross the dish (its face, rim or back) can't aim at it. The dish's
+    window counts the arrays that can aim at it, those too far off and those blocked.
+  - With no dish, the tributaries meet a set distance (10-500 m, default 30; in each array's window, the same for every
+    array) straight out from between the arrays, instead of where their axes cross.
+  - Where they meet, the beams build up in a glowing sphere, with a new charge-up sound, for 2.1 s before the main
+    beam (or the scattered beams) fires.
+  - Unaligned tributaries now explode at once in one much bigger blast (10 kg TNT per 1000 power together, 200 kg to
+    50 t), and every tributary shuts down.
+- **Superlaser, the beam's path:**
+  - The beam leans up to 5° to go through the middle of the next guide coil ahead, so a tilted coil can sit a little
+    off the line.
+  - Over open air the beam needs a part every 5 m: more than 5 m from one part to the next and it sprays out there in a
+    wide, destructive cone, as with no focusing coil. Guide coils bridge the gaps. Each beam that sprays out has its
+    own cone.
+- **Superlaser, new parts:**
+  - **TB-V Power Modulator:** an in-line part after the focusing coils that caps the power out of the next
+    amplification crystal (set in its window), to spare the crystal. What it holds back turns to heat, 1 MW per 1000
+    power, which leaves through up to 4 radial thermal ports. Full of heat (2000 MJ), the beam stops until it cools to
+    half; it glows but never breaks.
+  - **TB-H Thermal Conduit:** carries the modulator's heat to ionization chambers, like the power conduit (the two
+    don't link to each other's parts).
+  - **TB-I Ionization Chamber:** takes up to 50 MW of heat and, with xenon (2/s at full intake), makes plasma (10/s;
+    Blueshift's Electro Plasma, defined by FFW when Blueshift isn't installed). Full (1000), it explodes (5 t TNT).
+  - **TB-E Thermal Vent:** on top of a chamber, lets the plasma out (25/s) as a jet; it heats up while venting,
+    brightest in its middle, and never breaks. Open or close it from its window or action groups.
+
 ## 3.5.1
 
 - **Superlaser:**
