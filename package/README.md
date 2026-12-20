@@ -1,8 +1,8 @@
-# Far Future Weaponry 2.2.2
+# Far Future Weaponry 3.0.0
 
 Experimental weapons for Kerbal Space Program 1.12, built on BDArmory. Works with **BDArmory Lite** and **BDArmory**.
 
-51 parts: guns and turrets, bombs, minefields, drone swarms, an adjustable missile tube, missiles, countermeasures and tracking sensors. Almost every part has its own model;
+65 parts: guns and turrets, a modular superlaser, bombs, minefields, drone swarms, an adjustable missile tube, missiles, countermeasures and tracking sensors. Almost every part has its own model;
 the XBM-1 Bio-Organic Missile is North Kerbin Dynamics' Exocet in living flesh.
 
 ## Requirements
@@ -164,6 +164,36 @@ FFW's missiles need a matching sensor on the craft that fires them. Each sensor 
 | Part | What it does |
 |---|---|
 | **B.U.T.T.O.N.** | A big red button on a hazard-striped box, under a flipped-open glass cover; it glows through the countdown and flashes with each beep. Self-destruct. Press it (PAW, action group, or a Kerbal on EVA): a 5-second countdown beeps faster and faster and flashes in a box next to the Kerbal portraits (it can be cancelled), then small, sharp firecracker bangs spread from the button through every part of the ship. Shooting it starts the countdown; shooting it to pieces means nothing can stop it. |
+
+## Superlaser (first stage)
+
+A superlaser built from parts, 3.75 m across, stacked along its beam. This first stage is **one tributary beam**:
+a generator, coils and a crystal that build up its power, a shaft that carries it, and a targeting array that aims
+it. Arrays of tributaries, combined by a focusing lens into one beam, come next; then a beam big enough to destroy
+planets.
+
+| Part | What it does | Without it |
+|---|---|---|
+| **TB-1 Tributary Beam Generator** | Makes the beam (20,000 base power) and fires it out of its top end, through whatever is stacked there. | No beam. |
+| **TB-C Beam Capacitor Bank** | Holds 2000 Beam Charge, charged from ElectricCharge (100 EC/s). The beam draws on it while it fires. | It won't fire. |
+| **TB-P Beam Power Conduit** | Links capacitor banks to the generator, end to end (banks attached to a linked bank count too). Bends 0–90° at its knuckle in 5° steps (set in the editor). | The banks overload and explode when the generator fires. |
+| **TB-F Primary Focusing Coil** | Stacked on the generator's mouth (within one generator length). Each one raises the base power, each less than the last: x1.5 with one, x1.85 with two, at most x2.67. | The beam sprays out of the generator in a wide cone that burns everything in front of it. |
+| **TB-D Gravitational Flux Dampener** | Surface-mounted. Each handles 50,000 beam power, burning 0.05 Graviolium a second while a beam is on (holds 10; Graviolium tanks feed it). Its rings spin while it works. | Too few: the ship shakes and small parts break off. None: the ship is torn apart. |
+| **TB-A Amplification Chamber** | Holds an Amplification Crystal (x4, green, breaks above 250,000 power). The beam takes the crystal's colour. Set the crystal to 0 in the editor for an empty chamber. | Unamplified (a crystal too weak for the beam shatters, and the beam goes on unamplified). |
+| **TB-G Beam Guide Coil** | Turns the beam onto its own axis, up to 15° a coil, if the beam passes within a third of its opening of its middle. Doesn't need to be attached to the beam's line: place and tilt it anywhere (it has a side pad). Chain them to bend the beam round corners. | The beam goes straight on and burns through whatever is in its way. |
+| **TB-S Tributary Beam Shaft** | A 4 m channel for the beam. Needs a ring of four containment coils, on its pads. | — |
+| **TB-M Magnetic Containment Coil** | Four round each shaft (use 4x symmetry). | The shaft overheats; with none it melts through in seconds. |
+| **TB-T Targeting Coil Array** | The end of the tributary: a BDArmory turret (by hand or the weapon manager, up to 30 km). While it fires, the generator feeding it fires, and the beam goes where it aims. | The beam leaves the ship straight on and can't be aimed. |
+| **TB-X Tributary Targeting Array** | For the arrays to come: aims its beam at the other tributaries. For now the beam leaves it straight on. | |
+
+**Firing.** Through its targeting array (a BDArmory weapon), or the generator's "Fire beam" button and action groups
+(with or without an array). The beam crawls through the ship at 10 m/s, lighting each part it reaches, then reaches
+its target at once. It can stay on for 10 seconds; then it overheats and needs 5 minutes to cool.
+
+**Lining it up.** In the editor the generator draws the beam's path (green where it gets out of the ship, red where
+it hits a part or sprays out unfocused), and its part window shows its power, where the beam ends, the dampeners it
+needs and how many it has, its charge and its shafts' containment. Parts the beam passes through must sit on its line
+(within a third of their opening) and face along it (within 2°); otherwise the beam burns through them.
 
 ## Antimatter
 

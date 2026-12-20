@@ -164,8 +164,22 @@ namespace FarFutureWeaponry
     {
         [KSPField] public string resourceName = "Graviolium";
         [KSPField] public float perSecond = 0.05f;
-        float lastBurn = -10;
+        [KSPField] public string ringA = "ringA";      // its gimbal rings: spin while it works (A about its X, B within A about its Y)
+        [KSPField] public string ringB = "ringB";
+        [KSPField] public float spinDegrees = 240;
+        float lastBurn = -10, spin;
+        Transform ra, rb;
         public float Activity => Time.time - lastBurn < 0.25f ? 1 : 0;
+
+        public override void OnStart(StartState state) { ra = part.FindModelTransform(ringA); rb = part.FindModelTransform(ringB); }
+
+        void Update()
+        {
+            spin = Mathf.MoveTowards(spin, Activity * spinDegrees, spinDegrees * 0.5f * Time.deltaTime);
+            if (spin <= 0) return;
+            if (ra != null) ra.localRotation *= Quaternion.AngleAxis(spin * Time.deltaTime, Vector3.right);
+            if (rb != null) rb.localRotation *= Quaternion.AngleAxis(spin * 1.37f * Time.deltaTime, Vector3.up);
+        }
         public float LastEvent => -1;
 
         public override string GetInfo() => $"Dampens a superlaser's gravitational flux: each handles {new BeamTuning().PowerPerDampener:N0} beam power.\nBurns {perSecond:0.###} {resourceName}/s while a beam is on.";
@@ -225,6 +239,16 @@ namespace FarFutureWeaponry
         public float Activity => Lit;
         public float LastEvent => -1;
 
+        float glow;
+        List<Material> mats;
+        List<Material> Mats()
+        {
+            if (mats != null) return mats;
+            mats = new List<Material>();
+            foreach (Renderer rd in crystalRenderers) mats.AddRange(rd.materials);
+            return mats;
+        }
+
         public override void OnStart(StartState state)
         {
             crystalT = part.FindModelTransform(crystalTransform);
@@ -264,16 +288,21 @@ namespace FarFutureWeaponry
         {
             if (Lit > 0) Lit = Mathf.Max(0, Lit - Time.deltaTime * 2);
             CrystalType c = Installed;
+            // (its glow: its own colour, blazing while the beam goes through it)
+            if (c != null)
+            {
+                glow = Mathf.MoveTowards(glow, 0.5f + 2.5f * Lit, Time.deltaTime * 4);
+                Color e = c.Colour * (glow * (1 + 0.15f * Mathf.Sin(Time.time * 31)));
+                foreach (Material m in Mats()) if (m.HasProperty("_EmissiveColor")) m.SetColor("_EmissiveColor", e);
+            }
             if (shownSet && c == shown) return;
             shown = c; shownSet = true;
             crystalName = c != null ? c.Title : "None";
             if (crystalT != null) crystalT.gameObject.SetActive(c != null);
             if (c == null) return;
-            foreach (Renderer rd in crystalRenderers)
-                foreach (Material m in rd.materials)
+            foreach (Material m in Mats())
                 {
                     if (m.HasProperty("_Color")) m.color = new Color(c.Colour.r, c.Colour.g, c.Colour.b, m.color.a);
-                    if (m.HasProperty("_EmissiveColor")) m.SetColor("_EmissiveColor", c.Colour);
                 }
         }
     }

@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.0.0
+
+- **Superlaser, first stage: a tributary beam built from parts.** Eleven new 3.75 m parts with their own models: a
+  beam generator, capacitor banks, bendable power conduits, focusing coils, gravitational flux dampeners (Graviolium),
+  an amplification chamber with an Amplification Crystal, guide coils that bend the beam, beam shafts with their
+  containment coils, and a targeting coil array (a BDArmory turret) at the end; plus the tributary targeting array for
+  the beam arrays to come. Each part matters: leave one out, or put it in the wrong place, and the beam sprays out in
+  a cone, burns through the ship, melts its shaft, shatters its crystal, shakes the ship apart or blows up the
+  capacitors. The editor shows the beam's path and what's wrong with it. See the README.
+- New resources: Beam Charge, Amplification Crystal.
+
 ## 2.2.2
 
 - The fallout plume raised from the ground under the Mushroom Bomb's column (through BDNukes) is dark grey-brown, not pale
