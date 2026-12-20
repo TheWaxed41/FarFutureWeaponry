@@ -33,6 +33,7 @@ namespace FarFutureWeaponry.Core
     {
         Generator, FocusCoil, Chamber, GuideCoil, Shaft, ContainmentCoil, TargetingArray, TributaryArray,
         Capacitor, Conduit, Dampener, Lens, Other,
+        Splitter,         // forks the beam into two of half its power, at +-SplitDeg in its own X-Y plane (Side)
     }
 
     /// <summary>
@@ -44,6 +45,7 @@ namespace FarFutureWeaponry.Core
         public int Id;
         public BeamPartKind Kind;
         public V3 Pos, Axis;
+        public V3 Side = new V3(1, 0, 0);     // a splitter's: the way its fork opens (across the axis)
         public double Length = 1, Radius = 1;
         public double BasePower;              // a generator's
         public double CrystalMultiplier;      // a chamber's crystal (0: empty)
@@ -58,7 +60,10 @@ namespace FarFutureWeaponry.Core
         public double FocusGap = 1;           // focusing coils count in an unbroken run from the muzzle: each within this
                                               // many metres of the one before (or of the muzzle)
         public double AlignDeg = 2;           // a part the beam goes straight through must face within this of it
-        public double MaxBendDeg = 15;        // a guide coil turns the beam by its tilt, up to this (anything under 16)
+        public double MaxBendDeg = 45;        // a guide coil turns the beam by its tilt, up to this (anything under 46)
+        public double SplitDeg = 45;          // a splitter's two beams leave this far either side of the one coming in
+        public double SplitShare = 0.5;       // ... each with this share of its power
+        public int MaxSplits = 4;             // splitters one after another down a branch (at most 2^this beams)
         public double Opening = 0.3;          // the beam must pass within this share of a part's radius of its middle
         public double PowerPerDampener = 50000;
         public int CoilsPerRing = 4;          // containment coils round a shaft: a ring of this many ...
@@ -69,7 +74,7 @@ namespace FarFutureWeaponry.Core
         public double MaxFireSeconds = 10;    // the longest it can be held before it overheats ...
         public double CooldownSeconds = 100;  // ... and then how long it takes to cool (with no radiators)
         public double RadiatorKW = 500;       // each this many kW of working radiators on the ship cools it that much faster again
-        public double HeatKWPerPower = 0.025; // with SystemHeat: kW of heat into its loop per unit of beam power ...
+        public double HeatKWPerPower = 0.25;  // with SystemHeat: kW of heat into its loop per unit of beam power ...
         public double CombineHeatExponent = 1.5;    // ... and n tributaries combined make n^this times one's heat (stage 2)
         public double GravioliumPerSecond = 0.05;   // each dampener's, while the beam is on
     }
@@ -81,6 +86,7 @@ namespace FarFutureWeaponry.Core
         Cone,             // no focusing coils by the generator: a wide, destructive cone
         Struck,           // runs into a part it can't pass through
         Open,             // leaves the ship without an array: straight out, not aimable
+        Split,            // goes into a splitter: it goes on as its Branches
     }
 
     public enum DampingState { Enough, Short, None }
@@ -95,6 +101,32 @@ namespace FarFutureWeaponry.Core
         public double FocusFactor = 1;
         public double Power;
         public V3 ExitPoint, ExitDir;         // where and which way it leaves the ship (or the cone's mouth and axis)
+        public BeamTrace Parent;              // the beam it was split from (null: the generator's own)
+        public double StartAt;                // how far along the beam (m from the muzzle) it starts
+        public readonly List<BeamTrace> Branches = new List<BeamTrace>();   // split: the two beams it goes on as
+        internal readonly List<BeamPart> Crystals = new List<BeamPart>();
+
+        /// <summary>This beam and every beam split from it, parents first.</summary>
+        public IEnumerable<BeamTrace> All()
+        {
+            yield return this;
+            foreach (BeamTrace b in Branches) foreach (BeamTrace c in b.All()) yield return c;
+        }
+
+        /// <summary>The beams that leave the ship or strike something (not split again).</summary>
+        public IEnumerable<BeamTrace> Leaves()
+        {
+            foreach (BeamTrace t in All()) if (t.Branches.Count == 0) yield return t;
+        }
+
+        /// <summary>All its beams' power together (its own power, if it isn't split).</summary>
+        public double TotalPower { get { double s = 0; foreach (BeamTrace t in Leaves()) s += t.Power; return s; } }
+
+        /// <summary>How many beams it ends as.</summary>
+        public int BeamCount { get { int n = 0; foreach (BeamTrace _ in Leaves()) n++; return n; } }
+
+        /// <summary>A crystal on any of its beams will break.</summary>
+        public bool AnyCrystalBreaking { get { foreach (BeamTrace t in All()) if (t.CrystalsBreaking.Count > 0) return true; return false; } }
         public readonly List<int> Through = new List<int>();          // the parts it passed through, in order
         public readonly List<double> ThroughAt = new List<double>();  // how far along the beam (m from the muzzle) each one is
         public double EndAt;                                          // how far along the beam it leaves the ship or strikes
@@ -127,7 +159,9 @@ namespace FarFutureWeaponry.Core
     ///  - focusing coils by the generator narrow it and raise its power, each less than the last; with none, it sprays
     ///    out in a wide cone;
     ///  - a chamber's crystal multiplies its power, unless that is more than the crystal can put out (it breaks);
-    ///  - a guide coil it passes near the middle of turns it by the coil's tilt (up to 15 degrees), onto the coil's axis;
+    ///  - a guide coil it passes near the middle of turns it by the coil's tilt (up to 45 degrees), onto the coil's axis;
+    ///  - a splitter it goes squarely into forks it into two beams of half its power, 45 degrees either side (each
+    ///    then followed on its own: a tree of beams);
     ///  - focusing coils, chambers, shafts and the arrays must face along it; anything else in its way is struck;
     ///  - it leaves through a targeting array (aimable) or a tributary targeting array, or straight out of the ship.
     /// </summary>
@@ -161,14 +195,40 @@ namespace FarFutureWeaponry.Core
             var tr = new BeamTrace { Parts = parts };
             V3 dir = generator.Axis.Normalized;
             V3 muzzle = generator.Pos + dir * (0.5 * generator.Length);
-            V3 origin = muzzle;
             tr.Path.Add(muzzle);
-            var passed = new HashSet<int> { generator.Id };
-            var crystals = new List<BeamPart>();
-            double travelled = 0;
-            bool focused = false;                 // (guide coils only bend a beam that has been through a focusing coil)
-            bool focusRun = true;                 // still in the unbroken run of focusing coils from the muzzle
-            double runEnd = 0;                    // how far along the beam the run's last coil ends
+            Follow(tr, muzzle, dir, 0, new HashSet<int> { generator.Id }, false, true, 0, 0, parts, tu);
+            tr.FocusFactor = FocusFactor(tr.FocusCoils, tu);
+            if (tr.FocusCoils == 0)
+            {
+                // unfocused: a wide cone straight out of the generator, at its base power (nothing further along counts)
+                tr.Branches.Clear();
+                tr.End = BeamEnd.Cone; tr.EndPart = -1; tr.Aimable = false;
+                tr.ExitPoint = muzzle; tr.ExitDir = generator.Axis.Normalized;
+                tr.Power = generator.BasePower;
+                return tr;
+            }
+            SetPower(tr, generator.BasePower * tr.FocusFactor, tu);
+            return tr;
+        }
+
+        // Its crystals in turn (one too weak for what it would put out breaks, and passes the beam on unchanged), then
+        // its branches with their share.
+        static void SetPower(BeamTrace t, double power, BeamTuning tu)
+        {
+            foreach (BeamPart c in t.Crystals)
+            {
+                double next = power * c.CrystalMultiplier;
+                if (next > c.CrystalMaxPower) t.CrystalsBreaking.Add(c.Id);
+                else power = next;
+            }
+            t.Power = power;
+            foreach (BeamTrace b in t.Branches) SetPower(b, power * tu.SplitShare, tu);
+        }
+
+        // Follows one beam from origin along dir, part by part, until it leaves, strikes something, or splits.
+        static void Follow(BeamTrace tr, V3 origin, V3 dir, double travelled, HashSet<int> passed, bool focused, bool focusRun,
+                           double runEnd, int splits, List<BeamPart> parts, BeamTuning tu)
+        {
             while (true)
             {
                 // the nearest part along the line from here
@@ -190,7 +250,8 @@ namespace FarFutureWeaponry.Core
                         if (past > 0) { tr.ExitPoint = origin + dir * past; tr.EndAt = travelled + past; }
                         break;
                     }
-                    break;
+                    tr.Path.Add(tr.ExitPoint);
+                    return;
                 }
                 // where the line passes the part's middle: how far off its axis, and how far it faces from the line
                 V3 a = hit.Axis.Normalized;
@@ -209,6 +270,28 @@ namespace FarFutureWeaponry.Core
                     tr.Path.Add(origin);
                     continue;
                 }
+                if (hit.Kind == BeamPartKind.Splitter && focused && centred && angle <= tu.AlignDeg + 1e-9 && splits < tu.MaxSplits)
+                {
+                    // forked at its middle: two beams, either side of its axis in the plane of its Side
+                    double at = travelled + Math.Max(along, 0);
+                    passed.Add(hit.Id); tr.Through.Add(hit.Id); tr.ThroughAt.Add(at);
+                    tr.End = BeamEnd.Split; tr.EndPart = hit.Id; tr.EndAt = at;
+                    tr.ExitPoint = hit.Pos; tr.ExitDir = dir;
+                    tr.Path.Add(hit.Pos);
+                    V3 side = hit.Side - a * V3.Dot(hit.Side, a);
+                    if (side.Length < 1e-6) side = V3.Cross(a, Math.Abs(a.X) < 0.9 ? new V3(1, 0, 0) : new V3(0, 1, 0));
+                    side = side.Normalized;
+                    double r = tu.SplitDeg * Math.PI / 180;
+                    foreach (int sgn in new[] { -1, 1 })
+                    {
+                        var b = new BeamTrace { Parts = parts, Parent = tr, StartAt = at };
+                        V3 d = (a * Math.Cos(r) + side * (sgn * Math.Sin(r))).Normalized;
+                        b.Path.Add(hit.Pos);
+                        tr.Branches.Add(b);
+                        Follow(b, hit.Pos, d, at, new HashSet<int>(passed), true, false, runEnd, splits + 1, parts, tu);
+                    }
+                    return;
+                }
                 if ((PassesStraight(hit.Kind) || hit.Kind == BeamPartKind.GuideCoil) && centred && angle <= tu.AlignDeg + 1e-9)
                 {
                     passed.Add(hit.Id); tr.Through.Add(hit.Id); tr.ThroughAt.Add(travelled + Math.Max(along, 0));
@@ -222,7 +305,7 @@ namespace FarFutureWeaponry.Core
                             else focusRun = false;
                             break;
                         case BeamPartKind.Chamber:
-                            if (hit.CrystalMultiplier > 0) crystals.Add(hit);
+                            if (hit.CrystalMultiplier > 0) tr.Crystals.Add(hit);
                             break;
                         case BeamPartKind.Shaft:
                             tr.Shafts.Add(hit.Id);
@@ -236,7 +319,7 @@ namespace FarFutureWeaponry.Core
                             tr.ExitDir = dir;
                             tr.EndAt = travelled + Math.Max(along, 0) + 0.5 * hit.Length;
                             tr.Path.Add(tr.ExitPoint);
-                            goto done;
+                            return;
                     }
                     continue;
                 }
@@ -244,28 +327,8 @@ namespace FarFutureWeaponry.Core
                 tr.End = BeamEnd.Struck; tr.EndPart = hit.Id;
                 tr.ExitPoint = origin + dir * tHit; tr.ExitDir = dir; tr.EndAt = travelled + tHit;
                 tr.Path.Add(tr.ExitPoint);
-                goto done;
+                return;
             }
-            tr.Path.Add(tr.ExitPoint);
-        done:
-            tr.FocusFactor = FocusFactor(tr.FocusCoils, tu);
-            double power = generator.BasePower * tr.FocusFactor;
-            if (tr.FocusCoils == 0)
-            {
-                // unfocused: a wide cone straight out of the generator, at its base power
-                tr.End = BeamEnd.Cone; tr.EndPart = -1; tr.Aimable = false;
-                tr.ExitPoint = muzzle; tr.ExitDir = generator.Axis.Normalized;
-                tr.Power = generator.BasePower;
-                return tr;
-            }
-            foreach (BeamPart c in crystals)
-            {
-                double next = power * c.CrystalMultiplier;
-                if (next > c.CrystalMaxPower) tr.CrystalsBreaking.Add(c.Id);
-                else power = next;
-            }
-            tr.Power = power;
-            return tr;
         }
 
         /// <summary>

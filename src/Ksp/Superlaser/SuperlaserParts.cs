@@ -17,6 +17,7 @@ namespace FarFutureWeaponry
         [KSPField] public Vector3 boreAxis = Vector3.up;
         [KSPField] public float boreLength = 1;
         [KSPField] public float boreRadius = 1;
+        [KSPField] public Vector3 boreSide = Vector3.right;   // a splitter's: the way its fork opens
 
         public BeamPartKind Kind { get; private set; } = BeamPartKind.Other;
         public float Lit;                       // 0..1, set by the generator whose beam passes through it
@@ -58,8 +59,9 @@ namespace FarFutureWeaponry
         public BeamPart Model(int id)
         {
             Transform t = part.transform;
-            Vector3 c = t.TransformPoint(boreCentre), a = t.TransformDirection(boreAxis).normalized;
-            return new BeamPart { Id = id, Kind = Kind, Pos = new V3(c.x, c.y, c.z), Axis = new V3(a.x, a.y, a.z), Length = boreLength, Radius = boreRadius };
+            Vector3 c = t.TransformPoint(boreCentre), a = t.TransformDirection(boreAxis).normalized, sd = t.TransformDirection(boreSide).normalized;
+            return new BeamPart { Id = id, Kind = Kind, Pos = new V3(c.x, c.y, c.z), Axis = new V3(a.x, a.y, a.z), Side = new V3(sd.x, sd.y, sd.z),
+                                  Length = boreLength, Radius = boreRadius };
         }
 
         void Update() { if (Lit > 0) Lit = Mathf.Max(0, Lit - Time.deltaTime * 2); }
@@ -75,7 +77,7 @@ namespace FarFutureWeaponry
     {
         [KSPField] public string resourceName = "BeamCharge";
         [KSPField] public float chargeRate = 20;
-        [KSPField] public float ecPerUnit = 5;
+        [KSPField] public float ecPerUnit = 100;
         [KSPField(isPersistant = true, guiActive = true, guiName = "Charging"),
          UI_Toggle(disabledText = "Off", enabledText = "On", scene = UI_Scene.All)]
         public bool charging = true;

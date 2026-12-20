@@ -697,10 +697,10 @@ static class Program
         tr = Superlaser.Trace(gen, lone, tu);
         Check(tr.End == BeamEnd.Open && V3.AngleDeg(tr.ExitDir, up) < 0.01 && Near(tr.Power, 154000), "nothing after the chamber: straight out of the ship");
 
-        var steep = parts.ConvertAll(p => p); double s = 25 * Math.PI / 180;
+        var steep = parts.ConvertAll(p => p); double s = 50 * Math.PI / 180;
         steep[4] = P(4, BeamPartKind.GuideCoil, 0, 7, 0, new V3(Math.Sin(s), Math.Cos(s), 0), 0.5, 1);
         tr = Superlaser.Trace(gen, steep, tu);
-        Check(tr.End == BeamEnd.Struck && tr.EndPart == 4, "a guide coil tilted 25 degrees is too steep: the beam strikes it");
+        Check(tr.End == BeamEnd.Struck && tr.EndPart == 4, "a guide coil tilted 50 degrees is too steep: the beam strikes it");
 
         var offset = parts.ConvertAll(p => p); offset[4] = P(4, BeamPartKind.GuideCoil, 0.5, 7, 0, bent, 0.5, 1);
         tr = Superlaser.Trace(gen, offset, tu);
@@ -742,17 +742,49 @@ static class Program
             var afterChamber = new List<BeamPart> { gen, P(1, BeamPartKind.FocusCoil, 0, 1.5, 0, up, 1, 0.8), P(3, BeamPartKind.Chamber, 0, 3, 0, up, 2, 1), P(2, BeamPartKind.FocusCoil, 0, 4.5, 0, up, 1, 0.8) };
             Check(Superlaser.Trace(gen, afterChamber, tu).FocusCoils == 1, "a focusing coil past the chamber is out of the run: it doesn't count");
         }
-        // a guide coil turned 15 degrees (and a little over, as the editor gives) still bends it; 16 doesn't
-        foreach (double deg in new[] { 15.0, 15.4, 15.9, 16.2 })
+        // a guide coil turned 45 degrees (and a little over, as the editor gives) still bends it; 46 doesn't
+        foreach (double deg in new[] { 15.0, 45.0, 45.4, 45.9, 46.2 })
         {
             double r = deg * Math.PI / 180;
             var g = new List<BeamPart> { gen, parts[1], parts[2], P(4, BeamPartKind.GuideCoil, 0, 4, 0, new V3(Math.Sin(r), Math.Cos(r), 0), 0.5, 1) };
             tr = Superlaser.Trace(gen, g, tu);
-            bool bends = deg < 16;
-            Check(bends ? tr.End == BeamEnd.Open && V3.AngleDeg(tr.ExitDir, up) > 14.9 : tr.End == BeamEnd.Struck, $"a guide coil at {deg} degrees {(bends ? "bends it" : "is too steep")} ({tr.End})");
+            bool bends = deg < 46;
+            Check(bends ? tr.End == BeamEnd.Open && V3.AngleDeg(tr.ExitDir, up) > deg - 0.1 : tr.End == BeamEnd.Struck, $"a guide coil at {deg} degrees {(bends ? "bends it" : "is too steep")} ({tr.End})");
         }
         Check(Near(Superlaser.CoolingFactor(0, tu), 1) && Near(Superlaser.CoolingFactor(500, tu), 2) && Near(Superlaser.CoolingFactor(-5, tu), 1), "500 kW of radiators cools it twice as fast");
-        Check(Near(Superlaser.HeatKW(200000, 1, tu), 5000) && Near(Superlaser.HeatKW(200000, 4, tu), 10000), "SystemHeat: 200,000 power is 5 MW; as one of four tributaries, twice that");
+        Check(Near(Superlaser.HeatKW(20000, 1, tu), 5000) && Near(Superlaser.HeatKW(200000, 1, tu), 50000) && Near(Superlaser.HeatKW(200000, 4, tu), 100000),
+              "SystemHeat: the base 20,000 power is 5 MW, 200,000 is 50 MW; as one of four tributaries, twice that");
+
+        // a splitter forks the beam: two beams of half the power, 45 degrees either side, each followed on its own
+        {
+            var sp = P(40, BeamPartKind.Splitter, 0, 4, 0, up, 1.5, 1); sp.Side = new V3(1, 0, 0);
+            var basic = new List<BeamPart> { gen, parts[1], parts[2], sp };
+            tr = Superlaser.Trace(gen, basic, tu);
+            Check(tr.End == BeamEnd.Split && tr.EndPart == 40 && tr.Branches.Count == 2 && tr.BeamCount == 2, "a splitter: the beam ends in it as two (" + tr.End + ")");
+            Check(Near(tr.Power, 38500) && Near(tr.Branches[0].Power, 19250) && Near(tr.Branches[1].Power, 19250) && Near(tr.TotalPower, 38500), "each has half the power");
+            var d0 = tr.Branches[0].ExitDir; var d1 = tr.Branches[1].ExitDir;
+            Check(Near(V3.AngleDeg(d0, up), 45, 1e-6) && Near(V3.AngleDeg(d1, up), 45, 1e-6) && Near(V3.AngleDeg(d0, d1), 90, 1e-6) && Math.Abs(d0.Z) < 1e-9 && d0.X * d1.X < 0,
+                  "45 degrees either side, in the plane of its side axis (" + d0 + " " + d1 + ")");
+            Check(tr.Branches[0].End == BeamEnd.Open && Near(tr.Branches[0].StartAt, tr.EndAt) && tr.Branches[0].Parent == tr, "each goes on from the splitter");
+            // a guide coil on one branch, tilted 45 degrees back, turns it straight up again; a chamber on the other multiplies only it
+            double q = 45 * Math.PI / 180; V3 left = new V3(-Math.Sin(q), Math.Cos(q), 0), right = new V3(Math.Sin(q), Math.Cos(q), 0);
+            V3 gp = new V3(0, 4, 0) + left * 4, cp = new V3(0, 4, 0) + right * 4;
+            var withGuide = new List<BeamPart>(basic) { P(41, BeamPartKind.GuideCoil, gp.X, gp.Y, gp.Z, up, 0.5, 1) };
+            var c2 = P(42, BeamPartKind.Chamber, cp.X, cp.Y, cp.Z, right, 2, 1); c2.CrystalMultiplier = 4; c2.CrystalMaxPower = 1e6; withGuide.Add(c2);
+            tr = Superlaser.Trace(gen, withGuide, tu);
+            BeamTrace L = tr.Branches.Find(b => b.ExitDir.X < 1e-6 && b.Through.Contains(41)), R = tr.Branches.Find(b => b.Through.Contains(42));
+            Check(L != null && V3.AngleDeg(L.ExitDir, up) < 0.01, "a guide coil turns a branch 45 degrees back to straight up");
+            Check(R != null && Near(R.Power, 19250 * 4) && Near(tr.TotalPower, 19250 * 5), "a crystal on one branch multiplies only that one (" + (R?.Power ?? 0) + ")");
+            // a splitter on a branch splits it again; tilted, or before any focusing coil, it's struck
+            V3 s2 = new V3(0, 4, 0) + right * 4;
+            var twice = new List<BeamPart>(basic) { P(43, BeamPartKind.Splitter, s2.X, s2.Y, s2.Z, right, 1.5, 1) };
+            tr = Superlaser.Trace(gen, twice, tu);
+            Check(tr.BeamCount == 3 && Near(tr.TotalPower, 38500), "a splitter on a branch: three beams, a half and two quarters (" + tr.BeamCount + ")");
+            var tilted = new List<BeamPart> { gen, parts[1], parts[2], P(40, BeamPartKind.Splitter, 0, 4, 0, bent, 1.5, 1) };
+            Check(Superlaser.Trace(gen, tilted, tu).End == BeamEnd.Struck, "a splitter tilted off the beam: struck");
+            var noCoil = new List<BeamPart> { gen, P(40, BeamPartKind.Splitter, 0, 2, 0, up, 1.5, 1) };
+            Check(Superlaser.Trace(gen, noCoil, tu).End == BeamEnd.Cone, "unfocused: still a cone");
+        }
 
         var bare = parts.FindAll(p => p.Kind != BeamPartKind.ContainmentCoil);
         tr = Superlaser.Trace(gen, bare, tu);

@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.3.0
+
+- **Superlaser:**
+  - New part: the **TB-Y Beam Splitter** forks the beam into two beams of half its power, 45° either side. Each
+    beam goes on by itself (its own guide coils, shafts, crystal and targeting array), and a splitter on a split beam
+    splits it again. In the editor every beam's path is drawn.
+  - Guide coils turn the beam up to 45° (anything under 46°), up from 15°.
+  - With SystemHeat, ten times the heat: 5 MW at the base 20,000 power, 50 MW at 200,000.
+  - Capacitor banks hold 1000 Beam Charge, at 100 ElectricCharge each (100,000 EC full; 2000 EC/s while charging).
+
 ## 3.2.2
 
 - **Superlaser:**
