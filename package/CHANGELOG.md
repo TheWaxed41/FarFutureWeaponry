@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.2.2
+
+- **Superlaser:**
+  - Shaking from too few flux dampeners no longer breaks off the weapon manager, command parts, weapons or the
+    superlaser's own parts; a message says how many dampeners it has and how many it needs.
+  - If the weapon manager is lost while the beam fires, the beam stops: the targeting array no longer counts
+    BDArmory's leftover laser as a trigger (it kept the beam firing with no way to stop it), and that laser is put out.
+
 ## 3.2.1
 
 - **Superlaser, from the third test:**

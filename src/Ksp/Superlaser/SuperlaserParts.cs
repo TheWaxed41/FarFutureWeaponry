@@ -539,7 +539,18 @@ namespace FarFutureWeaponry
             weapon = Bda.FindWeapon(part);
         }
 
-        public bool Trigger => weapon != null && Bda.LaserBeam(weapon, out _, out _);
+        /// <summary>Its laser is firing, and the ship still has a weapon manager to fire it (without one, BDArmory can
+        /// leave the laser drawn: that is not a trigger, and the stale beam is put out).</summary>
+        public bool Trigger
+        {
+            get
+            {
+                if (weapon == null || !Bda.LaserBeam(weapon, out _, out _)) return false;
+                if (Bda.HasWeaponManager(vessel)) return true;
+                Bda.HideLaser(weapon);
+                return false;
+            }
+        }
         public Vector3 Mouth => muzzle != null ? muzzle.position : part.transform.position;
         public Vector3 Forward => muzzle != null ? muzzle.forward : part.transform.up;
         public Vector3 Pivot => pivot != null ? pivot.position : part.transform.position + part.transform.up * 2.5f;

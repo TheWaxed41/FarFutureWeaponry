@@ -69,7 +69,7 @@ namespace FarFutureWeaponry
         readonly List<BeamPart> models = new List<BeamPart>();
         readonly Dictionary<int, ModuleFFWCrystalChamber> chambers = new Dictionary<int, ModuleFFWCrystalChamber>();
         ModuleFFWBeamPart self;
-        bool manual, active, tornApart;
+        bool manual, active, tornApart, toldShort;
         float front, nextShakeBreak, nextEditorTrace;
         readonly HashSet<int> broken = new HashSet<int>();
         readonly Dictionary<Part, float> burning = new Dictionary<Part, float>();
@@ -391,7 +391,7 @@ namespace FarFutureWeaponry
             }
             double have = 0; foreach (ModuleFFWCapacitor c in linked) have += c.Amount;
             if (have < trace.Power * chargePerPower * 0.5) { NoFire("not enough charge in its capacitor banks"); return; }
-            active = true; front = 0; tornApart = false; broken.Clear(); burning.Clear(); nextImpact = 0;
+            active = true; front = 0; tornApart = false; toldShort = false; broken.Clear(); burning.Clear(); nextImpact = 0;
             Play("superlaserStart");
             Msg($"firing: {trace.Power:N0} power");
             Log.Info($"superlaser: firing ({(manual ? "its button" : "its targeting array")}): {trace.Power:N0} power, ends {trace.End} {trace.EndAt:0.#} m along");
@@ -504,15 +504,32 @@ namespace FarFutureWeaponry
             if (s != DampingState.Short) { warpLevel = 0; return; }
             // too few: the ship shakes, harder the fewer it has, and small parts break off
             float short_ = 1 - (float)have / need;
+            if (!toldShort)
+            {
+                toldShort = true;
+                ScreenMessages.PostScreenMessage($"Too few flux dampeners ({have} of {need} for {trace.Power:N0} power): the ship shakes and small parts break off!", 6, ScreenMessageStyle.UPPER_CENTER);
+            }
             warpLevel = 0.6f * short_;
             foreach (Part p in vessel.parts)
                 if (p.rb != null) p.rb.AddForce(Random.insideUnitSphere * shakeAccel * short_, ForceMode.Acceleration);
             if (Time.time >= nextShakeBreak)
             {
                 nextShakeBreak = Time.time + Mathf.Lerp(3, 0.5f, short_);
-                var small = vessel.parts.FindAll(p => p != part && p.mass + p.GetResourceMass() < smallPartMass && p.FindModuleImplementing<ModuleFFWBeamPart>() == null);
+                var small = vessel.parts.FindAll(Breakable);
                 if (small.Count > 0) small[Random.Range(0, small.Count)].explode();
             }
+        }
+
+        // A small part the shaking can break off: never a control part (command pods and probe cores, the weapon manager,
+        // weapons) or one of the superlaser's own parts.
+        bool Breakable(Part p)
+        {
+            if (p == part || p.mass + p.GetResourceMass() >= smallPartMass) return false;
+            if (p.FindModuleImplementing<ModuleCommand>() != null || Bda.IsBdaControl(p)) return false;
+            foreach (PartModule m in p.Modules)
+                if (m is ModuleFFWBeamPart || m is ModuleFFWCapacitor || m is ModuleFFWConduit || m is ModuleFFWCrystal
+                    || m is ModuleFFWDampener || m is ModuleFFWTargetingArray || m is ModuleFFWPorts) return false;
+            return true;
         }
 
         // A part in its way: burned through (then the beam goes on past where it was).

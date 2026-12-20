@@ -374,6 +374,23 @@ namespace FarFutureWeaponry
             return pi?.GetValue(info, null) as Vessel;
         }
 
+        /// <summary>The craft still has a working weapon manager aboard.</summary>
+        public static bool HasWeaponManager(Vessel v)
+        {
+            if (v == null || wmType == null) return false;
+            foreach (PartModule m in Of(v).Wm) if (m != null && m.part != null && m.vessel == v) return true;
+            return false;
+        }
+
+        /// <summary>The part has a BDArmory weapon manager or weapon on it.</summary>
+        public static bool IsBdaControl(Part p)
+        {
+            if (p == null) return false;
+            foreach (PartModule pm in p.Modules)
+                if ((wmType != null && wmType.IsInstanceOfType(pm)) || (ModuleWeaponType != null && ModuleWeaponType.IsInstanceOfType(pm))) return true;
+            return false;
+        }
+
         /// <summary>A weapon manager aboard is in guard mode (the AI is fighting).</summary>
         public static bool GuardMode(Vessel v)
         {
@@ -589,6 +606,13 @@ namespace FarFutureWeaponry
             from = lr.GetPosition(0); to = lr.GetPosition(lr.positionCount - 1);
             if (!lr.useWorldSpace) { from = lr.transform.TransformPoint(from); to = lr.transform.TransformPoint(to); }
             return true;
+        }
+
+        /// <summary>Turns a laser's drawn beams off (BDArmory leaves them on if the weapon manager goes while it fires).</summary>
+        public static void HideLaser(PartModule weapon)
+        {
+            if (weapon == null || weaponLasers == null) return;
+            if (weaponLasers.GetValue(weapon) is LineRenderer[] lrs) foreach (LineRenderer lr in lrs) if (lr != null) lr.enabled = false;
         }
 
         public static PartModule FindWeapon(Part part)
