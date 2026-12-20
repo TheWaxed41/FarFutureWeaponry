@@ -29,18 +29,18 @@ namespace FarFutureWeaponry
     /// </summary>
     static class MergerHub
     {
-        sealed class Entry { public double Power; public Color Colour; public bool Arrived; public float At; }
+        sealed class Entry { public double Power; public Color Colour; public bool Arrived, Aligned; public float At; }
         static readonly Dictionary<Part, Dictionary<ModuleFFWBeamGenerator, Entry>> into = new Dictionary<Part, Dictionary<ModuleFFWBeamGenerator, Entry>>();
 
         static long Key(ModuleFFWBeamGenerator g) => HighLogic.LoadedSceneIsFlight && g.part.flightID != 0 ? g.part.flightID : g.part.GetInstanceID();
         static bool Fresh(ModuleFFWBeamGenerator g, Entry e) => g != null && g.part != null && Time.time - e.At < 0.6f;
 
-        public static void Post(Part merger, ModuleFFWBeamGenerator g, double power, Color colour, bool arrived)
+        public static void Post(Part merger, ModuleFFWBeamGenerator g, double power, Color colour, bool arrived, bool aligned)
         {
             if (merger == null) return;
             if (!into.TryGetValue(merger, out var m)) into[merger] = m = new Dictionary<ModuleFFWBeamGenerator, Entry>();
             if (!m.TryGetValue(g, out Entry e)) m[g] = e = new Entry();
-            e.Power = power; e.Colour = colour; e.Arrived = arrived; e.At = Time.time;
+            e.Power = power; e.Colour = colour; e.Arrived = arrived; e.Aligned = aligned; e.At = Time.time;
             if (m.Count > 1)
             {
                 var dead = new List<ModuleFFWBeamGenerator>();
@@ -56,6 +56,14 @@ namespace FarFutureWeaponry
             if (merger == null || !into.TryGetValue(merger, out var m)) yield break;
             foreach (var kv in m)
                 if (kv.Key != g && kv.Value.Arrived && Fresh(kv.Key, kv.Value)) yield return new KeyValuePair<double, Color>(kv.Value.Power, kv.Value.Colour);
+        }
+
+        /// <summary>Every other generator's beam that has got into it is aligned.</summary>
+        public static bool OthersAligned(Part merger, ModuleFFWBeamGenerator g)
+        {
+            if (merger == null || !into.TryGetValue(merger, out var m)) return true;
+            foreach (var kv in m) if (kv.Key != g && kv.Value.Arrived && Fresh(kv.Key, kv.Value) && !kv.Value.Aligned) return false;
+            return true;
         }
 
         public static double Extra(Part merger, ModuleFFWBeamGenerator g) { double s = 0; foreach (var e in Others(merger, g)) s += e.Key; return s; }
@@ -106,6 +114,7 @@ namespace FarFutureWeaponry
         [KSPField] public string defaultColor = "200, 235, 255, 255";
         [KSPField] public float widthPerPower = 0.00001f;  // the beam's width: m per unit of power ...
         [KSPField] public float maxWidth = 3;              // ... up to this
+        // (beams leaving a tributary targeting array turn, up to Convergence.AimDeg, to where the ship's tributaries meet)
 
         [KSPField(guiActive = true, guiActiveEditor = true, guiName = "Beam")] public string beamState = "";
         [KSPField(guiActive = true, guiActiveEditor = true, guiName = "Power")] public string powerState = "";
@@ -258,6 +267,7 @@ namespace FarFutureWeaponry
                 if (merges)
                 {
                     Superlaser.Repower(t, basePower, tu, id => MergerHub.Extra(PartOf(id), this));
+                    Superlaser.Align(t, id => MergerHub.OthersAligned(PartOf(id), this));
                     Post(t);
                     foreach (BeamTrace n in t.All())
                         if ((n.Parent != null && ghost.Contains(n.Parent)) || (n.FromMerger >= 0 && !MergerHub.Leads(PartOf(n.FromMerger), this))) ghost.Add(n);
@@ -283,7 +293,7 @@ namespace FarFutureWeaponry
         void Post(BeamTrace t)
         {
             var legs = new Dictionary<int, KeyValuePair<double, Color>>();
-            var arrived = new HashSet<int>();
+            var arrived = new HashSet<int>(); var unaligned = new HashSet<int>();
             foreach (BeamTrace n in t.All())
             {
                 if (n.End != BeamEnd.Merge) continue;
@@ -292,8 +302,9 @@ namespace FarFutureWeaponry
                 double pw = had.Key + n.Power;
                 legs[n.EndPart] = new KeyValuePair<double, Color>(pw, pw > 0 ? (had.Value * (float)had.Key + c * (float)n.Power) / (float)pw : c);
                 if (HighLogic.LoadedSceneIsEditor || (active && front >= n.EndAt)) arrived.Add(n.EndPart);
+                if (!n.Aligned) unaligned.Add(n.EndPart);
             }
-            foreach (var kv in legs) MergerHub.Post(PartOf(kv.Key), this, kv.Value.Key, kv.Value.Value, arrived.Contains(kv.Key));
+            foreach (var kv in legs) MergerHub.Post(PartOf(kv.Key), this, kv.Value.Key, kv.Value.Value, arrived.Contains(kv.Key), !unaligned.Contains(kv.Key));
         }
 
         /// <summary>Its beams' power together, leaving out any merged into a beam another generator carries on.</summary>
@@ -733,9 +744,16 @@ namespace FarFutureWeaponry
                 ModuleFFWTargetingArray a = PartOf(l.EndPart)?.FindModuleImplementing<ModuleFFWTargetingArray>();
                 if (a != null) { from = a.Mouth; dir = a.Forward; }
             }
-            f.From = from; f.To = from + dir * range;
+            // out of a tributary array: towards where the ship's tributaries meet, and only that far (they meet there)
+            float reach = range; bool meeting = false;
+            if (l.End == BeamEnd.TributaryArray && Convergence.Point(vessel.parts, out Vector3 meet, out _, out _))
+            {
+                Vector3 to = meet - from;
+                if (to.magnitude > 0.5f && Vector3.Angle(dir, to) <= Convergence.AimDeg) { dir = to.normalized; reach = to.magnitude; meeting = true; }
+            }
+            f.From = from; f.To = from + dir * reach;
             const int mask = (1 << 0) | (1 << 15) | (1 << 17);
-            RaycastHit[] hits = Physics.RaycastAll(from, dir, range, mask, QueryTriggerInteraction.Ignore);
+            RaycastHit[] hits = Physics.RaycastAll(from, dir, reach, mask, QueryTriggerInteraction.Ignore);
             float best = float.MaxValue; RaycastHit hit = default; bool any = false;
             foreach (RaycastHit h in hits)
             {
@@ -743,7 +761,12 @@ namespace FarFutureWeaponry
                 if (hp != null && hp.vessel == vessel) continue;
                 if (h.distance < best) { best = h.distance; hit = h; any = true; }
             }
-            if (!any) { f.Hit = false; return; }
+            if (!any)
+            {
+                f.Hit = false;
+                if (meeting) Convergence.Report(vessel, f, this, from, dir, l.Power, l.Aligned, NodeColour(l, colour));
+                return;
+            }
             f.To = hit.point;
             f.Hit = true;
             Part target = hit.collider.GetComponentInParent<Part>();
@@ -804,12 +827,26 @@ namespace FarFutureWeaponry
                 heatState = overheated ? "OVERHEATED: " + CoolingFor() : $"{heat:0.#} of {maxFireSeconds:0} s" + (RadiatorKW() > 0 ? $" (radiators: cools x{Superlaser.CoolingFactor(RadiatorKW(), tu):0.#})" : "");
         }
 
+        // Where a beam out of a tributary array goes: to the dish's focus, where the arrays cross, or (too far to turn) straight on.
+        string MeetText(BeamTrace l)
+        {
+            if (!Convergence.Point(ShipParts(), out Vector3 at, out _, out bool dish)) return " (it meets no others: straight on)";
+            ModuleFFWBeamPart a = PartOf(l.EndPart)?.FindModuleImplementing<ModuleFFWBeamPart>();
+            if (a != null && Convergence.TributaryArray(a.part, out Vector3 mouth, out Vector3 dir) && Vector3.Angle(dir, at - mouth) > Convergence.AimDeg)
+                return $" (the meeting point is more than {Convergence.AimDeg:0} degrees off its axis: straight on)";
+            return dish ? " to the dish's focus" : " to where the tributaries cross (no dish)";
+        }
+
         string EndText(BeamTrace l, bool brief)
         {
             switch (l.End)
             {
                 case BeamEnd.TargetingArray: return brief ? "targeting array" : "out through its targeting array (aimable)";
-                case BeamEnd.TributaryArray: return brief ? "tributary array" : "out through a tributary targeting array";
+                case BeamEnd.TributaryArray:
+                {
+                    string meet = MeetText(l);
+                    return (brief ? "tributary array" : "out through a tributary targeting array") + meet + (l.Aligned ? ", aligned" : ", NOT ALIGNED (no alignment lens after its crystal)");
+                }
                 case BeamEnd.Cone: return "UNFOCUSED: no focusing coil by the generator (a wide cone)";
                 case BeamEnd.Struck: return $"STRIKES {PartOf(l.EndPart)?.partInfo?.title ?? "a part"} {l.EndAt:0.#} m along";
                 default: return brief ? "straight out" : "straight out of the ship (not aimable)";
@@ -975,6 +1012,13 @@ namespace FarFutureWeaponry
                         {
                             ModuleFFWTargetingArray a = PartOf(n.EndPart)?.FindModuleImplementing<ModuleFFWTargetingArray>();
                             pts.Add((a != null ? a.Mouth : pts[pts.Count - 1]) + (a != null ? a.Forward : DirOf(n.ExitDir)) * 6);
+                        }
+                        else if (n.End == BeamEnd.TributaryArray && Convergence.TributaryArray(PartOf(n.EndPart), out Vector3 mouth, out Vector3 adir)
+                                 && Convergence.Point(ShipParts(), out Vector3 meet, out Vector3 axis, out bool dish) && Vector3.Angle(adir, meet - mouth) <= Convergence.AimDeg)
+                        {
+                            // to where the tributaries meet, and on along the dish's axis
+                            pts.Add(mouth); pts.Add(meet);
+                            if (dish) pts.Add(meet + axis * 15);
                         }
                         else if (n.End == BeamEnd.Open || n.End == BeamEnd.TributaryArray)
                             pts.Add(PointOf(n.ExitPoint) + DirOf(n.ExitDir) * 6);

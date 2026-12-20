@@ -35,6 +35,7 @@ namespace FarFutureWeaponry.Core
         Capacitor, Conduit, Dampener, Lens, Other,
         Splitter,         // forks the beam into two of half its power, at +-SplitDeg in its own X-Y plane (Side)
         Merger,           // a splitter turned round: beams coming into its arms (+-SplitDeg off its axis) leave along its axis as one
+        AlignLens,        // Resonance Alignment Lens: passed straight through; after a crystal it aligns the beam (it can meet others)
     }
 
     /// <summary>
@@ -107,6 +108,9 @@ namespace FarFutureWeaponry.Core
         public BeamTrace Parent;              // the beam it was split from, or the first beam into the merger it leaves (null: the generator's own)
         public int FromMerger = -1;           // it leaves this merger (with the power of every beam into it)
         public readonly List<BeamTrace> Joined = new List<BeamTrace>();   // leaving a merger: the generator's other beams into it
+        public bool Aligned;                  // it has been through a Resonance Alignment Lens since its last crystal (Superlaser.Align)
+        public bool Crystal;                  // it, or a beam before it, has been through a crystal
+        internal bool AlignedIn, CrystalIn;
         public double StartAt;                // how far along the beam (m from the muzzle) it starts
         public readonly List<BeamTrace> Branches = new List<BeamTrace>();   // split: the two beams it goes on as
         internal readonly List<BeamPart> Crystals = new List<BeamPart>();
@@ -194,7 +198,7 @@ namespace FarFutureWeaponry.Core
 
         static bool PassesStraight(BeamPartKind k) =>
             k == BeamPartKind.FocusCoil || k == BeamPartKind.Chamber || k == BeamPartKind.Shaft
-            || k == BeamPartKind.TargetingArray || k == BeamPartKind.TributaryArray;
+            || k == BeamPartKind.TargetingArray || k == BeamPartKind.TributaryArray || k == BeamPartKind.AlignLens;
 
         sealed class Ctx
         {
@@ -224,8 +228,80 @@ namespace FarFutureWeaponry.Core
                 return tr;
             }
             Repower(tr, generator.BasePower, tu, extra);
+            Align(tr);
             return tr;
         }
+
+        /// <summary>
+        /// Which of its beams are aligned: a Resonance Alignment Lens after a crystal aligns a beam, a crystal after it
+        /// undoes that; a beam split off goes on as its parent was; a merged beam is aligned if every beam into the merger
+        /// was (othersAligned: whether other generators' beams into that merger are), or a lens after the merger aligns it.
+        /// </summary>
+        public static void Align(BeamTrace tr, Func<int, bool> othersAligned = null)
+        {
+            var kind = new Dictionary<int, BeamPart>();
+            if (tr.Parts != null) foreach (BeamPart p in tr.Parts) kind[p.Id] = p;
+            // (a merged beam depends on beams into the merger that may come later: twice round settles it)
+            for (int pass = 0; pass < 3; pass++)
+                foreach (BeamTrace t in tr.All())
+                {
+                    if (t.Parent == null) { t.AlignedIn = false; t.CrystalIn = false; }
+                    else if (t.FromMerger >= 0)
+                    {
+                        bool all = t.Parent.Aligned, any = t.Parent.Crystal;
+                        foreach (BeamTrace j in t.Joined) { all &= j.Aligned; any |= j.Crystal; }
+                        if (othersAligned != null && !othersAligned(t.FromMerger)) all = false;
+                        t.AlignedIn = all; t.CrystalIn = any;
+                    }
+                    else { t.AlignedIn = t.Parent.Aligned; t.CrystalIn = t.Parent.Crystal; }
+                    bool aligned = t.AlignedIn, crystal = t.CrystalIn;
+                    foreach (int id in t.Through)
+                    {
+                        if (!kind.TryGetValue(id, out BeamPart p)) continue;
+                        if (p.Kind == BeamPartKind.Chamber && p.CrystalMultiplier > 0) { crystal = true; aligned = false; }
+                        else if (p.Kind == BeamPartKind.AlignLens && crystal) aligned = true;
+                    }
+                    t.Aligned = aligned; t.Crystal = crystal;
+                }
+        }
+
+        /// <summary>
+        /// Where tributary arrays' beams meet with no dish: the point nearest all their lines (from each array's mouth
+        /// along its axis), if it is in front of every one of them within maxRange.
+        /// </summary>
+        public static bool Crossing(IList<V3> from, IList<V3> dir, double maxRange, out V3 point)
+        {
+            point = default;
+            if (from.Count < 2) return false;
+            // sum over the lines of (I - d d^T): the point minimising the squared distances solves A x = b
+            double a00 = 0, a01 = 0, a02 = 0, a11 = 0, a12 = 0, a22 = 0, b0 = 0, b1 = 0, b2 = 0;
+            for (int i = 0; i < from.Count; i++)
+            {
+                V3 d = dir[i].Normalized, p = from[i];
+                double m00 = 1 - d.X * d.X, m01 = -d.X * d.Y, m02 = -d.X * d.Z, m11 = 1 - d.Y * d.Y, m12 = -d.Y * d.Z, m22 = 1 - d.Z * d.Z;
+                a00 += m00; a01 += m01; a02 += m02; a11 += m11; a12 += m12; a22 += m22;
+                b0 += m00 * p.X + m01 * p.Y + m02 * p.Z; b1 += m01 * p.X + m11 * p.Y + m12 * p.Z; b2 += m02 * p.X + m12 * p.Y + m22 * p.Z;
+            }
+            double det = a00 * (a11 * a22 - a12 * a12) - a01 * (a01 * a22 - a12 * a02) + a02 * (a01 * a12 - a11 * a02);
+            if (Math.Abs(det) < 1e-6 * from.Count * from.Count * from.Count) return false;   // (parallel lines never meet)
+            double x = (b0 * (a11 * a22 - a12 * a12) - a01 * (b1 * a22 - a12 * b2) + a02 * (b1 * a12 - a11 * b2)) / det;
+            double y = (a00 * (b1 * a22 - a12 * b2) - b0 * (a01 * a22 - a12 * a02) + a02 * (a01 * b2 - b1 * a02)) / det;
+            double z = (a00 * (a11 * b2 - b1 * a12) - a01 * (a01 * b2 - b1 * a02) + b0 * (a01 * a12 - a11 * a02)) / det;
+            point = new V3(x, y, z);
+            for (int i = 0; i < from.Count; i++)
+            {
+                double along = V3.Dot(point - from[i], dir[i].Normalized);
+                if (along <= 0 || along > maxRange) return false;
+            }
+            return true;
+        }
+
+        public enum MeetOutcome { None, Explode, Scatter, Combine }
+
+        /// <summary>What happens where tributary beams meet: any not aligned, they explode; all aligned, they combine at a
+        /// dish's focus, and with no dish they scatter.</summary>
+        public static MeetOutcome Meet(int beams, bool allAligned, bool dish) =>
+            beams < 2 ? MeetOutcome.None : !allAligned ? MeetOutcome.Explode : dish ? MeetOutcome.Combine : MeetOutcome.Scatter;
 
         /// <summary>
         /// Works out the power of each of a traced beam's beams again (a generator of this base power), with this extra

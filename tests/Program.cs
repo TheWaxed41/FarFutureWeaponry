@@ -811,6 +811,40 @@ static class Program
             Check(Superlaser.Trace(gen, straight, tu).End == BeamEnd.Struck, "a beam straight into a merger's base: struck");
         }
 
+        // a Resonance Alignment Lens after the crystal aligns the beam; before it, or with no crystal, it doesn't
+        {
+            V3 u = new V3(0, 1, 0);
+            var ch = P(3, BeamPartKind.Chamber, 0, 4.5, 0, u, 2, 1); ch.CrystalMultiplier = 4; ch.CrystalMaxPower = 1e6;
+            var lensAfter = new List<BeamPart> { gen, parts[1], parts[2], ch, P(60, BeamPartKind.AlignLens, 0, 6.5, 0, u, 1.5, 1.875) };
+            tr = Superlaser.Trace(gen, lensAfter, tu);
+            Check(tr.Through.Contains(60) && tr.Aligned && tr.End == BeamEnd.Open && Near(tr.Power, 154000), "a lens after the crystal: through, and the beam is aligned");
+            var lensBefore = new List<BeamPart> { gen, parts[1], parts[2], P(60, BeamPartKind.AlignLens, 0, 3.8, 0, u, 1.2, 1.875), P(3, BeamPartKind.Chamber, 0, 5.6, 0, u, 2, 1) };
+            lensBefore[4].CrystalMultiplier = 4; lensBefore[4].CrystalMaxPower = 1e6;
+            tr = Superlaser.Trace(gen, lensBefore, tu);
+            Check(tr.Through.Contains(60) && tr.Through.Contains(3) && !tr.Aligned, "a lens before the crystal doesn't align it");
+            var noCrystal = new List<BeamPart> { gen, parts[1], parts[2], P(60, BeamPartKind.AlignLens, 0, 4, 0, u, 1.5, 1.875) };
+            Check(!Superlaser.Trace(gen, noCrystal, tu).Aligned, "a lens with no crystal before it doesn't either");
+            var none = new List<BeamPart> { gen, parts[1], parts[2], ch };
+            Check(!Superlaser.Trace(gen, none, tu).Aligned, "no lens: not aligned");
+            // split after the lens: both halves aligned
+            var sp = P(40, BeamPartKind.Splitter, 0, 9, 0, u, 1.5, 1); sp.Side = new V3(1, 0, 0);
+            var splitAligned = new List<BeamPart>(lensAfter) { sp };
+            tr = Superlaser.Trace(gen, splitAligned, tu);
+            bool both = tr.BeamCount == 2; foreach (BeamTrace l in tr.Leaves()) both &= l.Aligned;
+            Check(both, "split after the lens: both halves aligned");
+        }
+        // where tributaries meet with no dish, and what happens there
+        {
+            var from = new List<V3> { new V3(-10, 0, 0), new V3(10, 0, 0), new V3(0, 0, -10) };
+            var dir = new List<V3> { new V3(1, 1, 0), new V3(-1, 1, 0), new V3(0, 1, 1) };
+            Check(Superlaser.Crossing(from, dir, 5000, out V3 m) && Near(m.X, 0, 1e-6) && Near(m.Y, 10, 1e-6) && Near(m.Z, 0, 1e-6), "three arrays tilted in meet at (0, 10, 0): " + m);
+            Check(!Superlaser.Crossing(new List<V3> { new V3(-5, 0, 0), new V3(5, 0, 0) }, new List<V3> { new V3(0, 1, 0), new V3(0, 1, 0) }, 5000, out _), "parallel arrays never meet");
+            Check(!Superlaser.Crossing(new List<V3> { new V3(-10, 0, 0), new V3(10, 0, 0) }, new List<V3> { new V3(-1, 1, 0), new V3(1, 1, 0) }, 5000, out _), "arrays tilted apart: the crossing is behind them, no meeting");
+            Check(Superlaser.Meet(2, false, true) == Superlaser.MeetOutcome.Explode && Superlaser.Meet(3, true, false) == Superlaser.MeetOutcome.Scatter
+                  && Superlaser.Meet(2, true, true) == Superlaser.MeetOutcome.Combine && Superlaser.Meet(1, false, false) == Superlaser.MeetOutcome.None,
+                  "meeting: any beam unaligned explodes; all aligned scatter with no dish and combine with one; one beam alone doesn't meet");
+        }
+
         var bare = parts.FindAll(p => p.Kind != BeamPartKind.ContainmentCoil);
         tr = Superlaser.Trace(gen, bare, tu);
         Check(tr.Containment(5, tu) == 0 && tr.End == BeamEnd.TargetingArray, "a shaft with no containment coils (it will overheat)");

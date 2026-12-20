@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.5.0
+
+- **Superlaser, the tributaries meet:**
+  - Tributary targeting arrays turn their beams (up to 45°) to where the ship's tributaries meet: the focus of the new
+    **TB-K Focusing Dish**, or with no dish where the arrays' axes cross.
+  - New part: the **TB-R Resonance Alignment Lens**, which aligns a tributary after its crystal.
+  - Where they meet: if any beam isn't aligned, they explode, every half second, scaled to their power (0.5 kg TNT
+    per 1000); all aligned with no dish, they scatter into 12-20 thinner beams in random directions that burn what
+    they hit out to 2 km; all aligned at a dish's focus, they combine into one beam with all their power along the
+    dish's axis. A lone tributary carries on straight.
+  - In the editor the tributaries' paths are drawn to the meeting point (and on along the dish's axis), and each
+    generator's window says where its tributary meets and whether it is aligned.
+
 ## 3.4.0
 
 - **Superlaser:**
