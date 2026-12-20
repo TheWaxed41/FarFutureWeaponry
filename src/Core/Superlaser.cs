@@ -1,0 +1,275 @@
+using System;
+using System.Collections.Generic;
+
+namespace FarFutureWeaponry.Core
+{
+    /// <summary>A plain double vector for the superlaser's beam model (no Unity, so it can be tested).</summary>
+    public readonly struct V3
+    {
+        public readonly double X, Y, Z;
+        public V3(double x, double y, double z) { X = x; Y = y; Z = z; }
+        public double Length => Math.Sqrt(X * X + Y * Y + Z * Z);
+        public V3 Normalized { get { double l = Length; return l > 1e-12 ? new V3(X / l, Y / l, Z / l) : new V3(0, 0, 0); } }
+        public static V3 operator +(V3 a, V3 b) => new V3(a.X + b.X, a.Y + b.Y, a.Z + b.Z);
+        public static V3 operator -(V3 a, V3 b) => new V3(a.X - b.X, a.Y - b.Y, a.Z - b.Z);
+        public static V3 operator -(V3 a) => new V3(-a.X, -a.Y, -a.Z);
+        public static V3 operator *(V3 a, double s) => new V3(a.X * s, a.Y * s, a.Z * s);
+        public static double Dot(V3 a, V3 b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
+        public static V3 Cross(V3 a, V3 b) => new V3(a.Y * b.Z - a.Z * b.Y, a.Z * b.X - a.X * b.Z, a.X * b.Y - a.Y * b.X);
+        /// <summary>The angle between two directions (degrees).</summary>
+        public static double AngleDeg(V3 a, V3 b)
+        {
+            double d = Dot(a.Normalized, b.Normalized);
+            return Math.Acos(Math.Max(-1, Math.Min(1, d))) * 180 / Math.PI;
+        }
+        public override string ToString() => $"({X:0.###}, {Y:0.###}, {Z:0.###})";
+    }
+
+    /// <summary>
+    /// The superlaser's parts, as the beam model sees them. Only the first eight lie on the beam's path; the rest are
+    /// counted or linked (capacitors, conduits, dampeners) or come in stage 2 (the lens).
+    /// </summary>
+    public enum BeamPartKind
+    {
+        Generator, FocusCoil, Chamber, GuideCoil, Shaft, ContainmentCoil, TargetingArray, TributaryArray,
+        Capacitor, Conduit, Dampener, Lens, Other,
+    }
+
+    /// <summary>
+    /// One part, in the vessel's frame: a cylinder (centre, axis, length, radius) the beam may pass through. The axis
+    /// is the way the beam goes through it (a generator fires along its axis).
+    /// </summary>
+    public sealed class BeamPart
+    {
+        public int Id;
+        public BeamPartKind Kind;
+        public V3 Pos, Axis;
+        public double Length = 1, Radius = 1;
+        public double BasePower;              // a generator's
+        public double CrystalMultiplier;      // a chamber's crystal (0: empty)
+        public double CrystalMaxPower;        // the most power the crystal can put out before it breaks
+    }
+
+    /// <summary>The numbers the beam model runs on.</summary>
+    public sealed class BeamTuning
+    {
+        public double FocusFirst = 0.5;       // the first focusing coil adds this much (x1.5) ...
+        public double FocusRatio = 0.7;       // ... and each one after it this share of the one before (at most x2.67)
+        public double FocusReach = 1;         // focusing coils count within this many generator lengths of its muzzle
+        public double AlignDeg = 2;           // a part the beam goes straight through must face within this of it
+        public double MaxBendDeg = 15;        // a guide coil turns the beam by its tilt, up to this
+        public double Opening = 0.3;          // the beam must pass within this share of a part's radius of its middle
+        public double PowerPerDampener = 50000;
+        public int CoilsPerRing = 4;          // containment coils round a shaft: a ring of this many ...
+        public double RingSpacing = 4;        // ... per this many metres of shaft
+        public double CoilReach = 2;          // a containment coil counts within this many shaft radii of its axis
+        public double MaxRange = 2000;        // how far through the ship the beam is followed (m)
+        public double BeamSpeed = 10;         // how fast the beam's front moves through the ship (m/s)
+        public double MaxFireSeconds = 10;    // the longest it can be held before it overheats ...
+        public double CooldownSeconds = 300;  // ... and then how long it takes to cool
+        public double GravioliumPerSecond = 0.05;   // each dampener's, while the beam is on
+    }
+
+    public enum BeamEnd
+    {
+        TargetingArray,   // leaves through a targeting coil array: aimable
+        TributaryArray,   // leaves through a tributary targeting array: aimed at the array's meeting point
+        Cone,             // no focusing coils by the generator: a wide, destructive cone
+        Struck,           // runs into a part it can't pass through
+        Open,             // leaves the ship without an array: straight out, not aimable
+    }
+
+    public enum DampingState { Enough, Short, None }
+
+    /// <summary>One tributary beam traced through the ship.</summary>
+    public sealed class BeamTrace
+    {
+        public BeamEnd End;
+        public int EndPart = -1;              // the array it left through, or the part it struck
+        public bool Aimable;
+        public int FocusCoils;                // focusing coils by the generator that it passed through
+        public double FocusFactor = 1;
+        public double Power;
+        public V3 ExitPoint, ExitDir;         // where and which way it leaves the ship (or the cone's mouth and axis)
+        public readonly List<int> Through = new List<int>();          // the parts it passed through, in order
+        public readonly List<int> Shafts = new List<int>();
+        public readonly List<int> CrystalsBreaking = new List<int>(); // chambers whose crystal the beam is too strong for
+        public readonly List<V3> Path = new List<V3>();               // its line: the muzzle, each turn, where it ends
+        internal List<BeamPart> Parts;
+
+        /// <summary>How well a shaft on the path is contained (0..1): its containment coils over the number it needs.</summary>
+        public double Containment(int shaftId, BeamTuning tu)
+        {
+            BeamPart shaft = Parts?.Find(p => p.Id == shaftId);
+            if (shaft == null) return 0;
+            int need = Superlaser.CoilsNeeded(shaft, tu), have = 0;
+            V3 a = shaft.Axis.Normalized;
+            foreach (BeamPart c in Parts)
+            {
+                if (c.Kind != BeamPartKind.ContainmentCoil) continue;
+                V3 w = c.Pos - shaft.Pos;
+                double along = V3.Dot(w, a), across = (w - a * along).Length;
+                if (Math.Abs(along) <= 0.5 * shaft.Length + c.Radius && across >= shaft.Radius * 0.9 && across <= shaft.Radius * tu.CoilReach + c.Radius) have++;
+            }
+            return need <= 0 ? 1 : Math.Min(1, (double)have / need);
+        }
+    }
+
+    /// <summary>
+    /// The superlaser's beam model (stage 1): one tributary beam followed through the ship from its generator, part by
+    /// part, by where each part lies and which way it faces (not by what it's attached to).
+    ///  - focusing coils by the generator narrow it and raise its power, each less than the last; with none, it sprays
+    ///    out in a wide cone;
+    ///  - a chamber's crystal multiplies its power, unless that is more than the crystal can put out (it breaks);
+    ///  - a guide coil it passes near the middle of turns it by the coil's tilt (up to 15 degrees), onto the coil's axis;
+    ///  - focusing coils, chambers, shafts and the arrays must face along it; anything else in its way is struck;
+    ///  - it leaves through a targeting array (aimable) or a tributary targeting array, or straight out of the ship.
+    /// </summary>
+    public static class Superlaser
+    {
+        public static double FocusFactor(int coils, BeamTuning tu)
+        {
+            if (coils <= 0) return 1;
+            return 1 + tu.FocusFirst * (1 - Math.Pow(tu.FocusRatio, coils)) / (1 - tu.FocusRatio);
+        }
+
+        public static int DampenersNeeded(double power, BeamTuning tu) => power <= 0 ? 0 : (int)Math.Ceiling(power / tu.PowerPerDampener - 1e-9);
+
+        public static DampingState Damping(int have, int need) => need <= 0 || have >= need ? DampingState.Enough : have <= 0 ? DampingState.None : DampingState.Short;
+
+        public static int CoilsNeeded(BeamPart shaft, BeamTuning tu) => tu.CoilsPerRing * Math.Max(1, (int)Math.Ceiling(shaft.Length / tu.RingSpacing - 1e-9));
+
+        static bool PassesStraight(BeamPartKind k) =>
+            k == BeamPartKind.FocusCoil || k == BeamPartKind.Chamber || k == BeamPartKind.Shaft
+            || k == BeamPartKind.TargetingArray || k == BeamPartKind.TributaryArray;
+
+        public static BeamTrace Trace(BeamPart generator, List<BeamPart> parts, BeamTuning tu)
+        {
+            var tr = new BeamTrace { Parts = parts };
+            V3 dir = generator.Axis.Normalized;
+            V3 muzzle = generator.Pos + dir * (0.5 * generator.Length);
+            V3 origin = muzzle;
+            tr.Path.Add(muzzle);
+            var passed = new HashSet<int> { generator.Id };
+            var crystals = new List<BeamPart>();
+            double travelled = 0;
+            while (true)
+            {
+                // the nearest part along the line from here
+                BeamPart hit = null; double tHit = double.MaxValue;
+                foreach (BeamPart p in parts)
+                {
+                    if (passed.Contains(p.Id)) continue;
+                    if (Enter(origin, dir, p, out double t) && t < tHit) { tHit = t; hit = p; }
+                }
+                if (hit == null || travelled + tHit > tu.MaxRange)
+                {
+                    tr.End = BeamEnd.Open; tr.ExitPoint = origin; tr.ExitDir = dir;
+                    break;
+                }
+                // where the line passes the part's middle: how far off its axis, and how far it faces from the line
+                V3 a = hit.Axis.Normalized;
+                V3 w = hit.Pos - origin;
+                double along = V3.Dot(w, dir);
+                double offset = (w - dir * along).Length;
+                double angle = V3.AngleDeg(dir, a);
+                bool centred = offset <= tu.Opening * hit.Radius + 1e-9;
+                if (hit.Kind == BeamPartKind.GuideCoil && centred && angle <= tu.MaxBendDeg + 1e-9)
+                {
+                    // turned onto the coil's axis, from its middle
+                    passed.Add(hit.Id); tr.Through.Add(hit.Id);
+                    travelled += Math.Max(along, 0);
+                    origin = hit.Pos; dir = a;
+                    tr.Path.Add(origin);
+                    continue;
+                }
+                if (PassesStraight(hit.Kind) && centred && angle <= tu.AlignDeg + 1e-9)
+                {
+                    passed.Add(hit.Id); tr.Through.Add(hit.Id);
+                    switch (hit.Kind)
+                    {
+                        case BeamPartKind.FocusCoil:
+                            if ((hit.Pos - muzzle).Length <= tu.FocusReach * generator.Length + 1e-9) tr.FocusCoils++;
+                            break;
+                        case BeamPartKind.Chamber:
+                            if (hit.CrystalMultiplier > 0) crystals.Add(hit);
+                            break;
+                        case BeamPartKind.Shaft:
+                            tr.Shafts.Add(hit.Id);
+                            break;
+                        case BeamPartKind.TargetingArray:
+                        case BeamPartKind.TributaryArray:
+                            tr.End = hit.Kind == BeamPartKind.TargetingArray ? BeamEnd.TargetingArray : BeamEnd.TributaryArray;
+                            tr.EndPart = hit.Id;
+                            tr.Aimable = hit.Kind == BeamPartKind.TargetingArray;
+                            tr.ExitPoint = hit.Pos + a * (0.5 * hit.Length);
+                            tr.ExitDir = dir;
+                            tr.Path.Add(tr.ExitPoint);
+                            goto done;
+                    }
+                    continue;
+                }
+                // struck
+                tr.End = BeamEnd.Struck; tr.EndPart = hit.Id;
+                tr.ExitPoint = origin + dir * tHit; tr.ExitDir = dir;
+                tr.Path.Add(tr.ExitPoint);
+                goto done;
+            }
+            tr.Path.Add(origin + dir * 1);
+        done:
+            tr.FocusFactor = FocusFactor(tr.FocusCoils, tu);
+            double power = generator.BasePower * tr.FocusFactor;
+            if (tr.FocusCoils == 0)
+            {
+                // unfocused: a wide cone straight out of the generator, at its base power
+                tr.End = BeamEnd.Cone; tr.EndPart = -1; tr.Aimable = false;
+                tr.ExitPoint = muzzle; tr.ExitDir = generator.Axis.Normalized;
+                tr.Power = generator.BasePower;
+                return tr;
+            }
+            foreach (BeamPart c in crystals)
+            {
+                double next = power * c.CrystalMultiplier;
+                if (next > c.CrystalMaxPower) tr.CrystalsBreaking.Add(c.Id);
+                else power = next;
+            }
+            tr.Power = power;
+            return tr;
+        }
+
+        /// <summary>
+        /// Where a ray (from o along d, unit) first meets a part's cylinder, if it does ahead of o: t >= 0 (0 if o is
+        /// already in it).
+        /// </summary>
+        public static bool Enter(V3 o, V3 d, BeamPart p, out double t)
+        {
+            t = 0;
+            V3 a = p.Axis.Normalized;
+            double h = 0.5 * p.Length, r = p.Radius;
+            V3 w = o - p.Pos;
+            double oa = V3.Dot(w, a), da = V3.Dot(d, a);
+            double lo = double.NegativeInfinity, hi = double.PositiveInfinity;
+            // between its two end caps
+            if (Math.Abs(da) < 1e-12) { if (Math.Abs(oa) > h) return false; }
+            else
+            {
+                double t1 = (-h - oa) / da, t2 = (h - oa) / da;
+                lo = Math.Min(t1, t2); hi = Math.Max(t1, t2);
+            }
+            // inside its round side
+            V3 wp = w - a * oa, dp = d - a * da;
+            double A = V3.Dot(dp, dp), B = 2 * V3.Dot(wp, dp), C = V3.Dot(wp, wp) - r * r;
+            if (A < 1e-12) { if (C > 0) return false; }
+            else
+            {
+                double disc = B * B - 4 * A * C;
+                if (disc < 0) return false;
+                double sq = Math.Sqrt(disc), c1 = (-B - sq) / (2 * A), c2 = (-B + sq) / (2 * A);
+                lo = Math.Max(lo, c1); hi = Math.Min(hi, c2);
+            }
+            if (lo > hi || hi < 1e-9) return false;
+            t = Math.Max(lo, 0);
+            return true;
+        }
+    }
+}

@@ -633,7 +633,101 @@ static class Program
         CurveTests();
         ColourTests();
         TrailTests();
+        SuperlaserChecks();
         Console.WriteLine($"{passed} passed, {failed} failed");
         return failed == 0 ? 0 : 1;
+    }
+    // The superlaser's beam model (stage 1): one tributary beam through the ship.
+    static void SuperlaserChecks()
+    {
+        var tu = new BeamTuning();
+        BeamPart P(int id, BeamPartKind k, double x, double y, double z, V3 axis, double len, double rad) =>
+            new BeamPart { Id = id, Kind = k, Pos = new V3(x, y, z), Axis = axis.Normalized, Length = len, Radius = rad };
+        V3 up = new V3(0, 1, 0);
+        var gen = P(0, BeamPartKind.Generator, 0, 0, 0, up, 2, 1); gen.BasePower = 20000;
+        double a = 10 * Math.PI / 180; V3 bent = new V3(Math.Sin(a), Math.Cos(a), 0);
+        // muzzle at y=1; two focusing coils; a chamber with a x4 crystal; a guide coil tilted 10 degrees; a shaft on the
+        // new line with four coils round it; a targeting array at its end.
+        var parts = new List<BeamPart> {
+            gen,
+            P(1, BeamPartKind.FocusCoil, 0, 1.5, 0, up, 1, 0.8), P(2, BeamPartKind.FocusCoil, 0, 2.5, 0, up, 1, 0.8),
+            P(3, BeamPartKind.Chamber, 0, 4.5, 0, up, 2, 1),
+            P(4, BeamPartKind.GuideCoil, 0, 7, 0, bent, 0.5, 1),
+        };
+        parts[3].CrystalMultiplier = 4; parts[3].CrystalMaxPower = 1e6;
+        V3 shaftMid = new V3(0, 7, 0) + bent * 3;
+        parts.Add(P(5, BeamPartKind.Shaft, shaftMid.X, shaftMid.Y, shaftMid.Z, bent, 4, 0.8));
+        V3 side = V3.Cross(bent, new V3(0, 0, 1)).Normalized, fwd = new V3(0, 0, 1);
+        int id = 6;
+        foreach (V3 off in new[] { side, -side, fwd, -fwd }) { V3 c = shaftMid + off * 1.1; parts.Add(P(id++, BeamPartKind.ContainmentCoil, c.X, c.Y, c.Z, bent, 1, 0.3)); }
+        V3 arr = new V3(0, 7, 0) + bent * 5.5;
+        parts.Add(P(20, BeamPartKind.TargetingArray, arr.X, arr.Y, arr.Z, bent, 1, 1));
+        var tr = Superlaser.Trace(gen, parts, tu);
+        Check(tr.End == BeamEnd.TargetingArray && tr.EndPart == 20 && tr.Aimable, "a whole tributary leaves through its targeting array, aimable (" + tr.End + " " + tr.EndPart + ")");
+        Check(tr.FocusCoils == 2 && Near(tr.FocusFactor, 1.85), "two focusing coils by the generator: x1.85 (" + tr.FocusFactor + ")");
+        Check(Near(tr.Power, 20000 * 1.85 * 4), "the crystal multiplies the focused power by 4 (" + tr.Power + ")");
+        Check(V3.AngleDeg(tr.ExitDir, bent) < 0.01, "the tilted guide coil turned it 10 degrees");
+        Check(tr.Shafts.Count == 1 && tr.Containment(5, tu) == 1, "its shaft has its ring of four containment coils");
+        Check(Superlaser.DampenersNeeded(tr.Power, tu) == 3 && Superlaser.Damping(2, 3) == DampingState.Short && Superlaser.Damping(0, 3) == DampingState.None
+            && Superlaser.Damping(3, 3) == DampingState.Enough, "148,000 power needs three flux dampeners");
+
+        var noFocus = parts.FindAll(p => p.Kind != BeamPartKind.FocusCoil);
+        tr = Superlaser.Trace(gen, noFocus, tu);
+        Check(tr.End == BeamEnd.Cone && Near(tr.Power, 20000), "no focusing coils: a wide cone at base power");
+
+        var farFocus = new List<BeamPart>(parts); farFocus.RemoveAll(p => p.Id == 1 || p.Id == 2);
+        farFocus.Add(P(1, BeamPartKind.FocusCoil, 0, 3.8, 0, up, 0.4, 0.8)); farFocus.Add(P(2, BeamPartKind.FocusCoil, 0, 1.5, 0, up, 1, 0.8));
+        tr = Superlaser.Trace(gen, farFocus, tu);
+        Check(tr.FocusCoils == 1, "a focusing coil too far from the generator doesn't add power (" + tr.FocusCoils + ")");
+
+        var empty = parts.ConvertAll(p => p); empty[3] = P(3, BeamPartKind.Chamber, 0, 4.5, 0, up, 2, 1);
+        tr = Superlaser.Trace(gen, empty, tu);
+        Check(Near(tr.Power, 20000 * 1.85) && tr.End == BeamEnd.TargetingArray, "an empty chamber: through, but no x4");
+        var noChamber = parts.FindAll(p => p.Kind != BeamPartKind.Chamber);
+        Check(Near(Superlaser.Trace(gen, noChamber, tu).Power, 20000 * 1.85), "no chamber at all: focused base power");
+
+        var weak = parts.ConvertAll(p => p); weak[3] = P(3, BeamPartKind.Chamber, 0, 4.5, 0, up, 2, 1); weak[3].CrystalMultiplier = 4; weak[3].CrystalMaxPower = 30000;
+        tr = Superlaser.Trace(gen, weak, tu);
+        Check(tr.CrystalsBreaking.Count == 1 && tr.CrystalsBreaking[0] == 3 && Near(tr.Power, 37000), "a crystal too weak for the beam breaks (no x4)");
+
+        var noGuide = parts.FindAll(p => p.Kind != BeamPartKind.GuideCoil);
+        tr = Superlaser.Trace(gen, noGuide, tu);
+        Check(tr.End == BeamEnd.Struck && tr.EndPart == 5, "no guide coil: it goes straight on into the bent shaft (" + tr.End + " " + tr.EndPart + ")");
+        var lone = new List<BeamPart> { gen, parts[1], parts[2], parts[3] };
+        tr = Superlaser.Trace(gen, lone, tu);
+        Check(tr.End == BeamEnd.Open && V3.AngleDeg(tr.ExitDir, up) < 0.01 && Near(tr.Power, 148000), "nothing after the chamber: straight out of the ship");
+
+        var steep = parts.ConvertAll(p => p); double s = 25 * Math.PI / 180;
+        steep[4] = P(4, BeamPartKind.GuideCoil, 0, 7, 0, new V3(Math.Sin(s), Math.Cos(s), 0), 0.5, 1);
+        tr = Superlaser.Trace(gen, steep, tu);
+        Check(tr.End == BeamEnd.Struck && tr.EndPart == 4, "a guide coil tilted 25 degrees is too steep: the beam strikes it");
+
+        var offset = parts.ConvertAll(p => p); offset[4] = P(4, BeamPartKind.GuideCoil, 0.5, 7, 0, bent, 0.5, 1);
+        tr = Superlaser.Trace(gen, offset, tu);
+        Check(tr.End == BeamEnd.Struck && tr.EndPart == 4, "a guide coil half its opening off the line: struck");
+
+        var slight = parts.ConvertAll(p => p); slight[4] = P(4, BeamPartKind.GuideCoil, 0.25, 7, 0, bent, 0.5, 1);
+        tr = Superlaser.Trace(gen, slight, tu);
+        Check(tr.Through.Contains(4), "a quarter of its opening off: still through");
+
+        var bare = parts.FindAll(p => p.Kind != BeamPartKind.ContainmentCoil);
+        tr = Superlaser.Trace(gen, bare, tu);
+        Check(tr.Containment(5, tu) == 0 && tr.End == BeamEnd.TargetingArray, "a shaft with no containment coils (it will overheat)");
+        var two = parts.FindAll(p => p.Kind != BeamPartKind.ContainmentCoil || p.Id < 8);
+        Check(Superlaser.Trace(gen, two, tu).Containment(5, tu) == 0.5, "two coils of four: half contained");
+
+        var noArray = parts.FindAll(p => p.Kind != BeamPartKind.TargetingArray);
+        tr = Superlaser.Trace(gen, noArray, tu);
+        Check(tr.End == BeamEnd.Open && !tr.Aimable && V3.AngleDeg(tr.ExitDir, bent) < 0.01, "no targeting array: straight out of the shaft, not aimable");
+
+        var backwards = parts.ConvertAll(p => p); backwards[backwards.Count - 1] = P(20, BeamPartKind.TargetingArray, arr.X, arr.Y, arr.Z, -bent, 1, 1);
+        Check(Superlaser.Trace(gen, backwards, tu).End == BeamEnd.Struck, "a targeting array facing the wrong way: struck");
+
+        var trib = parts.ConvertAll(p => p); trib[trib.Count - 1] = P(20, BeamPartKind.TributaryArray, arr.X, arr.Y, arr.Z, bent, 1, 1);
+        Check(Superlaser.Trace(gen, trib, tu).End == BeamEnd.TributaryArray, "a tributary targeting array in place of it");
+
+        var blocked = new List<BeamPart>(parts) { P(30, BeamPartKind.Generator, 0, 3.6, 0, up, 0.3, 1) };
+        Check(Superlaser.Trace(gen, blocked, tu).End == BeamEnd.Struck, "another generator in the way: struck");
+        Check(Near(Superlaser.FocusFactor(50, tu), 1 + 0.5 / 0.3, 1e-6), "focusing coils add less and less: at most x2.67");
     }
 }
