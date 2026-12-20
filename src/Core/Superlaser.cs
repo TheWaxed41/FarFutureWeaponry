@@ -92,6 +92,8 @@ namespace FarFutureWeaponry.Core
         public double Power;
         public V3 ExitPoint, ExitDir;         // where and which way it leaves the ship (or the cone's mouth and axis)
         public readonly List<int> Through = new List<int>();          // the parts it passed through, in order
+        public readonly List<double> ThroughAt = new List<double>();  // how far along the beam (m from the muzzle) each one is
+        public double EndAt;                                          // how far along the beam it leaves the ship or strikes
         public readonly List<int> Shafts = new List<int>();
         public readonly List<int> CrystalsBreaking = new List<int>(); // chambers whose crystal the beam is too strong for
         public readonly List<V3> Path = new List<V3>();               // its line: the muzzle, each turn, where it ends
@@ -164,7 +166,16 @@ namespace FarFutureWeaponry.Core
                 }
                 if (hit == null || travelled + tHit > tu.MaxRange)
                 {
-                    tr.End = BeamEnd.Open; tr.ExitPoint = origin; tr.ExitDir = dir;
+                    tr.End = BeamEnd.Open; tr.ExitPoint = origin; tr.ExitDir = dir; tr.EndAt = travelled;
+                    // (out past the last part it went through, along this line)
+                    for (int i = tr.Through.Count - 1; i >= 0; i--)
+                    {
+                        BeamPart last = parts.Find(q => q.Id == tr.Through[i]);
+                        if (last == null) continue;
+                        double past = V3.Dot(last.Pos - origin, dir) + 0.5 * last.Length;
+                        if (past > 0) { tr.ExitPoint = origin + dir * past; tr.EndAt = travelled + past; }
+                        break;
+                    }
                     break;
                 }
                 // where the line passes the part's middle: how far off its axis, and how far it faces from the line
@@ -177,7 +188,7 @@ namespace FarFutureWeaponry.Core
                 if (hit.Kind == BeamPartKind.GuideCoil && centred && angle <= tu.MaxBendDeg + 1e-9)
                 {
                     // turned onto the coil's axis, from its middle
-                    passed.Add(hit.Id); tr.Through.Add(hit.Id);
+                    passed.Add(hit.Id); tr.Through.Add(hit.Id); tr.ThroughAt.Add(travelled + Math.Max(along, 0));
                     travelled += Math.Max(along, 0);
                     origin = hit.Pos; dir = a;
                     tr.Path.Add(origin);
@@ -185,7 +196,7 @@ namespace FarFutureWeaponry.Core
                 }
                 if (PassesStraight(hit.Kind) && centred && angle <= tu.AlignDeg + 1e-9)
                 {
-                    passed.Add(hit.Id); tr.Through.Add(hit.Id);
+                    passed.Add(hit.Id); tr.Through.Add(hit.Id); tr.ThroughAt.Add(travelled + Math.Max(along, 0));
                     switch (hit.Kind)
                     {
                         case BeamPartKind.FocusCoil:
@@ -204,6 +215,7 @@ namespace FarFutureWeaponry.Core
                             tr.Aimable = hit.Kind == BeamPartKind.TargetingArray;
                             tr.ExitPoint = hit.Pos + a * (0.5 * hit.Length);
                             tr.ExitDir = dir;
+                            tr.EndAt = travelled + Math.Max(along, 0) + 0.5 * hit.Length;
                             tr.Path.Add(tr.ExitPoint);
                             goto done;
                     }
@@ -211,11 +223,11 @@ namespace FarFutureWeaponry.Core
                 }
                 // struck
                 tr.End = BeamEnd.Struck; tr.EndPart = hit.Id;
-                tr.ExitPoint = origin + dir * tHit; tr.ExitDir = dir;
+                tr.ExitPoint = origin + dir * tHit; tr.ExitDir = dir; tr.EndAt = travelled + tHit;
                 tr.Path.Add(tr.ExitPoint);
                 goto done;
             }
-            tr.Path.Add(origin + dir * 1);
+            tr.Path.Add(tr.ExitPoint);
         done:
             tr.FocusFactor = FocusFactor(tr.FocusCoils, tu);
             double power = generator.BasePower * tr.FocusFactor;

@@ -729,5 +729,10 @@ static class Program
         var blocked = new List<BeamPart>(parts) { P(30, BeamPartKind.Generator, 0, 3.6, 0, up, 0.3, 1) };
         Check(Superlaser.Trace(gen, blocked, tu).End == BeamEnd.Struck, "another generator in the way: struck");
         Check(Near(Superlaser.FocusFactor(50, tu), 1 + 0.5 / 0.3, 1e-6), "focusing coils add less and less: at most x2.67");
+        tr = Superlaser.Trace(gen, parts, tu);
+        int ci = tr.Through.IndexOf(3), gi = tr.Through.IndexOf(4);
+        Check(Near(tr.ThroughAt[ci], 3.5) && Near(tr.ThroughAt[gi], 6) && Near(tr.EndAt, 6 + 6), "how far along the beam each part is: chamber 3.5 m, guide coil 6 m, out through the array at 12 m (" + tr.EndAt + ")");
+        tr = Superlaser.Trace(gen, lone, tu);
+        Check(Near(tr.EndAt, 4.5) && Near(tr.ExitPoint.Y, 5.5), "straight out: it leaves the ship past the last part (" + tr.ExitPoint + ")");
     }
 }

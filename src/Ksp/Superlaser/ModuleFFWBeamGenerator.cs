@@ -1,0 +1,500 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using FarFutureWeaponry.Core;
+using Random = UnityEngine.Random;
+
+namespace FarFutureWeaponry
+{
+    /// <summary>
+    /// A superlaser beam generator: one tributary beam. Every physics frame its beam is traced through the ship
+    /// (Core/Superlaser.cs) from the generator's mouth, by where the other superlaser parts lie and which way they face.
+    /// It fires while the targeting array its beam reaches is firing (a BDArmory weapon: by hand or the weapon manager),
+    /// or while "Fire beam" is on (any build: to test it, or with no array). Then:
+    ///  - its charge comes from the capacitor banks a power conduit links to it (a bank with no conduit overloads and
+    ///    explodes; no charge, no beam);
+    ///  - its front moves slowly through the ship (<see cref="beamSpeed"/>), lighting each part it passes; out of the
+    ///    ship it reaches its target at once;
+    ///  - flux dampeners burn Graviolium while it's on; too few and the ship shakes and small parts break off, none and
+    ///    the ship is torn apart (as by a weaker K.R.A.K.E.N. missile);
+    ///  - a crystal too weak for it shatters; a shaft without its containment coils overheats and breaks; a part in its
+    ///    way is burned through; without focusing coils it sprays out of the generator in a wide, destructive cone;
+    ///  - after <see cref="maxFireSeconds"/> on it overheats and shuts down for <see cref="cooldownSeconds"/>.
+    /// In the editor its path is drawn and its state shown, so the parts can be lined up.
+    /// </summary>
+    public class ModuleFFWBeamGenerator : PartModule, IFFWActivity
+    {
+        [KSPField] public float basePower = 20000;
+        [KSPField] public float beamSpeed = 10;            // m/s through the ship
+        [KSPField] public float maxFireSeconds = 10;
+        [KSPField] public float cooldownSeconds = 300;
+        [KSPField] public float chargePerPower = 0.001f;   // BeamCharge a second per unit of power
+        [KSPField] public float damagePerPower = 0.5f;     // BDArmory damage a second per unit of power
+        [KSPField] public float range = 30000;
+        [KSPField] public float coneAngle = 25;            // degrees, unfocused
+        [KSPField] public float coneRange = 400;
+        [KSPField] public float shaftMeltSeconds = 4;      // an uncontained shaft melts in this long
+        [KSPField] public float burnSeconds = 0.6f;        // a part in its way burns through in this long
+        [KSPField] public float shakeAccel = 6;            // m/s^2 on every part with no dampeners at all short
+        [KSPField] public float smallPartMass = 0.1f;      // t: the parts that break off when it shakes
+        [KSPField] public string defaultColor = "200, 235, 255, 255";
+        [KSPField] public float widthPerPower = 0.00001f;  // the beam's width: m per unit of power ...
+        [KSPField] public float maxWidth = 3;              // ... up to this
+
+        [KSPField(guiActive = true, guiActiveEditor = true, guiName = "Beam")] public string beamState = "";
+        [KSPField(guiActive = true, guiActiveEditor = true, guiName = "Power")] public string powerState = "";
+        [KSPField(guiActive = true, guiActiveEditor = true, guiName = "Dampeners")] public string dampState = "";
+        [KSPField(guiActive = true, guiActiveEditor = true, guiName = "Charge")] public string chargeState = "";
+        [KSPField(guiActive = true, guiName = "Heat")] public string heatState = "";
+        [KSPField(isPersistant = true)] public float heat;
+        [KSPField(isPersistant = true)] public bool overheated;
+
+        readonly BeamTuning tu = new BeamTuning();
+        BeamTrace trace;
+        readonly List<Part> idPart = new List<Part>();
+        readonly List<BeamPart> models = new List<BeamPart>();
+        readonly Dictionary<int, ModuleFFWCrystalChamber> chambers = new Dictionary<int, ModuleFFWCrystalChamber>();
+        ModuleFFWBeamPart self;
+        bool manual, active, tornApart;
+        float front, nextShakeBreak, nextEditorTrace;
+        readonly HashSet<int> broken = new HashSet<int>();
+        readonly Dictionary<Part, float> burning = new Dictionary<Part, float>();
+        LineRenderer inner, outer, path;
+        Material beamMat, pathMat;
+        Color colour;
+
+        public float Activity => active ? 1 : 0;
+        public float LastEvent => -1;
+
+        public override void OnStart(StartState state)
+        {
+            tu.BeamSpeed = beamSpeed; tu.MaxFireSeconds = maxFireSeconds; tu.CooldownSeconds = cooldownSeconds;
+            self = part.FindModuleImplementing<ModuleFFWBeamPart>();
+            Fields[nameof(heatState)].guiActive = HighLogic.LoadedSceneIsFlight;
+            if (HighLogic.LoadedSceneIsFlight) Bda.Init();
+            colour = Rgba.Parse(defaultColor, new Rgba(0.8f, 0.92f, 1, 1)).ToColor();
+        }
+
+        public override string GetInfo() =>
+            $"Generates one tributary beam.\nBase power: {basePower:N0}\nBeam speed through the ship: {beamSpeed:0.#} m/s\n" +
+            $"Fires up to {maxFireSeconds:0} s, then cools for {cooldownSeconds:0} s.\nDraws {chargePerPower * 1000:0.##} BeamCharge/s per 1000 power from linked capacitor banks.";
+
+        // ---- Control ----
+
+        [KSPEvent(guiActive = true, guiName = "Fire beam")]
+        public void ToggleFire() { manual = !manual; Events[nameof(ToggleFire)].guiName = manual ? "Stop beam" : "Fire beam"; }
+        [KSPAction("Fire beam (toggle)")] public void ActToggle(KSPActionParam p) => ToggleFire();
+        [KSPAction("Start beam")] public void ActStart(KSPActionParam p) { if (!manual) ToggleFire(); }
+        [KSPAction("Stop beam")] public void ActStop(KSPActionParam p) { if (manual) ToggleFire(); }
+
+        // ---- The trace ----
+
+        List<Part> ShipParts()
+        {
+            if (HighLogic.LoadedSceneIsEditor) return EditorLogic.fetch != null && EditorLogic.fetch.ship != null ? EditorLogic.fetch.ship.parts : null;
+            return vessel != null ? vessel.parts : null;
+        }
+
+        BeamTrace Retrace()
+        {
+            idPart.Clear(); models.Clear(); chambers.Clear();
+            List<Part> parts = ShipParts();
+            if (parts == null || self == null) return null;
+            BeamPart gen = null;
+            foreach (Part p in parts)
+            {
+                if (p == null) continue;
+                ModuleFFWBeamPart bp = p.FindModuleImplementing<ModuleFFWBeamPart>();
+                if (bp == null) continue;
+                int id = idPart.Count;
+                BeamPart m = bp.Model(id);
+                if (p == part) { m.BasePower = basePower; gen = m; }
+                ModuleFFWCrystalChamber ch = bp.Kind == BeamPartKind.Chamber ? p.FindModuleImplementing<ModuleFFWCrystalChamber>() : null;
+                if (ch != null)
+                {
+                    chambers[id] = ch;
+                    CrystalType c = ch.Installed;
+                    if (c != null) { m.CrystalMultiplier = c.Multiplier; m.CrystalMaxPower = c.MaxPower; }
+                }
+                idPart.Add(p); models.Add(m);
+            }
+            return gen != null ? Superlaser.Trace(gen, models, tu) : null;
+        }
+
+        Part PartOf(int id) => id >= 0 && id < idPart.Count ? idPart[id] : null;
+
+        Color BeamColour()
+        {
+            if (trace == null) return colour;
+            foreach (int id in trace.Through)
+                if (chambers.TryGetValue(id, out ModuleFFWCrystalChamber ch) && !trace.CrystalsBreaking.Contains(id))
+                {
+                    CrystalType c = ch.Installed;
+                    if (c != null) return c.Colour;
+                }
+            return colour;
+        }
+
+        // ---- Capacitors: linked through conduits (attached end to end), banks chained to banks ----
+
+        List<ModuleFFWCapacitor> Linked(out List<ModuleFFWCapacitor> all)
+        {
+            all = new List<ModuleFFWCapacitor>();
+            var linked = new List<ModuleFFWCapacitor>();
+            List<Part> parts = ShipParts();
+            if (parts == null) return linked;
+            foreach (Part p in parts) { ModuleFFWCapacitor c = p.FindModuleImplementing<ModuleFFWCapacitor>(); if (c != null) all.Add(c); }
+            var seen = new HashSet<Part> { part };
+            var queue = new Queue<Part>();
+            foreach (Part n in Neighbours(part)) if (n.FindModuleImplementing<ModuleFFWConduit>() != null && seen.Add(n)) queue.Enqueue(n);
+            while (queue.Count > 0)
+            {
+                Part p = queue.Dequeue();
+                foreach (Part n in Neighbours(p))
+                {
+                    if (!seen.Add(n)) continue;
+                    ModuleFFWCapacitor c = n.FindModuleImplementing<ModuleFFWCapacitor>();
+                    if (c != null) { linked.Add(c); queue.Enqueue(n); }
+                    else if (n.FindModuleImplementing<ModuleFFWConduit>() != null) queue.Enqueue(n);
+                }
+            }
+            return linked;
+        }
+
+        static IEnumerable<Part> Neighbours(Part p)
+        {
+            if (p.parent != null) yield return p.parent;
+            foreach (Part c in p.children) yield return c;
+        }
+
+        // ---- Every frame ----
+
+        public void Update()
+        {
+            if (HighLogic.LoadedSceneIsEditor)
+            {
+                if (Time.time >= nextEditorTrace) { nextEditorTrace = Time.time + 0.25f; trace = Retrace(); ShowState(); }
+                DrawPath();
+                return;
+            }
+            if (HighLogic.LoadedSceneIsFlight) Draw();
+        }
+
+        public void FixedUpdate()
+        {
+            if (!HighLogic.LoadedSceneIsFlight || vessel == null) return;
+            float dt = TimeWarp.fixedDeltaTime;
+            trace = Retrace();
+            bool want = (manual || ArrayTrigger()) && !vessel.packed;
+            if (active && !want) Stop("");
+            if (!active && want) TryStart();
+            if (active) Run(dt);
+            else if (heat > 0)
+            {
+                heat = Mathf.Max(0, heat - dt * maxFireSeconds / Mathf.Max(cooldownSeconds, 1));
+                if (heat <= 0 && overheated) { overheated = false; Msg("has cooled down"); }
+            }
+            ShowState();
+        }
+
+        bool ArrayTrigger()
+        {
+            if (trace == null || trace.End != BeamEnd.TargetingArray) return false;
+            ModuleFFWTargetingArray a = PartOf(trace.EndPart)?.FindModuleImplementing<ModuleFFWTargetingArray>();
+            return a != null && a.Trigger;
+        }
+
+        void TryStart()
+        {
+            if (trace == null) return;
+            if (overheated) { NoFire($"overheated: cooling for {heat / maxFireSeconds * cooldownSeconds:0} s more"); return; }
+            List<ModuleFFWCapacitor> linked = Linked(out List<ModuleFFWCapacitor> all);
+            if (all.Count == 0) { NoFire("no capacitor bank: it can't fire"); return; }
+            if (linked.Count == 0)
+            {
+                // nothing to carry the banks' charge to it: the charged ones overload
+                foreach (ModuleFFWCapacitor c in all) if (c.Amount > 0.01 * c.Max) c.Overload();
+                NoFire("no power conduit to the capacitor banks");
+                return;
+            }
+            double have = 0; foreach (ModuleFFWCapacitor c in linked) have += c.Amount;
+            if (have < trace.Power * chargePerPower * 0.5) { NoFire("not enough charge in its capacitor banks"); return; }
+            active = true; front = 0; tornApart = false; broken.Clear(); burning.Clear();
+            Msg($"firing: {trace.Power:N0} power");
+        }
+
+        float lastNoFire = -10;
+        void NoFire(string why)
+        {
+            manual = false; Events[nameof(ToggleFire)].guiName = "Fire beam";
+            if (Time.time - lastNoFire > 3) { lastNoFire = Time.time; Msg("won't fire: " + why); }
+        }
+
+        void Stop(string why)
+        {
+            active = false; front = 0;
+            if (!string.IsNullOrEmpty(why)) Msg(why);
+        }
+
+        void Msg(string s) { if (vessel != null && vessel.isActiveVessel) ScreenMessages.PostScreenMessage($"{part.partInfo.title}: {s}", 4, ScreenMessageStyle.UPPER_CENTER); }
+
+        void Run(float dt)
+        {
+            if (trace == null) { Stop(""); return; }
+            heat += dt;
+            if (heat >= maxFireSeconds) { overheated = true; manual = false; Events[nameof(ToggleFire)].guiName = "Fire beam"; Stop($"overheated after {maxFireSeconds:0} s: cooling for {cooldownSeconds:0} s"); return; }
+            // its charge
+            List<ModuleFFWCapacitor> linked = Linked(out _);
+            double need = trace.Power * chargePerPower * dt, got = 0;
+            foreach (ModuleFFWCapacitor c in linked) { if (got >= need) break; got += c.Drain(need - got); }
+            if (got < need * 0.95) { manual = false; Events[nameof(ToggleFire)].guiName = "Fire beam"; Stop("out of charge"); return; }
+            front += beamSpeed * dt;
+            Dampen(dt);
+            if (!active) return;
+            // what it has reached in the ship
+            for (int i = 0; i < trace.Through.Count; i++)
+            {
+                if (trace.ThroughAt[i] > front) break;
+                int id = trace.Through[i];
+                Part p = PartOf(id);
+                if (p == null) continue;
+                ModuleFFWBeamPart bp = p.FindModuleImplementing<ModuleFFWBeamPart>();
+                if (bp != null) bp.Lit = 1;
+                if (chambers.TryGetValue(id, out ModuleFFWCrystalChamber ch))
+                {
+                    ch.Lit = 1;
+                    if (trace.CrystalsBreaking.Contains(id) && broken.Add(id)) ch.Break(ch.Installed);
+                }
+                if (bp != null && bp.Kind == BeamPartKind.Shaft)
+                {
+                    double c = trace.Containment(id, tu);
+                    if (c < 0.999) p.temperature += (1 - c) * p.maxTemp / Mathf.Max(shaftMeltSeconds, 0.1f) * dt;
+                }
+            }
+            if (front < trace.EndAt) return;
+            switch (trace.End)
+            {
+                case BeamEnd.Struck: Burn(PartOf(trace.EndPart), dt); break;
+                case BeamEnd.Cone: Cone(dt); break;
+                default: Outside(dt); break;
+            }
+        }
+
+        void Dampen(float dt)
+        {
+            int need = Superlaser.DampenersNeeded(trace.Power, tu), have = 0;
+            foreach (Part p in vessel.parts)
+            {
+                ModuleFFWDampener d = p.FindModuleImplementing<ModuleFFWDampener>();
+                if (d != null && d.Burn(dt)) have++;
+            }
+            DampingState s = Superlaser.Damping(have, need);
+            if (s == DampingState.None)
+            {
+                if (tornApart) return;
+                tornApart = true;
+                ScreenMessages.PostScreenMessage("No flux dampeners: the beam's gravitational flux tears the ship apart!", 5, ScreenMessageStyle.UPPER_CENTER);
+                KrakenGlitch.Start(vessel, part.transform.position, 0, 2.5f, 0.3f, 35, 0.8f);
+                Stop("");
+                return;
+            }
+            if (s != DampingState.Short) return;
+            // too few: the ship shakes, harder the fewer it has, and small parts break off
+            float short_ = 1 - (float)have / need;
+            foreach (Part p in vessel.parts)
+                if (p.rb != null) p.rb.AddForce(Random.insideUnitSphere * shakeAccel * short_, ForceMode.Acceleration);
+            if (Time.time >= nextShakeBreak)
+            {
+                nextShakeBreak = Time.time + Mathf.Lerp(3, 0.5f, short_);
+                var small = vessel.parts.FindAll(p => p != part && p.mass + p.GetResourceMass() < smallPartMass && p.FindModuleImplementing<ModuleFFWBeamPart>() == null);
+                if (small.Count > 0) small[Random.Range(0, small.Count)].explode();
+            }
+        }
+
+        // A part in its way: burned through (then the beam goes on past where it was).
+        void Burn(Part p, float dt)
+        {
+            if (p == null || p == part) return;
+            burning.TryGetValue(p, out float t);
+            t += dt; burning[p] = t;
+            p.temperature += p.maxTemp * dt / Mathf.Max(burnSeconds, 0.05f);
+            Bda.AddDamage(p, (float)(trace.Power * damagePerPower * dt));
+            if (Random.value < 0.4f) Visuals.Sparkle(PointOf(trace.ExitPoint), 3, BeamColour(), 0.3f, 10);
+            if (t > burnSeconds * 1.5f && p.vessel != null) p.explode();
+        }
+
+        // Unfocused: everything in the cone in front of the generator, out to its front, burns.
+        void Cone(float dt)
+        {
+            Vector3 mouth = PointOf(trace.ExitPoint), axis = DirOf(trace.ExitDir);
+            float reach = Mathf.Min(front - (float)trace.EndAt + 2, coneRange), cos = Mathf.Cos(coneAngle * Mathf.Deg2Rad);
+            foreach (Vessel v in FlightGlobals.VesselsLoaded)
+            {
+                if (v == null || v.packed) continue;
+                foreach (Part p in v.parts)
+                {
+                    if (p == part) continue;
+                    Vector3 d = p.transform.position - mouth;
+                    float dist = d.magnitude;
+                    if (dist > reach || dist < 0.1f || Vector3.Dot(d / dist, axis) < cos) continue;
+                    p.temperature += p.maxTemp * dt / Mathf.Max(burnSeconds * 2, 0.1f);
+                    Bda.AddDamage(p, (float)(trace.Power * damagePerPower * 0.3f * dt));
+                }
+            }
+        }
+
+        // Out of the ship: through its targeting array's aim, or straight on; at once to whatever it hits.
+        Vector3 outFrom, outTo;
+        bool outside;
+        void Outside(float dt)
+        {
+            outside = true;
+            Vector3 from = PointOf(trace.ExitPoint), dir = DirOf(trace.ExitDir);
+            if (trace.End == BeamEnd.TargetingArray)
+            {
+                ModuleFFWTargetingArray a = PartOf(trace.EndPart)?.FindModuleImplementing<ModuleFFWTargetingArray>();
+                if (a != null) { from = a.Mouth; dir = a.Forward; }
+            }
+            outFrom = from; outTo = from + dir * range;
+            const int mask = (1 << 0) | (1 << 15) | (1 << 17);
+            RaycastHit[] hits = Physics.RaycastAll(from, dir, range, mask, QueryTriggerInteraction.Ignore);
+            float best = float.MaxValue; RaycastHit hit = default; bool any = false;
+            foreach (RaycastHit h in hits)
+            {
+                Part hp = h.collider != null ? h.collider.GetComponentInParent<Part>() : null;
+                if (hp != null && hp.vessel == vessel) continue;
+                if (h.distance < best) { best = h.distance; hit = h; any = true; }
+            }
+            if (!any) return;
+            outTo = hit.point;
+            Part target = hit.collider.GetComponentInParent<Part>();
+            if (target != null)
+            {
+                Bda.AddDamage(target, (float)(trace.Power * damagePerPower * dt));
+                target.temperature += target.maxTemp * dt / Mathf.Max(burnSeconds * 3, 0.1f);
+            }
+            if (Random.value < 0.5f) Visuals.Sparkle(hit.point, 4, BeamColour(), 0.6f, 20);
+        }
+
+        static Vector3 PointOf(V3 v) => new Vector3((float)v.X, (float)v.Y, (float)v.Z);
+        static Vector3 DirOf(V3 v) => new Vector3((float)v.X, (float)v.Y, (float)v.Z).normalized;
+
+        // ---- State ----
+
+        void ShowState()
+        {
+            if (trace == null) { beamState = "—"; return; }
+            switch (trace.End)
+            {
+                case BeamEnd.TargetingArray: beamState = "out through its targeting array (aimable)"; break;
+                case BeamEnd.TributaryArray: beamState = "out through a tributary targeting array"; break;
+                case BeamEnd.Cone: beamState = "UNFOCUSED: no focusing coil by the generator (a wide cone)"; break;
+                case BeamEnd.Struck: beamState = $"STRIKES {PartOf(trace.EndPart)?.partInfo?.title ?? "a part"} {trace.EndAt:0.#} m along"; break;
+                default: beamState = "straight out of the ship (not aimable)"; break;
+            }
+            powerState = $"{trace.Power:N0} (focus x{trace.FocusFactor:0.##}{(trace.CrystalsBreaking.Count > 0 ? ", a crystal will break" : "")})";
+            int need = Superlaser.DampenersNeeded(trace.Power, tu), have = 0;
+            List<Part> parts = ShipParts();
+            if (parts != null) foreach (Part p in parts) if (p.FindModuleImplementing<ModuleFFWDampener>() != null) have++;
+            dampState = $"{have} of {need} needed";
+            List<ModuleFFWCapacitor> linked = Linked(out List<ModuleFFWCapacitor> all);
+            double amt = 0, max = 0; foreach (ModuleFFWCapacitor c in linked) { amt += c.Amount; max += c.Max; }
+            chargeState = all.Count == 0 ? "no capacitor bank" : linked.Count == 0 ? "NO CONDUIT to the capacitor banks" :
+                $"{amt:0}/{max:0} ({(trace.Power > 0 ? amt / (trace.Power * chargePerPower) : 0):0.#} s of beam)";
+            foreach (int id in trace.Shafts)
+            {
+                double c = trace.Containment(id, tu);
+                if (c < 0.999) chargeState += $"; a shaft is {c * 100:0}% contained";
+            }
+            heatState = overheated ? $"OVERHEATED: {heat / maxFireSeconds * cooldownSeconds:0} s to cool" : $"{heat:0.#} of {maxFireSeconds:0} s";
+        }
+
+        // ---- Drawing ----
+
+        void Draw()
+        {
+            if (!active || trace == null) { if (inner != null) { inner.enabled = false; outer.enabled = false; } outside = false; return; }
+            if (inner == null) MakeLines();
+            Color c = BeamColour();
+            float w = Mathf.Clamp((float)trace.Power * widthPerPower, 0.3f, maxWidth);
+            // through the ship, as far as its front has got
+            var pts = new List<Vector3>();
+            double walked = 0;
+            for (int i = 0; i < trace.Path.Count; i++)
+            {
+                Vector3 p = PointOf(trace.Path[i]);
+                if (i > 0)
+                {
+                    Vector3 q = pts[pts.Count - 1];
+                    float seg = Vector3.Distance(q, p);
+                    if (walked + seg >= front) { pts.Add(Vector3.Lerp(q, p, (float)((front - walked) / Mathf.Max(seg, 1e-3f)))); break; }
+                    walked += seg;
+                }
+                pts.Add(p);
+            }
+            if (outside && front >= trace.EndAt) { pts.Add(outFrom); pts.Add(outTo); }
+            bool cone = trace.End == BeamEnd.Cone;
+            inner.positionCount = pts.Count; inner.SetPositions(pts.ToArray());
+            inner.startWidth = inner.endWidth = w * 0.35f;
+            inner.startColor = inner.endColor = Color.Lerp(c, Color.white, 0.6f);
+            inner.enabled = !cone;
+            if (cone)
+            {
+                Vector3 mouth = PointOf(trace.ExitPoint), axis = DirOf(trace.ExitDir);
+                float reach = Mathf.Min(front + 2, coneRange);
+                outer.positionCount = 2; outer.SetPosition(0, mouth); outer.SetPosition(1, mouth + axis * reach);
+                outer.startWidth = 1; outer.endWidth = 2 * reach * Mathf.Tan(coneAngle * Mathf.Deg2Rad);
+            }
+            else
+            {
+                outer.positionCount = pts.Count; outer.SetPositions(pts.ToArray());
+                outer.startWidth = outer.endWidth = w * (0.9f + 0.15f * Mathf.Sin(Time.time * 37));
+            }
+            outer.startColor = outer.endColor = new Color(c.r, c.g, c.b, 0.8f);
+            outer.enabled = true;
+            outside = false;
+        }
+
+        void MakeLines()
+        {
+            beamMat = Visuals.Additive(Visuals.Ribbon, Color.white);
+            inner = Line("FFW superlaser core", beamMat);
+            outer = Line("FFW superlaser beam", beamMat);
+        }
+
+        static LineRenderer Line(string name, Material m)
+        {
+            var lr = new GameObject(name).AddComponent<LineRenderer>();
+            lr.useWorldSpace = true; lr.material = m; lr.numCapVertices = 4; lr.numCornerVertices = 4;
+            lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; lr.receiveShadows = false;
+            lr.enabled = false;
+            return lr;
+        }
+
+        // In the editor: a thin line along the beam's path (green through, red where it strikes, a fan when unfocused).
+        void DrawPath()
+        {
+            if (trace == null) { if (path != null) path.enabled = false; return; }
+            if (path == null) { pathMat = Visuals.Additive(Visuals.Ribbon, Color.white); path = Line("FFW superlaser path", pathMat); }
+            var pts = new List<Vector3>();
+            foreach (V3 v in trace.Path) pts.Add(PointOf(v));
+            if (trace.End == BeamEnd.Open || trace.End == BeamEnd.TributaryArray || trace.End == BeamEnd.TargetingArray)
+                pts.Add(PointOf(trace.ExitPoint) + DirOf(trace.ExitDir) * 6);
+            if (trace.End == BeamEnd.Cone) { pts.Clear(); pts.Add(PointOf(trace.ExitPoint)); pts.Add(PointOf(trace.ExitPoint) + DirOf(trace.ExitDir) * 8); }
+            path.positionCount = pts.Count; path.SetPositions(pts.ToArray());
+            Color c = trace.End == BeamEnd.Struck || trace.End == BeamEnd.Cone ? new Color(1, 0.25f, 0.2f, 0.9f) : new Color(0.4f, 1, 0.5f, 0.9f);
+            path.startColor = path.endColor = c;
+            path.startWidth = 0.15f; path.endWidth = trace.End == BeamEnd.Cone ? 6 : 0.15f;
+            path.enabled = true;
+        }
+
+        public void OnDestroy()
+        {
+            if (inner != null) Destroy(inner.gameObject);
+            if (outer != null) Destroy(outer.gameObject);
+            if (path != null) Destroy(path.gameObject);
+            if (beamMat != null) Destroy(beamMat);
+            if (pathMat != null) Destroy(pathMat);
+        }
+    }
+}
