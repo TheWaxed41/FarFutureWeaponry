@@ -38,9 +38,9 @@ namespace FarFutureWeaponry
         [KSPField] public float shutdownTemperature = 1300;
         [KSPField] public float restartTemperature = 900;
         [KSPField] public float soundVolume = 1;
-        [KSPField] public float impactSeconds = 0.7f;        // a blast where it hits every so often ...
-        [KSPField] public float impactTntPerPower = 0.000015f; // ... of this much TNT (kg) per unit of power
-        [KSPField] public float scorchPerRootPower = 0.025f; // the burn it leaves on the ground: m across per root of its power
+        [KSPField] public float impactSeconds = 0.15f;       // a blast where it hits every so often ...
+        [KSPField] public float impactTntPerPower = 0.000007f; // ... of this much TNT (kg) per unit of power
+        [KSPField] public float scorchPerRootPower = 0.012f; // the burn it leaves on the ground: m across per root of its power
         [KSPField] public float warpStrength = 0.1f;         // the gravitational warp round its parts with no dampeners (VFX Reconfigured)
         [KSPField] public float chargePerPower = 0.001f;   // BeamCharge a second per unit of power
         [KSPField] public float damagePerPower = 0.5f;     // BDArmory damage a second per unit of power
@@ -279,11 +279,30 @@ namespace FarFutureWeaponry
             int n = 0;
             foreach (Part p in warpParts)
             {
-                if (p == null || p.State == PartStates.DEAD || ++n > 16) continue;
-                Bounds b = p.GetPartRendererBound();
+                // (only while it's still on this ship: torn-off parts fly away, and a lens followed them across the ground)
+                if (p == null || p.State == PartStates.DEAD || p.vessel != vessel || ++n > 16) continue;
+                if (!hulls.TryGetValue(p, out var h)) hulls[p] = h = Hull(p);
                 float wobble = 0.8f + 0.2f * Mathf.Sin(Time.time * 7 + n * 1.9f);
-                Vfxr.LensCore(b.center, Mathf.Max(2, b.extents.magnitude * 1.4f), warpStrength * k * wobble, 0, 0, 0);
+                Vfxr.LensCore(p.transform.TransformPoint(h.Key), h.Value, warpStrength * k * wobble, 0, 0, 0);
             }
+        }
+        readonly Dictionary<Part, KeyValuePair<Vector3, float>> hulls = new Dictionary<Part, KeyValuePair<Vector3, float>>();
+
+        /// <summary>
+        /// A part's own hull, for its warp: the middle (part-local) and radius of its mesh renderers only. (Not every
+        /// renderer: the targeting array's turret has BDArmory's invisible laser line out to the target, which put a
+        /// lens there.)
+        /// </summary>
+        static KeyValuePair<Vector3, float> Hull(Part p)
+        {
+            bool any = false; Bounds b = default;
+            foreach (MeshRenderer r in p.FindModelComponents<MeshRenderer>())
+            {
+                if (r == null || !r.enabled || r.name.StartsWith("FFW ")) continue;
+                if (!any) { b = r.bounds; any = true; } else b.Encapsulate(r.bounds);
+            }
+            if (!any) return new KeyValuePair<Vector3, float>(Vector3.zero, 2);
+            return new KeyValuePair<Vector3, float>(p.transform.InverseTransformPoint(b.center), Mathf.Clamp(b.extents.magnitude * 1.4f, 2, 8));
         }
 
         public void FixedUpdate()
@@ -471,10 +490,10 @@ namespace FarFutureWeaponry
                 if (tornApart) return;
                 tornApart = true;
                 ScreenMessages.PostScreenMessage("No flux dampeners: the beam's gravitational flux tears the ship apart!", 5, ScreenMessageStyle.UPPER_CENTER);
-                // (a hard, fast shake: at most 5 degrees and 5 cm off, a new pose every frame or two; no colour ghosts,
+                // (a hard, fast shake: at most 5 degrees and 5 cm off, a new pose every 12-30 ms, moved each drawn frame; no colour ghosts,
                 // only a faint warp round the beam's own parts)
-                var how = new KrakenGlitch.Shaking { Angle = 5, CapAngle = true, Shift = 0.05f, ShiftShare = 1, KickMin = 0.02f, KickMax = 0.045f,
-                                                     Follow = 0.8f, Push = 0.3f, Ghosts = false, Screen = false };
+                var how = new KrakenGlitch.Shaking { Angle = 5, CapAngle = true, Shift = 0.05f, ShiftShare = 1, KickMin = 0.012f, KickMax = 0.03f,
+                                                     Follow = 0.85f, EveryFrame = true, Push = 0.3f, Ghosts = false, Screen = false };
                 warpParts.Clear(); warpParts.Add(part);
                 foreach (int id in trace.Through) { Part p = PartOf(id); if (p != null) warpParts.Add(p); }
                 warpUntil = Time.time + 4.5f;
@@ -541,13 +560,13 @@ namespace FarFutureWeaponry
             if (Time.time >= nextImpact)
             {
                 nextImpact = Time.time + impactSeconds * Random.Range(0.8f, 1.2f);
-                float tnt = Mathf.Max(0.2f, power * impactTntPerPower);
+                float tnt = Mathf.Max(0.1f, power * impactTntPerPower);
                 if (!Bda.CreateExplosion(hit.point + hit.normal * 0.3f, tnt, "FarFutureWeaponry/FX/Hits/droneBlast", "FarFutureWeaponry/Sounds/superlaserImpact",
                                          vessel.vesselName, part.partInfo.title))
                     Visuals.Sparkle(hit.point, 25, BeamColour(), 1.2f, 30);
             }
             if (target == null)
-                Scorches.Burn(hit.point, hit.normal, Mathf.Clamp(Mathf.Sqrt(power) * scorchPerRootPower, 1.2f, 30), BeamColour(), FlightGlobals.currentMainBody);
+                Scorches.Burn(this, hit.point, hit.normal, Mathf.Clamp(Mathf.Sqrt(power) * scorchPerRootPower, 0.8f, 15), BeamColour(), FlightGlobals.currentMainBody);
         }
         void Outside(float dt)
         {

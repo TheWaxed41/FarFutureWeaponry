@@ -34,6 +34,7 @@ namespace FarFutureWeaponry
             public Transform Model; public Vector3 ModelPos; public Quaternion ModelRot;
             public Vector3 JitPos, JitRot, JitPosTo, JitRotTo;
             public PartOverlay Ghost; public float Size;
+            public float R = -1;                          // (its size, worked out once)
         }
 
         static readonly int GlitchId = Shader.PropertyToID("_Glitch");
@@ -58,6 +59,7 @@ namespace FarFutureWeaponry
             public bool Ghosts = true;          // the red and cyan copies
             public bool Screen = true;          // the screen glitch
             public bool CapAngle;               // Angle is the most it turns in all (not on each axis)
+            public bool EveryFrame;             // new poses each drawn frame, not each physics step (faster)
         }
 
         Shaking shaking = new Shaking();
@@ -140,6 +142,13 @@ namespace FarFutureWeaponry
         /// </summary>
         void Shake()
         {
+            if (!shaking.EveryFrame) Jitter(false);
+            foreach (Item it in items)
+                if (it.P != null && it.P.Rigidbody != null) it.P.Rigidbody.AddForce(it.Push, ForceMode.Acceleration);
+        }
+
+        void Jitter(bool frame)
+        {
             float now = Time.time;
             foreach (Item it in items)
             {
@@ -149,7 +158,8 @@ namespace FarFutureWeaponry
                 {
                     Shaking h = shaking;
                     it.NextKick = now + Random.Range(h.KickMin, h.KickMax);
-                    float r = Mathf.Max(0.3f, p.GetPartRendererBound().extents.magnitude);
+                    if (it.R < 0) it.R = Mathf.Max(0.3f, p.GetPartRendererBound().extents.magnitude);
+                    float r = it.R;
                     it.JitPosTo = Random.insideUnitSphere * Mathf.Min(h.Shift, h.ShiftShare * r) * it.S;
                     it.JitRotTo = Random.insideUnitSphere * h.Angle * it.S;
                     it.Push = Random.onUnitSphere * Random.Range(2f, 6f) * it.S * h.Push;
@@ -164,7 +174,6 @@ namespace FarFutureWeaponry
                                                     : Quaternion.Euler(it.JitRot);
                     it.Model.localRotation = q * it.ModelRot;
                 }
-                if (p.Rigidbody != null) p.Rigidbody.AddForce(it.Push, ForceMode.Acceleration);
             }
         }
 
@@ -340,6 +349,7 @@ namespace FarFutureWeaponry
         /// <summary>The colour ghosts: rising from the hit over the delay, full while it glitches, fading as it settles.</summary>
         void Update()
         {
+            if (stage == 1 && shaking.EveryFrame) Jitter(true);
             float t = Time.time - start;
             float k = stage == 0 ? Mathf.Clamp01(t / Mathf.Max(0.1f, delay)) * 0.6f
                     : stage == 1 ? 1

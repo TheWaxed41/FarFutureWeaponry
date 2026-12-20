@@ -11,10 +11,12 @@ barrel (1.6 m across, 3.05 m long) with three copper winding packs between steel
 collar, ringed by four targeting coil pods (0.4 m, on the diagonals, strapped to the barrel) with copper windings, a
 glowing band and a glowing tip each. The barrel is hollow so the beam can be seen going through it: a 0.94 m bore
 (dark liner, three glowing guide rings) from the pivot forward and out through the open mouth, ringed by an annular
-emitter on the mouth's floor; and a 0.92 m wide slot through the belly and out of the back (the region the beam line
-up the axis sweeps through in the head's frame over the pitch range -8..90, with 0.46 m to spare all round), lined
-dark, with a glowing rim (strips just in from the opening's edges) and two glowing guide frames round the channel
-behind the pivot, where the beam bends. The beam comes up through the drum's hole, in through the slot (from below at
+emitter on the mouth's floor; and a 0.92 m wide slot through the belly and out of the back: every point within 0.46 m
+of the fan of beam lines the axis sweeps through in the head's frame over the pitch range -8..90, so its side walls
+are flat but its roof behind the pivot is a half cylinder round the barrel's axis, it is spherical round the pivot
+(blending into the bore) and rounded at the front of the belly opening; its lips where it leaves the belly, the
+copper pack and the back taper are bevelled. Lined dark, with a glowing rim (a strip along each lip's bevel), a
+glowing arc on each side wall round the bend and two glowing guide frames round the channel behind the pivot. The beam comes up through the drum's hole, in through the slot (from below at
 pitch 0, from behind at 90), turns at the pivot and leaves along the bore; the build checks that a 0.7 m bundle of
 rays along that path hits nothing at every pitch.
 
@@ -95,54 +97,85 @@ def barrel(sb, b):
 
 # The beam's way through the head. In the pitch frame the beam line up the stack axis comes in towards the pivot from
 # the direction d(p) = (0, -sin p, -cos p): straight up into the belly at pitch 0, along the barrel from behind at 90,
-# a little from the front at -8. So the head is hollow: a bore (BORE_R) from the pivot forward and out through the
-# mouth, and a slot (|x| < SLOT_HW) through the belly and the back: the region swept by the beam's line over the pitch
-# range, widened by SLOT_OFF all round (in the (y, z) plane a convex sector-plus-margin, SLOT_POLY), so a beam of
-# ~0.7 m reaches the pivot at every pitch. Behind the pivot the slot is a channel with a flat ceiling at z = SLOT_OFF,
-# opening out of the back of the barrel; below it, the slot through the belly; in front, the round bore.
+# a little from the front at -8. So the head is hollow:
+# - a bore (BORE_R) from the pivot forward and out through the mouth;
+# - the slot: every point within SLOT_R of the fan of beam lines (the rays d(p) from the pivot, p over the pitch
+#   range): the convex hull of spheres of radius SLOT_R at the pivot and far out along the fan. Its side walls are
+#   flat (|x| = SLOT_R) where they face the fan; everywhere else it is round: behind the pivot the channel's roof is a
+#   half cylinder round the barrel's own axis (the p = 90 line), so it follows the barrel; round the pivot a sphere
+#   blending into the bore; at the front of the belly opening a half cylinder round the p = -8 line;
+# - a flare under it (the hull of spheres of SLOT_R along z = FLARE_Z0 and SLOT_R + FLARE_GROW along z = -1.0, from
+#   the front of the belly opening to behind the back), which bevels the opening's lips where it leaves the belly, the
+#   copper pack and the back taper, so the opening reads machined and rounded rather than a cut box.
 BORE_R = 0.47                          # the bore (apothem)
-SLOT_HW = 0.46                         # the slot's half width (x)
-SLOT_OFF = 0.46                        # the slot's margin round the swept beam line (and its ceiling behind the pivot)
+SLOT_R = 0.46                          # the slot's radius round the beam fan (its half width)
+SLOT_HW = SLOT_R
+FLARE_Z0, FLARE_GROW = -0.5, 0.14      # where the lips' bevel starts (pitch frame z) and how much wider it is at z = -1
 MOUTH_Y = 1.82                         # the mouth's floor: the annular emitter sits on it, round the bore
+CUT_PLANES = []                        # [(normal, d)] per cutter hull: inside where n.p <= d for all
 
 
-def slot_poly(far=2.4):
-    """The slot's outline in the (y, z) plane of the pitch frame: convex, anticlockwise."""
-    p0, p1 = math.radians(PITCH[0]), math.radians(PITCH[1])
-    d = lambda p: Vector((-math.sin(p), -math.cos(p)))
-    nf = Vector((math.cos(p0), -math.sin(p0)))          # the front edge's outward normal (towards lower pitch)
-    nr = Vector((-math.cos(p1), math.sin(p1)))          # the back edge's (towards higher pitch)
-    t0, t1 = math.atan2(nf.y, nf.x), math.atan2(nr.y, nr.x)
-    pts = [Vector((math.cos(t), math.sin(t))) * SLOT_OFF for t in [t0 + (t1 - t0) * i / 8 for i in range(9)]]
-    pts.append(nr * SLOT_OFF + d(p1) * far)
-    pts += [d(p) * math.hypot(far, SLOT_OFF) for p in [p1 + (p0 - p1) * i / 8 for i in range(9)]]
-    pts.append(nf * SLOT_OFF + d(p0) * far)
+def sphere_pts(c, r, nlat=8, nlon=16):
+    """A faceted sphere's points, its poles along X (so hulls of them have flat faces at x = +-r)."""
+    c = Vector(c); pts = [c + Vector((r, 0, 0)), c - Vector((r, 0, 0))]
+    for i in range(1, nlat):
+        th = math.pi * i / nlat
+        for j in range(nlon):
+            ph = 2 * math.pi * j / nlon
+            pts.append(c + Vector((r * math.cos(th), r * math.sin(th) * math.cos(ph), r * math.sin(th) * math.sin(ph))))
     return pts
 
 
-SLOT_POLY = None
+def hull_cutter(pts, name='hulldark'):
+    """A convex hull of the points as a cutter (coplanar triangles merged, faces mapped with ammokit.F); its planes are
+    added to CUT_PLANES."""
+    import bmesh
+    bm = bmesh.new()
+    for p in pts: bm.verts.new(p)
+    res = bmesh.ops.convex_hull(bm, input=list(bm.verts))
+    drop = list({v for v in res['geom_interior'] + res['geom_unused'] if isinstance(v, bmesh.types.BMVert)})
+    if drop: bmesh.ops.delete(bm, geom=drop, context='VERTS')
+    bmesh.ops.dissolve_limit(bm, angle_limit=math.radians(0.2), verts=list(bm.verts), edges=list(bm.edges))
+    c = sum((v.co for v in bm.verts), Vector()) / len(bm.verts)
+    out = mulib.Builder(); planes = []
+    for f in bm.faces:
+        f.normal_update()
+        pts_ = [v.co.copy() for v in f.verts]
+        n = f.normal.copy()
+        if n.dot(f.calc_center_median() - c) < 0: n = -n
+        planes.append((n, n.dot(pts_[0])))
+        K.poly(out, pts_, name, n) if len(pts_) > 4 else F(out, pts_, name, n)
+    bm.free()
+    CUT_PLANES.append(planes)
+    return out
 
 
-def in_slot(p, margin=0.0):
-    """Is the point p (pitch frame) within `margin` of the slot (or inside it)?"""
-    if abs(p.x) > SLOT_HW + margin: return False
-    q = Vector((p.y, p.z)); P = SLOT_POLY
-    for i in range(len(P)):
-        e = P[(i + 1) % len(P)] - P[i]
-        n = Vector((e.y, -e.x)).normalized()             # outward (the polygon is anticlockwise)
-        if (q - P[i]).dot(n) > margin: return False
-    return True
+def fan_dir(p_deg):
+    p = math.radians(p_deg)
+    return Vector((0, -math.sin(p), -math.cos(p)))
 
 
 def cutters():
-    """The bore and the slot as two closed solids (their faces become the hollow's walls: a dark liner)."""
+    """The bore, the slot and its lip bevel as closed solids (their faces become the hollow's walls: a dark liner)."""
+    CUT_PLANES.clear()
     bore = mulib.Builder()
     ylathe(bore, [(-0.02, 0.0), (-0.02, BORE_R), (BAR_Y1 + 0.3, BORE_R), (BAR_Y1 + 0.3, 0.0)], 32, 'hulldark',
            names=['hulldark', 'hulldark', 'hulldark'])
-    slot = mulib.Builder()
-    K.loft(slot, [Vector((-SLOT_HW, p.x, p.y)) for p in SLOT_POLY], [Vector((SLOT_HW, p.x, p.y)) for p in SLOT_POLY],
-           'hulldark', True, 'hulldark')
-    return [bore, slot]
+    pts = sphere_pts((0, 0, 0), SLOT_R)
+    for i in range(13):
+        pts += sphere_pts(fan_dir(PITCH[0] + (PITCH[1] - PITCH[0]) * i / 12) * 2.4, SLOT_R)
+    slot = hull_cutter(pts)
+    t0 = math.tan(math.radians(-PITCH[0]))                # the front of the fan, where it crosses z = FLARE_Z0, -1
+    pts = []
+    for y in (-FLARE_Z0 * t0, -1.25): pts += sphere_pts((0, y, FLARE_Z0), SLOT_R)
+    for y in (1.0 * t0, -1.25): pts += sphere_pts((0, y, -1.0), SLOT_R + FLARE_GROW)
+    flare = hull_cutter(pts)
+    return [bore, slot, flare]
+
+
+def in_slot(p, margin=0.0):
+    """Is the point p (pitch frame) within `margin` of the slot or its bevel (or inside them)?"""
+    return any(all(n.dot(p) <= d + margin for n, d in planes) for planes in CUT_PLANES)
 
 
 def carve(sb, cuts, into):
@@ -180,61 +213,63 @@ def carve(sb, cuts, into):
     bpy.data.meshes.remove(me)
 
 
-def wall_strip(g, pts2d, x, facing, w=(0.05, 0.09)):
-    """A glowing strip on a slot wall (the plane x, facing `facing` = +-1 along X): between the offsets w[0] and w[1]
-    inward (towards the slot's inside) from the polyline pts2d [(y, z)] of the wall's outer edge."""
-    inside = Vector((-0.3, 0.0))
-    rows = []
-    for i, p in enumerate(pts2d):
-        t = (pts2d[min(i + 1, len(pts2d) - 1)] - pts2d[max(i - 1, 0)]).normalized()
-        n = Vector((-t.y, t.x))
-        if n.dot(inside - p) < 0: n = -n
-        rows.append((p + n * w[0], p + n * w[1]))
-    for (a0, a1), (b0, b1) in zip(rows, rows[1:]):
-        q = [Vector((x, a0.x, a0.y)), Vector((x, b0.x, b0.y)), Vector((x, b1.x, b1.y)), Vector((x, a1.x, a1.y))]
-        F(g, q, 'emit', Vector((facing, 0, 0)))
-
-
-def wall_outline():
-    """The slot walls' outer edge (where the plane x = SLOT_HW meets the barrel's outside), [(y, z)] from the front
-    of the belly round the back taper, up to the ceiling: the belly at the barrel's least radius (BAR_R), the taper as
-    built (y from its radius r: z = +-sqrt(r^2 - SLOT_HW^2))."""
-    taper = [(-0.8, BAR_R), (BAR_Y0 + 0.08, 0.6), (BAR_Y0, 0.42)]
-    def y_at(r):                                         # on the taper, where its radius is r
-        for (y0, r0), (y1, r1) in zip(taper, taper[1:]):
-            if r1 <= r <= r0: return y0 + (y1 - y0) * (r0 - r) / (r0 - r1)
-        return taper[-1][0]
-    zb = -math.sqrt(BAR_R ** 2 - SLOT_HW ** 2)
-    pts = [Vector((y, zb)) for y in [0.7 - 1.5 * i / 15 for i in range(16)]]          # the belly, y 0.7 .. -0.8
-    zs = [zb + (SLOT_OFF + 0.2 - zb) * i / 24 for i in range(1, 25)]
-    pts += [Vector((y_at(math.sqrt(SLOT_HW ** 2 + z * z)), z)) for z in zs]
-    return pts
-
-
-def head_glow(g):
-    """The "emitter" glow group's pieces in the hollow: the slot's glowing rim (strips on both walls just in from
-    their outer edge, one across the front cut face and one across the ceiling at the back), three guide frames round
-    the channel behind the pivot (across its ceiling and down both walls), and three guide rings in the bore."""
-    o = wall_outline()
-    keep = [p for p in o if in_slot(Vector((0, p.x, p.y)), -0.13)]
+def head_glow(g, cuts):
+    """The "emitter" glow group's pieces in the hollow, laid 5 mm off the walls as built (found by casting rays at the
+    cutters from outside: the first hit is the hollow's wall): the slot's glowing rim (a strip along each lip's bevel,
+    from the back taper to the front of the belly opening), an arc on each flat side wall round the bend, two guide
+    frames round the channel behind the pivot (round its roof and down both walls) and three guide rings in the bore."""
+    from mathutils.bvhtree import BVHTree
+    trees = [BVHTree.FromBMesh(c.bm) for c in cuts]
+    def wall(o, d):
+        """The hollow's wall met coming in from o along d, 5 mm into the hollow."""
+        best = None
+        for t in trees:
+            hit = t.ray_cast(o, d, 10.0)
+            if hit[0] is not None and (best is None or hit[3] < best[3]): best = hit
+        return best[0] + d * 0.005
+    def strip(rays_a, rays_b, name):
+        """A strip between the two rows of hits, with skirts down into the wall all round its edge (so no gap under it
+        shows its back at grazing angles)."""
+        A = [wall(o, d) for o, d in rays_a]; B = [wall(o, d) for o, d in rays_b]
+        A0 = [p - d * 0.008 for p, (o, d) in zip(A, rays_a)]; B0 = [p - d * 0.008 for p, (o, d) in zip(B, rays_b)]
+        for i in range(len(A) - 1):
+            q = [A[i], A[i + 1], B[i + 1], B[i]]
+            F(g, q, name, (rays_a[i][1] + rays_a[i + 1][1]) / 2)
+            m = (A[i] + A[i + 1] - B[i] - B[i + 1]) / 2
+            F(g, [A[i], A[i + 1], A0[i + 1], A0[i]], name, m)
+            F(g, [B[i], B[i + 1], B0[i + 1], B0[i]], name, -m)
+        for i, j in ((0, 1), (-1, -2)):
+            F(g, [A[i], B[i], B0[i], A0[i]], name, (A[i] + B[i]) - (A[j] + B[j]))
+    X = Vector((1, 0, 0))
     for s in (-1, 1):
-        wall_strip(g, keep, s * (SLOT_HW - 0.005), -s)
-    # Across the front cut face (it faces back into the slot) and across the ceiling near the back.
-    p0 = math.radians(PITCH[0])
-    nf = Vector((0, math.cos(p0), -math.sin(p0))); d0 = Vector((0, -math.sin(p0), -math.cos(p0)))
-    X = Vector((1, 0, 0)); hw = SLOT_HW - 0.01
-    for t0, t1 in ((0.58, 0.63),):
-        a = nf * (SLOT_OFF - 0.005) + d0 * t0; c = nf * (SLOT_OFF - 0.005) + d0 * t1
-        F(g, [a - X * hw, a + X * hw, c + X * hw, c - X * hw], 'emit', -nf)
-    zc = SLOT_OFF - 0.005
-    for y0, y1, nm in ((-0.86, -0.82, 'emit'), (-0.64, -0.60, 'glow'), (-0.34, -0.30, 'glow')):
-        F(g, [(-hw, y0, zc), (hw, y0, zc), (hw, y1, zc), (-hw, y1, zc)], nm, (0, 0, -1))
-        if nm == 'glow':                                 # the guide frames carry on down both walls
-            for s in (-1, 1):
-                x = s * (SLOT_HW - 0.005)
-                F(g, [(x, y0, -0.5), (x, y1, -0.5), (x, y1, zc), (x, y0, zc)], 'glow', (-s, 0, 0))
+        # The rim: along the bevel of each lip, 3 cm wide.
+        ys = [-0.75 + 0.78 * i / 16 for i in range(17)]
+        strip([(Vector((s * 3, y, -0.535)), -s * X) for y in ys], [(Vector((s * 3, y, -0.565)), -s * X) for y in ys], 'emit')
+        # An arc on the flat wall round the bend (polar radius 0.38..0.43 from the pivot, over the fan).
+        ps = [PITCH[0] + (PITCH[1] - PITCH[0]) * i / 14 for i in range(15)]
+        strip([(fan_dir(p) * 0.38 + s * 3 * X, -s * X) for p in ps], [(fan_dir(p) * 0.43 + s * 3 * X, -s * X) for p in ps],
+              'glow')
+    for y0 in (-0.50, -0.72):                           # guide frames: round the roof, down the walls
+        def ray(a, y):
+            if a <= math.pi:                             # the roof: in from above, towards the axis
+                d = -Vector((math.cos(a), 0, math.sin(a)))
+                return Vector((0, y, 0)) - d * 3, d
+            z = -0.42 * (a - math.pi) / (0.5 * math.pi)  # the walls: in from the side
+            sx = -1 if a < 1.5 * math.pi else 1
+            return Vector((sx * 3, y, z)), -sx * X
+        angs = [math.pi * i / 16 for i in range(17)]
+        for side in (0, 1):                              # both walls, from the roof's ends down to z = -0.42
+            k = [math.pi + 0.5 * math.pi * j / 4 for j in range(5)] if side == 0 else \
+                [2 * math.pi - 0.5 * math.pi * j / 4 for j in range(5)]
+            def wray(a, y, side=side):
+                z = -0.42 * abs(a - (math.pi if side == 0 else 2 * math.pi)) / (0.5 * math.pi)
+                sx = -1 if side == 0 else 1
+                return Vector((sx * 3, y, z)), -sx * X
+            strip([wray(a, y0) for a in k], [wray(a, y0 + 0.04) for a in k], 'glow')
+        strip([ray(a, y0) for a in angs], [ray(a, y0 + 0.04) for a in angs], 'glow')
     for y0 in (0.75, 1.15, 1.55):                       # guide rings in the bore (facing the axis)
-        ylathe(g, [(y0 + 0.05, BORE_R - 0.006), (y0, BORE_R - 0.006)], 32, 'glow')
+        ylathe(g, [(y0 + 0.05, BORE_R + 0.003), (y0 + 0.05, BORE_R - 0.006), (y0, BORE_R - 0.006), (y0, BORE_R + 0.003)],
+               32, 'glow')                       # with front and back lips sunk into the wall
 
 
 def pods(b, g):
@@ -366,12 +401,11 @@ def main():
     model = mulib.root('model')
     bb = mulib.Builder(); S.drum(bb); S.drum_plate(bb, (0.86, 0.38), (0.31, 0.69))
     yb = mulib.Builder(); yoke(yb)
-    global SLOT_POLY
-    SLOT_POLY = slot_poly()
+    cuts = cutters()
+    eg = mulib.Builder(); emitter(eg); head_glow(eg, cuts)
     hb = mulib.Builder(); sb = mulib.Builder(); barrel(sb, hb)
-    carve(sb, cutters(), hb)
+    carve(sb, cuts, hb)
     cg = mulib.Builder(); pods(hb, cg)
-    eg = mulib.Builder(); emitter(eg); head_glow(eg)
     bg = mulib.Builder(); S.drum_glow(bg)
     hverts = [v.co.copy() for bld in (hb, cg, eg) for v in bld.bm.verts]
     # Clearance over the pitch range, and sideways against the cheeks (leaving out the trunnion stubs).
@@ -480,7 +514,12 @@ def main():
             ('ta-mouth.png', (1.2, 9.0, 2.9), posed(0, 0), (0, 1.5, 2.6)),
             ('ta-slot-low.png', (5.0, -2.5, 1.15), posed(0, 0), (0, -0.2, 2.0)),
             ('ta-back-channel-p30.png', (2.5, -8.0, 1.0), posed(30, 0), (0, -0.6, 2.3)),
+            ('ta-mouth-below.png', (1.6, 7.5, 1.6), posed(0, 0), (0, 0.8, 2.55)),
+            ('ta-mouth-close.png', (0.9, 5.0, 2.2), posed(0, 0), (0, 0.5, 2.6)),
+            ('ta-belly-p30.png', (2.8, 6.5, 0.9), posed(30, 0), (0, 0.0, 2.3)),
+            ('ta-belly-p60.png', (3.5, 5.5, 0.6), posed(60, 0), (0, -0.3, 2.4)),
         ])
-        count_magenta(o['preview'], ['ta-mouth.png', 'ta-slot-low.png', 'ta-back-channel-p30.png'])
+        count_magenta(o['preview'], ['ta-mouth.png', 'ta-slot-low.png', 'ta-back-channel-p30.png', 'ta-mouth-below.png',
+                                     'ta-mouth-close.png', 'ta-belly-p30.png', 'ta-belly-p60.png'])
 
 main()

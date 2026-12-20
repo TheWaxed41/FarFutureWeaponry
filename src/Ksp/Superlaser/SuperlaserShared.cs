@@ -137,6 +137,26 @@ namespace FarFutureWeaponry
         [KSPField] public float startShare = 0.3f;        // of maxTemp: no glow below this
         [KSPField] public float inward = 1.3f;            // how much cooler the outside stays than the bore
         [KSPField] public float brightness = 1.4f;
+        [KSPField] public float lift = 0.02f;             // m off the hull
+
+        /// <summary>
+        /// The mesh's normals averaged over vertices at the same place, so pushing each vertex out along its own keeps
+        /// hard edges closed (split normals would open cracks along them).
+        /// </summary>
+        static Vector3[] Smoothed(Mesh m)
+        {
+            Vector3[] v = m.vertices, n = m.normals;
+            if (n == null || n.Length != v.Length)
+            {
+                var tmp = Instantiate(m); tmp.RecalculateNormals(); n = tmp.normals; Destroy(tmp);
+            }
+            var sum = new Dictionary<Vector3Int, Vector3>();
+            Vector3Int Key(Vector3 p) => new Vector3Int(Mathf.RoundToInt(p.x * 1000), Mathf.RoundToInt(p.y * 1000), Mathf.RoundToInt(p.z * 1000));
+            for (int i = 0; i < v.Length; i++) { var k = Key(v[i]); sum.TryGetValue(k, out Vector3 a); sum[k] = a + n[i]; }
+            var o = new Vector3[v.Length];
+            for (int i = 0; i < v.Length; i++) { Vector3 a = sum[Key(v[i])]; o[i] = a.sqrMagnitude > 1e-8f ? a.normalized : n[i]; }
+            return o;
+        }
 
         readonly List<Mesh> meshes = new List<Mesh>();
         readonly List<float[]> depth = new List<float[]>();
@@ -171,7 +191,7 @@ namespace FarFutureWeaponry
             foreach (var kv in all)
             {
                 MeshFilter mf = kv.Key; Mesh src = mf.sharedMesh; Vector3[] local = kv.Value;
-                Vector3[] v = src.vertices, n = src.normals;
+                Vector3[] v = src.vertices, n = Smoothed(src);
                 var d = new float[v.Length];
                 for (int i = 0; i < v.Length; i++)
                 {
@@ -182,11 +202,11 @@ namespace FarFutureWeaponry
                     Vector3 q = local[i] * 1.7f;
                     float patch = Mathf.PerlinNoise(q.x + q.z * 0.6f + 11, q.y + 3) * 0.6f + Mathf.PerlinNoise(q.y * 2.3f + 5, q.z * 2.3f - q.x) * 0.4f;
                     d[i] = radial * inward + along * along * 0.35f + (patch - 0.5f) * 0.45f;
-                    if (n != null && n.Length == v.Length) v[i] += n[i] * 0.004f;      // (just off its surface)
+                    v[i] += n[i] * lift;      // (off its surface, so it never fights the hull for depth)
                 }
                 var m = new Mesh { name = "FFW heat glow" };
                 m.vertices = v;
-                if (n != null && n.Length == v.Length) m.normals = n;
+                m.normals = n;
                 var tris = new List<int>();
                 for (int s = 0; s < src.subMeshCount; s++) tris.AddRange(src.GetTriangles(s));
                 m.SetTriangles(tris, 0);
@@ -291,33 +311,46 @@ namespace FarFutureWeaponry
     }
 
     /// <summary>
-    /// Burns the superlaser leaves on the ground: a dark scorch that stays a few minutes, and over it a glow (white-hot
-    /// at first, tinted by the beam, then orange and dull red) that cools over several seconds. A burn close to the last
-    /// one just keeps that one hot; moving, the beam leaves a trail. Kept on the body (they move and turn with it).
+    /// The burn the superlaser leaves on the ground: a ribbon following the beam's hit point, conforming to the ground
+    /// (where the beam jumps further than a step between frames, the gap is filled with points dropped onto the terrain,
+    /// so it never breaks into pieces). Each point glows white-hot (tinted by the beam) when the beam is on it and cools
+    /// through orange and dull red over several seconds; under the glow the ground stays scorched dark for a few
+    /// minutes. Kept on the body (the ribbon moves and turns with it).
     /// </summary>
     internal sealed class Scorches : MonoBehaviour
     {
-        const int Max = 400;
-        const float GlowSeconds = 8, DarkSeconds = 180, FadeSeconds = 40;
+        const float GlowSeconds = 7, DarkSeconds = 180, FadeSeconds = 40;
+        const int MaxPoints = 1200;          // per ribbon (a longer burn carries on in a new one)
+        const float Jump = 80;               // m: a hit further than this from the last starts a new ribbon
+        const int TerrainMask = 1 << 15;
 
-        sealed class Burnt { public GameObject Go; public MeshRenderer Dark, Hot; public float Born, Heated, Size; public Color Tint; }
+        sealed class Pt { public Vector3 P, N; public float Born, Heated, W, Along; public Color Tint; }
+
+        sealed class Ribbon
+        {
+            public object Key;
+            public GameObject Go;
+            public Mesh Dark, Hot;
+            public readonly List<Pt> Pts = new List<Pt>();
+            public float Last;               // when it was last added to
+            public bool Dirty;
+            public Color[] DarkCols = new Color[0], HotCols = new Color[0];
+        }
 
         static Scorches instance;
         static Material darkMat, hotMat;
         static Texture2D tex;
-        static Mesh quad;
-        readonly List<Burnt> burns = new List<Burnt>();
-        readonly MaterialPropertyBlock block = new MaterialPropertyBlock();
-        static readonly int TintId = Shader.PropertyToID("_TintColor");
+        readonly List<Ribbon> ribbons = new List<Ribbon>();
 
-        public static void Burn(Vector3 at, Vector3 normal, float size, Color tint, CelestialBody body)
+        /// <summary>The beam (key: whose beam) is burning the ground here; width in m.</summary>
+        public static void Burn(object key, Vector3 at, Vector3 normal, float width, Color tint, CelestialBody body)
         {
             if (instance == null)
             {
                 instance = new GameObject("FFW superlaser scorches").AddComponent<Scorches>();
                 GameEvents.onGameSceneLoadRequested.Add(OnScene);
             }
-            instance.Add(at, normal, size, tint, body);
+            instance.Add(key, at, normal, width, tint, body);
         }
 
         static void OnScene(GameScenes s) { if (instance != null) instance.Clear(); }
@@ -325,102 +358,169 @@ namespace FarFutureWeaponry
         static Texture2D Tex()
         {
             if (tex != null) return tex;
-            // a ragged round burn: dense in the middle, broken up towards its edge
-            const int N = 128;
-            tex = new Texture2D(N, N, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Clamp, name = "FFW scorch" };
-            var px = new Color[N * N];
-            for (int y = 0; y < N; y++)
-                for (int x = 0; x < N; x++)
+            // across the ribbon (u): solid in the middle, a ragged, soft edge; along it (v, repeating): patchy
+            const int U = 64, V = 128;
+            tex = new Texture2D(U, V, TextureFormat.RGBA32, true) { name = "FFW scorch", wrapModeU = TextureWrapMode.Clamp, wrapModeV = TextureWrapMode.Repeat };
+            var px = new Color[U * V];
+            for (int y = 0; y < V; y++)
+                for (int x = 0; x < U; x++)
                 {
-                    float u = (x + 0.5f) / N * 2 - 1, v = (y + 0.5f) / N * 2 - 1, r = Mathf.Sqrt(u * u + v * v);
-                    float ang = Mathf.Atan2(v, u);
-                    float edge = 0.78f + 0.12f * Mathf.PerlinNoise(Mathf.Cos(ang) * 2 + 5, Mathf.Sin(ang) * 2 + 9) + 0.06f * Mathf.PerlinNoise(x * 0.15f, y * 0.15f);
-                    float a = Mathf.Clamp01((edge - r) / 0.35f);
-                    a *= 0.75f + 0.25f * Mathf.PerlinNoise(x * 0.09f + 3, y * 0.09f + 7);
-                    px[y * N + x] = new Color(1, 1, 1, a);
+                    float u = Mathf.Abs((x + 0.5f) / U * 2 - 1);
+                    float edge = 0.72f + 0.2f * Mathf.PerlinNoise(y * 0.11f, 3.7f) - 0.1f * Mathf.PerlinNoise(y * 0.37f + 9, x * 0.2f);
+                    float a = Mathf.Clamp01((edge - u) / 0.3f);
+                    a *= 0.7f + 0.3f * Mathf.PerlinNoise(x * 0.13f + 5, y * 0.13f);
+                    px[y * U + x] = new Color(1, 1, 1, a);
                 }
             tex.SetPixels(px); tex.Apply(true);
             return tex;
         }
 
-        void Add(Vector3 at, Vector3 normal, float size, Color tint, CelestialBody body)
+        void Add(object key, Vector3 at, Vector3 normal, float width, Color tint, CelestialBody body)
         {
-            // close to a fresh one: keep that one hot (and let it grow a little)
-            foreach (Burnt b in burns)
-                if (b.Go != null && Time.time - b.Heated < 0.6f && (b.Go.transform.position - at).sqrMagnitude < (size * 0.35f) * (size * 0.35f))
+            float now = Time.time;
+            Ribbon r = null;
+            for (int i = ribbons.Count - 1; i >= 0; i--)
+                if (ribbons[i].Key == key && ribbons[i].Go != null) { r = ribbons[i]; break; }
+            Vector3 lastW = r != null && r.Pts.Count > 0 ? r.Go.transform.TransformPoint(r.Pts[r.Pts.Count - 1].P) : at;
+            if (r == null || now - r.Last > 0.4f || (lastW - at).magnitude > Jump || r.Pts.Count >= MaxPoints) r = NewRibbon(key, body, at);
+            r.Last = now;
+            Transform t = r.Go.transform;
+            float step = Mathf.Max(0.3f, width * 0.3f);
+            if (r.Pts.Count > 0)
+            {
+                Pt last = r.Pts[r.Pts.Count - 1];
+                float d = (lastW - at).magnitude;
+                if (d < step)
                 {
-                    b.Heated = Time.time; b.Tint = tint;
-                    b.Size = Mathf.Min(b.Size * 1.004f, size * 1.6f);
-                    b.Go.transform.localScale = new Vector3(b.Size, b.Size, 1);
+                    // the beam hasn't moved on: keep the end of the burn hot
+                    for (int i = r.Pts.Count - 1; i >= 0 && i >= r.Pts.Count - 4; i--) { r.Pts[i].Heated = now; r.Pts[i].Tint = tint; }
                     return;
                 }
-            if (darkMat == null)
-            {
-                darkMat = Visuals.AlphaBlended(Tex(), new Color(0.02f, 0.015f, 0.01f, 0.5f));
-                hotMat = Visuals.Additive(Tex(), Color.white);
+                // fill the gap, each point dropped onto the ground between the last and this one
+                int n = Mathf.Min(Mathf.CeilToInt(d / step), 200);
+                Vector3 lastN = t.TransformDirection(last.N);
+                for (int k = 1; k <= n; k++)
+                {
+                    float f = k / (float)n;
+                    Vector3 p = Vector3.Lerp(lastW, at, f), nn = Vector3.Slerp(lastN, normal, f).normalized;
+                    if (k < n && Physics.Raycast(p + nn * 20, -nn, out RaycastHit h, 40, TerrainMask, QueryTriggerInteraction.Ignore)) { p = h.point; nn = h.normal; }
+                    AddPoint(r, p, k < n ? nn : normal, width, tint, now);
+                }
             }
-            Burnt n = burns.Count >= Max ? burns[0] : null;
-            if (n != null) burns.RemoveAt(0);
-            if (n == null || n.Go == null)
-            {
-                n = new Burnt { Go = new GameObject("FFW scorch") };
-                n.Dark = Quad(n.Go, "dark", darkMat, 0.05f);
-                n.Hot = Quad(n.Go, "hot", hotMat, 0.1f);
-            }
-            if (body != null) n.Go.transform.SetParent(body.transform, true);
-            n.Go.transform.position = at;
-            n.Go.transform.rotation = Quaternion.LookRotation(normal) * Quaternion.AngleAxis(Random.Range(0, 360f), Vector3.forward);
-            n.Size = size * Random.Range(0.85f, 1.15f);
-            n.Go.transform.localScale = new Vector3(n.Size, n.Size, 1);
-            n.Born = n.Heated = Time.time; n.Tint = tint;
-            n.Go.SetActive(true);
-            burns.Add(n);
+            else AddPoint(r, at, normal, width, tint, now);
+            r.Dirty = true;
         }
 
-        static MeshRenderer Quad(GameObject parent, string name, Material m, float lift)
+        static void AddPoint(Ribbon r, Vector3 world, Vector3 normal, float width, Color tint, float now)
+        {
+            Transform t = r.Go.transform;
+            float along = 0;
+            if (r.Pts.Count > 0) { Pt l = r.Pts[r.Pts.Count - 1]; along = l.Along + (t.InverseTransformPoint(world) - l.P).magnitude; }
+            r.Pts.Add(new Pt { P = t.InverseTransformPoint(world), N = t.InverseTransformDirection(normal).normalized, Born = now, Heated = now,
+                               W = width * Random.Range(0.9f, 1.1f), Along = along, Tint = tint });
+        }
+
+        Ribbon NewRibbon(object key, CelestialBody body, Vector3 at)
+        {
+            if (darkMat == null)
+            {
+                darkMat = Visuals.AlphaBlended(Tex(), new Color(0.5f, 0.5f, 0.5f, 0.5f));
+                hotMat = Visuals.Additive(Tex(), new Color(0.5f, 0.5f, 0.5f, 0.5f));
+            }
+            var r = new Ribbon { Key = key, Go = new GameObject("FFW scorch") };
+            if (body != null) r.Go.transform.SetParent(body.transform, true);
+            r.Go.transform.position = at;
+            r.Go.transform.rotation = body != null ? body.transform.rotation : Quaternion.identity;
+            r.Dark = Child(r.Go, "dark", darkMat); r.Hot = Child(r.Go, "hot", hotMat);
+            ribbons.Add(r);
+            return r;
+        }
+
+        static Mesh Child(GameObject parent, string name, Material m)
         {
             var go = new GameObject(name);
             go.transform.SetParent(parent.transform, false);
-            go.transform.localPosition = new Vector3(0, 0, lift);     // (just off the ground, along its normal)
-            if (quad == null) quad = Visuals.Quad();
-            go.AddComponent<MeshFilter>().sharedMesh = quad;
+            var mesh = new Mesh { name = "FFW scorch " + name };
+            mesh.MarkDynamic();
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var mr = go.AddComponent<MeshRenderer>();
             mr.sharedMaterial = m;
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; mr.receiveShadows = false;
-            return mr;
+            return mesh;
+        }
+
+        // The ribbon's shape: two vertices across each point (the hot one a little higher, so they never fight).
+        static void Build(Ribbon r)
+        {
+            int n = r.Pts.Count;
+            var dv = new Vector3[n * 2]; var hv = new Vector3[n * 2]; var uv = new Vector2[n * 2];
+            for (int i = 0; i < n; i++)
+            {
+                Pt p = r.Pts[i];
+                Vector3 a = r.Pts[Mathf.Max(0, i - 1)].P, b = r.Pts[Mathf.Min(n - 1, i + 1)].P;
+                Vector3 along = b - a; along -= p.N * Vector3.Dot(along, p.N);
+                Vector3 side = Vector3.Cross(p.N, along.sqrMagnitude > 1e-6f ? along.normalized : Vector3.Cross(p.N, Vector3.right).normalized).normalized * (p.W * 0.5f);
+                float lift = 0.05f + p.W * 0.006f;
+                dv[2 * i] = p.P - side + p.N * lift; dv[2 * i + 1] = p.P + side + p.N * lift;
+                hv[2 * i] = dv[2 * i] + p.N * 0.03f; hv[2 * i + 1] = dv[2 * i + 1] + p.N * 0.03f;
+                float v = p.Along / Mathf.Max(p.W * 2, 0.5f);
+                uv[2 * i] = new Vector2(0, v); uv[2 * i + 1] = new Vector2(1, v);
+            }
+            var tris = new int[Mathf.Max(0, n - 1) * 6];
+            for (int i = 0; i < n - 1; i++)
+            {
+                int o = i * 6, a = 2 * i;
+                tris[o] = a; tris[o + 1] = a + 2; tris[o + 2] = a + 1; tris[o + 3] = a + 1; tris[o + 4] = a + 2; tris[o + 5] = a + 3;
+            }
+            foreach (var (mesh, verts) in new[] { (r.Dark, dv), (r.Hot, hv) })
+            {
+                mesh.Clear();
+                mesh.vertices = verts; mesh.uv = uv; mesh.triangles = tris;
+                mesh.RecalculateBounds();
+            }
+            if (r.DarkCols.Length != n * 2) { r.DarkCols = new Color[n * 2]; r.HotCols = new Color[n * 2]; }
         }
 
         void Update()
         {
             float now = Time.time;
-            for (int i = burns.Count - 1; i >= 0; i--)
+            for (int k = ribbons.Count - 1; k >= 0; k--)
             {
-                Burnt b = burns[i];
-                if (b.Go == null) { burns.RemoveAt(i); continue; }
-                float age = now - b.Born, cool = now - b.Heated;
-                float dark = Mathf.Clamp01((age) / 1.5f) * (1 - Mathf.Clamp01((age - DarkSeconds) / FadeSeconds));
-                if (age > DarkSeconds + FadeSeconds) { Destroy(b.Go); burns.RemoveAt(i); continue; }
-                block.SetColor(TintId, new Color(0.02f, 0.015f, 0.01f, 0.5f * dark));
-                b.Dark.SetPropertyBlock(block);
-                float h = 1 - Mathf.Clamp01(cool / GlowSeconds);
-                b.Hot.enabled = h > 0;
-                if (h > 0)
+                Ribbon r = ribbons[k];
+                if (r.Go == null || r.Pts.Count == 0) { if (r.Go != null) Destroy(r.Go); ribbons.RemoveAt(k); continue; }
+                if (now - r.Last > DarkSeconds + FadeSeconds) { Destroy(r.Go); ribbons.RemoveAt(k); continue; }
+                if (r.Dirty) { Build(r); r.Dirty = false; }
+                int n = r.Pts.Count;
+                float total = r.Pts[n - 1].Along;
+                for (int i = 0; i < n; i++)
                 {
-                    // white-hot (with the beam's tint) -> orange -> dull red -> gone
-                    Color c = ModuleFFWHeatGlow.Blackbody(h * 1.1f);
-                    if (h > 0.8f) c = Color.Lerp(c, Color.Lerp(Color.white, b.Tint, 0.5f), (h - 0.8f) / 0.2f);
-                    c *= 0.5f * h;
-                    c.a = 1;
-                    block.SetColor(TintId, c);
-                    b.Hot.SetPropertyBlock(block);
+                    Pt p = r.Pts[i];
+                    float age = now - p.Born;
+                    // (its two ends taper off over about a width)
+                    float ends = Mathf.Clamp01(p.Along / Mathf.Max(p.W * 0.6f, 0.3f)) * Mathf.Clamp01((total - p.Along) / Mathf.Max(p.W * 0.6f, 0.3f) + 0.35f);
+                    float dark = Mathf.Clamp01(age / 1.2f) * (1 - Mathf.Clamp01((age - DarkSeconds) / FadeSeconds)) * ends;
+                    Color dc = new Color(0.03f, 0.022f, 0.015f, 0.85f * dark);
+                    float h = 1 - Mathf.Clamp01((now - p.Heated) / GlowSeconds);
+                    Color hc = Color.clear;
+                    if (h > 0)
+                    {
+                        // white-hot (with the beam's tint) -> orange -> dull red -> gone
+                        hc = ModuleFFWHeatGlow.Blackbody(h * 1.1f);
+                        if (h > 0.85f) hc = Color.Lerp(hc, Color.Lerp(Color.white, p.Tint, 0.5f), (h - 0.85f) / 0.15f);
+                        hc *= 1.2f * h * ends; hc.a = 1;
+                    }
+                    r.DarkCols[2 * i] = r.DarkCols[2 * i + 1] = dc;
+                    r.HotCols[2 * i] = r.HotCols[2 * i + 1] = hc;
                 }
+                r.Dark.colors = r.DarkCols;
+                r.Hot.colors = r.HotCols;
             }
         }
 
         void Clear()
         {
-            foreach (Burnt b in burns) if (b.Go != null) Destroy(b.Go);
-            burns.Clear();
+            foreach (Ribbon r in ribbons) if (r.Go != null) Destroy(r.Go);
+            ribbons.Clear();
         }
 
         void OnDestroy() => Clear();

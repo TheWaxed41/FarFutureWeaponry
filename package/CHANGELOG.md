@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.2.1
+
+- **Superlaser, from the third test:**
+  - The targeting array's hollow head has rounded edges: the slot's top follows the barrel's curve and its bottom
+    edges are smoothed.
+  - The burn on the ground is one unbroken ribbon that follows the beam however fast it sweeps (gaps between frames
+    are filled in along the ground), and about half as wide.
+  - Blasts where it hits are smaller and far more rapid (every 0.15 s).
+  - The shaft's heat glow no longer flickers off in patches, or shows dark seams along its edges.
+  - With no dampeners, the warp stays on the ship's own beam parts (it followed the parts torn off as they flew away)
+    and the shaking is faster (a new pose every 12-30 ms, moved every frame).
+
 ## 3.2.0
 
 - **Superlaser, from the second test:**
