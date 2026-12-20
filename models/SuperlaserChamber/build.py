@@ -2,9 +2,9 @@
 beam (along the stack axis) passing through a 2.4 m open bore and, in the middle, through the Amplification Crystal (a
 separate part, SuperlaserCrystal, placed into the chamber on its central node) held in the chamber's cavity.
 
-Two heavy end caps (pale grey rims, a glowing green groove ring in each end face, a glow ring in the bore and another
+Two heavy end caps (pale grey rims, a glowing groove ring in each end face, a glow ring in the bore and another
 round the bore's mouth on the cavity side) hold between them a charcoal cage: four armoured pillars (0, 90, 180,
-270 deg, 30 deg wide, with a glowing green strip down each edge and bolts) and four big open windows between them
+270 deg, 30 deg wide, with a glowing strip down each edge and bolts) and four big open windows between them
 (60 deg wide, 1.6 m tall, pale grey sills and jambs), so the crystal can be seen from outside; the cavity inside them
 is 3.2 m across, lined with dark panels. Two hexagonal clamp collars on the axis (z = +-0.28, 0.12 m tall, a glowing
 groove round each, each braced to the four pillars by struts) take the crystal: they close on its two metal ferrules

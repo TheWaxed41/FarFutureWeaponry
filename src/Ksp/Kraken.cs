@@ -46,7 +46,23 @@ namespace FarFutureWeaponry
         float settleUntil;
         const float SettleSeconds = 2;
 
-        public static void Start(Vessel v, Vector3 at, float delay, float seconds, float share, float angle, float shift)
+        /// <summary>How the parts shake while it glitches (the defaults are the K.R.A.K.E.N. missile's).</summary>
+        public sealed class Shaking
+        {
+            public float Angle = 45;            // degrees, at most (the missile's: on each axis)
+            public float Shift = 0.6f;          // m, at most ...
+            public float ShiftShare = 0.25f;    // ... and at most this share of the part's size
+            public float KickMin = 0.05f, KickMax = 0.2f;   // s between new poses
+            public float Follow = 0.5f;         // how far towards its new pose each step goes
+            public float Push = 1;              // the shoves on the craft
+            public bool Ghosts = true;          // the red and cyan copies
+            public bool Screen = true;          // the screen glitch
+            public bool CapAngle;               // Angle is the most it turns in all (not on each axis)
+        }
+
+        Shaking shaking = new Shaking();
+
+        public static void Start(Vessel v, Vector3 at, float delay, float seconds, float share, float angle, float shift, Shaking how = null)
         {
             if (v == null || v.packed) return;
             if (!patched)
@@ -58,6 +74,7 @@ namespace FarFutureWeaponry
             var k = go.AddComponent<KrakenGlitch>();
             k.vessel = v; k.start = Time.time; k.delay = delay; k.glitchSeconds = seconds;
             k.detachShare = share; k.maxAngle = angle; k.maxShift = shift;
+            if (how != null) k.shaking = how;
             float far = 1;
             foreach (Part p in v.parts) if (p != null) far = Mathf.Max(far, Vector3.Distance(p.transform.position, at));
             foreach (Part p in v.parts)
@@ -65,7 +82,7 @@ namespace FarFutureWeaponry
                 if (p == null) continue;
                 float d = Vector3.Distance(p.transform.position, at);
                 var it = new Item { P = p, S = Mathf.Lerp(1, 0.35f, d / far) };
-                if (FfwShaders.Glitch != null)
+                if (FfwShaders.Glitch != null && k.shaking.Ghosts)
                 {
                     it.Ghost = new PartOverlay(p, FfwShaders.Glitch, "FFW kraken ghosts");
                     if (it.Ghost.Empty) { it.Ghost.Destroy(); it.Ghost = null; }
@@ -96,7 +113,7 @@ namespace FarFutureWeaponry
                 it.Model = p.partTransform != null ? p.partTransform.Find("model") : null;
                 if (it.Model != null) { it.ModelPos = it.Model.localPosition; it.ModelRot = it.Model.localRotation; }
             }
-            if (vessel == FlightGlobals.ActiveVessel) ScreenGlitch.Play(glitchSeconds, 0.7f, true);
+            if (vessel == FlightGlobals.ActiveVessel && shaking.Screen) ScreenGlitch.Play(glitchSeconds, 0.7f, true);
         }
 
         void FixedUpdate()
@@ -130,18 +147,22 @@ namespace FarFutureWeaponry
                 if (p == null) continue;
                 if (now >= it.NextKick)
                 {
-                    it.NextKick = now + Random.Range(0.05f, 0.2f);
+                    Shaking h = shaking;
+                    it.NextKick = now + Random.Range(h.KickMin, h.KickMax);
                     float r = Mathf.Max(0.3f, p.GetPartRendererBound().extents.magnitude);
-                    it.JitPosTo = Random.insideUnitSphere * Mathf.Min(0.6f, 0.25f * r) * it.S;
-                    it.JitRotTo = Random.insideUnitSphere * 45 * it.S;
-                    it.Push = Random.onUnitSphere * Random.Range(2f, 6f) * it.S;
+                    it.JitPosTo = Random.insideUnitSphere * Mathf.Min(h.Shift, h.ShiftShare * r) * it.S;
+                    it.JitRotTo = Random.insideUnitSphere * h.Angle * it.S;
+                    it.Push = Random.onUnitSphere * Random.Range(2f, 6f) * it.S * h.Push;
                 }
-                it.JitPos = Vector3.Lerp(it.JitPos, it.JitPosTo, 0.5f);
-                it.JitRot = Vector3.Lerp(it.JitRot, it.JitRotTo, 0.5f);
+                it.JitPos = Vector3.Lerp(it.JitPos, it.JitPosTo, shaking.Follow);
+                it.JitRot = Vector3.Lerp(it.JitRot, it.JitRotTo, shaking.Follow);
                 if (it.Model != null)
                 {
                     it.Model.localPosition = it.ModelPos + it.JitPos;
-                    it.Model.localRotation = Quaternion.Euler(it.JitRot) * it.ModelRot;
+                    // (capped: a turn of |JitRot| degrees about its direction, so never more than Angle in all)
+                    Quaternion q = shaking.CapAngle ? Quaternion.AngleAxis(it.JitRot.magnitude, it.JitRot.sqrMagnitude > 1e-8f ? it.JitRot.normalized : Vector3.up)
+                                                    : Quaternion.Euler(it.JitRot);
+                    it.Model.localRotation = q * it.ModelRot;
                 }
                 if (p.Rigidbody != null) p.Rigidbody.AddForce(it.Push, ForceMode.Acceleration);
             }

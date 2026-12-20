@@ -3,7 +3,8 @@ turrets, which share the base drum, turntable and cheeks built here) and Superla
 
 Built on models/TachyonCell/ammokit.py (flat faces mapped onto whole swatches of a 1024 x 1024 atlas). The superlaser
 style: dark charcoal-gunmetal hull plating with panel seams and bolts, pale grey trim, copper coil windings, black
-recesses, glowing green emitters (emissive map, tinted GREEN by the material / ModuleFFWStateGlow).
+recesses, glowing emitters: neutral (light grey unlit, white in the emissive map, the material's _EmissiveColor white),
+tinted at runtime by the plugin with the fitted amplification crystal's colour (light grey with no crystal).
 
 Atlas: v 0-0.5 sixteen swatches (NAMES, 8 columns x 2 rows); v 0.5-0.75 the stencilled code plate ('plate');
 v 0.75-1 free. Painted extras: 'panel' (a seam across the middle and four rivets), 'coil' (twelve copper turns
@@ -31,16 +32,16 @@ from ammokit import F, poly, newell, cham
 NAMES = ['hull', 'panel', 'hulldark', 'trim', 'copper', 'coil', 'recess', 'bolt',
          'steel', 'glow', 'vent', 'stripe', 'emit', 'copperdark', 'lens', 'hulllight']
 PLATE = (0.004, 0.504, 0.996, 0.746)
-GREEN = (0.35, 1.0, 0.45)
+GLOW = (1.0, 1.0, 1.0)              # the material's emissive colour (the plugin tints it at runtime)
 SPEC = {'hull': ((0.18, 0.19, 0.21), 1.45, 0.42), 'panel': ((0.18, 0.19, 0.21), 1.45, 0.42),
         'hulldark': ((0.115, 0.12, 0.135), 1.6, 0.38), 'trim': ((0.55, 0.57, 0.60), 1.15, 0.55),
         'copper': ((0.74, 0.44, 0.26), 1.18, 0.8), 'coil': ((0.74, 0.44, 0.26), 1.0, 0.85),
         'recess': ((0.03, 0.032, 0.036), 1.0, 0.15), 'bolt': ((0.42, 0.43, 0.46), 1.25, 0.6),
-        'steel': ((0.36, 0.37, 0.40), 1.3, 0.65), 'glow': ((0.45, 0.95, 0.55), 0.9, 0.7),
+        'steel': ((0.36, 0.37, 0.40), 1.3, 0.65), 'glow': ((0.74, 0.76, 0.79), 0.9, 0.7),
         'vent': ((0.115, 0.12, 0.135), 1.4, 0.4), 'stripe': ((0.72, 0.6, 0.16), 0.9, 0.45),
-        'emit': ((0.8, 1.0, 0.85), 0.85, 0.9), 'copperdark': ((0.5, 0.29, 0.17), 1.3, 0.65),
-        'lens': ((0.05, 0.16, 0.08), 1.2, 0.95), 'hulllight': ((0.26, 0.27, 0.29), 1.35, 0.45)}
-GLOWS = {'glow': (0.8, 1.0, 0.84), 'emit': (1.0, 1.0, 1.0)}
+        'emit': ((0.86, 0.87, 0.89), 0.85, 0.9), 'copperdark': ((0.5, 0.29, 0.17), 1.3, 0.65),
+        'lens': ((0.09, 0.095, 0.105), 1.2, 0.95), 'hulllight': ((0.26, 0.27, 0.29), 1.35, 0.45)}
+GLOWS = {'glow': (0.88, 0.88, 0.88), 'emit': (1.0, 1.0, 1.0)}
 
 
 def setup():
@@ -52,7 +53,7 @@ def plate_spec(code, name, size):
     w, h = size
     ink = (0.80, 0.82, 0.78)
     return dict(reg=PLATE, size=size, bg=(0.085, 0.09, 0.1), border=(0.55, 0.57, 0.60), border_w=0.012 * h / 0.25,
-                lines=[(code, 0.36 * h, 0.66, ink), (name, 0.15 * h, 0.25, ink)], bar=(0.43, 0.012 * h / 0.25, (0.3, 0.75, 0.38)))
+                lines=[(code, 0.36 * h, 0.66, ink), (name, 0.15 * h, 0.25, ink)], bar=(0.43, 0.012 * h / 0.25, (0.62, 0.64, 0.67)))
 
 
 def texture(part, out, plate, seed=0):

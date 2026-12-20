@@ -4,7 +4,7 @@ round it) and holds the beam in the shaft's middle.
 A curved saddle magnet: a curved base plate whose underside follows the shaft (a 1.875 m radius cylinder about the
 Blender Y axis), bolted down along both edges; on it three copper winding packs (the turns run round the shaft)
 between steel clamp bands, all between two tall armoured end caps with pale grey crowns, bolts and a stencilled
-TB-M plate on each end. On top, between the caps, a field-emitter housing with a glowing green emitter face, split
+TB-M plate on each end. On top, between the caps, a field-emitter housing with a glowing emitter face, split
 by five dark ribs.
 
 Run with tools/model.py SuperlaserContainmentCoil. Writes model.mu, SuperlaserContainmentCoil.png (+_NRM, _Emissive).
@@ -108,7 +108,7 @@ def main():
     mulib.reset()
     S.setup()
     tex, nrm, glow_img = S.texture(PART, out, S.plate_spec(CODE, NAME, PLATE), seed=7)
-    mat = K.material(PART, tex, nrm, glow_img, S.GREEN)
+    mat = K.material(PART, tex, nrm, glow_img, S.GLOW)
     model = mulib.root('model')
     b = mulib.Builder(); body(b)
     g = mulib.Builder(); glow(g)
@@ -125,7 +125,7 @@ def main():
                  ('coil-side.png', (3.4, 0.1, 0.4), t, True),
                  ('coil-end.png', (0.6, 3.6, 0.6), t, True),
                  ('coil-off.png', (-2.6, -2.4, 2.0), t, False)]
-        K.previews(o['preview'], mat, glow_img, S.GREEN, views)
+        K.previews(o['preview'], mat, glow_img, S.GLOW, views)
         # On a stand-in shaft section, four round it.
         import bmesh
         sh = bpy.data.materials.new('shaft'); sh.use_nodes = True

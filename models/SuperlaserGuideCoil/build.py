@@ -3,7 +3,7 @@ steers the beam (along its axis) through the ship. It stacks, or surface-attache
 
 A charcoal ring with a pale grey outer rim (r = 1.68, chamfered edges) and four pale alignment vanes standing out of it at 45,
 135, 225 and 315 deg. Each end face has a channel round it packed with 36 radial copper winding bars, the channel's
-floor glowing green between them. The bore is lined with dark panels and a glowing band round its middle. On the rim,
+floor glowing between them. The bore is lined with dark panels and a glowing band round its middle. On the rim,
 eight dark double chevrons point along +Z (the beam's direction, toward the +Z end face), a stencilled
 "TB-G GUIDE COIL" plate at +X, and on -Y a flat mounting pad whose face is the surface-attach face.
 

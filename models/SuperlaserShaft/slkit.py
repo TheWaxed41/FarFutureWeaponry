@@ -14,8 +14,10 @@ round the stack axis:
 Faces on the 'glow' swatch go into a separate builder (Builders.g), which becomes the glow group's mesh.
 
 Shared style: charcoal-gunmetal hull (0.18, 0.19, 0.21), pale grey trim (0.55, 0.57, 0.60), copper windings
-(0.74, 0.44, 0.26), black recesses, a darker bore liner, green (0.35, 1.0, 0.45) emissive glow (the emissive map is
-painted green on the glow swatch; the material's _EmissiveColor is a dim white, which ModuleFFWStateGlow drives).
+(0.74, 0.44, 0.26), black recesses, a darker bore liner, and neutral glow strips: the 'glow' swatch is a light grey
+(0.72, 0.74, 0.76) in the albedo and white (GLOW) in the emissive map, so the strips read pale grey unlit and take
+their colour at runtime from the plugin (the fitted amplification crystal's colour; light grey with no crystal) through
+the material's _EmissiveColor (a dim white by default, which ModuleFFWStateGlow drives).
 Atlas (1024 x 1024): v 0-0.5 the swatches (SWATCHES, 8 columns x 2 rows); v 0.5-0.75 the stencilled code plate.
 Angles: measured from +X towards +Y (Blender), so -Y (KSP -Z) is 270 deg.
 """
@@ -32,7 +34,7 @@ import ammokit as K
 from ammokit import F
 
 R_OUT, R_BORE = 1.875, 1.2
-GREEN = (0.35, 1.0, 0.45)
+GLOW = (1.0, 1.0, 1.0)              # the glow swatch's emissive colour (tinted at runtime)
 Z = Vector((0, 0, 1))
 D = math.radians
 
@@ -43,7 +45,7 @@ SPEC = {'hull': ((0.18, 0.19, 0.21), 1.75, 0.45), 'hulldark': ((0.12, 0.125, 0.1
         'trim': ((0.55, 0.57, 0.60), 1.15, 0.55), 'trimdark': ((0.34, 0.35, 0.38), 1.35, 0.5),
         'copper': ((0.74, 0.44, 0.26), 1.2, 0.8), 'copperdark': ((0.50, 0.29, 0.16), 1.3, 0.65),
         'recess': ((0.03, 0.032, 0.036), 1.0, 0.15), 'liner': ((0.075, 0.08, 0.09), 2.0, 0.35),
-        'bolt': ((0.42, 0.43, 0.46), 1.2, 0.6), 'glow': ((0.30, 0.85, 0.40), 1.0, 0.6),
+        'bolt': ((0.42, 0.43, 0.46), 1.2, 0.6), 'glow': ((0.72, 0.74, 0.76), 1.0, 0.6),
         'panel': ((0.215, 0.225, 0.25), 1.6, 0.45)}
 
 
@@ -52,8 +54,8 @@ def texture(part, out, size, lines, seed=0):
     K.setup(SWATCHES, EXTRA)
     ink = (0.84, 0.86, 0.88)
     plates = [dict(reg=EXTRA['stencil'], size=size, bg=(0.085, 0.09, 0.10), border=(0.55, 0.57, 0.60), border_w=0.012,
-                   lines=[(t, h, m, ink) for t, h, m in lines], bar=(0.45, 0.008, (0.30, 0.75, 0.40)))]
-    return K.texture(part, out, SPEC, {'glow': GREEN}, plates, seed=seed)
+                   lines=[(t, h, m, ink) for t, h, m in lines], bar=(0.45, 0.008, (0.62, 0.64, 0.67)))]
+    return K.texture(part, out, SPEC, {'glow': GLOW}, plates, seed=seed)
 
 
 def material(part, tex, nrm, glow):

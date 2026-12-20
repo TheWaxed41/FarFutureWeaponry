@@ -1,10 +1,10 @@
 """TB-D Flux Dampener: the superlaser's gravitational flux dampener (it burns Graviolium), a radial part in the superlaser
-style (dark gunmetal plating, pale trim, glowing green ring grooves; FFW's Graviolium violet for the core).
+style (dark gunmetal plating, pale trim, glowing ring grooves; FFW's Graviolium violet for the core).
 
 A heavy chamfered base plate (bolted rim) carries two armour pylons on +-X with bearing housings, a low violet field
 pad in the middle and a field projector at each end (+-Y) aimed at the core. Between the pylons hangs a gimbal of two
 gyroscopic rings: ringA (upright, across the hull, pivoting on the pylons about X) and, inside it, ringB (pivoting on
-ringA's top and bottom pins, about ringA's own Z). Each ring has glowing green inlays on both faces. In the middle a
+ringA's top and bottom pins, about ringA's own Z). Each ring has glowing inlays on both faces. In the middle a
 floating spherical Graviolium core (violet), held by the field. The +X pylon carries the stencilled TB-D plate, the
 -X pylon a hazard panel.
 
@@ -20,10 +20,10 @@ Transforms:
   Its mesh "ringBMesh" and a glow empty "rings" are under it. Any angles of the two are clear of each other and of the
   static parts (ringA sweeps a 0.565 m sphere round the centre; everything static stays outside it).
 - Glow groups: "core" (an empty at the origin: the core sphere, the field pad and the projectors' tips, violet);
-  "rings" (two empties, Blender "rings" and "rings.001", both export as "rings": the green ring inlays).
+  "rings" (two empties, Blender "rings" and "rings.001", both export as "rings": the ring inlays).
 - Collider: "collider" (a convex hull round the base, pylons and the gimbal's sphere).
 Texture (1024 x 1024): v 0-0.5 the superlaser swatches (slkit_power.NAMES); v 0.5-0.75, u 0-0.5 the TB-D plate.
-Emissive: green ring inlays, violet core (so _EmissiveColor / the glow modules' colours can be white).
+Emissive: white ring inlays (tinted at runtime with the crystal's colour), violet Graviolium core.
 """
 import math, os, sys
 

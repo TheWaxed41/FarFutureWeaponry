@@ -1,5 +1,39 @@
 # Changelog
 
+## 3.2.0
+
+- **Superlaser, from the second test:**
+  - **Power:** focusing coils count in an unbroken run from the generator's mouth (each within a metre of the last),
+    however many there are, and each adds more than before (x1.93 with two, x3.27 with seven, at most x4.33), so
+    enough of them break the crystal. (Before, only the coils within one generator length counted, and the most it
+    could reach with the crystal was about 213,000, under the crystal's 250,000.)
+  - A guide coil turned 15° from the beam bends it (anything under 16°).
+  - Unfocused or blocked, the generator still fires with the ship's targeting array (before, only "Fire beam" fired it).
+  - **Symmetry:** a conduit put on a capacitor bank's port or a generator's socket in radial symmetry goes on every
+    port or socket, and a containment coil on every pad of the shaft (KSP's stack symmetry, as on a multi-coupler).
+  - The ports' and sockets' nodes sit on their housing's face, so a conduit sits flush instead of on the copper collar.
+  - Changing the number of ports no longer leaves node markers floating where the bank was.
+  - Copying a bent conduit (alt-click) or making symmetry copies of one no longer bends its head a second time.
+  - **Linked ends:** a conduit's free end sitting against another conduit's end, a port or a socket links there as if
+    attached, and in flight is held there like a docked port: several conduits can run between one bank and one
+    generator. Its window shows whether both ends are linked.
+  - **Colour:** the parts' glowing strips are pale grey until a crystal is in an amplification chamber, then take its
+    colour (green for the Amplification Crystal), and so does the beam's path drawn in the editor.
+  - The targeting array's head is hollow: the beam goes up through the base, into a slot under the head, turns inside
+    it and comes out of a hole in its front.
+  - **Sound:** charging up, a hum while it fires, powering down, overheating, a crystal shattering, and a sizzle and
+    blasts where it hits (mixed from Kenney's Sci-Fi Sounds, CC0).
+  - **Impact:** blasts where the beam hits, every 0.7 s, and on the ground a burn that glows white-hot, cools through
+    orange and red, and stays dark for a few minutes, leaving a trail as the beam moves; bigger with more power.
+  - **Heat:** it cools in 100 s, not 300, and faster with radiators (every 500 kW of working radiators: that much
+    faster again). With SystemHeat, it heats its SystemHeat loop instead (5 MW at 200,000 power, at 1000 K) and fires
+    as long as the loop stays under 1300 K, again under 900 K.
+  - **No dampeners:** the parts shake at most 5° and 5 cm, fast, instead of swinging about slowly, and in place of the
+    red and cyan ghosts the air warps faintly round the beam's own parts (VFX Reconfigured). Too few dampeners warp it
+    more faintly.
+  - An uncontained beam shaft glows with heat from its bore outwards as it heats up (dull red, then orange and yellow,
+    patchy, hottest along the middle), and takes 6 s to melt instead of 4.
+
 ## 3.1.0
 
 - **Superlaser fixes and changes** (from the first test):

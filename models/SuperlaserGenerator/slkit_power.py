@@ -3,11 +3,13 @@ SuperlaserDampener), on top of models/TachyonCell/ammokit.py (swatch atlas, blk,
 
 The superlaser style: dark charcoal-gunmetal hull plating with panel seams (each flat face maps onto a whole swatch,
 whose worn rim reads as a panel line), pale grey trim bands, copper coil windings (the copper swatches carry winding
-lines running round the stack axis), black recesses, glowing green strips along the beam/power path.
+lines running round the stack axis), black recesses, glowing strips along the beam/power path (neutral: light grey unlit, white in the emissive
+map, tinted at runtime by the plugin with the fitted amplification crystal's colour, light grey with no crystal).
 
 Atlas (1024 x 1024): v 0-0.5 sixteen swatches (NAMES, 8 columns x 2 rows); v 0.5-1 the part's stencilled plates.
-Emissive map: the glow swatches are painted in their own colour (green; Graviolium violet for 'grav'), so the
-material's _EmissiveColor / ModuleFFWStateGlow colour can stay white (it scales them).
+Emissive map: the crystal-light swatches ('glow', 'lens', 'glowdim') are painted white/grey (keeping their relative
+brightness) so the runtime tint gives them the crystal's colour; the Graviolium swatches ('grav', 'gravglow') keep
+their own violet. The material's _EmissiveColor / ModuleFFWStateGlow colour scales them all.
 
 zlathe: bodies of revolution round the Blender Z axis (the stack axis of a stack part). Its side faces map with v
 along Z, so the copper swatches' winding lines run round the axis.
@@ -24,20 +26,19 @@ import mulib
 import ammokit as K
 from ammokit import F, newell
 
-GREEN = (0.35, 1.0, 0.45)
 VIOLET = (150 / 255, 60 / 255, 1.0)
 NAMES = ['hull', 'panel', 'hulldark', 'trim', 'copper', 'copperdark', 'recess', 'glow',
          'bolt', 'steel', 'lens', 'grav', 'stripe', 'cable', 'gravglow', 'glowdim']
 SPEC = {'hull': ((0.18, 0.19, 0.21), 1.55, 0.45), 'panel': ((0.23, 0.24, 0.265), 1.45, 0.45),
         'hulldark': ((0.12, 0.125, 0.14), 1.6, 0.4), 'trim': ((0.55, 0.57, 0.60), 1.15, 0.55),
         'copper': ((0.74, 0.44, 0.26), 1.15, 0.8), 'copperdark': ((0.50, 0.29, 0.16), 1.25, 0.65),
-        'recess': ((0.035, 0.037, 0.042), 1.0, 0.15), 'glow': ((0.45, 0.95, 0.55), 1.0, 0.9),
+        'recess': ((0.035, 0.037, 0.042), 1.0, 0.15), 'glow': ((0.74, 0.76, 0.79), 1.0, 0.9),
         'bolt': ((0.42, 0.43, 0.46), 1.2, 0.6), 'steel': ((0.40, 0.41, 0.44), 1.2, 0.65),
-        'lens': ((0.55, 1.0, 0.65), 0.95, 0.95), 'grav': ((0.55, 0.32, 0.95), 1.0, 0.9),
+        'lens': ((0.82, 0.84, 0.86), 0.95, 0.95), 'grav': ((0.55, 0.32, 0.95), 1.0, 0.9),
         'stripe': ((0.86, 0.68, 0.12), 0.9, 0.5), 'cable': ((0.09, 0.095, 0.105), 1.3, 0.3),
-        'gravglow': ((0.66, 0.45, 1.0), 1.0, 0.9), 'glowdim': ((0.25, 0.55, 0.3), 1.0, 0.85)}
-GLOWS = {'glow': (0.40, 1.0, 0.50), 'lens': (0.65, 1.0, 0.72), 'grav': (0.62, 0.30, 1.0),
-         'gravglow': (0.70, 0.45, 1.0), 'glowdim': (0.16, 0.45, 0.2)}
+        'gravglow': ((0.66, 0.45, 1.0), 1.0, 0.9), 'glowdim': ((0.50, 0.52, 0.55), 1.0, 0.85)}
+GLOWS = {'glow': (0.92, 0.92, 0.92), 'lens': (1.0, 1.0, 1.0), 'grav': (0.62, 0.30, 1.0),
+         'gravglow': (0.70, 0.45, 1.0), 'glowdim': (0.40, 0.40, 0.40)}
 PLATE_BG, PLATE_BORDER, PLATE_INK = (0.55, 0.57, 0.60), (0.18, 0.19, 0.21), (0.07, 0.075, 0.085)
 
 

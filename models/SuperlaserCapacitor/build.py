@@ -1,5 +1,5 @@
 """TB-C Capacitor Bank: the superlaser's energy store. A 3.75 m stack part, 2.5 m long, also surface-attachable, in the
-superlaser style (dark gunmetal plating, pale trim, copper bus work, glowing green charge strips), with radial conduit
+superlaser style (dark gunmetal plating, pale trim, copper bus work, glowing charge strips), with radial conduit
 ports for the power conduits.
 
 Two heavy 32-sided end plates (pale rim bands, bolt rings, a stencilled TB-C plate on each rim) and, at mid-height, a
@@ -26,7 +26,7 @@ housing, ring, collar, pins and bolts), "portGlow" (the glowing ring round the p
 "collider" (convex, the housing out to the collar's face: x 1.80..1.99, y and z +-0.34) under it.
 Collider: "collider" (a 24-sided convex cylinder, r 1.875, z +-1.25).
 Texture (1024 x 1024): v 0-0.5 the superlaser swatches (slkit_power.NAMES); v 0.5-0.625, u 0-0.5 the TB-C plate.
-Emissive: the glow swatches in green.
+Emissive: the glow swatches white (neutral (light grey unlit, white emissive), tinted at runtime with the fitted crystal's colour).
 """
 import math, os, sys
 

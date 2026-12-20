@@ -1,12 +1,12 @@
 """TB-1 Beam Generator: the superlaser's tributary beam source. A 3.75 m stack part, 5.0 m long, in the superlaser
-style (dark gunmetal plating, pale trim, copper coils, glowing green beam-path marks).
+style (dark gunmetal plating, pale trim, copper coils, glowing beam-path marks).
 
 A heavy 32-sided cylinder in segments: a pale bottom collar round a recessed end plate with a steel hub; an armour
-ring with a glowing groove; coil bay 1 (a black core wall wound with two copper coil packs and a glowing green ring
+ring with a glowing groove; coil bay 1 (a black core wall wound with two copper coil packs and a glowing ring
 between them, seen through twelve slots between armour ribs); the armour belt with four power input sockets (copper
-collars round black ports, ringed in green) and two stencilled TB-1 plates; coil bay 2 (as bay 1); another grooved
+collars round black ports, ringed in glow) and two stencilled TB-1 plates; coil bay 2 (as bay 1); another grooved
 armour ring; the emitter head, its top face a bolted annulus round the recessed emitter mouth (1.9 m across the
-lip): a stepped mouth wall, a copper focusing coil and a domed glowing green lens at its floor.
+lip): a stepped mouth wall, a copper focusing coil and a domed glowing lens at its floor.
 
 Run with tools/model.py SuperlaserGenerator. Writes model.mu, SuperlaserGenerator.png (+_NRM, _Emissive).
 
@@ -16,7 +16,7 @@ Transforms: "SuperlaserGenerator" (the static body); glow groups (empties at the
 mesh under it): "emitter" (the lens) and "coils" (the bays' rings, the armour grooves' rings, the sockets' rings).
 Collider: "collider" (a 24-sided convex cylinder, r 1.875, z +-2.5).
 Texture (1024 x 1024): v 0-0.5 the superlaser swatches (slkit_power.NAMES); v 0.5-0.75, u 0-0.5 the TB-1 plate.
-Emissive: the glow swatches in green (so _EmissiveColor / the glow module's colour can be white).
+Emissive: the glow swatches white (neutral (light grey unlit, white emissive), tinted at runtime with the fitted crystal's colour).
 """
 import math, os, sys
 

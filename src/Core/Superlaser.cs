@@ -54,10 +54,11 @@ namespace FarFutureWeaponry.Core
     public sealed class BeamTuning
     {
         public double FocusFirst = 0.5;       // the first focusing coil adds this much (x1.5) ...
-        public double FocusRatio = 0.7;       // ... and each one after it this share of the one before (at most x2.67)
-        public double FocusReach = 1;         // focusing coils count within this many generator lengths of its muzzle
+        public double FocusRatio = 0.85;      // ... and each one after it this share of the one before (at most x4.33)
+        public double FocusGap = 1;           // focusing coils count in an unbroken run from the muzzle: each within this
+                                              // many metres of the one before (or of the muzzle)
         public double AlignDeg = 2;           // a part the beam goes straight through must face within this of it
-        public double MaxBendDeg = 15;        // a guide coil turns the beam by its tilt, up to this
+        public double MaxBendDeg = 15;        // a guide coil turns the beam by its tilt, up to this (anything under 16)
         public double Opening = 0.3;          // the beam must pass within this share of a part's radius of its middle
         public double PowerPerDampener = 50000;
         public int CoilsPerRing = 4;          // containment coils round a shaft: a ring of this many ...
@@ -66,7 +67,10 @@ namespace FarFutureWeaponry.Core
         public double MaxRange = 2000;        // how far through the ship the beam is followed (m)
         public double BeamSpeed = 10;         // how fast the beam's front moves through the ship (m/s)
         public double MaxFireSeconds = 10;    // the longest it can be held before it overheats ...
-        public double CooldownSeconds = 300;  // ... and then how long it takes to cool
+        public double CooldownSeconds = 100;  // ... and then how long it takes to cool (with no radiators)
+        public double RadiatorKW = 500;       // each this many kW of working radiators on the ship cools it that much faster again
+        public double HeatKWPerPower = 0.025; // with SystemHeat: kW of heat into its loop per unit of beam power ...
+        public double CombineHeatExponent = 1.5;    // ... and n tributaries combined make n^this times one's heat (stage 2)
         public double GravioliumPerSecond = 0.05;   // each dampener's, while the beam is on
     }
 
@@ -135,6 +139,13 @@ namespace FarFutureWeaponry.Core
             return 1 + tu.FocusFirst * (1 - Math.Pow(tu.FocusRatio, coils)) / (1 - tu.FocusRatio);
         }
 
+        /// <summary>How much faster than with none it cools, with this many kW of working radiators on the ship.</summary>
+        public static double CoolingFactor(double radiatorKW, BeamTuning tu) => 1 + Math.Max(0, radiatorKW) / Math.Max(1, tu.RadiatorKW);
+
+        /// <summary>SystemHeat: the kW of heat a beam of this power puts into its loop, as one of n tributaries combined.</summary>
+        public static double HeatKW(double power, int tributaries, BeamTuning tu) =>
+            power * tu.HeatKWPerPower * Math.Pow(Math.Max(1, tributaries), tu.CombineHeatExponent - 1);
+
         public static int DampenersNeeded(double power, BeamTuning tu) => power <= 0 ? 0 : (int)Math.Ceiling(power / tu.PowerPerDampener - 1e-9);
 
         public static DampingState Damping(int have, int need) => need <= 0 || have >= need ? DampingState.Enough : have <= 0 ? DampingState.None : DampingState.Short;
@@ -156,6 +167,8 @@ namespace FarFutureWeaponry.Core
             var crystals = new List<BeamPart>();
             double travelled = 0;
             bool focused = false;                 // (guide coils only bend a beam that has been through a focusing coil)
+            bool focusRun = true;                 // still in the unbroken run of focusing coils from the muzzle
+            double runEnd = 0;                    // how far along the beam the run's last coil ends
             while (true)
             {
                 // the nearest part along the line from here
@@ -186,23 +199,27 @@ namespace FarFutureWeaponry.Core
                 double offset = (w - dir * along).Length;
                 double angle = V3.AngleDeg(dir, a);
                 bool centred = offset <= tu.Opening * hit.Radius + 1e-9;
-                if (hit.Kind == BeamPartKind.GuideCoil && focused && centred && angle <= tu.MaxBendDeg + 1e-9)
+                if (hit.Kind == BeamPartKind.GuideCoil && focused && centred && angle < tu.MaxBendDeg + 1)
                 {
                     // turned onto the coil's axis, from its middle
                     passed.Add(hit.Id); tr.Through.Add(hit.Id); tr.ThroughAt.Add(travelled + Math.Max(along, 0));
                     travelled += Math.Max(along, 0);
                     origin = hit.Pos; dir = a;
+                    focusRun = false;
                     tr.Path.Add(origin);
                     continue;
                 }
                 if ((PassesStraight(hit.Kind) || hit.Kind == BeamPartKind.GuideCoil) && centred && angle <= tu.AlignDeg + 1e-9)
                 {
                     passed.Add(hit.Id); tr.Through.Add(hit.Id); tr.ThroughAt.Add(travelled + Math.Max(along, 0));
+                    double at = travelled + Math.Max(along, 0);
+                    if (hit.Kind != BeamPartKind.FocusCoil && hit.Kind != BeamPartKind.GuideCoil) focusRun = false;   // (a straight guide coil doesn't break it)
                     switch (hit.Kind)
                     {
                         case BeamPartKind.FocusCoil:
                             focused = true;
-                            if ((hit.Pos - muzzle).Length <= tu.FocusReach * generator.Length + 1e-9) tr.FocusCoils++;
+                            if (focusRun && at - 0.5 * hit.Length - runEnd <= tu.FocusGap + 1e-9) { tr.FocusCoils++; runEnd = at + 0.5 * hit.Length; }
+                            else focusRun = false;
                             break;
                         case BeamPartKind.Chamber:
                             if (hit.CrystalMultiplier > 0) crystals.Add(hit);

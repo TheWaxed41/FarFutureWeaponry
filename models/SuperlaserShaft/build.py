@@ -1,7 +1,7 @@
 """TB-S Beam Shaft: the superlaser's tributary beam shaft, a 3.75 m stack tube 4.0 m long that carries the beam (along
-the stack axis) through a 2.4 m open bore. Heavy charcoal armour: pale grey end flanges (a glowing green groove ring
+the stack axis) through a 2.4 m open bore. Heavy charcoal armour: pale grey end flanges (a glowing groove ring
 in each end face, a ring of bolts on their backs), a hull of plated bands with recessed seams and two pale trim belts,
-and the open bore lined with dark segmented panels and five faint green glow rings set in grooves. Round the outside,
+and the open bore lined with dark segmented panels and five faint glow rings set in grooves. Round the outside,
 mounting hardware for the radial magnetic containment coils: at 0, 90, 180 and 270 deg a pair of rails along the
 tube carrying a flat mounting pad (1.2 m along the axis, 0.9 m wide, its face at r = 1.875) at mid-length. A
 stencilled "TB-S BEAM SHAFT" plate at 315 deg (between the +X and -Y pads), below mid-length.

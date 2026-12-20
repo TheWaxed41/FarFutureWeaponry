@@ -3,11 +3,11 @@ tributary beams. Same base as the TB-T Targeting Array (models/SuperlaserTargeti
 head: a gimballed crown emitter that points up the stack axis at rest.
 
 A 3.75 m round base drum, 1.0 m tall, with the 2.4 m opening the beam comes up through (its floor an annulus round a
-1.8 m intake hole straight through to the bottom face; glowing green rings round the opening's rim and the hole), a
+1.8 m intake hole straight through to the bottom face; glowing rings round the opening's rim and the hole), a
 stencilled TB-X plate on its -Y bay; on it a turntable carrying two slim fork posts with
 bearing hubs. Between the posts, on trunnions along X, a gimbal ring (2.8 m across, copper-wound, four armoured
 clamps) braced by a cross bar through the emitter column: a 1.0 m column (copper winding pack, pale collar) whose top
-holds a glowing green emitter crystal in a dark glass lens, and whose foot, reaching down into the turntable's
+holds a glowing emitter crystal in a dark glass lens, and whose foot, reaching down into the turntable's
 opening, is the beam intake: an open bell (1.36 m lip) lined with a glowing funnel up to a lens, so the beam rising
 up the axis from the bottom node enters it at every pitch.
 Round it a crown of six curved prongs rises from a steel collar, bows out past the column and converges over the
@@ -140,7 +140,7 @@ def main():
     mulib.reset()
     S.setup()
     tex, nrm, glow = S.texture(PART, out, S.plate_spec(CODE, NAME, (0.86, 0.38)), seed=33)
-    mat = K.material(PART, tex, nrm, glow, S.GREEN)
+    mat = K.material(PART, tex, nrm, glow, S.GLOW)
     model = mulib.root('model')
     bb = mulib.Builder(); S.drum(bb); S.drum_plate(bb, (0.86, 0.38), (0.31, 0.69))
     yb = mulib.Builder(); yoke(yb)
@@ -198,7 +198,7 @@ def main():
                  ('tx-front.png', (0.5, -13.0, 3.0), (0, 0, 2.2), True),
                  ('tx-top.png', (1.5, -4.5, 13.0), (0, 0, 2.5), True),
                  ('tx-off.png', (8.5, -9.5, 6.5), (0, 0, 2.3), False)]
-        K.previews(o['preview'], mat, glow, S.GREEN, views, strength=3.0)
+        K.previews(o['preview'], mat, glow, S.GLOW, views, strength=3.0)
         bsdf = mat.node_tree.nodes['Principled BSDF']
         def posed(p, y):
             def f():

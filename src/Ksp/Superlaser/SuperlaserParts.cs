@@ -134,6 +134,7 @@ namespace FarFutureWeaponry
         [KSPField(isPersistant = true, guiActiveEditor = true, guiName = "Bend", guiUnits = "°"),
          UI_FloatRange(minValue = 0, maxValue = 90, stepIncrement = 5, scene = UI_Scene.Editor)]
         public float bend = 0;
+        [KSPField(guiActive = true, guiActiveEditor = true, guiName = "Ends")] public string ends = "";
 
         Transform bendT;
         AttachNode node;
@@ -147,14 +148,94 @@ namespace FarFutureWeaponry
             bendT = part.FindModelTransform(bendTransform);
             node = part.FindAttachNode(bentNode);
             if (bendT == null || node == null) { Log.Warn($"{part.partInfo?.name}: conduit without {bendTransform} or node {bentNode}"); return; }
-            rest = bendT.localRotation;
+            // (its unbent pose comes from the prefab: a copy (alt-click) or a symmetry clone is made from a bent part)
+            Transform pre = part.partInfo?.partPrefab != null ? part.partInfo.partPrefab.FindModelTransform(bendTransform) : null;
+            rest = pre != null ? pre.localRotation : bendT.localRotation;
             bendT.localRotation = rest;
             Transform t = part.transform;
-            nodeLocal = bendT.InverseTransformPoint(t.TransformPoint(node.originalPosition));
-            dirLocal = bendT.InverseTransformDirection(t.TransformDirection(node.originalOrientation));
+            AttachNode preNode = part.partInfo?.partPrefab != null ? part.partInfo.partPrefab.FindAttachNode(bentNode) : null;
+            Vector3 p0 = preNode != null ? preNode.position : node.originalPosition, d0 = preNode != null ? preNode.orientation : node.originalOrientation;
+            nodeLocal = bendT.InverseTransformPoint(t.TransformPoint(p0));
+            dirLocal = bendT.InverseTransformDirection(t.TransformDirection(d0));
             ready = true;
+            applied = -1;
             Apply(false);
             if (HighLogic.LoadedSceneIsEditor) Fields[nameof(bend)].uiControlEditor.onFieldChanged = (f, o) => Changed();
+            if (HighLogic.LoadedSceneIsFlight) StartCoroutine(JoinLater());
+        }
+
+        // ---- Its ends: a free end touching another conduit's, a capacitor bank's port or a generator's socket links
+        // there as if attached (so several conduits can run between the same two parts); in flight it's held there by a
+        // joint, like a docked port. ----
+
+        readonly List<ConfigurableJoint> joints = new List<ConfigurableJoint>();
+        float nextEnds;
+
+        void Update()
+        {
+            if (!ready || Time.time < nextEnds) return;
+            nextEnds = Time.time + 0.5f;
+            int open = 0, linked = 0;
+            foreach (AttachNode n in part.attachNodes)
+            {
+                if (n.nodeType != AttachNode.NodeType.Stack) continue;
+                if (n.attachedPart != null) { linked++; continue; }
+                if (PowerLinks.Touching(part, n) != null) linked++; else open++;
+            }
+            ends = open == 0 ? "both linked" : linked == 0 ? "not linked" : "one end open";
+        }
+
+        System.Collections.IEnumerator JoinLater()
+        {
+            // (once the vessel is off the rails and its parts have rigidbodies)
+            while (vessel == null || vessel.packed || part.Rigidbody == null) yield return new WaitForSeconds(0.5f);
+            yield return new WaitForFixedUpdate();
+            Join();
+            GameEvents.onVesselWasModified.Add(OnModified);
+            GameEvents.onPartDie.Add(OnDie);
+        }
+
+        void Join()
+        {
+            foreach (AttachNode n in part.attachNodes)
+            {
+                if (n.nodeType != AttachNode.NodeType.Stack || n.attachedPart != null) continue;
+                Part other = PowerLinks.Touching(part, n);
+                if (other == null || other.Rigidbody == null || other.vessel != vessel) continue;
+                // (two conduits end to end: only one of them joins)
+                if (other.FindModuleImplementing<ModuleFFWConduit>() != null && other.GetInstanceID() < part.GetInstanceID()) continue;
+                var j = part.gameObject.AddComponent<ConfigurableJoint>();
+                j.connectedBody = other.Rigidbody;
+                j.xMotion = j.yMotion = j.zMotion = ConfigurableJointMotion.Locked;
+                j.angularXMotion = j.angularYMotion = j.angularZMotion = ConfigurableJointMotion.Locked;
+                j.breakForce = j.breakTorque = float.PositiveInfinity;
+                j.enableCollision = false;
+                joints.Add(j);
+                Log.Info($"superlaser: {part.partInfo?.name} linked by its {n.id} end to {other.partInfo?.name}");
+            }
+        }
+
+        void Unjoin() { foreach (ConfigurableJoint j in joints) if (j != null) Destroy(j); joints.Clear(); }
+
+        void OnModified(Vessel v)
+        {
+            // (split off, or a part gone: drop any joint now reaching another vessel or a dead part, and look again)
+            if (v != vessel && !joints.Exists(j => j != null && j.connectedBody != null && j.connectedBody.GetComponent<Part>()?.vessel == v)) return;
+            Unjoin();
+            if (vessel != null && !vessel.packed) Join();
+        }
+
+        void OnDie(Part p)
+        {
+            if (p == part) return;
+            if (joints.Exists(j => j != null && j.connectedBody == p.Rigidbody)) Unjoin();
+        }
+
+        void OnDestroy()
+        {
+            GameEvents.onVesselWasModified.Remove(OnModified);
+            GameEvents.onPartDie.Remove(OnDie);
+            Unjoin();
         }
 
         public override string GetInfo() => "Carries a capacitor bank's charge to a beam generator.\nBends 0–90° in 5° steps (set in the editor).";
@@ -211,6 +292,7 @@ namespace FarFutureWeaponry
         [KSPField(isPersistant = true, guiActiveEditor = true, guiName = "Conduit ports"),
          UI_FloatRange(minValue = 0, maxValue = 8, stepIncrement = 1, scene = UI_Scene.Editor)]
         public float ports = 2;
+        public int Count => Mathf.Clamp(Mathf.RoundToInt(ports), 0, maxPorts);
 
         Transform portT;
         readonly List<GameObject> copies = new List<GameObject>();
@@ -279,9 +361,16 @@ namespace FarFutureWeaponry
                         copies.Add(g);
                     }
                 }
-                else if (node.attachedPart == null) part.attachNodes.Remove(node);
+                else if (node.attachedPart == null)
+                {
+                    part.attachNodes.Remove(node);
+                    // (its editor marker would otherwise stay floating where the part was)
+                    if (node.icon != null) { Destroy(node.icon); node.icon = null; }
+                }
             }
             if (portT != null) portT.gameObject.SetActive(n > 0);
+            // a conduit put on one port in symmetry goes on all of them (KSP's stack symmetry, as on a multi-coupler)
+            part.stackSymmetry = Math.Max(0, n - 1);
         }
     }
 
@@ -389,6 +478,8 @@ namespace FarFutureWeaponry
             Visuals.Sparkle(part.transform.position, 40, Colour, 0.5f, 25);
             ScreenMessages.PostScreenMessage($"The beam is too strong for its {crystalTitle}: it shatters!", 5, ScreenMessageStyle.UPPER_CENTER);
             Log.Info($"superlaser: {part.partInfo?.name} shattered (beam over {maxPower:N0})");
+            AudioClip clip = GameDatabase.Instance.GetAudioClip("FarFutureWeaponry/Sounds/superlaserShatter");
+            if (clip != null) AudioSource.PlayClipAtPoint(clip, part.transform.position, GameSettings.SHIP_VOLUME);
             part.Die();
         }
     }

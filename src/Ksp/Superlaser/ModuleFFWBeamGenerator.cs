@@ -27,13 +27,27 @@ namespace FarFutureWeaponry
         [KSPField] public float basePower = 20000;
         [KSPField] public float beamSpeed = 10;            // m/s through the ship
         [KSPField] public float maxFireSeconds = 10;
-        [KSPField] public float cooldownSeconds = 300;
+        [KSPField] public float cooldownSeconds = 100;       // with no radiators: each radiatorKW of working radiators cools it that much faster again
+        [KSPField] public float radiatorKW = 500;
+        // With SystemHeat (its ModuleSystemHeat on the part, moduleID systemHeatModuleID): firing puts heat into the
+        // part's loop (heatKWPerPower kW per unit of power) at outletTemperature, with no time limit; it shuts down when
+        // the loop reaches shutdownTemperature, and can fire again once it's down to restartTemperature.
+        [KSPField] public string systemHeatModuleID = "superlaser";
+        [KSPField] public float heatKWPerPower = 0.025f;
+        [KSPField] public float outletTemperature = 1000;
+        [KSPField] public float shutdownTemperature = 1300;
+        [KSPField] public float restartTemperature = 900;
+        [KSPField] public float soundVolume = 1;
+        [KSPField] public float impactSeconds = 0.7f;        // a blast where it hits every so often ...
+        [KSPField] public float impactTntPerPower = 0.000015f; // ... of this much TNT (kg) per unit of power
+        [KSPField] public float scorchPerRootPower = 0.025f; // the burn it leaves on the ground: m across per root of its power
+        [KSPField] public float warpStrength = 0.1f;         // the gravitational warp round its parts with no dampeners (VFX Reconfigured)
         [KSPField] public float chargePerPower = 0.001f;   // BeamCharge a second per unit of power
         [KSPField] public float damagePerPower = 0.5f;     // BDArmory damage a second per unit of power
         [KSPField] public float range = 30000;
         [KSPField] public float coneAngle = 25;            // degrees, unfocused
         [KSPField] public float coneRange = 400;
-        [KSPField] public float shaftMeltSeconds = 4;      // an uncontained shaft melts in this long
+        [KSPField] public float shaftMeltSeconds = 6;      // an uncontained shaft melts in this long
         [KSPField] public float burnSeconds = 0.6f;        // a part in its way burns through in this long
         [KSPField] public float shakeAccel = 6;            // m/s^2 on every part with no dampeners at all short
         [KSPField] public float smallPartMass = 0.1f;      // t: the parts that break off when it shakes
@@ -69,6 +83,7 @@ namespace FarFutureWeaponry
         public override void OnStart(StartState state)
         {
             tu.BeamSpeed = beamSpeed; tu.MaxFireSeconds = maxFireSeconds; tu.CooldownSeconds = cooldownSeconds;
+            tu.RadiatorKW = radiatorKW; tu.HeatKWPerPower = heatKWPerPower;
             self = part.FindModuleImplementing<ModuleFFWBeamPart>();
             Fields[nameof(heatState)].guiActive = HighLogic.LoadedSceneIsFlight;
             if (HighLogic.LoadedSceneIsFlight)
@@ -78,11 +93,66 @@ namespace FarFutureWeaponry
                 Log.Info($"superlaser: generator on {vessel?.vesselName}: {n} beam part(s) in {vessel?.parts.Count}");
             }
             colour = Rgba.Parse(defaultColor, new Rgba(0.8f, 0.92f, 1, 1)).ToColor();
+            heatLoop = SystemHeatLink.Find(part, systemHeatModuleID);
+            if (heatLoop != null) Log.Info($"superlaser: {part.partInfo?.name} heats SystemHeat loop module {systemHeatModuleID}");
+            if (HighLogic.LoadedSceneIsFlight)
+            {
+                hum = Sound("superlaserLoop", true, 40);
+                shots = Sound(null, false, 40);
+            }
+        }
+
+        // ---- Sound ----
+
+        AudioSource hum, shots, sizzle;
+        GameObject sizzleGo;
+        float humLevel;
+
+        AudioSource Sound(string clip, bool loop, float near, GameObject on = null)
+        {
+            var a = (on ?? part.gameObject).AddComponent<AudioSource>();
+            a.clip = clip != null ? GameDatabase.Instance.GetAudioClip("FarFutureWeaponry/Sounds/" + clip) : null;
+            a.loop = loop; a.playOnAwake = false; a.spatialBlend = 1; a.dopplerLevel = 0;
+            a.rolloffMode = AudioRolloffMode.Logarithmic; a.minDistance = near; a.maxDistance = 8000;
+            a.volume = 0;
+            return a;
+        }
+
+        void Play(string clip, float volume = 1)
+        {
+            if (shots == null) return;
+            AudioClip c = GameDatabase.Instance.GetAudioClip("FarFutureWeaponry/Sounds/" + clip);
+            if (c != null) shots.PlayOneShot(c, volume * soundVolume * GameSettings.SHIP_VOLUME);
+        }
+
+        void Sounds()
+        {
+            if (hum == null) return;
+            humLevel = Mathf.MoveTowards(humLevel, active ? 1 : 0, Time.deltaTime * (active ? 1.5f : 2.5f));
+            hum.volume = humLevel * 0.8f * soundVolume * GameSettings.SHIP_VOLUME;
+            hum.pitch = 0.85f + 0.2f * humLevel + Mathf.Clamp01((float)(trace?.Power ?? 0) / 400000f) * -0.15f;
+            if (humLevel > 0 && !hum.isPlaying && hum.clip != null) hum.Play();
+            if (humLevel <= 0 && hum.isPlaying) hum.Stop();
+            if (shots != null) shots.volume = 1;
+            bool hitting = active && outsideHit;
+            if (hitting && sizzle == null)
+            {
+                sizzleGo = new GameObject("FFW superlaser impact sound");
+                sizzle = Sound("superlaserSizzle", true, 60, sizzleGo);
+            }
+            if (sizzle != null)
+            {
+                sizzleGo.transform.position = outTo;
+                sizzle.volume = Mathf.MoveTowards(sizzle.volume, hitting ? 0.9f * soundVolume * GameSettings.SHIP_VOLUME : 0, Time.deltaTime * 3);
+                if (sizzle.volume > 0 && !sizzle.isPlaying && sizzle.clip != null) sizzle.Play();
+                if (sizzle.volume <= 0 && sizzle.isPlaying) sizzle.Stop();
+            }
         }
 
         public override string GetInfo() =>
             $"Generates one tributary beam.\nBase power: {basePower:N0}\nBeam speed through the ship: {beamSpeed:0.#} m/s\n" +
-            $"Fires up to {maxFireSeconds:0} s, then cools for {cooldownSeconds:0} s.\nDraws {chargePerPower * 1000:0.##} BeamCharge/s per 1000 power from linked capacitor banks.";
+            $"Fires up to {maxFireSeconds:0} s, then cools for {cooldownSeconds:0} s (faster with radiators: x2 per {radiatorKW:0} kW).\n" +
+            "With SystemHeat: heats its loop instead, and fires as long as the loop keeps it under " + $"{shutdownTemperature:0} K.\nDraws {chargePerPower * 1000:0.##} BeamCharge/s per 1000 power from linked capacitor banks.";
 
         // ---- Control ----
 
@@ -123,26 +193,41 @@ namespace FarFutureWeaponry
                 }
                 idPart.Add(p); models.Add(m);
             }
-            return gen != null ? Superlaser.Trace(gen, models, tu) : null;
+            BeamTrace t = gen != null ? Superlaser.Trace(gen, models, tu) : null;
+            if (t != null && Time.time >= nextClaim)
+            {
+                // (its own parts take its crystal's colour)
+                nextClaim = Time.time + 0.5f;
+                trace = t;
+                Color c = CrystalColour(SuperlaserTint.Idle);
+                SuperlaserTint.Claim(part, c);
+                foreach (int id in t.Through) SuperlaserTint.Claim(PartOf(id), c);
+                foreach (ModuleFFWCapacitor cap in Linked(out _, claim: c)) SuperlaserTint.Claim(cap.part, c);
+            }
+            return t;
         }
+        float nextClaim;
 
-        Part PartOf(int id) => id >= 0 && id < idPart.Count ? idPart[id] : null;
-
-        Color BeamColour()
+        /// <summary>The colour of the crystal on its beam's path (one that won't break), or this.</summary>
+        Color CrystalColour(Color none)
         {
-            if (trace == null) return colour;
+            if (trace == null) return none;
             foreach (int id in trace.Through)
                 if (chambers.TryGetValue(id, out ModuleFFWCrystalChamber ch) && !trace.CrystalsBreaking.Contains(id))
                 {
                     ModuleFFWCrystal c = ch.Holds;
                     if (c != null) return c.Colour;
                 }
-            return colour;
+            return none;
         }
+
+        Part PartOf(int id) => id >= 0 && id < idPart.Count ? idPart[id] : null;
+
+        Color BeamColour() => CrystalColour(colour);
 
         // ---- Capacitors: linked through conduits (attached end to end), banks chained to banks ----
 
-        List<ModuleFFWCapacitor> Linked(out List<ModuleFFWCapacitor> all)
+        List<ModuleFFWCapacitor> Linked(out List<ModuleFFWCapacitor> all, Color? claim = null)
         {
             all = new List<ModuleFFWCapacitor>();
             var linked = new List<ModuleFFWCapacitor>();
@@ -151,11 +236,12 @@ namespace FarFutureWeaponry
             foreach (Part p in parts) { ModuleFFWCapacitor c = p.FindModuleImplementing<ModuleFFWCapacitor>(); if (c != null) all.Add(c); }
             var seen = new HashSet<Part> { part };
             var queue = new Queue<Part>();
-            foreach (Part n in Neighbours(part)) if (n.FindModuleImplementing<ModuleFFWConduit>() != null && seen.Add(n)) queue.Enqueue(n);
+            foreach (Part n in PowerLinks.Neighbours(part)) if (n.FindModuleImplementing<ModuleFFWConduit>() != null && seen.Add(n)) queue.Enqueue(n);
             while (queue.Count > 0)
             {
                 Part p = queue.Dequeue();
-                foreach (Part n in Neighbours(p))
+                if (claim.HasValue) SuperlaserTint.Claim(p, claim.Value);
+                foreach (Part n in PowerLinks.Neighbours(p))
                 {
                     if (!seen.Add(n)) continue;
                     ModuleFFWCapacitor c = n.FindModuleImplementing<ModuleFFWCapacitor>();
@@ -166,11 +252,6 @@ namespace FarFutureWeaponry
             return linked;
         }
 
-        static IEnumerable<Part> Neighbours(Part p)
-        {
-            if (p.parent != null) yield return p.parent;
-            foreach (Part c in p.children) yield return c;
-        }
 
         // ---- Every frame ----
 
@@ -182,7 +263,27 @@ namespace FarFutureWeaponry
                 DrawPath();
                 return;
             }
-            if (HighLogic.LoadedSceneIsFlight) Draw();
+            if (HighLogic.LoadedSceneIsFlight) { Draw(); Sounds(); }
+        }
+
+        // The gravitational flux with too few dampeners: a faint warp round each part of its beam (VFX Reconfigured).
+        float warpUntil, warpLevel;
+        readonly List<Part> warpParts = new List<Part>();
+
+        void LateUpdate()
+        {
+            if (!HighLogic.LoadedSceneIsFlight) return;
+            float k = Time.time < warpUntil ? 1 : warpLevel;
+            if (k <= 0) return;
+            if (Time.time >= warpUntil && trace != null && active) { warpParts.Clear(); warpParts.Add(part); foreach (int id in trace.Through) { Part p = PartOf(id); if (p != null) warpParts.Add(p); } }
+            int n = 0;
+            foreach (Part p in warpParts)
+            {
+                if (p == null || p.State == PartStates.DEAD || ++n > 16) continue;
+                Bounds b = p.GetPartRendererBound();
+                float wobble = 0.8f + 0.2f * Mathf.Sin(Time.time * 7 + n * 1.9f);
+                Vfxr.LensCore(b.center, Mathf.Max(2, b.extents.magnitude * 1.4f), warpStrength * k * wobble, 0, 0, 0);
+            }
         }
 
         public void FixedUpdate()
@@ -194,25 +295,72 @@ namespace FarFutureWeaponry
             if (active && !want) Stop("");
             if (!active && want) TryStart();
             if (active) Run(dt);
-            else if (heat > 0)
+            if (heatLoop != null)
             {
-                heat = Mathf.Max(0, heat - dt * maxFireSeconds / Mathf.Max(cooldownSeconds, 1));
+                heatLoop.AddFlux(active ? outletTemperature : 0, active ? (float)Superlaser.HeatKW(trace?.Power ?? 0, 1, tu) : 0, active);
+                if (overheated && heatLoop.Temperature <= restartTemperature) { overheated = false; Msg("has cooled down"); }
+            }
+            else if (!active && heat > 0)
+            {
+                heat = Mathf.Max(0, heat - dt * maxFireSeconds / Mathf.Max(cooldownSeconds, 1) * (float)Superlaser.CoolingFactor(RadiatorKW(), tu));
                 if (heat <= 0 && overheated) { overheated = false; Msg("has cooled down"); }
             }
+            if (!active) warpLevel = 0;
             ShowState();
         }
 
+        /// <summary>The targeting array its beam goes out through, if it does.</summary>
+        public Part ReachedArray => trace != null && trace.End == BeamEnd.TargetingArray ? PartOf(trace.EndPart) : null;
+
         bool ArrayTrigger()
         {
-            if (trace == null || trace.End != BeamEnd.TargetingArray) return false;
-            ModuleFFWTargetingArray a = PartOf(trace.EndPart)?.FindModuleImplementing<ModuleFFWTargetingArray>();
-            return a != null && a.Trigger;
+            if (trace == null) return false;
+            if (trace.End == BeamEnd.TargetingArray)
+            {
+                ModuleFFWTargetingArray a = PartOf(trace.EndPart)?.FindModuleImplementing<ModuleFFWTargetingArray>();
+                return a != null && a.Trigger;
+            }
+            // its beam doesn't get to an array (unfocused, struck, or straight out): it still fires with the ship's
+            // targeting array, if no other generator's beam goes out through that one
+            foreach (Part p in vessel.parts)
+            {
+                ModuleFFWTargetingArray a = p.FindModuleImplementing<ModuleFFWTargetingArray>();
+                if (a == null || !a.Trigger) continue;
+                bool other = false;
+                foreach (Part q in vessel.parts)
+                {
+                    ModuleFFWBeamGenerator g = q != part ? q.FindModuleImplementing<ModuleFFWBeamGenerator>() : null;
+                    if (g != null && g.ReachedArray == p) { other = true; break; }
+                }
+                if (!other) return true;
+            }
+            return false;
         }
+
+        // ---- Heat ----
+
+        SystemHeatLink heatLoop;
+        float radiatorKWCached, nextRadiators;
+
+        /// <summary>The kW of the ship's working radiators (stock: a radiator's maxEnergyTransfer / 50 is its kW).</summary>
+        float RadiatorKW()
+        {
+            if (Time.time < nextRadiators) return radiatorKWCached;
+            nextRadiators = Time.time + 1;
+            double kw = 0;
+            foreach (Part p in vessel.parts)
+                foreach (PartModule m in p.Modules)
+                    if (m is ModuleActiveRadiator r && r.IsCooling) kw += r.maxEnergyTransfer / 50;
+            return radiatorKWCached = (float)kw;
+        }
+
+        string CoolingFor() => heatLoop != null ? $"its loop is at {heatLoop.Temperature:0} K (fires again under {restartTemperature:0} K)"
+            : $"cooling for {heat / maxFireSeconds * cooldownSeconds / (float)Superlaser.CoolingFactor(RadiatorKW(), tu):0} s more";
 
         void TryStart()
         {
             if (trace == null) return;
-            if (overheated) { NoFire($"overheated: cooling for {heat / maxFireSeconds * cooldownSeconds:0} s more"); return; }
+            if (overheated) { NoFire("overheated: " + CoolingFor()); return; }
             List<ModuleFFWCapacitor> linked = Linked(out List<ModuleFFWCapacitor> all);
             if (all.Count == 0) { NoFire("no capacitor bank: it can't fire"); return; }
             if (linked.Count == 0)
@@ -224,7 +372,8 @@ namespace FarFutureWeaponry
             }
             double have = 0; foreach (ModuleFFWCapacitor c in linked) have += c.Amount;
             if (have < trace.Power * chargePerPower * 0.5) { NoFire("not enough charge in its capacitor banks"); return; }
-            active = true; front = 0; tornApart = false; broken.Clear(); burning.Clear();
+            active = true; front = 0; tornApart = false; broken.Clear(); burning.Clear(); nextImpact = 0;
+            Play("superlaserStart");
             Msg($"firing: {trace.Power:N0} power");
             Log.Info($"superlaser: firing ({(manual ? "its button" : "its targeting array")}): {trace.Power:N0} power, ends {trace.End} {trace.EndAt:0.#} m along");
         }
@@ -238,7 +387,8 @@ namespace FarFutureWeaponry
 
         void Stop(string why)
         {
-            active = false; front = 0;
+            if (active) Play("superlaserStop", 0.9f);
+            active = false; front = 0; outsideHit = false;
             if (!string.IsNullOrEmpty(why)) Msg(why);
         }
 
@@ -247,8 +397,27 @@ namespace FarFutureWeaponry
         void Run(float dt)
         {
             if (trace == null) { Stop(""); return; }
-            heat += dt;
-            if (heat >= maxFireSeconds) { overheated = true; manual = false; Events[nameof(ToggleFire)].guiName = "Fire beam"; Stop($"overheated after {maxFireSeconds:0} s: cooling for {cooldownSeconds:0} s"); return; }
+            if (heatLoop != null)
+            {
+                if (heatLoop.Temperature >= shutdownTemperature)
+                {
+                    overheated = true; manual = false; Events[nameof(ToggleFire)].guiName = "Fire beam";
+                    Play("superlaserOverheat");
+                    Stop($"overheated: its loop reached {heatLoop.Temperature:0} K");
+                    return;
+                }
+            }
+            else
+            {
+                heat += dt;
+                if (heat >= maxFireSeconds)
+                {
+                    overheated = true; manual = false; Events[nameof(ToggleFire)].guiName = "Fire beam";
+                    Play("superlaserOverheat");
+                    Stop($"overheated after {maxFireSeconds:0} s: " + CoolingFor());
+                    return;
+                }
+            }
             // its charge
             List<ModuleFFWCapacitor> linked = Linked(out _);
             double need = trace.Power * chargePerPower * dt, got = 0;
@@ -282,8 +451,8 @@ namespace FarFutureWeaponry
             if (front < trace.EndAt) return;
             switch (trace.End)
             {
-                case BeamEnd.Struck: Burn(PartOf(trace.EndPart), dt); break;
-                case BeamEnd.Cone: Cone(dt); break;
+                case BeamEnd.Struck: outsideHit = false; Burn(PartOf(trace.EndPart), dt); break;
+                case BeamEnd.Cone: outsideHit = false; Cone(dt); break;
                 default: Outside(dt); break;
             }
         }
@@ -302,13 +471,21 @@ namespace FarFutureWeaponry
                 if (tornApart) return;
                 tornApart = true;
                 ScreenMessages.PostScreenMessage("No flux dampeners: the beam's gravitational flux tears the ship apart!", 5, ScreenMessageStyle.UPPER_CENTER);
-                KrakenGlitch.Start(vessel, part.transform.position, 0, 2.5f, 0.3f, 35, 0.8f);
+                // (a hard, fast shake: at most 5 degrees and 5 cm off, a new pose every frame or two; no colour ghosts,
+                // only a faint warp round the beam's own parts)
+                var how = new KrakenGlitch.Shaking { Angle = 5, CapAngle = true, Shift = 0.05f, ShiftShare = 1, KickMin = 0.02f, KickMax = 0.045f,
+                                                     Follow = 0.8f, Push = 0.3f, Ghosts = false, Screen = false };
+                warpParts.Clear(); warpParts.Add(part);
+                foreach (int id in trace.Through) { Part p = PartOf(id); if (p != null) warpParts.Add(p); }
+                warpUntil = Time.time + 4.5f;
+                KrakenGlitch.Start(vessel, part.transform.position, 0, 2.5f, 0.3f, 35, 0.8f, how);
                 Stop("");
                 return;
             }
-            if (s != DampingState.Short) return;
+            if (s != DampingState.Short) { warpLevel = 0; return; }
             // too few: the ship shakes, harder the fewer it has, and small parts break off
             float short_ = 1 - (float)have / need;
+            warpLevel = 0.6f * short_;
             foreach (Part p in vessel.parts)
                 if (p.rb != null) p.rb.AddForce(Random.insideUnitSphere * shakeAccel * short_, ForceMode.Acceleration);
             if (Time.time >= nextShakeBreak)
@@ -353,7 +530,25 @@ namespace FarFutureWeaponry
 
         // Out of the ship: through its targeting array's aim, or straight on; at once to whatever it hits.
         Vector3 outFrom, outTo;
-        bool outside;
+        bool outside, outsideHit;
+        float nextImpact;
+
+        // Where it hits: a blast every so often, and on the ground a burn that glows and then stays dark, both bigger
+        // the stronger it is.
+        void Impact(RaycastHit hit, Part target)
+        {
+            float power = (float)trace.Power;
+            if (Time.time >= nextImpact)
+            {
+                nextImpact = Time.time + impactSeconds * Random.Range(0.8f, 1.2f);
+                float tnt = Mathf.Max(0.2f, power * impactTntPerPower);
+                if (!Bda.CreateExplosion(hit.point + hit.normal * 0.3f, tnt, "FarFutureWeaponry/FX/Hits/droneBlast", "FarFutureWeaponry/Sounds/superlaserImpact",
+                                         vessel.vesselName, part.partInfo.title))
+                    Visuals.Sparkle(hit.point, 25, BeamColour(), 1.2f, 30);
+            }
+            if (target == null)
+                Scorches.Burn(hit.point, hit.normal, Mathf.Clamp(Mathf.Sqrt(power) * scorchPerRootPower, 1.2f, 30), BeamColour(), FlightGlobals.currentMainBody);
+        }
         void Outside(float dt)
         {
             outside = true;
@@ -373,9 +568,11 @@ namespace FarFutureWeaponry
                 if (hp != null && hp.vessel == vessel) continue;
                 if (h.distance < best) { best = h.distance; hit = h; any = true; }
             }
-            if (!any) return;
+            if (!any) { outsideHit = false; return; }
             outTo = hit.point;
+            outsideHit = true;
             Part target = hit.collider.GetComponentInParent<Part>();
+            Impact(hit, target);
             if (target != null)
             {
                 Bda.AddDamage(target, (float)(trace.Power * damagePerPower * dt));
@@ -414,7 +611,10 @@ namespace FarFutureWeaponry
                 double c = trace.Containment(id, tu);
                 if (c < 0.999) chargeState += $"; a shaft is {c * 100:0}% contained";
             }
-            heatState = overheated ? $"OVERHEATED: {heat / maxFireSeconds * cooldownSeconds:0} s to cool" : $"{heat:0.#} of {maxFireSeconds:0} s";
+            if (heatLoop != null)
+                heatState = (overheated ? "OVERHEATED: " : "") + $"loop {heatLoop.Temperature:0} K (shuts down at {shutdownTemperature:0} K)";
+            else
+                heatState = overheated ? "OVERHEATED: " + CoolingFor() : $"{heat:0.#} of {maxFireSeconds:0} s" + (RadiatorKW() > 0 ? $" (radiators: cools x{Superlaser.CoolingFactor(RadiatorKW(), tu):0.#})" : "");
         }
 
         // ---- Drawing ----
@@ -568,7 +768,8 @@ namespace FarFutureWeaponry
             else if (trace.End == BeamEnd.Open || trace.End == BeamEnd.TributaryArray)
                 pts.Add(PointOf(trace.ExitPoint) + DirOf(trace.ExitDir) * 6);
             path.positionCount = pts.Count; path.SetPositions(pts.ToArray());
-            Color c = trace.End == BeamEnd.Struck ? new Color(1, 0.25f, 0.2f, 0.9f) : new Color(0.4f, 1, 0.5f, 0.9f);
+            Color bc = BeamColour();
+            Color c = trace.End == BeamEnd.Struck ? new Color(1, 0.25f, 0.2f, 0.9f) : new Color(bc.r, bc.g, bc.b, 0.9f);
             path.startColor = path.endColor = c;
             path.startWidth = path.endWidth = 0.12f;
             path.enabled = true;
@@ -581,6 +782,8 @@ namespace FarFutureWeaponry
             if (path != null) Destroy(path.gameObject);
             if (coneGO != null) { Destroy(coneGO.GetComponent<MeshFilter>().sharedMesh); Destroy(coneGO); }
             if (coneMat != null) Destroy(coneMat);
+            if (sizzleGo != null) Destroy(sizzleGo);
+            heatLoop?.AddFlux(0, 0, false);
             if (beamMat != null) Destroy(beamMat);
             if (pathMat != null) Destroy(pathMat);
         }

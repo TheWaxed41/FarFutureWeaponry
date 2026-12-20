@@ -1,4 +1,4 @@
-# Far Future Weaponry 3.1.0
+# Far Future Weaponry 3.2.0
 
 Experimental weapons for Kerbal Space Program 1.12, built on BDArmory. Works with **BDArmory Lite** and **BDArmory**.
 
@@ -175,24 +175,24 @@ planets.
 
 | Part | What it does | Without it |
 |---|---|---|
-| **TB-1 Tributary Beam Generator** | Makes the beam (20,000 base power) and fires it out of its top end, through whatever is stacked there. Four power sockets on its sides take conduits (each has a node). | No beam. |
-| **TB-C Beam Capacitor Bank** | Holds 2000 Beam Charge, charged from ElectricCharge (100 EC/s). The beam draws on it while it fires. Up to 8 radial ports for conduits, evenly spaced (set how many in the editor; each has a node). Banks stacked on a linked bank are linked too. | It won't fire. |
-| **TB-P Beam Power Conduit** | Links capacitor banks to the generator, end to end (banks attached to a linked bank count too). Bends 0–90° at its knuckle in 5° steps (set in the editor); its top node, and whatever is on it, bends with it, and so do its symmetry counterparts. | The banks overload and explode when the generator fires. |
-| **TB-F Primary Focusing Coil** | Stacked on the generator's mouth (within one generator length). Each one raises the base power, each less than the last: x1.5 with one, x1.85 with two, at most x2.67. | The beam sprays out of the generator in a wide cone that burns everything in front of it. |
-| **TB-D Gravitational Flux Dampener** | Surface-mounted. Each handles 50,000 beam power, burning 0.05 Graviolium a second while a beam is on (holds 10; Graviolium tanks feed it). Its rings spin while it works. | Too few: the ship shakes and small parts break off. None: the ship is torn apart. |
-| **TB-A Amplification Chamber** | Holds an amplification crystal on its centre node. | Unamplified. |
+| **TB-1 Tributary Beam Generator** | Makes the beam (20,000 base power) and fires it out of its top end, through whatever is stacked there. Four power sockets on its sides take conduits (each has a node; one in symmetry fills all four). | No beam. |
+| **TB-C Beam Capacitor Bank** | Holds 2000 Beam Charge, charged from ElectricCharge (100 EC/s). The beam draws on it while it fires. Up to 8 radial ports for conduits, evenly spaced (set how many in the editor; each has a node, and a conduit put on one in symmetry goes on all of them). Banks stacked on a linked bank are linked too. | It won't fire. |
+| **TB-P Beam Power Conduit** | Links capacitor banks to the generator, end to end (banks attached to a linked bank count too). Bends 0–90° at its knuckle in 5° steps (set in the editor); its top node, and whatever is on it, bends with it, and so do its symmetry counterparts. A free end sitting against another conduit's end, a port or a socket links there too, held on like a docked port: run as many conduits between a bank and a generator as you like. | The banks overload and explode when the generator fires. |
+| **TB-F Primary Focusing Coil** | Stacked on the generator's mouth, one after another (each within a metre of the last). Each one raises the base power, each less than the last: x1.5 with one, x1.93 with two, x2.59 with four, x3.27 with seven (enough to break the crystal), at most x4.33. | The beam sprays out of the generator in a wide cone that burns everything in front of it. |
+| **TB-D Gravitational Flux Dampener** | Surface-mounted. Each handles 50,000 beam power, burning 0.05 Graviolium a second while a beam is on (holds 10; Graviolium tanks feed it). Its rings spin while it works. | Too few: the ship shakes, the air warps faintly round the beam's parts (with VFX Reconfigured) and small parts break off. None: the ship shakes hard and is torn apart. |
+| **TB-A Amplification Chamber** | Holds an amplification crystal on its centre node. The crystal colours the whole superlaser: its glowing strips are pale grey until a crystal is in a chamber. | Unamplified. |
 | **Amplification Crystal** | Placed on an amplification chamber's centre node, it multiplies the beam's power x4 and turns it green. A beam that would come out of it at over 250,000 power shatters it. | Unamplified (anywhere but a chamber's centre node it does nothing). |
-| **TB-G Beam Guide Coil** | Turns the beam onto its own axis, up to 15° a coil, if the beam passes within a third of its opening of its middle, anywhere after the first focusing coil. It needn't sit on the beam's line of parts: attach it anywhere by its side pad, placed and tilted where the beam passes. Chain them to bend the beam round corners. | The beam goes straight on and burns through whatever is in its way. |
+| **TB-G Beam Guide Coil** | Turns the beam onto its own axis, up to 15° a coil (anything under 16°), if the beam passes within a third of its opening of its middle, anywhere after the first focusing coil. It needn't sit on the beam's line of parts: attach it anywhere by its side pad, placed and tilted where the beam passes. Chain them to bend the beam round corners. | The beam goes straight on and burns through whatever is in its way. |
 | **TB-S Tributary Beam Shaft** | A 4 m channel for the beam. Needs a ring of four containment coils, on its pads (each pad has a node). | — |
-| **TB-M Magnetic Containment Coil** | Four round each shaft, on its pad nodes. | The shaft overheats; with none it melts through in seconds. |
-| **TB-T Targeting Coil Array** | The end of the tributary: a BDArmory turret (by hand or the weapon manager, up to 30 km). The beam comes up through the hole in its base to its head, which turns it out of its mouth wherever it aims. While it fires, the generator feeding it fires. | The beam leaves the ship straight on and can't be aimed. |
+| **TB-M Magnetic Containment Coil** | Four round each shaft, on its pad nodes (one in symmetry fills all four). | The shaft overheats, glowing from its bore outwards; with none it melts through in seconds. |
+| **TB-T Targeting Coil Array** | The end of the tributary: a BDArmory turret (by hand or the weapon manager, up to 30 km). The beam comes up through the hole in its base into a slot under its hollow head, which turns it out of its mouth wherever it aims. While it fires, the generator feeding it fires. | The beam leaves the ship straight on and can't be aimed. |
 | **TB-X Tributary Targeting Array** | For the arrays to come: aims its beam at the other tributaries. For now the beam leaves it straight on. | |
 
 **Firing.** Through its targeting array (a BDArmory weapon), or the generator's "Fire beam" button and action groups
 (with or without an array). The beam crawls through the ship at 10 m/s, lighting each part it reaches, then reaches
-its target at once. It can stay on for 10 seconds; then it overheats and needs 5 minutes to cool.
+its target at once, where it blasts and burns the ground (more, the stronger it is), with sound. It can stay on for 10 seconds; then it overheats and needs 100 seconds to cool, less with radiators: every 500 kW of working radiators on the ship cools it that much faster again. **With SystemHeat** it heats its SystemHeat loop instead (5 MW at 200,000 power) and fires as long as the loop stays under 1300 K. If its beam doesn't reach a targeting array (unfocused or blocked), the ship's targeting array still fires it.
 
-**Lining it up.** In the editor the generator draws the beam's path (green where it gets out of the ship, red where
+**Lining it up.** In the editor the generator draws the beam's path (in its crystal's colour where it gets out of the ship, red where
 it hits a part; a red cone where it would spray out unfocused), and its part window shows its power, where the beam ends, the dampeners it
 needs and how many it has, its charge and its shafts' containment. Parts the beam passes through must sit on its line
 (within a third of their opening) and face along it (within 2°); otherwise the beam burns through them.
@@ -210,5 +210,5 @@ Without Far Future Technologies (or the Community Resource Pack), this mod defin
 ## Licence
 
 Code: MIT. Configs and assets: CC BY-SA 4.0. Every model is the mod's own, except the XBM-1 Bio-Organic Missile's (North Kerbin Dynamics' Exocet, by Harpwner, re-skinned). The BW-1 Cloaking Device's model (2.1.0) is FFW's own, after BDArmory Extended's cloaking device by
-SuicidalInsanity. Some sounds and beam textures come from BDArmory
+SuicidalInsanity. The superlaser's sounds are mixed from Kenney's Sci-Fi Sounds (CC0). Some sounds and beam textures come from BDArmory
 (CC BY-SA 2.0) and BDArmory Extended (CC BY-SA 4.0); see `LICENSE` and `Licences/`.

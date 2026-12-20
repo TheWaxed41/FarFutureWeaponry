@@ -5,7 +5,7 @@ Base segment (static): a pale connector collar at the bottom (the attach face), 
 stencilled TB-P plate (+X), an armoured run of ribs, a pale collar, then a steel neck into the knuckle. The knuckle: a
 0.84 m faceted sphere at z = 1.0 with two raised track rings (glowing inlays) and bolted hinge caps on +-X (the hinge
 axis). Upper segment (under bendTransform): a steel neck out of the knuckle, a pale collar, an armoured run of ribs
-and a connector collar at its end. Along both segments, on +-Y, raised pale channels with glowing green strips (the
+and a connector collar at its end. Along both segments, on +-Y, raised pale channels with glowing strips (the
 power flow).
 
 Run with tools/model.py SuperlaserConduit. Writes model.mu, SuperlaserConduit.png (+_NRM, _Emissive).
@@ -22,7 +22,7 @@ Transforms:
   model root with the base strips and the knuckle's track-ring inlays, one under bendTransform with the upper strips.
 - Colliders: "collider" (the base and knuckle, convex) and "collider" under bendTransform (the upper segment).
 Texture (1024 x 1024): v 0-0.5 the superlaser swatches (slkit_power.NAMES); v 0.5-0.75, u 0-0.5 the TB-P plate.
-Emissive: the glow swatches in green.
+Emissive: the glow swatches white (neutral (light grey unlit, white emissive), tinted at runtime with the fitted crystal's colour).
 """
 import math, os, sys
 

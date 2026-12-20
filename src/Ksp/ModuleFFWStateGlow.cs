@@ -51,6 +51,7 @@ namespace FarFutureWeaponry
         [KSPField] public float swingAngle = 0;              // deg, when active
 
         [KSPField] public bool stopAnimations = false;       // stop the model's own clips (a borrowed model's spin)
+        [KSPField] public bool crystalTint = false;          // (superlaser) its colours times the colour of the ship's crystal
 
         static readonly int EmissiveId = Shader.PropertyToID("_EmissiveColor");
         readonly List<Material> mats = new List<Material>();
@@ -60,6 +61,8 @@ namespace FarFutureWeaponry
         float level = -1, phase;
         Transform spin, swing;
         Quaternion swingRest;
+        Color tint = Color.clear, tintTo = Color.white;
+        float nextTint;
 
         public override void OnStart(StartState state)
         {
@@ -100,7 +103,14 @@ namespace FarFutureWeaponry
             else k *= 1 - pulseDepth * level * (0.5f + 0.5f * Mathf.Sin(2 * Mathf.PI * pulseRate * phase));
             float since = followed != null && followed.LastEvent >= 0 ? Time.time - followed.LastEvent : 1e6f;
             if (since >= 0 && since < flashSeconds) k = Mathf.Max(k, flashGlow * (1 - since / flashSeconds));
-            Color c = Color.Lerp(off, on, level) * k; c.a = 1;
+            Color c = Color.Lerp(off, on, level) * k;
+            if (crystalTint)
+            {
+                if (Time.time >= nextTint) { nextTint = Time.time + 0.3f; tintTo = SuperlaserTint.Of(part); }
+                tint = tint.a <= 0 ? tintTo : Color.Lerp(tint, tintTo, Time.deltaTime * 4);
+                c *= tint;
+            }
+            c.a = 1;
             foreach (Material m in mats) if (m != null) m.SetColor(EmissiveId, c);
         }
 

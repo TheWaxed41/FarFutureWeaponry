@@ -1,8 +1,8 @@
 """TB-F Focusing Coil: the superlaser's primary focusing coil, a 3.75 m stack ring 1.25 m long round a 2.4 m open bore
-(the beam runs along the stack axis through it). Two pale grey end flanges (a glowing green groove ring in each end
+(the beam runs along the stack axis through it). Two pale grey end flanges (a glowing groove ring in each end
 face, a ring of bolts on their backs) clamp a dark core drum carrying twelve armoured housing segments (charcoal, each
 with four pale cooling fins round it) alternating with twelve packs of thick copper windings: each pack two banks of
-four copper turns, a glowing green slot between the banks, two dark straps across it. The -Y housing segment carries
+four copper turns, a glowing slot between the banks, two dark straps across it. The -Y housing segment carries
 the stencilled "TB-F FOCUSING COIL" plate (reading along the axis) instead of fins. The bore is lined with dark
 panels, with a broad glowing band round its middle and a narrow glow ring either side.
 
