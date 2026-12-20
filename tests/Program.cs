@@ -859,13 +859,35 @@ static class Program
             tr = Superlaser.Trace(gen, raised, tu);
             Check(tr.Through.Contains(72) && V3.AngleDeg(tr.ExitDir, tilt) < 0.01, "a tilted guide coil set a little off the line still turns it");
         }
-        // more than 5 m of open air between parts: a cone from where it left the last part
+        // random guide coils near the line, far from the origin (as in flight): every trace finishes
+        {
+            var rng = new Random(7);
+            bool hung = false; int hungAt = -1;
+            for (int run = 0; run < 3000 && !hung; run++)
+            {
+                double ox = rng.NextDouble() * 2e5 - 1e5, oy = rng.NextDouble() * 2e5 - 1e5, oz = rng.NextDouble() * 2e5 - 1e5;
+                BeamPart Q(int id, BeamPartKind k, double x, double y, double z, V3 ax, double len, double rad) => P(id, k, x + ox, y + oy, z + oz, ax, len, rad);
+                var g0 = Q(0, BeamPartKind.Generator, 0, 0, 0, up, 2, 1); g0.BasePower = 20000;
+                var ps = new List<BeamPart> { g0, Q(1, BeamPartKind.FocusCoil, 0, 1.5, 0, up, 1, 0.8), Q(2, BeamPartKind.FocusCoil, 0, 2.5, 0, up, 1, 0.8) };
+                double y = 3;
+                for (int i = 0; i < 6; i++)
+                {
+                    y += 1 + rng.NextDouble() * 6;
+                    V3 ax = new V3(rng.NextDouble() * 0.4 - 0.2, 1, rng.NextDouble() * 0.4 - 0.2).Normalized;
+                    ps.Add(Q(10 + i, BeamPartKind.GuideCoil, (rng.NextDouble() - 0.5) * 0.6 * (y / 6), y, (rng.NextDouble() - 0.5) * 0.6 * (y / 6), ax, 0.5, 1));
+                }
+                var job = System.Threading.Tasks.Task.Run(() => Superlaser.Trace(g0, ps, tu));
+                if (!job.Wait(2000)) { hung = true; hungAt = run; }
+            }
+            Check(!hung, "random guide coils far from the origin: every trace finishes (hung on run " + hungAt + ")");
+        }
+        // more than 8 m of open air between parts: a cone from where it left the last part
         {
             V3 u = new V3(0, 1, 0);
-            var gap = new List<BeamPart> { gen, parts[1], parts[2], P(73, BeamPartKind.Shaft, 0, 11, 0, u, 4, 0.8) };
+            var gap = new List<BeamPart> { gen, parts[1], parts[2], P(73, BeamPartKind.Shaft, 0, 14, 0, u, 4, 0.8) };
             tr = Superlaser.Trace(gen, gap, tu);
-            Check(tr.End == BeamEnd.Cone && tr.Unguided && Near(tr.ExitPoint.Y, 3) && Near(tr.Power, 38500), "6 m of open air before the shaft: a cone at the last coil, at its focused power (" + tr.End + " " + tr.ExitPoint + ")");
-            var bridged = new List<BeamPart>(gap) { P(74, BeamPartKind.GuideCoil, 0, 6, 0, u, 0.5, 1) };
+            Check(tr.End == BeamEnd.Cone && tr.Unguided && Near(tr.ExitPoint.Y, 3) && Near(tr.Power, 38500), "9 m of open air before the shaft: a cone at the last coil, at its focused power (" + tr.End + " " + tr.ExitPoint + ")");
+            var bridged = new List<BeamPart>(gap) { P(74, BeamPartKind.GuideCoil, 0, 7.5, 0, u, 0.5, 1) };
             tr = Superlaser.Trace(gen, bridged, tu);
             Check(tr.End != BeamEnd.Cone && tr.Through.Contains(73), "a guide coil in the gap carries it across (" + tr.End + ")");
         }

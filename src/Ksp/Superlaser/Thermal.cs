@@ -86,15 +86,34 @@ namespace FarFutureWeaponry
         [KSPField] public string plasmaResource = "wbiElectroPlasma";
         [KSPField] public string xenonResource = "XenonGas";
         [KSPField] public float blastTnt = 5000;
+        [KSPField] public string plasmaNode = "plasma";     // the port a thermal vent goes on
         [KSPField(guiActive = true, guiName = "Chamber")] public string state = "";
 
         float lastTook = -10, tookKW;
         bool warned, blown;
 
-        public float Activity => Mathf.Clamp01(0.15f + 0.85f * Fill) * (Time.time - lastTook < 0.5f ? 1 : 0.6f);
+        // (its plasma glows brighter the more of it there is: dark when empty)
+        public float Activity => Fill;
         public float LastEvent => -1;
 
         PartResource Plasma => part.Resources.Get(plasmaResource);
+
+        /// <summary>This part is on its plasma port: attached there, or its free node against it.</summary>
+        public bool OnPlasmaPort(Part p)
+        {
+            AttachNode n = part.FindAttachNode(plasmaNode);
+            if (n == null || p == null) return false;
+            if (n.attachedPart != null) return n.attachedPart == p;
+            if (p.parent == part || part.parent == p)
+            {
+                // (attached by this node, as KSP records it on either side)
+                foreach (AttachNode m in p.attachNodes) if (m.attachedPart == part && (p.transform.TransformPoint(m.position) - part.transform.TransformPoint(n.position)).sqrMagnitude < 0.1f) return true;
+            }
+            Vector3 at = part.transform.TransformPoint(n.position);
+            foreach (AttachNode m in p.attachNodes)
+                if (m.attachedPart == null && (p.transform.TransformPoint(m.position) - at).sqrMagnitude < PowerLinks.Reach * PowerLinks.Reach) return true;
+            return false;
+        }
         public float Fill { get { PartResource r = Plasma; return r != null && r.maxAmount > 0 ? (float)(r.amount / r.maxAmount) : 0; } }
 
         public override string GetInfo() =>
@@ -149,7 +168,7 @@ namespace FarFutureWeaponry
     }
 
     /// <summary>
-    /// A thermal vent: on an ionization chamber (attached to it, or its node touching one of the chamber's), it lets
+    /// A thermal vent: on an ionization chamber's plasma port (attached there, or its node against it), it lets
     /// the chamber's plasma out into space (<see cref="ventRate"/> a second) as a jet out of its mouth. Venting, it heats
     /// up like a beam shaft, brightest in its middle where the plasma comes out; it never breaks.
     /// </summary>
@@ -194,7 +213,7 @@ namespace FarFutureWeaponry
             foreach (Part n in PowerLinks.Neighbours(part, "thermal"))
             {
                 ModuleFFWIonizer c = n != null ? n.FindModuleImplementing<ModuleFFWIonizer>() : null;
-                if (c != null) return c;
+                if (c != null && c.OnPlasmaPort(part)) return c;
             }
             return null;
         }
@@ -225,7 +244,7 @@ namespace FarFutureWeaponry
             if (HighLogic.LoadedSceneIsEditor) { state = open ? "open" : "closed"; return; }
             if (!HighLogic.LoadedSceneIsFlight) return;
             if (Time.frameCount % 10 == 0)
-                state = !open ? "closed" : chamber == null ? "no ionization chamber" : flow > 0.01f ? $"venting {flow * ventRate:0.#} plasma/s" : "open (no plasma)";
+                state = !open ? "closed" : chamber == null ? "not on an ionization chamber's plasma port" : flow > 0.01f ? $"venting {flow * ventRate:0.#} plasma/s" : "open (no plasma)";
             DrawJet();
             Sound();
         }

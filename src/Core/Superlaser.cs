@@ -69,7 +69,7 @@ namespace FarFutureWeaponry.Core
         public double SplitShare = 0.5;       // ... each with this share of its power
         public int MaxSplits = 4;             // splitters one after another down a branch (at most 2^this beams)
         public double LeanDeg = 5;            // the beam leans up to this to go through the middle of the next guide coil ahead
-        public double OpenAir = 5;            // more than this many metres of open air between parts and it sprays out in a cone
+        public double OpenAir = 8;            // more than this many metres of open air between parts and it sprays out in a cone
         public double Opening = 0.3;          // the beam must pass within this share of a part's radius of its middle
         public double PowerPerDampener = 50000;
         public int CoilsPerRing = 4;          // containment coils round a shaft: a ring of this many ...
@@ -375,8 +375,16 @@ namespace FarFutureWeaponry.Core
         {
             List<BeamPart> parts = cx.Parts; BeamTuning tu = cx.Tu;
             double lineAt = 0;                    // how far along this line from origin the last part it went through ends
-            while (true)
+            var leaned = new HashSet<int>();       // guide coils it has leaned towards (once each: rounding never ends it otherwise)
+            for (int steps = 0; ; steps++)
             {
+                if (steps > 4 * parts.Count + 16)
+                {
+                    // (a safeguard: it can't go through more parts than there are)
+                    tr.End = BeamEnd.Open; tr.ExitPoint = origin; tr.ExitDir = dir; tr.EndAt = travelled;
+                    tr.Path.Add(origin);
+                    return;
+                }
                 // the nearest part along the line from here
                 BeamPart hit = null; double tHit = double.MaxValue;
                 foreach (BeamPart p in parts)
@@ -391,7 +399,7 @@ namespace FarFutureWeaponry.Core
                     BeamPart guide = null; double gAlong = double.MaxValue, gAngle = 0;
                     foreach (BeamPart p in parts)
                     {
-                        if (p.Kind != BeamPartKind.GuideCoil || passed.Contains(p.Id)) continue;
+                        if (p.Kind != BeamPartKind.GuideCoil || passed.Contains(p.Id) || leaned.Contains(p.Id)) continue;
                         V3 to = p.Pos - here;
                         double al = V3.Dot(to, dir);
                         if (al <= 0) continue;
@@ -400,6 +408,7 @@ namespace FarFutureWeaponry.Core
                     }
                     if (guide != null && gAngle > 1e-6 && (hit == null || hit == guide || tHit - lineAt >= gAlong - 0.5 * guide.Length - 1e-6))
                     {
+                        leaned.Add(guide.Id);
                         if (lineAt > 1e-9) { tr.Path.Add(here); travelled += lineAt; }
                         origin = here; dir = (guide.Pos - here).Normalized; lineAt = 0;
                         continue;

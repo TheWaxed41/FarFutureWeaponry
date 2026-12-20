@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.6.1
+
+- **Fixed: KSP froze shortly after a superlaser ship loaded.** Tracing the beam, its lean towards the next guide coil
+  could go on for ever when rounding left it a hair off the coil's middle (as positions in flight often do). It now
+  leans towards each coil once, and a trace can't take more steps than there are parts.
+- Over open air the beam needs a part every **8 m** (up from 5 m).
+- **TB-I Ionization Chamber** rebuilt: a glass chamber in containment rings, its plasma glowing through the glass,
+  brighter the more plasma is inside (dark when empty). One thermal port on one side for a thermal conduit and one
+  plasma port on the other for the TB-E Thermal Vent, which now goes there (it vents only from a plasma port).
+
 ## 3.6.0
 
 - **Superlaser, the meeting:**
