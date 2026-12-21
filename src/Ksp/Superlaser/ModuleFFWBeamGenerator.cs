@@ -85,7 +85,8 @@ namespace FarFutureWeaponry
     public class ModuleFFWBeamGenerator : PartModule, IFFWActivity
     {
         [KSPField] public float basePower = 20000;
-        [KSPField] public float beamSpeed = 10;            // m/s through the ship
+        [KSPField] public float beamSpeed = 25;            // m/s through the ship (and back, as it shuts off)
+        [KSPField] public float tributarySpeed = 60;       // m/s out of a tributary array to where the tributaries meet
         [KSPField] public float maxFireSeconds = 10;
         [KSPField] public float cooldownSeconds = 100;       // with no radiators: each radiatorKW of working radiators cools it that much faster again
         [KSPField] public float radiatorKW = 500;
@@ -132,6 +133,7 @@ namespace FarFutureWeaponry
         ModuleFFWBeamPart self;
         bool manual, active, tornApart, toldShort;
         float front, nextShakeBreak, nextEditorTrace;
+        bool collapsing;        // shut off: its beams pull back into it (front running back down to 0)
         readonly HashSet<int> broken = new HashSet<int>();
         readonly Dictionary<Part, float> burning = new Dictionary<Part, float>();
         readonly List<LineRenderer> inners = new List<LineRenderer>(), outers = new List<LineRenderer>(), paths = new List<LineRenderer>();
@@ -450,6 +452,7 @@ namespace FarFutureWeaponry
             if (active && !want) Stop("");
             if (!active && want) TryStart();
             if (active) Run(dt);
+            else if (collapsing) { front -= beamSpeed * dt; if (front <= 0) { front = 0; collapsing = false; foreach (Fx f in fx) f.Had = false; } }
             if (heatLoop != null)
             {
                 heatLoop.AddFlux(active ? outletTemperature : 0, active ? (float)Superlaser.HeatKW(trace != null ? ownPower : 0, 1, tu) : 0, active);
@@ -552,7 +555,7 @@ namespace FarFutureWeaponry
             }
             double have = 0; foreach (ModuleFFWCapacitor c in linked) have += c.Amount;
             if (have < ownPower * chargePerPower * 0.5) { NoFire("not enough charge in its capacitor banks"); return; }
-            active = true; front = 0; tornApart = false; toldShort = false; broken.Clear(); burning.Clear();
+            active = true; front = 0; collapsing = false; tornApart = false; toldShort = false; broken.Clear(); burning.Clear();
             foreach (Fx f in fx) f.NextImpact = 0;
             Play("superlaserStart");
             int beams = trace.BeamCount;
@@ -572,8 +575,25 @@ namespace FarFutureWeaponry
 
         void Stop(string why)
         {
-            if (active) Play("superlaserStop", 0.9f);
-            active = false; front = 0;
+            if (active)
+            {
+                Play("superlaserStop", 0.9f);
+                // its beams pull back into it the way they came: from as far as they had got (out of its arrays too)
+                float top = 0; int k = 0;
+                if (trace != null)
+                    foreach (BeamTrace l in trace.Leaves())
+                    {
+                        Fx f = FxOf(k++);
+                        float end = (float)l.EndAt;
+                        if (l.End == BeamEnd.TributaryArray && f.Had) end += f.Len * beamSpeed / Mathf.Max(tributarySpeed, 0.01f);
+                        else if (l.End == BeamEnd.Cone) end += coneRange;
+                        top = Mathf.Max(top, end);
+                    }
+                front = Mathf.Min(front, top);
+                collapsing = front > 0;
+            }
+            else front = 0;
+            active = false;
             foreach (Fx f in fx) f.Hit = f.Out = false;
             if (!string.IsNullOrEmpty(why)) Msg(why);
         }
@@ -666,7 +686,10 @@ namespace FarFutureWeaponry
                 {
                     case BeamEnd.Struck: f.Hit = f.Out = false; Burn(l, PartOf(l.EndPart), dt); break;
                     case BeamEnd.Cone: f.Hit = f.Out = false; Cone(l, dt); break;
-                    default: Outside(l, f, dt); break;
+                    default:
+                        Outside(l, f, dt);
+                        if (f.Out) AirFx.Beam(f, f.From, f.To, Mathf.Clamp((float)l.Power * widthPerPower, 0.3f, maxWidth), l.Power, NodeColour(l, colour), f.Hit, false);
+                        break;
                 }
             }
         }
@@ -763,7 +786,12 @@ namespace FarFutureWeaponry
 
         // Out of the ship: through its targeting array's aim, or straight on; at once to whatever it hits. One of these
         // for each of its beams (they split), in the order of trace.Leaves().
-        sealed class Fx { public Vector3 From, To; public bool Out, Hit; public float NextImpact; }
+        sealed class Fx { public Vector3 From, To; public bool Out, Hit, Had; public float NextImpact, Len; }
+
+        // How far out of its tributary array a beam has got (front past the array, at tributarySpeed); any other beam
+        // out of the ship is out all at once.
+        float OutLen(BeamTrace l) => l.End == BeamEnd.TributaryArray
+            ? Mathf.Max(0, (front - (float)l.EndAt) * tributarySpeed / Mathf.Max(beamSpeed, 0.01f)) : float.MaxValue;
         readonly List<Fx> fx = new List<Fx>();
         Fx FxOf(int k) { while (fx.Count <= k) fx.Add(new Fx()); return fx[k]; }
 
@@ -803,8 +831,11 @@ namespace FarFutureWeaponry
                 Convergence.Reach r = Convergence.Aim(PartOf(l.EndPart), has ? meet : from + dir * 100, vessel.parts, out Vector3 mouth, out Vector3 aim);
                 from = mouth; dir = aim;
                 if (has && r == Convergence.Reach.Ok) { reach = Vector3.Distance(mouth, meet); meeting = true; }
+                // (it grows out to there at tributarySpeed: it meets the others once it gets there)
+                float got = OutLen(l);
+                if (got < reach) { reach = got; meeting = false; }
             }
-            f.From = from; f.To = from + dir * reach;
+            f.From = from; f.To = from + dir * reach; f.Had = true; f.Len = reach;
             const int mask = (1 << 0) | (1 << 15) | (1 << 17);
             RaycastHit[] hits = Physics.RaycastAll(from, dir, reach, mask, QueryTriggerInteraction.Ignore);
             float best = float.MaxValue; RaycastHit hit = default; bool any = false;
@@ -937,7 +968,7 @@ namespace FarFutureWeaponry
 
         void Draw()
         {
-            if (!active || trace == null) { HideLines(0); HideCones(0); foreach (Fx f in fx) f.Out = false; return; }
+            if ((!active && !collapsing) || trace == null) { HideLines(0); HideCones(0); foreach (Fx f in fx) f.Out = false; return; }
             // each of its beams through the ship, as far as its front has got, and out to what it hits; one sprayed out
             // (unfocused, or across too much open air) a wide cone from where it sprays out, growing as its front moves out
             int k = 0, leaf = 0, cones = 0;
@@ -965,6 +996,16 @@ namespace FarFutureWeaponry
                     pts.Add(p);
                 }
                 if (f != null && f.Out && all) { if ((pts[pts.Count - 1] - f.From).sqrMagnitude > 0.01f) pts.Add(f.From); pts.Add(f.To); }
+                else if (f != null && collapsing && all && f.Had)
+                {
+                    // pulling back: what's left of it out of the ship, shrinking back to where it left
+                    float len = Mathf.Min(Vector3.Distance(f.From, f.To), OutLen(n));
+                    if (len > 0.05f)
+                    {
+                        if ((pts[pts.Count - 1] - f.From).sqrMagnitude > 0.01f) pts.Add(f.From);
+                        pts.Add(f.From + (f.To - f.From).normalized * len);
+                    }
+                }
                 if (f != null) f.Out = false;
                 if (pts.Count < 2) continue;
                 if (k >= inners.Count) MakeLines();

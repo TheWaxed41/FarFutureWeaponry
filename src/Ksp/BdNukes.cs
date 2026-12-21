@@ -183,6 +183,22 @@ namespace FarFutureWeaponry
             catch (Exception e) { Log.Warn("BDNukes cloud clearing: " + (e.InnerException ?? e).Message); }
         }
 
+        // ---- The superlaser's beam in air (3.8.0) ----
+
+        /// <summary>Asks BDNukes to clear (and push back) EVE's clouds round a point out to <paramref name="radius"/> m,
+        /// healing over <paramref name="healSeconds"/>.</summary>
+        public static void ClearAt(CelestialBody body, Vector3 pos, float radius, float healSeconds)
+        {
+            if (!Present || cloudClear == null || body == null || !body.atmosphere) return;
+            try
+            {
+                float c = Get(Settings(), "speedOfSound", 420f);
+                cloudClear.Invoke(null, new object[] { body, pos, body.GetAltitude(pos), radius, c, healSeconds });
+            }
+            catch (Exception e) { if (!warnedClear) { warnedClear = true; Log.Warn("BDNukes cloud clearing: " + (e.InnerException ?? e).Message); } }
+        }
+        static bool warnedClear;
+
         // ---- The Stone Burner's radiation ----
 
         /// <summary>

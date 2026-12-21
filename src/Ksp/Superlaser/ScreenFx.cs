@@ -12,7 +12,8 @@ namespace FarFutureWeaponry
     ///    straight after, so KSP's camera, the ship and physics are never moved (the way VFX Reconfigured shakes them).
     ///  - <see cref="Impact"/>: impact frames as the main beam fires: for a few frames everything but the ship and the beam
     ///    is white and they are black, with one frame the other way round in the middle. An overlay camera draws over the
-    ///    flight cameras (under KSP's UI): a white clear, then the ship's and beam's renderers in black.
+    ///    flight cameras (under KSP's UI): a white clear, manga focus lines, jagged shockwave rings and streaks along the
+    ///    beam, then the ship's and beam's renderers, all in black.
     /// </summary>
     public class ScreenFx : MonoBehaviour
     {
@@ -76,12 +77,15 @@ namespace FarFutureWeaponry
 
         void Before(Camera c)
         {
-            if (c != null && c == overlay) Follow();
-            if (Time.timeScale <= 0 || !Shakes(c)) return;
-            if (Time.frameCount != shakeFrame) { shakeFrame = Time.frameCount; current = Compute(); shaking = Quaternion.Angle(current, Quaternion.identity) > 0.001f; }
-            if (!shaking) return;
-            c.worldToCameraMatrix = Matrix4x4.Rotate(current) * c.worldToCameraMatrix;
-            shaken.Add(c);
+            if (c == null) return;
+            bool ov = overlay != null && c == overlay;
+            if (ov) Follow();
+            if (Time.timeScale > 0 && Shakes(c))
+            {
+                if (Time.frameCount != shakeFrame) { shakeFrame = Time.frameCount; current = Compute(); shaking = Quaternion.Angle(current, Quaternion.identity) > 0.001f; }
+                if (shaking) { c.worldToCameraMatrix = Matrix4x4.Rotate(current) * c.worldToCameraMatrix; shaken.Add(c); }
+            }
+            if (ov && step >= 0) Build(c);
         }
 
         void After(Camera c)
@@ -101,14 +105,17 @@ namespace FarFutureWeaponry
         readonly List<Renderer> shapes = new List<Renderer>();
         Vessel ship;
         Func<IEnumerable<Renderer>> beam;
+        Vector3 root, rootDir;      // where the beam fires from, and which way (world): the art centres on it
+        Mesh art;
+        readonly List<Vector3> artV = new List<Vector3>(); readonly List<int> artT = new List<int>();
 
         /// <summary>Play the impact frames: the ship (its parts) and the renderers <paramref name="beamRenderers"/> gives
         /// (the beam: asked again each frame, as its lines may be made after this) black on white.</summary>
-        public static void Impact(Vessel v, Func<IEnumerable<Renderer>> beamRenderers)
+        public static void Impact(Vessel v, Func<IEnumerable<Renderer>> beamRenderers, Vector3 from, Vector3 dir)
         {
             if (v == null || !v.isActiveVessel) return;
             ScreenFx s = Get(); if (s == null) return;
-            s.ship = v; s.beam = beamRenderers;
+            s.ship = v; s.beam = beamRenderers; s.root = from; s.rootDir = dir.normalized;
             s.step = 0; s.lastFrame = -1;
         }
 
@@ -144,17 +151,97 @@ namespace FarFutureWeaponry
             }
             Follow();
             Collect();
+            overlay.backgroundColor = Pattern[Mathf.Clamp(step, 0, Pattern.Length - 1)] ? Color.white : Color.black;
+            overlay.enabled = true;
+        }
+
+        // The frame's drawing, built as the overlay renders (after the camera and its shake are set): the manga art in
+        // screen space first, then the ship and beams over it, all in the one ink.
+        void Build(Camera c)
+        {
             bool dark = Pattern[Mathf.Clamp(step, 0, Pattern.Length - 1)];
-            overlay.backgroundColor = dark ? Color.white : Color.black;
-            cmd.Clear();
             Material m = dark ? black : white;
+            cmd.Clear();
+            Art(c);
+            cmd.SetViewProjectionMatrices(Matrix4x4.identity, Matrix4x4.Ortho(0, c.pixelWidth, 0, c.pixelHeight, -1, 1));
+            cmd.DrawMesh(art, Matrix4x4.identity, m);
+            cmd.ClearRenderTarget(true, false, Color.clear);
+            cmd.SetViewProjectionMatrices(c.worldToCameraMatrix, c.projectionMatrix);
             foreach (Renderer r in shapes)
             {
                 if (r == null || !r.enabled) continue;
                 int n = r is LineRenderer || r is TrailRenderer ? 1 : Mathf.Max(1, r.sharedMaterials.Length);
                 for (int i = 0; i < n; i++) cmd.DrawRenderer(r, m, i);
             }
-            overlay.enabled = true;
+        }
+
+        // The manga art round where the beam fires, new each frame (it jitters, as drawn frames do):
+        //  - focus lines: spikes from the screen's edges in towards it, thin and thick, with gaps;
+        //  - two jagged shockwave rings round it, bigger each frame;
+        //  - streaks alongside the beam, out from it.
+        void Art(Camera c)
+        {
+            if (art == null) art = new Mesh { name = "FFW impact art" };
+            artV.Clear(); artT.Clear();
+            float w = c.pixelWidth, h = c.pixelHeight, diag = Mathf.Sqrt(w * w + h * h);
+            var rnd = new System.Random(step * 7919 + Time.frameCount);
+            float R(float a, float b) => a + (float)rnd.NextDouble() * (b - a);
+            Vector3 sp = c.WorldToScreenPoint(root);
+            Vector2 p = sp.z > 0 ? new Vector2(sp.x, sp.y) : new Vector2(w / 2, h / 2);
+            Vector3 sq = c.WorldToScreenPoint(root + rootDir * 200);
+            Vector2 d = sq.z > 0 && sp.z > 0 ? new Vector2(sq.x - sp.x, sq.y - sp.y) : Vector2.up;
+            d = d.sqrMagnitude > 1 ? d.normalized : Vector2.up;
+            Vector2 side = new Vector2(-d.y, d.x);
+            // focus lines
+            int spikes = 90;
+            for (int i = 0; i < spikes; i++)
+            {
+                if (rnd.NextDouble() < 0.18) continue;
+                float a = (i + R(-0.4f, 0.4f)) * Mathf.PI * 2 / spikes;
+                Vector2 u = new Vector2(Mathf.Cos(a), Mathf.Sin(a)), n = new Vector2(-u.y, u.x);
+                float inner = diag * R(0.16f, 0.34f), outer = diag * 1.3f, width = rnd.NextDouble() < 0.2 ? R(18, 40) : R(3, 12);
+                Tri(p + u * inner, p + u * outer + n * width, p + u * outer - n * width);
+            }
+            // jagged shockwave rings
+            for (int ring = 0; ring < 2; ring++)
+            {
+                float r0 = diag * (0.05f + 0.035f * step + 0.05f * ring), band = diag * (0.006f + 0.004f * ring);
+                int teeth = 30 + 8 * ring;
+                Vector2 prevIn = default, prevOut = default, firstIn = default, firstOut = default;
+                for (int i = 0; i <= teeth; i++)
+                {
+                    Vector2 inP, outP;
+                    if (i < teeth)
+                    {
+                        float a = i * Mathf.PI * 2 / teeth, jag = (i % 2 == 0 ? 1.12f : 0.9f) * R(0.94f, 1.06f);
+                        Vector2 u = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+                        inP = p + u * (r0 * jag); outP = p + u * (r0 * jag + band * R(0.6f, 1.6f));
+                        if (i == 0) { firstIn = inP; firstOut = outP; }
+                    }
+                    else { inP = firstIn; outP = firstOut; }
+                    if (i > 0) { Tri(prevIn, prevOut, outP); Tri(prevIn, outP, inP); }
+                    prevIn = inP; prevOut = outP;
+                }
+            }
+            // streaks alongside the beam
+            for (int i = 0; i < 16; i++)
+            {
+                float off = R(diag * 0.02f, diag * 0.16f) * (i % 2 == 0 ? 1 : -1), start = R(diag * 0.04f, diag * 0.4f), len = R(diag * 0.08f, diag * 0.35f), t = R(1.5f, 5);
+                Vector2 a0 = p + side * off + d * start, a1 = a0 + d * len;
+                Tri(a0 - side * t * 0.3f, a0 + side * t * 0.3f, a1 + side * t);
+                Tri(a0 - side * t * 0.3f, a1 + side * t, a1 - side * t);
+            }
+            art.Clear();
+            art.SetVertices(artV); art.SetTriangles(artT, 0); art.RecalculateBounds();
+        }
+
+        // (both ways round: nothing is culled whichever way the screen is flipped)
+        void Tri(Vector2 a, Vector2 b, Vector2 c)
+        {
+            int i = artV.Count;
+            artV.Add(a); artV.Add(b); artV.Add(c);
+            artT.Add(i); artT.Add(i + 1); artT.Add(i + 2);
+            artT.Add(i); artT.Add(i + 2); artT.Add(i + 1);
         }
 
         // (the overlay sees just what the main flight camera sees: set as it renders, after KSP has moved the camera)
@@ -186,6 +273,7 @@ namespace FarFutureWeaponry
             cmd?.Release();
             if (black != null) Destroy(black);
             if (white != null) Destroy(white);
+            if (art != null) Destroy(art);
             if (instance == this) instance = null;
         }
 

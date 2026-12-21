@@ -1,5 +1,25 @@
 # Changelog
 
+## 3.8.0
+
+- **TB-I Ionization Chamber glow** much brighter. Its plasma is drawn after the glass, at full brightness (through the
+  75% glass only a quarter of it showed). With VFX Reconfigured a glowing volume of plasma fills the bulb. A little
+  plasma-making now shows well.
+- **Charge-up halved:** the main beam fires about 1 s (1.05 s) after the beams meet. The charge-up sound is remade to
+  rise over exactly that time and end in the boom.
+- **Louder boom** as the main beam fires: longer and heavier, harder compressed, and played twice over.
+- **Impact frames** now have manga art: focus lines from the screen's edges in towards where the beam fires, two
+  jagged shockwave rings round it (bigger each frame), and streaks along the beam. They are in the same ink as the
+  ship and beams, and jitter from frame to frame.
+- **In air:** rings of disturbed air are pushed out along the beam, growing and fading as they go, more of them and
+  brighter in thicker air and with more power. They are held in the planet's frame. With BDNukes, the clouds part
+  along the beam's path (BDNukes' own cloud clearing). BDNukes' radiation fronts don't run in air, and its radiation
+  there is fallout, so the beam leaves none.
+- **Beam speeds:** 25 m/s through the ship (was 10). Out of a tributary array, the beam now grows towards the meeting
+  point at 60 m/s (it was there at once), and the beams meet only once they get there.
+- **Shutting off:** the beams pull back into the generator the way they came (out of the arrays at 60 m/s, through
+  the ship at 25 m/s). A combined beam pulls back into the meeting point, and the sphere there shrinks away.
+
 ## 3.7.0
 
 - **Louder:** the beams-meeting sound is re-mixed much louder and carries much further. A new deep boom plays wherever the

@@ -89,13 +89,19 @@ namespace FarFutureWeaponry
         [KSPField] public string plasmaNode = "plasma";     // the port a thermal vent goes on
         [KSPField] public string glassTransform = "chamberGlass";
         [KSPField] public float glassOpacity = 0.75f;       // its glass (0: clear, 1: solid)
+        [KSPField] public string plasmaTransform = "plasma";
+        [KSPField] public Vector3 plasmaFrom = new Vector3(-1.05f, 0, 0), plasmaTo = new Vector3(1.05f, 0, 0);   // part-local: the plasma's length
+        [KSPField] public float plasmaRadius = 0.75f;
+        [KSPField] public Color plasmaColor = new Color(0.62f, 0.5f, 1, 1);
+        [KSPField] public float plasmaBrightness = 2.4f;    // its glowing volume inside the glass (VFX Reconfigured)
         [KSPField(guiActive = true, guiName = "Chamber")] public string state = "";
 
         float lastTook = -10, tookKW, making;   // making: how hard it's making plasma (0..1, eased)
         bool warned, blown;
 
         // (its plasma glows with how fast it's making it and how much it holds: dark only when empty and idle)
-        public float Activity => Mathf.Clamp01(0.6f * making + 0.7f * Fill);
+        // (a little making shows well: the square root of how hard it's making)
+        public float Activity => Mathf.Clamp01(0.8f * Mathf.Sqrt(making) + 0.7f * Fill);
         public float LastEvent => -1;
 
         PartResource Plasma => part.Resources.Get(plasmaResource);
@@ -173,6 +179,11 @@ namespace FarFutureWeaponry
                         if (m.HasProperty("_SpecColor")) { Color c = m.GetColor("_SpecColor"); c.a = 0.1f; m.SetColor("_SpecColor", c); }
                         m.renderQueue = 3000;
                     }
+            // and the plasma drawn after the glass, at its full brightness (it would show through only a quarter as bright)
+            Transform pl = part.FindModelTransform(plasmaTransform);
+            if (pl != null)
+                foreach (Renderer r in pl.GetComponentsInChildren<Renderer>())
+                    foreach (Material m in r.materials) m.renderQueue = 3010;
         }
 
         void Update()
@@ -180,6 +191,14 @@ namespace FarFutureWeaponry
             if (!HighLogic.LoadedSceneIsFlight) return;
             float want = Time.time - lastTook < 0.3f ? Mathf.Clamp01(tookKW / Mathf.Max(intakeKW, 1)) : 0;
             making = Mathf.MoveTowards(making, want, Time.deltaTime * 2);
+            // a glowing volume of plasma filling the bulb, swirling (VFX Reconfigured)
+            float act = Activity;
+            if (act > 0.01f)
+            {
+                float flick = 0.85f + 0.1f * Mathf.Sin(Time.time * 23) + 0.05f * Mathf.Sin(Time.time * 61);
+                Vfxr.GlowVolume(part.transform.TransformPoint(plasmaFrom), part.transform.TransformPoint(plasmaTo), plasmaRadius * (0.8f + 0.2f * act),
+                                plasmaRadius * (0.8f + 0.2f * act), plasmaColor, plasmaBrightness * act * flick, Color.Lerp(plasmaColor, Color.white, 0.6f), 0.3f);
+            }
             if (Time.frameCount % 10 != 0) return;
             bool taking = Time.time - lastTook < 0.5f;
             state = $"plasma {Fill:P0}" + (taking ? $", taking {tookKW / 1000:N1} MW" : "");

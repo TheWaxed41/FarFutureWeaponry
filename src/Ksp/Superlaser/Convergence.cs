@@ -112,7 +112,7 @@ namespace FarFutureWeaponry
     public class Convergence : MonoBehaviour
     {
         public const float AimDeg = 60;           // how far a tributary array can turn its beam towards the meeting point
-        public const float ChargeSeconds = 2.1f;  // from the beams meeting to the main beam firing (the meeting sound's build-up)
+        public const float ChargeSeconds = 1.05f; // from the beams meeting to the main beam firing (the meeting sound's build-up)
         const float BlastTntPerPower = 0.01f;     // unaligned: one blast, kg of TNT per unit of the beams' power together
         const float BlastTntMin = 200, BlastTntMax = 50000;
         const float ScatterRange = 2000;
@@ -203,6 +203,7 @@ namespace FarFutureWeaponry
             public Vector3 Dir; public float Until, NextBlast; public LineRenderer Inner, Outer;
             public Vector3 A, B; public bool On; public float Width; public Color Colour;
             public LineRenderer Far;                    // past the near scene: drawn in scaled space (the planets' view)
+            public Vector3 B0;                          // where it reached as it shut off (it pulls back from there)
             public float BodyAt = -10; public CelestialBody Body; public double BodyDist; public Vector3d BodyPoint;
             public CelestialBody Told;                  // the body it last said it could destroy
         }
@@ -214,6 +215,7 @@ namespace FarFutureWeaponry
             public float LitAt = -10, Since = -1;      // Since: when they started meeting (-1: not meeting)
             public bool Blown;                          // they exploded (until they stop arriving)
             public bool Fired;                          // the main beam has fired (its sound and impact frames played)
+            public float CollapseAt = -1, CollapseRadius; // shut off: its beam pulls back into the meeting point, then the sphere shrinks away
             public Superlaser.MeetOutcome Last = Superlaser.MeetOutcome.None;
             public Vector3 At; public float Radius; public Color Colour; public bool Show;
             public GameObject Ball, Core; public Material BallMat, CoreMat; public AudioSource Sound, FireSound;
@@ -264,6 +266,7 @@ namespace FarFutureWeaponry
                 ModuleFFWBeamGenerator g = live[0].Gen;
                 Superlaser.MeetOutcome o = Superlaser.Meet(live.Count, aligned, dish);
                 m.LitAt = Time.time;
+                m.CollapseAt = -1;
                 if (m.Blown) { Shots(m, 0, false); continue; }
                 if (m.Since < 0)
                 {
@@ -285,7 +288,7 @@ namespace FarFutureWeaponry
                         PlayFire(m);
                         var gens = new List<ModuleFFWBeamGenerator>();
                         foreach (Rep r in live) if (r.Gen != null && !gens.Contains(r.Gen)) gens.Add(r.Gen);
-                        ScreenFx.Impact(v, () => BeamRenderers(m, gens));
+                        ScreenFx.Impact(v, () => BeamRenderers(m, gens), at, axis);
                     }
                 }
                 if (o != m.Last)
@@ -371,8 +374,9 @@ namespace FarFutureWeaponry
                 m.FireSound.clip = GameDatabase.Instance.GetAudioClip("FarFutureWeaponry/Sounds/superlaserFire");
                 m.FireSound.loop = false; m.FireSound.playOnAwake = false; m.FireSound.spatialBlend = 0; m.FireSound.dopplerLevel = 0;
             }
-            m.FireSound.volume = GameSettings.SHIP_VOLUME;
-            if (m.FireSound.clip != null) m.FireSound.Play();
+            m.FireSound.volume = 1;
+            // (twice over, together: louder than one source can play it)
+            if (m.FireSound.clip != null) for (int i = 0; i < 2; i++) m.FireSound.PlayOneShot(m.FireSound.clip, GameSettings.SHIP_VOLUME);
         }
 
         // What draws the ship's beams: the meeting glow, the main beam and every tributary feeding it (for the impact frames).
@@ -503,6 +507,7 @@ namespace FarFutureWeaponry
                     if (!Bda.CreateExplosion(p + n * 0.3f, Mathf.Max(0.1f, (float)power * g.impactTntPerPower), "FarFutureWeaponry/FX/Hits/droneBlast", "FarFutureWeaponry/Sounds/superlaserImpact", v.vesselName, "superlaser"))
                         Visuals.Sparkle(p, 20, c, 1, 25);
                 }
+                AirFx.Beam(s, s.A, s.B, s.Width, power, c, false, main);
                 return;
             }
             s.B = hit.point;
@@ -522,14 +527,27 @@ namespace FarFutureWeaponry
             if (target == null)
                 Scorches.Burn(s, hit.point, hit.normal, Mathf.Clamp(Mathf.Sqrt((float)power) * g.scorchPerRootPower, 0.8f, 15), c, FlightGlobals.currentMainBody);
             if (Random.value < 0.4f) Visuals.Sparkle(hit.point, 3, c, 0.5f, 15);
+            AirFx.Beam(s, s.A, s.B, s.Width, power, c, true, main);
         }
+
+        const float CollapseBeam = 0.45f, CollapseAll = 0.9f;     // s: the beam pulled back by the first, the sphere gone by the second
 
         void Off(Meet m)
         {
+            // (shutting off: the beam pulls back into the meeting point and the sphere shrinks away first)
+            if (m.CollapseAt < 0 && m.Since >= 0 && !m.Blown && m.Show)
+            {
+                m.CollapseAt = Time.time; m.CollapseRadius = m.Radius;
+                foreach (Shot s in m.Shots) s.B0 = s.B;
+                if (!m.Fired && m.Sound != null && m.Sound.isPlaying) m.Sound.Stop();   // (cut off before it fired: no boom)
+                m.Since = -1; m.Fired = false; m.Last = Superlaser.MeetOutcome.None;
+                return;
+            }
+            if (m.CollapseAt >= 0 && Time.time - m.CollapseAt < CollapseAll) return;
+            m.CollapseAt = -1;
             m.Last = Superlaser.MeetOutcome.None;
             m.Since = -1; m.Blown = false; m.Show = false;
-            m.Fired = false;
-            if (m.Sound != null && m.Sound.isPlaying) m.Sound.Stop();
+            m.Fired = false;      // (the meeting sound plays out: it ends on the boom's tail)
             foreach (Shot s in m.Shots) Kill(s);
             m.Shots.Clear();
         }
@@ -590,6 +608,13 @@ namespace FarFutureWeaponry
 
         void Update()
         {
+            foreach (Meet m in meets.Values)
+                if (m.CollapseAt >= 0)
+                {
+                    float k = Mathf.Clamp01((Time.time - m.CollapseAt - CollapseBeam * 0.6f) / (CollapseAll - CollapseBeam * 0.6f));
+                    m.Radius = m.CollapseRadius * (1 - Mathf.SmoothStep(0, 1, k)) * (1 + 0.15f * Mathf.Sin(Time.time * 40));
+                    if (k >= 1) m.Show = false;
+                }
             foreach (Meet m in meets.Values) DrawBall(m);
             foreach (Meet m in meets.Values)
                 foreach (Shot s in m.Shots)
@@ -599,6 +624,12 @@ namespace FarFutureWeaponry
                     {
                         if (mat == null) mat = Visuals.Additive(Visuals.Ribbon, Color.white);
                         s.Inner = Line("FFW superlaser meeting core"); s.Outer = Line("FFW superlaser meeting beam");
+                    }
+                    if (m.CollapseAt >= 0)
+                    {
+                        float k = Mathf.Clamp01((Time.time - m.CollapseAt) / CollapseBeam);
+                        s.B = Vector3.Lerp(s.B0, s.A, k * k);
+                        if (k >= 1) { s.Inner.enabled = s.Outer.enabled = false; if (s.Far != null) s.Far.enabled = false; continue; }
                     }
                     var pts = new[] { s.A, s.B };
                     s.Inner.SetPositions(pts); s.Outer.SetPositions(pts);
