@@ -275,6 +275,7 @@ namespace FarFutureWeaponry
         Vessel ship;
         Func<IEnumerable<Renderer>> beam;
         Vector3 root, rootDir; float beamWidth;      // where the main beam fires from, which way, how wide (world)
+        bool burst;                                  // a blast, not a beam: an ink disc there, spikes bursting out of it
         Mesh art, quadR, quadB, quadS, auraR, auraB, bendMesh;
         Material bendMat;     // the UI shader, every channel: the picture bent round a beam
         readonly Ink pen = new Ink();
@@ -317,11 +318,11 @@ namespace FarFutureWeaponry
         /// (asked again each frame, as its lines may be made after this) in ink, and the main beam from
         /// <paramref name="from"/> along <paramref name="dir"/> (<paramref name="width"/> m) as a bold band with shards
         /// along it.</summary>
-        public static void Impact(Vessel v, Func<IEnumerable<Renderer>> beamRenderers, Vector3 from, Vector3 dir, float width)
+        public static void Impact(Vessel v, Func<IEnumerable<Renderer>> beamRenderers, Vector3 from, Vector3 dir, float width, bool burst = false)
         {
             if (v == null || !v.isActiveVessel) return;
             ScreenFx s = Get(); if (s == null) return;
-            s.ship = v; s.beam = beamRenderers; s.root = from; s.rootDir = dir.normalized; s.beamWidth = Mathf.Max(width, 0.5f);
+            s.ship = v; s.beam = beamRenderers; s.root = from; s.rootDir = dir.normalized; s.beamWidth = Mathf.Max(width, 0.5f); s.burst = burst;
             s.stage = Frames[0]; s.step = 0; s.lastFrame = -1;
             s.Changed(Stage.None, s.stage);
         }
@@ -520,11 +521,33 @@ namespace FarFutureWeaponry
             float px = sp.z > 0 ? beamWidth / (2 * sp.z * Mathf.Tan(c.fieldOfView * 0.5f * Mathf.Deg2Rad)) * h : 8;
             px = Mathf.Clamp(px, 6, diag * 0.12f);
             pen.Begin();
-            // the main beam, bold
-            Vector2 far = p + d * diag * 1.5f;
-            pen.Quad(p - Side(d) * px * 0.5f, p + Side(d) * px * 0.5f, far + Side(d) * px * 0.2f, far - Side(d) * px * 0.2f, inkC);
-            EdgeSpikes(pen, rnd, p, w, h, diag, inkC);
-            Shards(pen, rnd, p, d, px, diag, inkC);
+            if (burst)
+            {
+                // a blast: a disc where it is (off screen: in the middle), long spikes bursting out of it every way
+                float rad = Mathf.Clamp(px * 0.5f, 10, diag * 0.15f);
+                const int Sides = 28;
+                for (int i = 0; i < Sides; i++)
+                {
+                    float a0 = 2 * Mathf.PI * i / Sides, a1 = 2 * Mathf.PI * (i + 1) / Sides;
+                    pen.Quad(p, p, p + new Vector2(Mathf.Cos(a1), Mathf.Sin(a1)) * rad, p + new Vector2(Mathf.Cos(a0), Mathf.Sin(a0)) * rad, inkC);
+                }
+                for (int i = 0; i < 18; i++)
+                {
+                    float a = (float)rnd.NextDouble() * 2 * Mathf.PI;
+                    Vector2 dd = new Vector2(Mathf.Cos(a), Mathf.Sin(a)), tip = p + dd * (rad + diag * (0.15f + 0.6f * (float)rnd.NextDouble()));
+                    float wid = rad * (0.12f + 0.2f * (float)rnd.NextDouble());
+                    pen.Quad(p - Side(dd) * wid, p + Side(dd) * wid, tip, tip, inkC);
+                }
+                EdgeSpikes(pen, rnd, p, w, h, diag, inkC);
+            }
+            else
+            {
+                // the main beam, bold
+                Vector2 far = p + d * diag * 1.5f;
+                pen.Quad(p - Side(d) * px * 0.5f, p + Side(d) * px * 0.5f, far + Side(d) * px * 0.2f, far - Side(d) * px * 0.2f, inkC);
+                EdgeSpikes(pen, rnd, p, w, h, diag, inkC);
+                Shards(pen, rnd, p, d, px, diag, inkC);
+            }
             pen.To(art);
             cmd.SetViewProjectionMatrices(Matrix4x4.identity, screen);
             cmd.DrawMesh(art, Matrix4x4.identity, ink);

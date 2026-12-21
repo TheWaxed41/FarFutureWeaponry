@@ -108,6 +108,7 @@ namespace FarFutureWeaponry
                 bl.Draw(t);
             }
             Blast.EndGlows();
+            Blasts.DrawFar();
         }
 
         void FixedUpdate()
@@ -937,10 +938,12 @@ namespace FarFutureWeaponry
                 n.AddValue("hit", $"{w.HitLocal.x:R},{w.HitLocal.y:R},{w.HitLocal.z:R}");
                 foreach (ConfigNode m in w.Moons) n.AddNode(m);
             }
+            Blasts.Save(node);
         }
 
         public override void OnLoad(ConfigNode node)
         {
+            Blasts.Load(node);
             var saved = new List<PlanetKill.Wreck>();
             foreach (ConfigNode n in node.GetNodes("DESTROYED"))
             {

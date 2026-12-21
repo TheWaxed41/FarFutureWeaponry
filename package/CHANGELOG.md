@@ -1,5 +1,29 @@
 # Changelog
 
+## 3.17.0
+
+- **Small and large focusing dishes.**
+  - The TB-K1 Small Focusing Dish (12 m, 30 t) and the TB-K3 Large Focusing Dish (48 m, 480 t) are the TB-K at half and
+    double size, using its model.
+  - The TB-K is unchanged, so ships with it still work.
+- **Dish power limits:** TB-K1 5 million, TB-K 50 million, TB-K3 500 million.
+  - Over the limit the dish heats up while the main beam fires, faster the further over: at twice the limit it melts
+    within one shot.
+  - It breaks at its maximum temperature.
+- **Unaligned blasts scale with power:** 10 t of TNT per unit of the beams' power together. It used to be capped at
+  50 t.
+  - It has its own nuke-scale effect at the full yield: a flash, a fireball sized like a nuclear one, debris streaks, a
+    shock ring, a glowing cloud, a light and a deep boom.
+  - The impact frames play as an ink burst.
+  - BDArmory's damage is capped at a 10 km radius.
+- **Hits on bodies it can't destroy.** The main beam now reaches a planet or moon it lacks the power to destroy (or
+  Kerbin, or the Sun) and blasts its surface 0.8 s after striking it: 100 t of TNT per unit of power.
+  - **Damage:** loaded craft within 10 km of the impact are damaged.
+  - **From afar:** the blast glows from orbit and on the map.
+  - **The scar:** a dark scar is left on the surface. It fades over 3 days and is kept in the save.
+  - **Close by:** within 300 km you see the full blast. Further away, if it's on screen, the impact frames burst there.
+- The README's superlaser parts table had a line break inside the dish's row (since 3.15.1). Fixed.
+
 ## 3.16.0
 
 - **Planet strikes look like a planet cracking open.** For 5 s (was 4):

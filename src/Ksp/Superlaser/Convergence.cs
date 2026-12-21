@@ -18,6 +18,24 @@ namespace FarFutureWeaponry
         // focalPoint) out to dishRadius, the rim to rimRadius and rimTop high, its back down to back (hubBack inside hubRadius)
         [KSPField] public float dishRadius = 10, rimRadius = 12, rimTop = 2.2f, back = -0.4f, hubRadius = 3.6f, hubBack = -2.2f;
         [KSPField(guiActive = true, guiActiveEditor = true, guiName = "Focus")] public string focusState = "";
+        // The most power its main beam can carry: over it, it heats up (faster the further over: at twice the limit it
+        // melts within one shot), and at its maximum temperature it breaks.
+        [KSPField(guiActive = true, guiActiveEditor = true, guiName = "Power limit", guiFormat = "N0")] public double maxPower = 5e7;
+        [KSPField] public float overheatShare = 0.6f;      // of its max temperature per second, per 100% over the limit
+        float lastOverTold = -10;
+
+        /// <summary>Its main beam carries this much power for dt: over its limit, it heats up.</summary>
+        public void Carry(double power, float dt)
+        {
+            if (power <= maxPower || maxPower <= 0) return;
+            double over = power / maxPower - 1;
+            part.temperature += part.maxTemp * overheatShare * over * dt;
+            if (vessel != null && vessel.isActiveVessel && Time.time - lastOverTold > 4)
+            {
+                lastOverTold = Time.time;
+                ScreenMessages.PostScreenMessage($"{part.partInfo.title}: over its limit ({power:N0} of {maxPower:N0} power): overheating, {part.temperature / part.maxTemp:P0} of its max temperature!", 3, ScreenMessageStyle.UPPER_CENTER);
+            }
+        }
 
         public float Activity => HighLogic.LoadedSceneIsFlight ? Convergence.Lit(vessel) : 0;
         public float LastEvent => -1;
@@ -52,7 +70,8 @@ namespace FarFutureWeaponry
         public override string GetInfo() =>
             $"The tributary beams of the ship's tributary targeting arrays meet at its focus, {focalPoint.magnitude:0.#} m in front of it.\n" +
             "If every one is aligned (a Resonance Alignment Lens after its crystal) they combine into one beam along its axis; if not, they explode.\n" +
-            "An array whose beam would cross the dish can't aim at it.\n" +
+"An array whose beam would cross the dish can't aim at it.\n" +
+            $"Power limit: {maxPower:N0}. Over it, it overheats (at twice the limit it melts within one shot) and breaks.\n" +
             "Its \"Firing console\" button (and action group) opens the superlaser's firing console: switch each tributary beam on there, then fire.";
 
         void Update()
@@ -96,8 +115,6 @@ namespace FarFutureWeaponry
         public const float ChargeSeconds = 1.05f; // from the fire button to the main beam firing (the meeting sound's build-up)
         public const float ShotSeconds = 2;       // the main beam fires this long (or until a tributary runs out of charge or overheats)
         const float Grace = 0.25f;                // s a tributary can miss reporting and still count (a hitch, a ship switch)
-        const float BlastTntPerPower = 0.01f;     // unaligned: one blast, kg of TNT per unit of the beams' power together
-        const float BlastTntMin = 200, BlastTntMax = 50000;
         const float ScatterRange = 2000;
         const int ScatterMin = 12, ScatterMax = 20;
         const int Mask = (1 << 0) | (1 << 15) | (1 << 17);
@@ -355,6 +372,8 @@ namespace FarFutureWeaponry
             m.RoarAt = Time.time;
             Shots(m, 1, false);
             Fire(v, m.Shots[0], g, at, axis, total, c, (float)Superlaser.MainRange, true, dt, true);
+            // the dish carries it: over its limit it heats up
+            foreach (ModuleFFWDish d in ShipIndex.Of(v).Dishes) if (d != null) { d.Carry(total, dt); break; }
             if (Time.time - m.FiredAt >= ShotSeconds) End(m);
         }
 
@@ -449,16 +468,11 @@ namespace FarFutureWeaponry
             m.Blown = true; m.Show = false;
             Shots(m, 0, false);
             m.Sound?.Stop();
-            float tnt = Mathf.Clamp((float)total * BlastTntPerPower, BlastTntMin, BlastTntMax);
-            Log.Info($"superlaser: unaligned tributaries met on {v.vesselName}: {total:N0} power, a {tnt:N0} kg blast");
-            if (!Bda.CreateExplosion(at, tnt, "FarFutureWeaponry/FX/Hits/rodBlast", "FarFutureWeaponry/Sounds/superlaserImpact", v.vesselName, "superlaser tributaries"))
-                Visuals.Sparkle(at, 200, c, 8, 120);
-            // (its look: more blasts round it, of no strength of their own)
-            float spread = 2 + Mathf.Pow(tnt, 1 / 3f) * 0.6f;
-            for (int i = 0; i < 6; i++)
-                Bda.CreateExplosion(at + Random.onUnitSphere * spread, 1, "FarFutureWeaponry/FX/Hits/rodBlast", "FarFutureWeaponry/Sounds/superlaserImpact", v.vesselName, "superlaser tributaries");
+            // (10 t of TNT per unit of their power: megatons; Blasts caps its damage radius, and draws it at full size)
+            Log.Info($"superlaser: unaligned tributaries met on {v.vesselName}: {total:N0} power, a {total * Blasts.UnalignedTntPerPower / 1e9:N2} Mt blast");
+            Point(v.parts, out _, out Vector3 axis, out _);
+            Blasts.Unaligned(v, at, axis, total);
             Visuals.Sparkle(at, 120, c, 6, 90);
-            Visuals.Sparkle(at, 60, Color.white, 4, 60);
             var stopped = new HashSet<ModuleFFWBeamGenerator>();
             foreach (Rep r in m.Reps.Values) if (r.Gen != null && stopped.Add(r.Gen)) r.Gen.Shutdown("");
             if (v.isActiveVessel)
@@ -586,7 +600,7 @@ namespace FarFutureWeaponry
                 if (s.Body != null)
                 {
                     double need = Superlaser.PowerToDestroy(s.Body.Mass);
-                    if (power >= need)
+                    if (power >= need && PlanetKill.CanDestroy(s.Body, out _))
                     {
                         reach = s.BodyDist;
                         if (s.Told != s.Body)
@@ -596,7 +610,13 @@ namespace FarFutureWeaponry
                         }
                         PlanetKill.Hit(s.Body, s.BodyPoint, v);     // (it glows where it's struck, then explodes)
                     }
-                    else reach = Math.Min(range, s.BodyDist);
+                    else
+                    {
+                        // one it can't destroy (too little power, or Kerbin or the Sun): it reaches it all the same, and
+                        // blows a crater in its surface (100 t of TNT per unit of power)
+                        reach = s.BodyDist;
+                        Blasts.SurfaceHit(s.Body, s.BodyPoint, v, power);
+                    }
                 }
                 s.B = (Vector3)(from + (Vector3d)dir * reach);
             }
