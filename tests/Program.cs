@@ -844,15 +844,19 @@ static class Program
                   && Superlaser.Meet(2, true, true) == Superlaser.MeetOutcome.Combine && Superlaser.Meet(1, false, false) == Superlaser.MeetOutcome.None,
                   "meeting: any beam unaligned explodes; all aligned scatter with no dish and combine with one; one beam alone doesn't meet");
         }
-        // the beam leans up to 5 degrees to go through the middle of the next guide coil
+        // the beam leans up to 15 degrees to go through the middle of the next guide coil
         {
             V3 u = new V3(0, 1, 0);
             // a guide coil 4 m past the last focusing coil, 0.3 m off the line (4.3 degrees): it leans into its middle
             var lean = new List<BeamPart> { gen, parts[1], parts[2], P(70, BeamPartKind.GuideCoil, 0.3, 7, 0, u, 0.5, 1) };
             tr = Superlaser.Trace(gen, lean, tu);
             Check(tr.Through.Contains(70) && tr.End == BeamEnd.Open && tr.Path.Count >= 3, "it leans to go through the middle of a guide coil a little off its line (" + tr.End + ")");
-            var far = new List<BeamPart> { gen, parts[1], parts[2], P(70, BeamPartKind.GuideCoil, 1.0, 7, 0, u, 0.5, 1) };
-            Check(!Superlaser.Trace(gen, far, tu).Through.Contains(70), "not more than 5 degrees (a coil 1 m off over 4 m)");
+            var wide = new List<BeamPart> { gen, parts[1], parts[2], P(70, BeamPartKind.GuideCoil, 1.0, 7, 0, u, 0.5, 1) };
+            Check(Superlaser.Trace(gen, wide, tu).Through.Contains(70), "up to 15 degrees: a coil 1 m off over 4 m (14 degrees)");
+            var far = new List<BeamPart> { gen, parts[1], parts[2], P(70, BeamPartKind.GuideCoil, 1.2, 7, 0, u, 0.5, 1) };
+            Check(!Superlaser.Trace(gen, far, tu).Through.Contains(70), "not more than 15 degrees (a coil 1.2 m off over 4 m)");
+            Check(Superlaser.PowerToDestroy(5.2915158e22) > 1.9e6 && Superlaser.PowerToDestroy(5.2915158e22) < 2e6,
+                  "Kerbin takes just under 2 million power to destroy (" + Superlaser.PowerToDestroy(5.2915158e22).ToString("N0") + ")");
             // a guide coil raised a little above where the tilted one would sit: still reached
             double q = 45 * Math.PI / 180; V3 tilt = new V3(Math.Sin(q), Math.Cos(q), 0);
             var raised = new List<BeamPart> { gen, parts[1], parts[2], P(71, BeamPartKind.GuideCoil, 0, 4, 0, u, 0.5, 1), P(72, BeamPartKind.GuideCoil, 0.15, 5.2, 0, tilt, 0.5, 1) };

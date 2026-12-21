@@ -87,13 +87,15 @@ namespace FarFutureWeaponry
         [KSPField] public string xenonResource = "XenonGas";
         [KSPField] public float blastTnt = 5000;
         [KSPField] public string plasmaNode = "plasma";     // the port a thermal vent goes on
+        [KSPField] public string glassTransform = "chamberGlass";
+        [KSPField] public float glassOpacity = 0.75f;       // its glass (0: clear, 1: solid)
         [KSPField(guiActive = true, guiName = "Chamber")] public string state = "";
 
-        float lastTook = -10, tookKW;
+        float lastTook = -10, tookKW, making;   // making: how hard it's making plasma (0..1, eased)
         bool warned, blown;
 
-        // (its plasma glows brighter the more of it there is: dark when empty)
-        public float Activity => Fill;
+        // (its plasma glows with how fast it's making it and how much it holds: dark only when empty and idle)
+        public float Activity => Mathf.Clamp01(0.6f * making + 0.7f * Fill);
         public float LastEvent => -1;
 
         PartResource Plasma => part.Resources.Get(plasmaResource);
@@ -159,9 +161,26 @@ namespace FarFutureWeaponry
             part.explode();
         }
 
+        public override void OnStart(StartState st)
+        {
+            // its glass see-through: the opacity set here (the specular's alpha kept low, as it would add to it)
+            Transform g = part.FindModelTransform(glassTransform);
+            if (g != null)
+                foreach (Renderer r in g.GetComponentsInChildren<Renderer>())
+                    foreach (Material m in r.materials)
+                    {
+                        if (m.HasProperty("_Color")) { Color c = m.GetColor("_Color"); c.a = glassOpacity; m.SetColor("_Color", c); }
+                        if (m.HasProperty("_SpecColor")) { Color c = m.GetColor("_SpecColor"); c.a = 0.1f; m.SetColor("_SpecColor", c); }
+                        m.renderQueue = 3000;
+                    }
+        }
+
         void Update()
         {
-            if (!HighLogic.LoadedSceneIsFlight || Time.frameCount % 10 != 0) return;
+            if (!HighLogic.LoadedSceneIsFlight) return;
+            float want = Time.time - lastTook < 0.3f ? Mathf.Clamp01(tookKW / Mathf.Max(intakeKW, 1)) : 0;
+            making = Mathf.MoveTowards(making, want, Time.deltaTime * 2);
+            if (Time.frameCount % 10 != 0) return;
             bool taking = Time.time - lastTook < 0.5f;
             state = $"plasma {Fill:P0}" + (taking ? $", taking {tookKW / 1000:N1} MW" : "");
         }

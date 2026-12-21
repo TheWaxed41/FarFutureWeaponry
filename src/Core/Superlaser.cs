@@ -68,7 +68,7 @@ namespace FarFutureWeaponry.Core
         public double SplitDeg = 45;          // a splitter's two beams leave this far either side of the one coming in
         public double SplitShare = 0.5;       // ... each with this share of its power
         public int MaxSplits = 4;             // splitters one after another down a branch (at most 2^this beams)
-        public double LeanDeg = 5;            // the beam leans up to this to go through the middle of the next guide coil ahead
+        public double LeanDeg = 15;           // the beam leans up to this to go through the middle of the next guide coil ahead
         public double OpenAir = 8;            // more than this many metres of open air between parts and it sprays out in a cone
         public double Opening = 0.3;          // the beam must pass within this share of a part's radius of its middle
         public double PowerPerDampener = 50000;
@@ -197,6 +197,15 @@ namespace FarFutureWeaponry.Core
         /// <summary>SystemHeat: the kW of heat a beam of this power puts into its loop, as one of n tributaries combined.</summary>
         public static double HeatKW(double power, int tributaries, BeamTuning tu) =>
             power * tu.HeatKWPerPower * Math.Pow(Math.Max(1, tributaries), tu.CombineHeatExponent - 1);
+
+        /// <summary>Kilograms of a planet or moon per unit of power it takes to destroy it: Kerbin (5.29e22 kg) takes
+        /// just under 2 million, the most 8 green crystals at their limit can carry.</summary>
+        public const double KgPerDestroyPower = 2.7e16;
+        /// <summary>The combined beam's reach (m) when it hasn't the power to destroy the body it's aimed at.</summary>
+        public const double MainRange = 500000;
+
+        /// <summary>The power a superlaser's combined beam needs to destroy a body of this mass (kg).</summary>
+        public static double PowerToDestroy(double massKg) => massKg / KgPerDestroyPower;
 
         public static int DampenersNeeded(double power, BeamTuning tu) => power <= 0 ? 0 : (int)Math.Ceiling(power / tu.PowerPerDampener - 1e-9);
 

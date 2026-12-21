@@ -1,39 +1,50 @@
 """TB-I Ionization Chamber: takes the power modulator's heat through a thermal conduit, and xenon, and makes plasma.
-Not a beam part: a standalone glass pressure vessel in the superlaser style (dark gunmetal steel, pale trim, copper
-windings), with orange heat accents on its thermal side and violet plasma accents on its plasma side.
+Not a beam part: a big glass "T-shape" (tubular Edison) bulb lying on its side on a radial mount, in the superlaser
+style (dark gunmetal steel, pale trim, copper windings), orange heat accents at its base (the thermal input) and violet
+plasma accents at its neck (the plasma output).
 
-A vertical glass cylinder (2.7 m across, the glass from z = -1.6 to +1.6) between two heavy steel end caps (3.2 m
-across, 0.4 m deep; overall height 4.0 m, a size-2 face on each end). Pale gaskets seat the glass in both caps.
-Inside, two electrodes stand on the caps' inner faces (stepped steel pedestals with copper windings), and between them
-the plasma: a bright column (r 0.80 at mid-height, narrowing to the electrodes) wrapped in six dimmer twisted
-filaments (r ~1.0) that make a softer outer shell; all seen through the glass.
-Round the outside of the glass three containment rings (z = -0.95, 0, +0.95): a copper winding band between two pale
-flanges, a glowing lip on the inner edge (just off the glass), armoured steel clamps where four thin struts (at 45,
-135, 225, 315 deg) run from cap to cap. On +-X two heavier spines run from cap to cap and carry the ports:
-- -X, the thermal port: the capacitor/modulator-style housing (0.68 m square) for the 1 m TB-H thermal conduit, a
-  heat-red ring and a steel collar round a black socket with three pins, an orange glowing ring; its mating face (the
-  collar's end) at x = -1.75. Orange heat strips run up and down the spine into the caps.
-- +X, the plasma port: a round port drum (x 1.56..1.75) with a pale mating flange 2.5 m across at x = 1.75 (for the TB-E
-  Thermal Vent's 2.5 m flange), a violet glowing ring on its face, a dark throat (glowing with the plasma) behind a
-  steel grille, violet paint bands; violet strips on the spine above and below it.
-Stencilled plates on the caps' rims: "TB-I / IONIZATION CHAMBER" (bottom cap, -Y), "PLASMA" (top cap, +X), "THERMAL"
-(top cap, -X). Two xenon feed inlets (valve block, handwheel, flanged stub) on the bottom cap's rim at 112.5 and
-247.5 deg.
+Along X (5.0 m overall, the bulb's axis on the X axis through the origin):
+- x = -2.50 .. -2.14, the thermal input: the capacitor/modulator-style port housing (0.68 m square) for the 1 m TB-H
+  thermal conduit, a heat-red ring and a steel collar round a black socket with three pins, an orange glowing ring;
+  its mating face (the collar's end) at x = -2.50. Behind it a heat-red insulator cone (the bulb base's "eyelet").
+- x = -2.14 .. -1.62, the screw base: an Edison thread (eight pale ridges, r 0.755..0.80), an orange glowing ring on
+  its back shoulder, a steel rim round its mouth. The glass's end sits in its bore (r 0.70) with clearance. Inside, a
+  steel electrode stem with a copper winding stands on the bore's floor, out to x = -1.36 (seen through the glass).
+- The glass: r 0.66 in the base, a rounded shoulder (x -1.62 .. -1.20) up to the body (r 1.0, x -1.20 .. 1.20), a
+  rounded shoulder down (x 1.20 .. 1.62) to the neck (r 0.60, x 1.62 .. 1.85) and a rounded tip (to x = 2.15).
+  One surface, normals outward, smooth.
+- Three containment coils (x = -0.8, 0, +0.8) round the body: a copper winding band between two pale flanges (r 1.06
+  .. 1.26), a glowing lip on the bore (r 1.025, 25 mm off the glass); two pale tie bars along the top quarters.
+- x = 1.66 .. 1.80, a steel collar round the neck (clear of it); four struts from it out to the plasma output: a
+  round mating flange 2.5 m across (to match the TB-E Thermal Vent's 2.5 m flange), back at x = 2.30, its flat face
+  at x = 2.50 with a violet glowing ring and a shallow glowing throat; on its back, facing the bulb's tip, a glowing
+  intake funnel.
+- Under the middle, the mount: a flat pad (2.5 x 1.9 m, its underside at z = -1.80, the surface-attach face), a
+  pedestal on it, and three curved saddles that cup the coils from below (r 1.25 .. 1.42, 110 deg), four gussets.
+  Plates: "TB-I / IONIZATION CHAMBER" on the pedestal's -Y side, "THERMAL" on its -X end, "PLASMA" on its +X end; two
+  xenon feed inlets (valve block, handwheel, flanged stub) on its -Y side either side of the plate.
+
+Inside the glass, the plasma: a three-turn helical filament (a thick glowing tube, r 0.45, x -1.05 .. 1.05, coming in
+to the axis at its ends like a bulb's coiled filament) and three thin wisps (r ~0.7) spiralling the other way; these
+spin. A dim core glow runs along the axis from the electrode to the tip (swelling in the tip); it and the port's
+throats (the funnel and the face's throat) don't spin.
 
 Run with tools/model.py SuperlaserIonizer. Writes model.mu, SuperlaserIonizer.png (+_NRM, _Emissive, _Glass).
 
-Axes (Blender): the vessel's axis is Blender Z (KSP/Unity Y); Blender X = KSP X. Centred on the origin: the end faces
-at z = +-2.0 (the top/bottom stack nodes, size 2), the thermal port's mating face at x = -1.75 (facing -X, size 1),
-the plasma port's at x = +1.75 (facing +X, size 2). The glass and its gaskets stay inside r = 1.43; the port housings
-stand on the spines (x >= 1.47) and the caps, clear of the glass.
+Axes (Blender): the bulb's axis is Blender X (= KSP X); Blender Z is KSP/Unity Y (up, the surface normal when
+radially attached); Blender Y is KSP Z. Nodes (KSP): thermal port face at (-2.5, 0, 0) facing -X (size 1), plasma
+flange face at (2.5, 0, 0) facing +X (size 2), the pad's underside at (0, -1.8, 0) facing -Y (surface attach).
 Transforms: "model" (root) > "SuperlaserIonizer" (the static mesh, main material), "chamberGlass" (the glass,
-KSP/Alpha/Translucent Specular, its own material); "plasma" (glow group, an empty at the origin) > "plasmaGlow" (the
-plasma column, the filaments and the plasma port's throat: neutral white emissive, tinted at runtime); "rings" (glow
-group, an empty at the origin) > "ringGlow" (the containment rings' inner lips: neutral white emissive).
-Colliders: "collider" x3 (convex hulls: the vessel, the thermal port housing, the plasma port drum).
+KSP/Alpha/Translucent Specular, its own material, _Color alpha 0.75, _SpecColor alpha 0.1); "plasma" (glow group, an
+empty at the origin) > "plasmaGlow" (the core and the port's throats: neutral white emissive, tinted at runtime) and
+"plasmaSpin" (an empty at the origin, identity rotation: spin it about its local X, the bulb's axis) >
+"plasmaFilament" (the helix and the wisps, neutral white emissive); "rings" (glow group, an empty at the origin) >
+"ringGlow" (the coils' inner lips: neutral white emissive).
+Colliders: "collider" x4 (convex hulls: the body and coils, the base and thermal port, the neck and plasma flange,
+the mount).
 Texture (1024 x 1024): v 0-0.5 the superlaser swatches (slkit_power.NAMES with 'grav' -> 'heat' (orange glow),
 'gravglow' -> 'heatpaint' (heat-red paint), 'stripe' -> 'plasmapaint' (violet paint), 'cable' -> 'violet' (violet
-glow)); v 0.5-0.75 the plates.
+glow)); v 0.5-0.75 the plates. The glass texture: 32 x 32 RGBA, white, alpha 1.
 """
 import math, os, sys
 
@@ -49,15 +60,21 @@ from mathutils import Matrix, Vector
 
 PART = 'SuperlaserIonizer'
 D = math.radians
-N = 48                                  # caps, glass
-NR = 32                                 # containment rings
-HALF, CAP_IN, CAP_R = 2.0, 1.6, 1.6     # end faces, the caps' inner faces, the caps' rim (apothem)
-G_IN, G_OUT, G_END = 1.31, 1.35, 1.63   # the glass wall (vertex radii) and its ends (inside the caps)
-RING_Z = (-0.95, 0.0, 0.95)
-STRUT_R, STRUTS = 1.55, (45, 135, 225, 315)
-SPINE = (1.47, 1.58, 0.15)              # the port spines: x from, x to, half width
-PX0, PX1, PR = 1.56, 1.75, 1.25         # the plasma drum: back, mating face, flange radius
-TX0, TX1, TH = 1.735, 1.75, 0.34        # the thermal housing: face, collar end (mating face), half size
+NG = 64                                 # glass (round the axis)
+N = 48                                  # base, flange
+NR = 48                                 # coils
+MX = Matrix.Rotation(math.pi / 2, 4, 'Y')        # a zlathe's local Z -> world +X (the profile's z is world x)
+
+# the glass profile
+G_BASE, G_SH0, G_BODY, G_SH1, G_NECK, G_TIP = -1.86, -1.62, 1.20, 1.62, 1.85, 2.15
+G_R, G_RB, G_RN = 1.0, 0.66, 0.60       # body, in the base, neck
+COILS = (-0.8, 0.0, 0.8)
+C_BORE, C_OUT, C_BAND, C_HW, C_FL = 1.06, 1.26, 1.20, 0.15, 0.04
+SAD = (1.25, 1.42, D(55))               # saddles: inner, outer radius, half angle from straight down
+PAD = (1.25, 0.95, -1.80, -1.66)        # half x, half y, underside, top
+PED = (1.0, 0.60, -1.30)                # pedestal: half x, half y, top
+FL_BACK, FL_FACE, FL_R = 2.30, 2.50, 1.25
+TX0, TX1, TH = 2.485, 2.50, 0.34        # the thermal housing (built on +X, turned to -X): face, collar end, half size
 HEAT = (1.0, 0.42, 0.10)
 VIOLET = (0.62, 0.34, 1.0)
 PLATES = {'plateI': ((0.004, 0.504, 0.496, 0.621), (0.80, 0.20), [('TB-I', 0.085, 0.68), ('IONIZATION CHAMBER', 0.035, 0.30)]),
@@ -108,200 +125,107 @@ def kit():
 
 
 class Builders:
-    """The main mesh (m), the plasma glow (p) and the rings' glow (r), picked by swatch."""
+    """The main mesh (m), the plasma glow (p), the rings' glow (r) and the spinning filament (s)."""
     def __init__(self):
-        self.m, self.p, self.r = mulib.Builder(), mulib.Builder(), mulib.Builder()
+        self.m, self.p, self.r, self.s = mulib.Builder(), mulib.Builder(), mulib.Builder(), mulib.Builder()
 
     def __getitem__(self, name):
         return self.p if name in PLASMA_SW else self.r if name in RING_SW else self.m
 
-    def lathe(self, prof, n, rot=None, M=None):
-        """slkit_power.zlathe over [(z, r, swatch of the band to the next point)], each band into its builder."""
-        pts = [(z, r) for z, r, _ in prof]
+    def xlathe(self, prof, n, rot=None):
+        """slkit_power.zlathe round the X axis over [(x, r, swatch of the band to the next point)], each band into its
+        builder. Faces point away from the axis while x increases; at a constant x they face -X when r grows."""
+        pts = [(x, r) for x, r, _ in prof]
         names = [p[2] for p in prof[:-1]]
         for b in (self.m, self.p, self.r):
             sel = [nm if nm is not None and self[nm] is b else None for nm in names]
-            if any(sel): S.zlathe(b, pts, n, None, sel, rot=rot, M=M)
+            if any(sel): S.zlathe(b, pts, n, None, sel, rot=rot, M=MX)
 
 
-def mirror(prof):
-    """A profile [(z, r, swatch)] mirrored through z = 0 (walked the other way, so its faces still point out)."""
-    L = len(prof)
-    return [(-prof[L - 1 - j][0], prof[L - 1 - j][1], prof[L - 2 - j][2] if j < L - 1 else None) for j in range(L)]
+def ax(x, r, t):
+    """A point at distance r from the X axis, at angle t (0 = +Y, 90 deg = +Z)."""
+    return Vector((x, r * math.cos(t), r * math.sin(t)))
 
 
-# ---------------------------------------------------------------- the vessel
+# ---------------------------------------------------------------- the glass
 
-def top_cap():
-    """From the inner face's centre out, up the rim and in across the end face."""
-    return [(CAP_IN, 0.0, 'hulldark'), (CAP_IN, 1.50, 'steel'), (1.64, CAP_R, 'panel'), (1.86, CAP_R, 'trim'),
-            (1.90, 1.56, 'hulldark'), (1.90, 1.44, 'trim'), (1.97, 1.38, 'steel'), (HALF, 1.32, 'panel'),
-            (HALF, 1.10, 'recess'), (HALF - 0.02, 1.08, 'panel'), (HALF - 0.02, 0.0, None)]
+def smooth(t):
+    return t * t * (3 - 2 * t)
 
 
-def caps(bs):
-    for prof in (top_cap(), mirror(top_cap())):
-        bs.lathe(prof, N)
-    m = bs.m
-    for s in (-1, 1):
-        S.bolt_ring(m, s * HALF, 1.21, 16, normal_up=s > 0, size=0.03, h=0.016, phase=D(11.25))
-        S.bolts_side(m, s * 1.75, CAP_R, 16, size=0.026, h=0.014, phase=D(11.25))
-        K.nprism(m, (0, 0, s * (HALF - 0.02)), (0, 0, s), 0.34, -0.005, 0.014, 12, 'trim', 'steel')     # the end hub
-        # the bolt ring round the electrode on the inner face (seen through the glass)
-        S.bolt_ring(m, s * CAP_IN, 0.95, 8, normal_up=s < 0, size=0.03, h=0.016, phase=D(22.5))
-        # the gasket seating the glass (outside it): its outer wall and its free face
-        z0, z1 = sorted((s * 1.50, s * 1.605))
-        S.zlathe(m, [(z0, 1.355), (z0, 1.43), (z1, 1.43), (z1, 1.355), (z0, 1.355)], N, None,
-                 [None if s < 0 else 'steel', 'trim', 'steel' if s < 0 else None, 'trim'])
+def glass_profile():
+    """[(x, r)] from the open end in the base to the tip."""
+    p = [(G_BASE, G_RB), (-1.74, G_RB)]
+    n = 10
+    for i in range(n + 1):                       # the base shoulder: a rounded rise from the base to the body
+        t = i / n
+        p.append((G_SH0 + (-1.20 - G_SH0) * t, G_RB + (G_R - G_RB) * math.sin(t * math.pi / 2) ** 0.8 * smooth(min(1, t * 1.6)) ** 0.25))
+    for x in (-0.6, 0.0, 0.6):
+        p.append((x, G_R))
+    for i in range(n + 1):                       # the neck shoulder: round over, then a concave run into the neck
+        t = i / n
+        p.append((G_BODY + (G_SH1 - G_BODY) * t, G_RN + (G_R - G_RN) * (1 - smooth(t))))
+    p.append((1.74, G_RN))
+    for i in range(9):                           # the rounded tip (an elliptical dome), its apex closed separately
+        ph = math.pi / 2 * i / 9
+        p.append((G_NECK + (G_TIP - G_NECK) * math.sin(ph), G_RN * math.cos(ph)))
+    # drop near-duplicates
+    out = [p[0]]
+    for q in p[1:]:
+        if abs(q[0] - out[-1][0]) > 1e-4 or abs(q[1] - out[-1][1]) > 1e-4: out.append(q)
+    return out
 
 
 def glass():
-    """The glass wall (r 1.31..1.35, smooth), its ends inside the caps."""
+    """One smooth surface, normals outward; open at the base end (inside the base's bore), closed at the tip."""
     g = mulib.Builder()
-    rot = math.pi / N
-    for r, sgn in ((G_OUT, 1), (G_IN, -1)):
-        ring = [(r * math.cos(rot + 2 * math.pi * j / N), r * math.sin(rot + 2 * math.pi * j / N)) for j in range(N)]
-        lo = [g.v((x, y, -G_END)) for x, y in ring]
-        hi = [g.v((x, y, G_END)) for x, y in ring]
-        for j in range(N):
-            j2 = (j + 1) % N
-            a = (rot + 2 * math.pi * (j + 0.5) / N)
-            g.face([lo[j], lo[j2], hi[j2], hi[j]], [(j / N, 0), ((j + 1) / N, 0), ((j + 1) / N, 1), (j / N, 1)], True,
-                   Vector((math.cos(a), math.sin(a), 0)) * sgn)
+    prof = glass_profile()
+    L = len(prof)
+    rings = [[g.v(ax(x, r, 2 * math.pi * j / NG)) for j in range(NG)] for x, r in prof]
+    for i in range(L - 1):
+        (x0, r0), (x1, r1) = prof[i], prof[i + 1]
+        for j in range(NG):
+            j2 = (j + 1) % NG
+            q = [rings[i][j], rings[i][j2], rings[i + 1][j2], rings[i + 1][j]]
+            c = sum((v.co for v in q), Vector()) / 4
+            out = c - Vector((min(c.x, G_NECK), 0, 0))
+            g.face(q, [(j / NG, i / L), ((j + 1) / NG, i / L), ((j + 1) / NG, (i + 1) / L), (j / NG, (i + 1) / L)],
+                   True, out)
+    apex = g.v((G_TIP, 0, 0))
+    for j in range(NG):
+        j2 = (j + 1) % NG
+        g.face([rings[-1][j], rings[-1][j2], apex], [(j / NG, (L - 1) / L), ((j + 1) / NG, (L - 1) / L), (0.5, 1)], True,
+               Vector((1, 0, 0)))
     return g
 
 
-def electrodes(bs):
-    prof = [(-1.605, 0.62, 'steel'), (-1.52, 0.62, 'trim'), (-1.52, 0.52, 'copperdark'), (-1.44, 0.50, 'copper'),
-            (-1.32, 0.50, 'steel'), (-1.28, 0.42, 'steel'), (-1.22, 0.38, 'trim'), (-1.22, 0.0, None)]
-    bs.lathe(prof, 24)
-    bs.lathe(mirror(prof), 24)
-    for s in (-1, 1):                          # copper winding bands on the pedestals
-        z0, z1 = sorted((s * 1.36, s * 1.42))
-        S.zlathe(bs.m, [(z0, 0.49), (z0, 0.535), (z1, 0.535), (z1, 0.49)], 24, None, ['copperdark', 'copper', 'copperdark'])
+# ---------------------------------------------------------------- the base (thermal input)
 
-
-CORE = [(-1.23, 0.0), (-1.23, 0.30), (-1.10, 0.48), (-0.85, 0.66), (-0.45, 0.77), (0.0, 0.80)]
-CORE = CORE + [(-z, r) for z, r in reversed(CORE[1:-1])] + [(1.23, 0.0)]
-
-
-def core_r(z):
-    pts = [p for p in CORE if p[1] > 0]
-    for (z0, r0), (z1, r1) in zip(pts, pts[1:]):
-        if z0 <= z <= z1: return r0 + (r1 - r0) * (z - z0) / (z1 - z0)
-    return pts[0][1]
-
-
-def plasma(bs):
-    """The bright column and six twisted filaments round it (the softer outer shell)."""
-    bs.lathe([(z, r, 'lens') for z, r in CORE[:-1]] + [(CORE[-1][0], CORE[-1][1], None)], 24)
-    b = bs.p
-    segs, hw, ht = 10, 0.055, 0.012
-    for k in range(6):
-        a0 = D(60 * k + 10)
-        pts = []
-        for i in range(segs + 1):
-            t = i / segs
-            z = -1.12 + 2.24 * t
-            a = a0 + D(150) * t
-            r = core_r(z) + 0.16 + 0.05 * math.sin(math.pi * t)
-            pts.append(Vector((r * math.cos(a), r * math.sin(a), z)))
-        quads = []
-        for i, c in enumerate(pts):
-            tg = (pts[min(i + 1, segs)] - pts[max(i - 1, 0)]).normalized()
-            rd = Vector((c.x, c.y, 0)).normalized()
-            w = rd.cross(tg).normalized(); rd = tg.cross(w).normalized()
-            quads.append([c + w * hw + rd * ht, c - w * hw + rd * ht, c - w * hw - rd * ht, c + w * hw - rd * ht])
-        for i in range(segs):
-            q0, q1 = quads[i], quads[i + 1]
-            ctr = (sum(q0, Vector()) + sum(q1, Vector())) / 8
-            for j in range(4):
-                f = [q0[j], q0[(j + 1) % 4], q1[(j + 1) % 4], q1[j]]
-                K.F(b, f, 'glowdim', sum(f, Vector()) / 4 - ctr)
-        K.F(b, quads[0], 'glowdim', quads[0][0] - quads[1][0])
-        K.F(b, quads[-1], 'glowdim', quads[-1][0] - quads[-2][0])
-
-
-def rings(bs):
-    """Three containment rings round the glass: copper band, pale flanges, a glowing lip on the inner edge."""
-    for z in RING_Z:
-        S.zlathe(bs.m, [(z - 0.075, 1.40), (z - 0.075, 1.47), (z + 0.075, 1.47), (z + 0.075, 1.40)], NR, None,
-                 [None, 'copper', None])
-        S.zlathe(bs.m, [(z + 0.11, 1.395), (z - 0.11, 1.395)], NR, None, ['trim'])     # the ring's bore (round the lip)
-        for s in (-1, 1):
-            z0, z1 = sorted((z + s * 0.075, z + s * 0.11))
-            S.zlathe(bs.m, [(z0, 1.395), (z0, 1.50), (z1, 1.50), (z1, 1.395), (z0, 1.395)], NR, None,
-                     ['trim', 'trim', 'trim', None])
-        S.zlathe(bs.r, [(z + 0.04, 1.405), (z + 0.04, 1.36), (z - 0.04, 1.36), (z - 0.04, 1.405)], NR, None,
-                 ['glow', 'glow', 'glow'])
-        # armoured clamps at the struts and the spines
-        for ang in STRUTS + (0, 180):
-            a = D(ang)
-            w = SL.radial(a)
-            c = SL.P(1.52, a, z)
-            SL.obox(bs.m, c, w, (0, 0, 1), 0.09, 0.15, 0.10, 'steel', front='hulldark', ch=0.02)
-            if ang in (0, 180): continue
-            for dz in (-0.10, 0.10):
-                K.bolt(bs.m, c + w * 0.10 + Vector((0, 0, dz)), w, 0.022, 0.012)
-
-
-def struts(bs):
-    for ang in STRUTS:
-        a = D(ang)
-        K.beam(bs.m, SL.P(STRUT_R, a, -1.66), SL.P(STRUT_R, a, 1.66), SL.tangent(a), 0.035, 0.035, 'trim', 0.01)
-    x0, x1, hw = SPINE
-    for s in (-1, 1):
-        lo, hi = sorted((s * x0, s * x1))
-        K.blk(bs.m, (lo, -hw, -1.66), (hi, hw, 1.66), 'hulldark', 0.03, special=[((s, 0, 0), 'panel')], axis='z')
-        for z in (-1.30, 1.30):
-            for y in (-0.10, 0.10):
-                K.bolt(bs.m, (s * x1, y, z), (s, 0, 0), 0.02, 0.012)
-
-
-def spine_strips(bs):
-    """Orange heat strips on the -X spine (above and below the thermal housing), violet ones on the +X spine."""
-    x1 = SPINE[1]
-    for z0, z1 in ((0.42, 1.58), (-1.58, -0.42)):
-        SL.obox(bs.m, (-x1 - 0.008, 0, (z0 + z1) / 2), (-1, 0, 0), (0, 0, 1), 0.07, (z1 - z0) / 2, 0.012, 'heatpaint',
-                front='heatpaint')
-        SL.obox(bs.m, (-x1 - 0.02, 0, (z0 + z1) / 2), (-1, 0, 0), (0, 0, 1), 0.025, (z1 - z0) / 2 - 0.03, 0.008, 'heat')
-    for z0, z1 in ((1.28, 1.58), (-1.58, -1.28)):
-        SL.obox(bs.m, (x1 + 0.008, 0, (z0 + z1) / 2), (1, 0, 0), (0, 0, 1), 0.07, (z1 - z0) / 2, 0.012, 'plasmapaint')
-        SL.obox(bs.m, (x1 + 0.02, 0, (z0 + z1) / 2), (1, 0, 0), (0, 0, 1), 0.025, (z1 - z0) / 2 - 0.03, 0.008, 'violet')
-
-
-# ---------------------------------------------------------------- the ports
-
-MX = Matrix.Rotation(math.pi / 2, 4, 'Y')         # local Z -> +X
-
-
-def plasma_port(bs):
-    """The round port drum on +X: back on the spine, the 2.5 m mating flange at x = PX1."""
-    prof = [(PX0, 0.0, 'hulldark'), (PX0, 1.02, 'steel'), (PX0 + 0.06, 1.10, 'plasmapaint'), (1.665, 1.10, 'steel'),
-            (1.665, PR, 'trim'), (PX1, PR, 'trim'), (PX1, 1.10, 'hulldark'), (PX1, 0.98, 'violet'),
-            (PX1, 0.90, 'hulldark'), (PX1, 0.70, 'steel'), (1.705, 0.64, 'recess'), (1.705, 0.60, None)]
-    bs.lathe(prof, NR, M=MX)
-    # the throat's glowing floor (plasma group) and the grille over it
-    tf = 1.708
-    S.zlathe(bs.p, [(tf, 0.62), (tf, 0.0)], NR, None, ['lens'], M=MX)
-    for y in (-0.36, -0.12, 0.12, 0.36):
-        h = math.sqrt(0.645 ** 2 - y ** 2)
-        K.blk(bs.m, (1.70, y - 0.03, -h), (1.735, y + 0.03, h), 'steel', 0.008, axis='z')
-    K.blk(bs.m, (1.715, -0.62, -0.03), (1.742, 0.62, 0.03), 'steel', 0.008, axis='y')
-    m = bs.m
-    for k in range(12):                       # on the flange's back (its face stays flat for the vent)
+def base(bs):
+    th = []
+    x = -2.14
+    for k in range(8):                           # the Edison thread: eight rounded ridges
+        th += [(x, 0.80, 'trim'), (x + 0.0275, 0.755, 'steel')]
+        x += 0.055
+    prof = [(-2.24, 0.0, 'hulldark'), (-2.24, 0.50, 'heatpaint'), (-2.14, 0.62, 'hulldark'), (-2.14, 0.68, 'heat'),
+            (-2.14, 0.74, 'trim')] + th + \
+           [(-1.70, 0.80, 'trim'), (-1.70, 0.83, 'steel'), (-1.62, 0.83, 'trim'), (-1.62, 0.70, 'hulldark'),
+            (-1.90, 0.70, 'hulldark'), (-1.90, 0.0, None)]
+    bs.xlathe(prof, N)
+    for k in range(12):                          # bolts round the rim band
         t = 2 * math.pi * (k + 0.5) / 12
-        K.bolt(m, (1.665, 1.18 * math.cos(t), 1.18 * math.sin(t)), (-1, 0, 0), 0.026, 0.014)
-    for k in range(8):
-        t = 2 * math.pi * (k + 0.5) / 8
-        K.bolt(m, (1.63, 1.10 * math.cos(t), 1.10 * math.sin(t)), (0, math.cos(t), math.sin(t)),
-               0.02, 0.012)
+        K.bolt(bs.m, ax(-1.66, 0.83, t), ax(0, 1, t), 0.022, 0.012)
+    # the electrode stem on the bore's floor (seen through the glass)
+    stem = [(-1.905, 0.26, 'trim'), (-1.80, 0.26, 'steel'), (-1.80, 0.20, 'steel'), (-1.75, 0.20, 'copperdark'),
+            (-1.75, 0.235, 'copper'), (-1.55, 0.235, 'copperdark'), (-1.55, 0.20, 'steel'), (-1.42, 0.20, 'trim'),
+            (-1.36, 0.12, 'steel'), (-1.36, 0.0, None)]
+    bs.xlathe(stem, 24)
 
 
 def thermal_port(b):
     """The thermal port housing, built on +X (then turned to -X): the capacitor/modulator housing and collar."""
     x0 = TX0
-    K.blk(b, (1.50, -TH, -TH), (x0, TH, TH), 'hulldark', 0.05, special=[((1, 0, 0), 'hull')], axis='x')
+    K.blk(b, (2.20, -TH, -TH), (x0, TH, TH), 'hulldark', 0.05, special=[((1, 0, 0), 'hull')], axis='x')
     M = Matrix.Translation((x0, 0, 0)) @ MX
     S.ring(b, -0.005, 0.008, 0.20, 0.25, 20, 'heatpaint', M=M)
     S.ring(b, -0.005, TX1 - x0, 0.13, 0.20, 20, 'steel', inner='recess', top='trim', M=M)
@@ -312,9 +236,9 @@ def thermal_port(b):
     for y in (-0.27, 0.27):
         for z in (-0.27, 0.27):
             K.bolt(b, (x0, y, z), (1, 0, 0), 0.03, 0.012)
-    # heat-red straps from the housing over the spine's edges
-    for z in (-0.25, 0.25):
-        K.blk(b, (1.51, -0.36, z - 0.04), (1.70, 0.36, z + 0.04), 'heatpaint', 0.01, axis='y')
+    # heat-red straps round the housing's sides
+    for xx in (2.29, 2.40):
+        K.blk(b, (xx - 0.03, -TH - 0.012, -TH - 0.012), (xx + 0.03, TH + 0.012, TH + 0.012), 'heatpaint', 0.02, axis='x')
     n = 20
     p = lambda r, t: Vector((x0 + 0.004, r * math.cos(t), r * math.sin(t)))
     for j in range(n):
@@ -322,28 +246,139 @@ def thermal_port(b):
         K.F(b, [p(0.26, t0), p(0.29, t0), p(0.29, t1), p(0.26, t1)], 'heat', (1, 0, 0))
 
 
-# ---------------------------------------------------------------- plates, xenon
+# ---------------------------------------------------------------- the coils
+
+def coils(bs):
+    m = bs.m
+    for c in COILS:
+        S.zlathe(m, [(c - 0.11, C_BORE + 0.02), (c - 0.11, C_BAND), (c + 0.11, C_BAND), (c + 0.11, C_BORE + 0.02)], NR,
+                 None, [None, 'copper', None], M=MX)
+        S.zlathe(m, [(c + C_HW, C_BORE), (c - C_HW, C_BORE)], NR, None, ['trim'], M=MX)         # the bore
+        for s in (-1, 1):
+            z0, z1 = sorted((c + s * (C_HW - C_FL), c + s * C_HW))
+            S.zlathe(m, [(z0, C_BORE), (z0, C_OUT), (z1, C_OUT), (z1, C_BORE), (z0, C_BORE)], NR, None,
+                     ['trim', 'steel', 'trim', None], M=MX)
+            for k in range(8):
+                t = 2 * math.pi * (k + 0.5) / 8
+                K.bolt(m, ax(c + s * C_HW, 1.19, t), (s, 0, 0), 0.022, 0.012)
+        S.zlathe(bs.r, [(c + 0.04, C_BORE + 0.01), (c + 0.04, 1.025), (c - 0.04, 1.025), (c - 0.04, C_BORE + 0.01)], NR,
+                 None, ['glow', 'glow', 'glow'], M=MX)
+    # two tie bars along the top quarters, resting on the flanges
+    for a in (D(40), D(140)):
+        K.beam(m, ax(-1.0, 1.29, a), ax(1.0, 1.29, a), ax(0, 1, a + math.pi / 2), 0.05, 0.04, 'trim', 0.01)
+        for c in COILS:
+            SL.obox(m, ax(c, 1.33, a), ax(0, 1, a), (1, 0, 0), 0.07, 0.16, 0.02, 'steel', front='hulldark', ch=0.015)
+
+
+# ---------------------------------------------------------------- the neck and the plasma output
+
+def plasma_port(bs):
+    # the collar round the neck (clear of the glass)
+    S.zlathe(bs.m, [(1.66, 0.635), (1.66, 0.74), (1.80, 0.74), (1.80, 0.635), (1.66, 0.635)], N, None,
+             ['trim', 'steel', 'trim', 'hulldark'], M=MX)
+    for k in range(8):
+        t = 2 * math.pi * (k + 0.5) / 8
+        K.bolt(bs.m, ax(1.73, 0.74, t), ax(0, 1, t), 0.02, 0.012)
+    # four struts from it to the flange's back
+    for k in range(4):
+        t = D(45 + 90 * k)
+        K.beam(bs.m, ax(1.70, 0.73, t), ax(FL_BACK + 0.02, 1.00, t), ax(0, 1, t + math.pi / 2), 0.05, 0.035, 'hulldark', 0.01)
+    # the flange: intake funnel facing the tip, back, rim, the flat mating face with its violet ring and throat
+    prof = [(2.27, 0.0, 'lens'), (2.27, 0.14, 'glowdim'), (2.20, 0.24, 'trim'), (2.20, 0.30, 'steel'),
+            (FL_BACK, 0.44, 'hulldark'), (FL_BACK, 1.10, 'steel'), (FL_BACK, FL_R, 'plasmapaint'), (2.40, FL_R, 'trim'),
+            (FL_FACE, FL_R, 'hulldark'), (FL_FACE, 1.10, 'violet'), (FL_FACE, 0.98, 'hulldark'), (FL_FACE, 0.62, 'steel'),
+            (FL_FACE, 0.52, 'recess'), (2.44, 0.46, 'lens'), (2.44, 0.0, None)]
+    bs.xlathe(prof, N)
+    for k in range(12):                       # on the flange's back (its face stays flat for the vent)
+        t = 2 * math.pi * (k + 0.5) / 12
+        K.bolt(bs.m, ax(FL_BACK, 1.18, t), (-1, 0, 0), 0.026, 0.014)
+
+
+# ---------------------------------------------------------------- the plasma
+
+def plasma(bs):
+    """The core (static, along the axis, swelling in the tip) and the spinning filament and wisps."""
+    core = [(-1.37, 0.0), (-1.37, 0.06), (-1.2, 0.09), (0.0, 0.11), (1.2, 0.09), (1.62, 0.12), (1.85, 0.30),
+            (2.02, 0.26), (2.10, 0.12), (2.12, 0.0)]
+    bs.xlathe([(x, r, 'glowdim') for x, r in core[:-1]] + [(core[-1][0], core[-1][1], None)], 16)
+    uv_hot, uv_dim = K.centre('lens'), K.centre('glowdim')
+    # the helical filament: three turns, coming in to the axis at its ends
+    n, x0, x1, R = 108, -1.05, 1.05, 0.45
+    pts = []
+    for i in range(n + 1):
+        t = i / n
+        ramp = smooth(min(1.0, t / 0.12, (1 - t) / 0.12))
+        a = 2 * math.pi * 3 * t
+        pts.append(ax(x0 + (x1 - x0) * t, R * ramp, a))
+    mulib.tube(bs.s, pts, 0.07, uv_hot, sides=8)
+    # three thin wisps the other way round, further out
+    for k in range(3):
+        n, pts = 40, []
+        for i in range(n + 1):
+            t = i / n
+            r = 0.66 + 0.08 * math.sin(2 * math.pi * (2 * t + k / 3))
+            pts.append(ax(-0.95 + 1.9 * t, r * smooth(min(1.0, t / 0.08, (1 - t) / 0.08)) ** 0.5, D(120 * k) - 2 * math.pi * 1.5 * t))
+        mulib.tube(bs.s, pts, 0.022, uv_dim, sides=6)
+
+
+# ---------------------------------------------------------------- the mount
+
+def sector(b, x0, x1, r0, r1, a0, a1, n, name, inner='steel'):
+    """A curved saddle round the X axis: angles from straight down (-Z), towards +Y."""
+    P = lambda x, r, a: Vector((x, r * math.sin(a), -r * math.cos(a)))
+    As = [a0 + (a1 - a0) * i / n for i in range(n + 1)]
+    for i in range(n):
+        a, b_ = As[i], As[i + 1]
+        mid = (a + b_) / 2; rd = Vector((0, math.sin(mid), -math.cos(mid)))
+        K.F(b, [P(x0, r1, a), P(x1, r1, a), P(x1, r1, b_), P(x0, r1, b_)], name, rd)
+        K.F(b, [P(x0, r0, a), P(x1, r0, a), P(x1, r0, b_), P(x0, r0, b_)], inner, -rd)
+        for x, s in ((x0, -1), (x1, 1)):
+            K.F(b, [P(x, r0, a), P(x, r1, a), P(x, r1, b_), P(x, r0, b_)], 'hulldark', (s, 0, 0))
+    for a, s in ((a0, -1), (a1, 1)):
+        tg = Vector((0, math.cos(a), math.sin(a))) * s
+        K.F(b, [P(x0, r0, a), P(x1, r0, a), P(x1, r1, a), P(x0, r1, a)], 'trim', tg)
+
+
+def mount(bs):
+    m = bs.m
+    hx, hy, z0, z1 = PAD
+    K.blk(m, (-hx, -hy, z0), (hx, hy, z1), 'hulldark', 0.04, special=[((0, 0, 1), 'panel'), ((0, 0, -1), 'hulldark')], axis='z')
+    px, py, pz = PED
+    K.blk(m, (-px, -py, z1 - 0.04), (px, py, pz), 'hull', 0.04, special=[((0, 0, 1), 'hulldark')], axis='z')
+    for c in COILS:
+        sector(m, c - 0.18, c + 0.18, SAD[0], SAD[1], -SAD[2], SAD[2], 12, 'hull')
+    # gussets from the pad up to the end saddles' flanks
+    for x in (-0.92, 0.92):
+        for s in (-1, 1):
+            pol = [(s * 0.58, z1 - 0.02), (s * 0.88, z1 - 0.02), (s * 1.06, -1.0), (s * 0.58, -1.25)]
+            K.loft(m, [Vector((x - 0.04, y, z)) for y, z in pol], [Vector((x + 0.04, y, z)) for y, z in pol], 'steel',
+                   capname='hulldark')
+    # bolts on the pad's top, round the pedestal
+    for x in (-1.12, -0.4, 0.4, 1.12):
+        for y in (-0.82, 0.82):
+            K.bolt(m, (x, y, z1), (0, 0, 1), 0.03, 0.014)
+
 
 def plates(m):
-    for reg, ang, z in (('plateI', 270, -1.75), ('plateP', 0, 1.75), ('plateT', 180, 1.75)):
+    px, py, _ = PED
+    zc = (PAD[3] + PED[2]) / 2
+    w, h = PLATES['plateI'][1]
+    SL.obox(m, (0, -py - 0.01, zc), (0, -1, 0), (0, 0, 1), w / 2, h / 2, 0.025, 'hulldark', front='plateI')
+    for reg, s, paint in (('plateT', -1, 'heatpaint'), ('plateP', 1, 'plasmapaint')):
         w, h = PLATES[reg][1]
-        a = D(ang)
-        SL.obox(m, SL.P(CAP_R - 0.015, a, z), SL.radial(a), (0, 0, 1), w / 2, h / 2, 0.04, 'hulldark', front=reg)
-    # violet / heat paint flashes either side of the port plates
-    for ang, nm in ((0, 'plasmapaint'), (180, 'heatpaint')):
-        a = D(ang)
-        for s in (-1, 1):
-            c = SL.P(CAP_R - 0.015, a, 1.75) + SL.tangent(a) * s * 0.42
-            SL.obox(m, c, SL.radial(a), (0, 0, 1), 0.06, 0.085, 0.035, 'hulldark', front=nm)
+        SL.obox(m, (s * (px + 0.01), 0, zc), (s, 0, 0), (0, 0, 1), w / 2, h / 2, 0.025, 'hulldark', front=reg)
+        for t in (-1, 1):                      # paint flashes either side of the end plates
+            SL.obox(m, (s * (px + 0.01), t * 0.42, zc), (s, 0, 0), (0, 0, 1), 0.06, 0.085, 0.022, 'hulldark', front=paint)
 
 
 def xenon(m):
-    for ang in (112.5, 247.5):
-        a = D(ang)
-        w = SL.radial(a)
-        c = SL.P(CAP_R + 0.02, a, -1.75)
-        SL.obox(m, c, w, (0, 0, 1), 0.10, 0.085, 0.06, 'hulldark', front='panel', ch=0.015)
-        K.nprism(m, c + w * 0.06, w, 0.05, 0.0, 0.16, 10, 'copperdark', 'copperdark')        # the feed stub
+    py = PED[1]
+    zc = (PAD[3] + PED[2]) / 2
+    w = Vector((0, -1, 0))
+    for x in (-0.55, 0.55):
+        c = Vector((x, -py - 0.08, zc - 0.02))
+        SL.obox(m, c, w, (0, 0, 1), 0.10, 0.085, 0.09, 'hulldark', front='panel', ch=0.015)
+        K.nprism(m, c + w * 0.08, w, 0.05, 0.0, 0.14, 10, 'copperdark', 'copperdark')        # the feed stub
         K.nprism(m, c + w * 0.20, w, 0.075, 0.0, 0.035, 10, 'steel', 'trim')                  # its flange
         K.nprism(m, c + Vector((0, 0, 0.085)), (0, 0, 1), 0.02, 0.0, 0.08, 8, 'steel', 'steel')   # the valve stem
         S.ring(m, -0.012, 0.012, 0.06, 0.08, 12, 'steel', M=Matrix.Translation(c + Vector((0, 0, 0.16))))
@@ -357,30 +392,41 @@ def main():
     kit()
     tex, nrm, glow = S.texture(PART, out, [(k, v[1], v[2]) for k, v in PLATES.items()], seed=37)
     mat = S.material(PART, tex, nrm, glow)
-    gtex = mulib.save_png(PART + '_Glass', np.ones((32, 32, 3), np.float32), out)
-    gmat = mulib.glass_material(PART + 'Glass', gtex, (0.70, 0.84, 1.0), 0.15)
+    # the glass: white RGBA (alpha 1); _Color alpha 0.75; a low specular alpha so it doesn't read as opaque
+    gtex = mulib.save_png(PART + '_Glass', np.ones((32, 32, 3), np.float32), out, alpha=np.ones((32, 32), np.float32))
+    gmat = mulib.glass_material(PART + 'Glass', gtex, (0.60, 0.70, 0.82), 0.75)
+    for it in gmat.mumatprop.color.properties:
+        if it.name == '_SpecColor': it.value = (0.9, 0.9, 0.9, 0.1)
     model = mulib.root('model')
     bs = Builders()
-    caps(bs); electrodes(bs); plasma(bs); rings(bs); struts(bs); spine_strips(bs)
-    plasma_port(bs)
+    base(bs)
     placed(bs.m, thermal_port, rz(math.pi))
+    coils(bs); plasma_port(bs); plasma(bs); mount(bs)
     plates(bs.m); xenon(bs.m)
     flatten_uvs(bs.p); flatten_uvs(bs.r)
     hull = K.mesh(PART, bs.m, mat, model)
     go = mulib.mesh_object('chamberGlass', glass().bm, gmat, model)
-    po = K.mesh('plasmaGlow', bs.p, mat, mulib.empty('plasma', model, (0, 0, 0)))
+    pe = mulib.empty('plasma', model, (0, 0, 0))
+    po = K.mesh('plasmaGlow', bs.p, mat, pe)
+    so = K.mesh('plasmaFilament', bs.s, mat, mulib.empty('plasmaSpin', pe, (0, 0, 0)))
     ro = K.mesh('ringGlow', bs.r, mat, mulib.empty('rings', model, (0, 0, 0)))
-    K.report(PART, [hull, go, po, ro])
-    print(f'{PART}: main {K.tris(hull)}, glass {K.tris(go)}, plasma {K.tris(po)}, rings {K.tris(ro)}')
+    K.report(PART, [hull, go, po, so, ro])
+    print(f'{PART}: main {K.tris(hull)}, glass {K.tris(go)}, plasma {K.tris(po)}, filament {K.tris(so)}, rings {K.tris(ro)}')
     ts = [2 * math.pi * k / 24 for k in range(24)]
-    rim = CAP_R / math.cos(math.pi / N)
-    mulib.hull_collider(model, [Vector((rim * math.cos(t), rim * math.sin(t), z)) for t in ts for z in (-1.9, 1.9)] +
-                        [Vector((1.32 * math.cos(t), 1.32 * math.sin(t), z)) for t in ts for z in (-HALF, HALF)])
-    mulib.hull_collider(model, [Vector((-x, y, z)) for x in (1.55, TX1) for y in (-TH, TH) for z in (-TH, TH)])
-    mulib.hull_collider(model, [Vector((x, PR * math.cos(t), PR * math.sin(t))) for x in (PX0, PX1) for t in ts])
+    circ = lambda x, r: [ax(x, r, t) for t in ts]
+    mulib.hull_collider(model, circ(-1.62, 0.83) + circ(-1.20, G_R) + circ(-0.95, C_OUT) + circ(0.95, C_OUT) +
+                        circ(1.20, G_R) + circ(1.62, 0.74))
+    mulib.hull_collider(model, circ(-1.62, 0.83) + circ(-2.14, 0.80) +
+                        [Vector((-x, y, z)) for x in (2.20, TX1) for y in (-TH, TH) for z in (-TH, TH)])
+    mulib.hull_collider(model, circ(1.62, 0.74) + circ(FL_BACK, FL_R) + circ(FL_FACE, FL_R))
+    hx, hy, z0, _ = PAD
+    sx = SAD[1] * math.sin(SAD[2]); sz = -SAD[1] * math.cos(SAD[2])
+    mulib.hull_collider(model, [Vector((x, y, z0)) for x in (-hx, hx) for y in (-hy, hy)] +
+                        [Vector((x, y, sz)) for x in (-0.98, 0.98) for y in (-sx, sx)] +
+                        [Vector((x, 0, -SAD[1])) for x in (-0.98, 0.98)])
     mulib.export(model, os.path.join(out, 'model.mu'))
     if o['preview']:
-        t = (0, 0, 0)
+        t = (0, 0, -0.2)
         render = mulib.render_previews
         def without_glass_for_backfaces(folder, views, **kw):
             """The back-face renders leave the glass out (seen through it, magenta would be too faint to count)."""
@@ -388,15 +434,15 @@ def main():
             return render(folder, views, **kw)
         mulib.render_previews = without_glass_for_backfaces
         K.previews(o['preview'], mat, glow, (0.62, 0.45, 1.0), [
-            ('ion5-three-quarter.png', (9, -10.5, 6), t, True),
-            ('ion5-side.png', (0.5, -14, 0.4), t, False),
-            ('ion5-plasma.png', (2.6, -5.2, 0.9), (0, 0, 0), True),
-            ('ion5-thermal.png', (-7.5, -6, 2.5), (-1.2, 0, 0), True),
-            ('ion5-plasma-port.png', (8, 5, 3), (1.2, 0, 0), True),
-            ('ion5-top.png', (2, -3, 12), t, False),
-            ('ion5-below.png', (-7, 8, -7), t, True),
-            ('ion5-plate.png', (0.4, -5, -1.4), (0, -1.6, -1.75), False),
-            ('ion5-xenon.png', (-2.6, -4.6, -0.9), (-0.7, -1.6, -1.75), False),
+            ('ion6-three-quarter.png', (10, -12, 6.5), t, True),
+            ('ion6-side.png', (0.0, -16, 0.2), t, False),
+            ('ion6-plasma.png', (1.5, -6.5, 2.5), (0, 0, 0), True),
+            ('ion6-thermal.png', (-8, -6, 2.5), (-2.0, 0, 0), True),
+            ('ion6-plasma-port.png', (8, 5, 2.5), (2.2, 0, 0), True),
+            ('ion6-top.png', (1.5, -3, 15), t, True),
+            ('ion6-below.png', (-7, 8, -7), t, True),
+            ('ion6-plate.png', (0.6, -5.5, -1.2), (0, -0.6, -1.48), False),
+            ('ion6-mount.png', (-5.5, -5.0, -1.0), (-0.6, 0, -1.3), False),
         ], strength=1.6)
 
 

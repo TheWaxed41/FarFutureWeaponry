@@ -704,6 +704,7 @@ namespace FarFutureWeaponry
                 ScreenMessages.PostScreenMessage($"Too few flux dampeners ({have} of {need} for {ownPower:N0} power): the ship shakes and small parts break off!", 6, ScreenMessageStyle.UPPER_CENTER);
             }
             warpLevel = 0.6f * short_;
+            ScreenFx.Rumble(vessel, short_);
             foreach (Part p in vessel.parts)
                 if (p.rb != null) p.rb.AddForce(Random.insideUnitSphere * shakeAccel * short_, ForceMode.Acceleration);
             if (Time.time >= nextShakeBreak)
@@ -988,6 +989,15 @@ namespace FarFutureWeaponry
             if (beamMat == null) beamMat = Visuals.Additive(Visuals.Ribbon, Color.white);
             inners.Add(Line("FFW superlaser core", beamMat));
             outers.Add(Line("FFW superlaser beam", beamMat));
+        }
+
+        /// <summary>What draws its beam (for the impact frames).</summary>
+        public IEnumerable<Renderer> BeamRenderers()
+        {
+            foreach (LineRenderer l in inners) if (l != null) yield return l;
+            foreach (LineRenderer l in outers) if (l != null) yield return l;
+            foreach (LineRenderer l in paths) if (l != null) yield return l;
+            foreach (GameObject g in coneGOs) if (g != null) foreach (Renderer r in g.GetComponentsInChildren<Renderer>()) yield return r;
         }
 
         static LineRenderer Line(string name, Material m)

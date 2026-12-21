@@ -1,5 +1,23 @@
 # Changelog
 
+## 3.7.0
+
+- **Louder:** the beams-meeting sound is re-mixed much louder and carries much further. A new deep boom plays wherever the
+  camera is as the main beam fires.
+- **Impact frames** as the combined beam fires: for five frames the ship and beams turn black and everything else white,
+  with the middle frame the other way round.
+- **Screen shake** with too few flux dampeners while a beam fires: harder the more are missing (up to about 1.6°). Only the
+  view moves, not the ship or the camera.
+- **The combined beam reaches 500 km** (it reached 30 km). With the power to destroy the planet or moon it's aimed at, it
+  reaches that body however far away it is, worked out against the bodies themselves and drawn in the planets' view too.
+  It takes 1 power per 2.7 × 10¹⁶ kg: Kerbin about 1.96 million (just under 8 green crystals at their limit), the Mun
+  about 36,000, Minmus about 1,000. Only the combined beam can; tributary beams can't. Destroying the body comes later.
+- Guide coils: the beam leans up to **15°** (up from 5°) to go through the next coil.
+- **TB-I Ionization Chamber** rebuilt again: a tall glass bulb lying on its side in containment coils, mounted radially
+  by a cradle under its middle, with the thermal input on its base and the plasma output (for the vent) at its neck.
+  Its glass is see-through (75% opaque, set by `glassOpacity`), and inside a spiral of plasma turns. It glows with how fast
+  it's making plasma as well as how much it holds, so it no longer goes dark while the vent keeps up.
+
 ## 3.6.1
 
 - **Fixed: KSP froze shortly after a superlaser ship loaded.** Tracing the beam, its lean towards the next guide coil

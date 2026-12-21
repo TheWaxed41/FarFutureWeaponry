@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using FarFutureWeaponry.Core;
@@ -201,6 +202,9 @@ namespace FarFutureWeaponry
         {
             public Vector3 Dir; public float Until, NextBlast; public LineRenderer Inner, Outer;
             public Vector3 A, B; public bool On; public float Width; public Color Colour;
+            public LineRenderer Far;                    // past the near scene: drawn in scaled space (the planets' view)
+            public float BodyAt = -10; public CelestialBody Body; public double BodyDist; public Vector3d BodyPoint;
+            public CelestialBody Told;                  // the body it last said it could destroy
         }
 
         sealed class Meet
@@ -209,9 +213,10 @@ namespace FarFutureWeaponry
             public readonly List<Shot> Shots = new List<Shot>();
             public float LitAt = -10, Since = -1;      // Since: when they started meeting (-1: not meeting)
             public bool Blown;                          // they exploded (until they stop arriving)
+            public bool Fired;                          // the main beam has fired (its sound and impact frames played)
             public Superlaser.MeetOutcome Last = Superlaser.MeetOutcome.None;
             public Vector3 At; public float Radius; public Color Colour; public bool Show;
-            public GameObject Ball, Core; public Material BallMat, CoreMat; public AudioSource Sound;
+            public GameObject Ball, Core; public Material BallMat, CoreMat; public AudioSource Sound, FireSound;
         }
 
         static Convergence instance;
@@ -271,6 +276,18 @@ namespace FarFutureWeaponry
                 m.Radius = full * (t < ChargeSeconds ? Mathf.SmoothStep(0.05f, 1, t / ChargeSeconds) * (1 + 0.08f * Mathf.Sin(t * 30)) : 0.85f + 0.1f * Mathf.Sin(Time.time * 23));
                 if (o == Superlaser.MeetOutcome.Explode) { Blow(v, m, live, at, total, c); continue; }
                 if (t < ChargeSeconds) { Shots(m, 0, false); continue; }
+                if (!m.Fired)
+                {
+                    // the main beam fires: a boom, and the impact frames (one beam alone or scattered beams aren't it)
+                    m.Fired = true;
+                    if (o == Superlaser.MeetOutcome.Combine)
+                    {
+                        PlayFire(m);
+                        var gens = new List<ModuleFFWBeamGenerator>();
+                        foreach (Rep r in live) if (r.Gen != null && !gens.Contains(r.Gen)) gens.Add(r.Gen);
+                        ScreenFx.Impact(v, () => BeamRenderers(m, gens));
+                    }
+                }
                 if (o != m.Last)
                 {
                     m.Last = o;
@@ -289,7 +306,7 @@ namespace FarFutureWeaponry
                         break;
                     case Superlaser.MeetOutcome.Combine:
                         Shots(m, 1, false);
-                        Fire(v, m.Shots[0], g, at, axis, total, c, g.range, true, dt);
+                        Fire(v, m.Shots[0], g, at, axis, total, c, (float)Superlaser.MainRange, true, dt, true);
                         break;
                     case Superlaser.MeetOutcome.Scatter:
                         Shots(m, Random.Range(ScatterMin, ScatterMax + 1), true);
@@ -336,11 +353,92 @@ namespace FarFutureWeaponry
                 m.Sound = go.AddComponent<AudioSource>();
                 m.Sound.clip = GameDatabase.Instance.GetAudioClip("FarFutureWeaponry/Sounds/superlaserMeet");
                 m.Sound.loop = false; m.Sound.playOnAwake = false; m.Sound.spatialBlend = 1; m.Sound.dopplerLevel = 0;
-                m.Sound.rolloffMode = AudioRolloffMode.Logarithmic; m.Sound.minDistance = 60; m.Sound.maxDistance = 10000;
+                m.Sound.rolloffMode = AudioRolloffMode.Logarithmic; m.Sound.minDistance = 600; m.Sound.maxDistance = 50000;
+                m.Sound.spatialBlend = 0.5f;     // (half heard as if at the camera: loud however far away it's watched from)
             }
             m.Sound.transform.position = at;
             m.Sound.volume = GameSettings.SHIP_VOLUME;
             if (m.Sound.clip != null) m.Sound.Play();
+        }
+
+        // The main beam firing: a deep boom heard wherever the camera is (the meeting sound's own boom is in the world).
+        void PlayFire(Meet m)
+        {
+            if (m.FireSound == null)
+            {
+                var go = new GameObject("FFW superlaser fire sound");
+                m.FireSound = go.AddComponent<AudioSource>();
+                m.FireSound.clip = GameDatabase.Instance.GetAudioClip("FarFutureWeaponry/Sounds/superlaserFire");
+                m.FireSound.loop = false; m.FireSound.playOnAwake = false; m.FireSound.spatialBlend = 0; m.FireSound.dopplerLevel = 0;
+            }
+            m.FireSound.volume = GameSettings.SHIP_VOLUME;
+            if (m.FireSound.clip != null) m.FireSound.Play();
+        }
+
+        // What draws the ship's beams: the meeting glow, the main beam and every tributary feeding it (for the impact frames).
+        static IEnumerable<Renderer> BeamRenderers(Meet m, List<ModuleFFWBeamGenerator> gens)
+        {
+            if (m.Ball != null) foreach (Renderer r in m.Ball.GetComponentsInChildren<Renderer>()) yield return r;
+            if (m.Core != null) foreach (Renderer r in m.Core.GetComponentsInChildren<Renderer>()) yield return r;
+            foreach (Shot s in m.Shots) { if (s.Inner != null) yield return s.Inner; if (s.Outer != null) yield return s.Outer; }
+            foreach (ModuleFFWBeamGenerator g in gens) if (g != null) foreach (Renderer r in g.BeamRenderers()) yield return r;
+        }
+
+        /// <summary>The first planet or moon (or star) on the line from <paramref name="from"/> along <paramref name="dir"/>
+        /// within <paramref name="max"/> m, and where it meets its surface (terrain and sea), or null.</summary>
+        public static CelestialBody BodyAlong(Vector3d from, Vector3d dir, double max, out double dist, out Vector3d point)
+        {
+            dist = double.MaxValue; point = from; CelestialBody best = null;
+            if (FlightGlobals.Bodies == null) return null;
+            dir = dir.normalized;
+            foreach (CelestialBody b in FlightGlobals.Bodies)
+            {
+                if (b == null) continue;
+                double top = b.Radius + (b.pqsController != null ? Math.Max(0, b.pqsController.mapMaxHeight) : 0) + 10;
+                // the line's way through the sphere the body's highest ground reaches
+                Vector3d oc = from - b.position;
+                double bb = Vector3d.Dot(oc, dir), cc = oc.sqrMagnitude - top * top, disc = bb * bb - cc;
+                if (disc < 0) continue;
+                double root = Math.Sqrt(disc), t0 = Math.Max(0, -bb - root), t1 = -bb + root;
+                if (t1 < 0 || t0 >= dist || t0 > max) continue;
+                if (Surface(b, from, dir, t0, Math.Min(t1, Math.Min(max, dist)), out double t))
+                {
+                    dist = t; point = from + dir * t; best = b;
+                }
+            }
+            return best;
+        }
+
+        // Where between t0 and t1 the line first goes under the body's surface: stepped along, then halved down to a metre.
+        static bool Surface(CelestialBody b, Vector3d from, Vector3d dir, double t0, double t1, out double t)
+        {
+            t = t1;
+            if (t1 <= t0) return false;
+            int steps = 400;
+            double step = (t1 - t0) / steps, prev = t0;
+            if (Below(b, from + dir * t0) < 0) { t = t0; return true; }
+            for (int i = 1; i <= steps; i++)
+            {
+                double at = t0 + step * i;
+                if (Below(b, from + dir * at) < 0)
+                {
+                    double lo = prev, hi = at;
+                    for (int k = 0; k < 40 && hi - lo > 1; k++) { double mid = (lo + hi) / 2; if (Below(b, from + dir * mid) < 0) hi = mid; else lo = mid; }
+                    t = hi; return true;
+                }
+                prev = at;
+            }
+            return false;
+        }
+
+        // How far a point is above the body's surface (its ground, or the sea over it); under 0, inside it.
+        static double Below(CelestialBody b, Vector3d p)
+        {
+            double r = (p - b.position).magnitude;
+            if (b.pqsController == null) return r - b.Radius;
+            double h = b.TerrainAltitude(b.GetLatitude(p), b.GetLongitude(p), true);
+            if (b.ocean && h < 0) h = 0;
+            return r - (b.Radius + h);
         }
 
         // Keeps this many shots (new ones scattered at random; once scattering, the count stays until it stops).
@@ -352,12 +450,41 @@ namespace FarFutureWeaponry
         }
 
         // One beam out of the meeting point: what it hits burns, blasts and scorches the ground.
-        void Fire(Vessel v, Shot s, ModuleFFWBeamGenerator g, Vector3 from, Vector3 dir, double power, Color c, float range, bool full, float dt)
+        void Fire(Vessel v, Shot s, ModuleFFWBeamGenerator g, Vector3 from, Vector3 dir, double power, Color c, float range, bool full, float dt, bool main = false)
         {
             dir = dir.normalized;
             s.A = from; s.B = from + dir * range; s.On = true; s.Colour = c;
             s.Width = Mathf.Clamp((float)power * g.widthPerPower, full ? 0.4f : 0.12f, full ? g.maxWidth * 2 : 0.8f);
-            RaycastHit[] hits = Physics.RaycastAll(from, dir, range, Mask, QueryTriggerInteraction.Ignore);
+            double reach = range;
+            if (main)
+            {
+                // the main beam: out to MainRange, and on to whatever planet or moon is in its way if it has the power to
+                // destroy it (worked out against the bodies themselves, as they're far past the loaded scene)
+                if (Time.time - s.BodyAt > 0.25f)
+                {
+                    s.BodyAt = Time.time;
+                    s.Body = BodyAlong(from, dir, double.MaxValue, out s.BodyDist, out s.BodyPoint);
+                }
+                if (s.Body != null)
+                {
+                    double need = Superlaser.PowerToDestroy(s.Body.Mass);
+                    if (power >= need)
+                    {
+                        reach = s.BodyDist;
+                        if (s.Told != s.Body && v.isActiveVessel)
+                        {
+                            s.Told = s.Body;
+                            Log.Info($"superlaser: {v.vesselName}'s beam ({power:N0} power) can destroy {s.Body.bodyName} (needs {need:N0})");
+                            ScreenMessages.PostScreenMessage($"The superlaser has the power to destroy {s.Body.displayName.LocalizeRemoveGender()} ({power:N0} of the {need:N0} it takes): " +
+                                                             "the beam reaches it (planet destruction isn't built yet)", 6, ScreenMessageStyle.UPPER_CENTER);
+                        }
+                    }
+                    else reach = Math.Min(range, s.BodyDist);
+                }
+                s.B = (Vector3)(from + (Vector3d)dir * reach);
+            }
+            float rayReach = (float)Math.Min(reach, 2e6);
+            RaycastHit[] hits = Physics.RaycastAll(from, dir, rayReach, Mask, QueryTriggerInteraction.Ignore);
             float best = float.MaxValue; RaycastHit hit = default; bool any = false;
             foreach (RaycastHit h in hits)
             {
@@ -366,7 +493,18 @@ namespace FarFutureWeaponry
                 if (full && hp != null && hp.vessel == v) continue;
                 if (h.distance < best) { best = h.distance; hit = h; any = true; }
             }
-            if (!any) return;
+            if (!any)
+            {
+                // nothing loaded in the way: a body's surface out of the loaded scene gets blasts only near enough to matter
+                if (main && s.Body != null && reach >= s.BodyDist - 1 && s.BodyDist < 100000 && Time.time >= s.NextBlast)
+                {
+                    s.NextBlast = Time.time + g.impactSeconds * Random.Range(0.8f, 1.2f);
+                    Vector3 p = s.B, n = (p - s.Body.position).normalized;
+                    if (!Bda.CreateExplosion(p + n * 0.3f, Mathf.Max(0.1f, (float)power * g.impactTntPerPower), "FarFutureWeaponry/FX/Hits/droneBlast", "FarFutureWeaponry/Sounds/superlaserImpact", v.vesselName, "superlaser"))
+                        Visuals.Sparkle(p, 20, c, 1, 25);
+                }
+                return;
+            }
             s.B = hit.point;
             Part target = hit.collider.GetComponentInParent<Part>();
             if (target != null)
@@ -390,6 +528,7 @@ namespace FarFutureWeaponry
         {
             m.Last = Superlaser.MeetOutcome.None;
             m.Since = -1; m.Blown = false; m.Show = false;
+            m.Fired = false;
             if (m.Sound != null && m.Sound.isPlaying) m.Sound.Stop();
             foreach (Shot s in m.Shots) Kill(s);
             m.Shots.Clear();
@@ -404,6 +543,7 @@ namespace FarFutureWeaponry
             if (m.BallMat != null) Destroy(m.BallMat);
             if (m.CoreMat != null) Destroy(m.CoreMat);
             if (m.Sound != null) Destroy(m.Sound.gameObject);
+            if (m.FireSound != null) Destroy(m.FireSound.gameObject);
         }
 
         // The glowing sphere where they meet: VFX Reconfigured's glow if it can, else an additive shell round a white core.
@@ -444,7 +584,8 @@ namespace FarFutureWeaponry
         {
             if (s.Inner != null) Destroy(s.Inner.gameObject);
             if (s.Outer != null) Destroy(s.Outer.gameObject);
-            s.Inner = s.Outer = null;
+            if (s.Far != null) Destroy(s.Far.gameObject);
+            s.Inner = s.Outer = null; s.Far = null;
         }
 
         void Update()
@@ -466,8 +607,43 @@ namespace FarFutureWeaponry
                     s.Outer.startWidth = s.Outer.endWidth = s.Width * (0.9f + 0.15f * Mathf.Sin(Time.time * 37));
                     s.Outer.startColor = s.Outer.endColor = new Color(s.Colour.r, s.Colour.g, s.Colour.b, 0.8f);
                     s.Inner.enabled = s.Outer.enabled = true;
+                    DrawFar(s);
                 }
         }
+
+        // A beam reaching far past the loaded scene (out to a planet or moon) is drawn again in scaled space, where the
+        // planets are drawn, a few pixels wide however far it reaches.
+        void DrawFar(Shot s)
+        {
+            bool far = (s.B - s.A).magnitude > 50000 && ScaledCamera.Instance != null && ScaledCamera.Instance.cam != null;
+            if (!far) { if (s.Far != null) s.Far.enabled = false; return; }
+            if (s.Far == null)
+            {
+                s.Far = Line("FFW superlaser beam (scaled space)");
+                s.Far.gameObject.layer = 10;     // scaled scenery
+                s.Far.positionCount = FarPoints;
+                s.Far.numCapVertices = 0;
+            }
+            Camera cam = ScaledCamera.Instance.cam;
+            Vector3 a = ScaledSpace.LocalToScaledSpace((Vector3d)s.A), b = ScaledSpace.LocalToScaledSpace((Vector3d)s.B);
+            float perPixel = 2 * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad) / Mathf.Max(1, cam.pixelHeight);
+            var curve = new AnimationCurve(); var pts = new Vector3[FarPoints];
+            float widest = 0; var w = new float[FarPoints];
+            for (int i = 0; i < FarPoints; i++)
+            {
+                // the points closer together near the ship (the far end is a long way off)
+                float u = i / (float)(FarPoints - 1), f = u * u * u;
+                pts[i] = Vector3.Lerp(a, b, f);
+                w[i] = Mathf.Max((pts[i] - cam.transform.position).magnitude * perPixel * 3, 1e-5f);
+                widest = Mathf.Max(widest, w[i]);
+            }
+            for (int i = 0; i < FarPoints; i++) curve.AddKey(new Keyframe(Mathf.Pow(i / (float)(FarPoints - 1), 3), w[i] / widest));
+            s.Far.SetPositions(pts);
+            s.Far.widthCurve = curve; s.Far.widthMultiplier = widest;
+            s.Far.startColor = s.Far.endColor = new Color(s.Colour.r, s.Colour.g, s.Colour.b, 0.9f);
+            s.Far.enabled = true;
+        }
+        const int FarPoints = 24;
 
         LineRenderer Line(string name)
         {
