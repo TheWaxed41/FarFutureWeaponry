@@ -688,7 +688,6 @@ namespace FarFutureWeaponry
                     case BeamEnd.Cone: f.Hit = f.Out = false; Cone(l, dt); break;
                     default:
                         Outside(l, f, dt);
-                        if (f.Out) AirFx.Beam(f, f.From, f.To, Mathf.Clamp((float)l.Power * widthPerPower, 0.3f, maxWidth), l.Power, NodeColour(l, colour), f.Hit, false);
                         break;
                 }
             }

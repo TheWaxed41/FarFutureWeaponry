@@ -286,9 +286,10 @@ namespace FarFutureWeaponry
                     if (o == Superlaser.MeetOutcome.Combine)
                     {
                         PlayFire(m);
+                        AirFx.Fired(at, axis, (float)Superlaser.MainRange, Mathf.Clamp((float)total * g.widthPerPower, 0.4f, g.maxWidth * 2), total);
                         var gens = new List<ModuleFFWBeamGenerator>();
                         foreach (Rep r in live) if (r.Gen != null && !gens.Contains(r.Gen)) gens.Add(r.Gen);
-                        ScreenFx.Impact(v, () => BeamRenderers(m, gens), at, axis);
+                        ScreenFx.Impact(v, () => BeamRenderers(m, gens), at, axis, Mathf.Clamp((float)total * g.widthPerPower, 0.4f, g.maxWidth * 2));
                     }
                 }
                 if (o != m.Last)
@@ -499,6 +500,7 @@ namespace FarFutureWeaponry
             }
             if (!any)
             {
+                if (main) AirFx.Beam(s, s.A, s.B, power);   // (the clouds part along it)
                 // nothing loaded in the way: a body's surface out of the loaded scene gets blasts only near enough to matter
                 if (main && s.Body != null && reach >= s.BodyDist - 1 && s.BodyDist < 100000 && Time.time >= s.NextBlast)
                 {
@@ -507,7 +509,6 @@ namespace FarFutureWeaponry
                     if (!Bda.CreateExplosion(p + n * 0.3f, Mathf.Max(0.1f, (float)power * g.impactTntPerPower), "FarFutureWeaponry/FX/Hits/droneBlast", "FarFutureWeaponry/Sounds/superlaserImpact", v.vesselName, "superlaser"))
                         Visuals.Sparkle(p, 20, c, 1, 25);
                 }
-                AirFx.Beam(s, s.A, s.B, s.Width, power, c, false, main);
                 return;
             }
             s.B = hit.point;
@@ -527,7 +528,7 @@ namespace FarFutureWeaponry
             if (target == null)
                 Scorches.Burn(s, hit.point, hit.normal, Mathf.Clamp(Mathf.Sqrt((float)power) * g.scorchPerRootPower, 0.8f, 15), c, FlightGlobals.currentMainBody);
             if (Random.value < 0.4f) Visuals.Sparkle(hit.point, 3, c, 0.5f, 15);
-            AirFx.Beam(s, s.A, s.B, s.Width, power, c, true, main);
+            if (main) AirFx.Beam(s, s.A, s.B, power);
         }
 
         const float CollapseBeam = 0.45f, CollapseAll = 0.9f;     // s: the beam pulled back by the first, the sphere gone by the second

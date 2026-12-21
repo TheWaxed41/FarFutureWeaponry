@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.9.0
+
+- **Air effects only on the combined beam.** Tributary beams leave the air and clouds alone.
+- **Cloud rings** replace the travelling rings. As the combined beam fires, a few wispy rings of cloud form round it at
+  points along its way through the air (about 25, 75, 225, 675 and 2025 m out). They stay where they are, slowly spread
+  outwards and fade over about 7 s. They appear once per firing.
+- **Impact frames** are twice as long (ten frames: four, two inverted, four) and drawn like a manga panel. The ground is
+  hatched grey with focus lines in towards where the beam fires. The ship is drawn in hand-drawn ink strokes pointing
+  away from the beam. The beam is white, with a glare where it leaves and dark shards streaming along its edges.
+- **A white flash** follows the impact frames, fading out in 0.3 s.
+
 ## 3.8.0
 
 - **TB-I Ionization Chamber glow** much brighter. Its plasma is drawn after the glass, at full brightness (through the
