@@ -98,7 +98,8 @@ namespace FarFutureWeaponry
         public void FixedUpdate()
         {
             if (!HighLogic.LoadedSceneIsFlight || res == null) return;
-            if (charging && res.amount < res.maxAmount - 1e-6)
+            // (not while it's being drawn from: a bank charging as it fired kept a beam going far longer than its charge)
+            if (charging && res.amount < res.maxAmount - 1e-6 && Time.fixedTime - lastDrain > 0.1f)
             {
                 double want = Math.Min(chargeRate * TimeWarp.fixedDeltaTime, res.maxAmount - res.amount);
                 double ec = part.RequestResource("ElectricCharge", want * ecPerUnit);
@@ -108,11 +109,13 @@ namespace FarFutureWeaponry
         }
 
         /// <summary>Takes up to this much charge; returns what it gave.</summary>
+        float lastDrain = -10;
         public double Drain(double want)
         {
             if (res == null || want <= 0) return 0;
             double got = Math.Min(want, res.amount);
             res.amount -= got;
+            lastDrain = Time.fixedTime;
             return got;
         }
 
@@ -515,13 +518,25 @@ namespace FarFutureWeaponry
         public override string GetInfo() => $"Dampens a superlaser's gravitational flux: each handles {new BeamTuning().PowerPerDampener:N0} beam power.\nBurns {perSecond:0.###} {resourceName}/s while a beam is on.";
 
         /// <summary>Burns this step's share; whether it had enough to work.</summary>
+        /// <summary>Burns its Graviolium for this physics step (once a step, however many beams are on: each generator
+        /// asks); false if it's run out.</summary>
         public bool Burn(double dt)
         {
+            if (burnStep == Time.fixedTime) return burnOk;
+            burnStep = Time.fixedTime;
             double want = perSecond * dt;
             double got = part.RequestResource(resourceName, want);
-            if (got < want * 0.95) return false;
-            lastBurn = Time.time;
-            return true;
+            burnOk = got >= want * 0.95;
+            if (burnOk) lastBurn = Time.time;
+            return burnOk;
+        }
+        float burnStep = -1; bool burnOk;
+
+        /// <summary>The Graviolium it can reach (its own and the ship's tanks).</summary>
+        public double Fuel(out double max)
+        {
+            part.GetConnectedResourceTotals(PartResourceLibrary.Instance.GetDefinition(resourceName).id, out double amount, out max);
+            return amount;
         }
     }
 

@@ -2,7 +2,7 @@
 #  - superlaserMeet.ogg: the charge-up as the tributaries meet, a crescendo over Convergence.ChargeSeconds (1.05 s) that
 #    swells to its loudest and cuts off right as the main beam fires (no boom of its own);
 #  - superlaserFire.ogg: the main beam firing, a loud explosive bang at its very first sample, into a rumble;
-#  - superlaserMainLoop.ogg: the main beam's roar while it's on (a loop);
+#  - superlaserMainLoop.ogg: the main beam's deep rumbling hum while it's on (a loop);
 #  - superlaserCrack.ogg: a short sharp snap, for the impact frames' swap;
 #  - superlaserFlash.ogg: a deep whoomp and a rushing tail, for the white flash and the chromatic aberration after it.
 # The impact frames play the last three at the frames they belong to (ScreenFx), so they line up at any frame rate.
@@ -54,18 +54,23 @@ fire[-int(0.8*R):]*=np.linspace(1,0,int(0.8*R))
 fire=norm(soft(fire,4.0))
 write(fire,'superlaserFire')
 
-# the main beam's roar while it's on (a seamless loop): a deep roaring rush, the beam's hum pitched down, a low throb
-# and crackling
+# the main beam's sound while it's on (a seamless loop): a really deep, loud, rumbling hum. A low hum (a 41 Hz
+# fundamental, its harmonics falling away fast: nothing sharp), slowly beating against a second hum a little off it, over
+# a dark rumble that swells and ebbs. Every period fits the loop a whole number of times, so it loops without a seam.
 M=4.0; nm=int(M*R); t=np.arange(nm)/R
-roar=lowpass(rng.standard_normal(nm).astype(np.float32),40); roar/=np.abs(roar).max()
-hum=sweep(loop,0.55,0.55,M)[:nm]; hum/=np.abs(hum).max()
-throb=np.sin(2*np.pi*42*t)*(0.6+0.4*np.sin(2*np.pi*3*t))                 # (3 Hz: four whole beats in the loop... 12)
-crack=rng.standard_normal(nm).astype(np.float32)*(rng.random(nm)<0.0009).astype(np.float32)
-crack=np.convolve(crack,np.exp(-np.arange(int(0.01*R))/(0.002*R)).astype(np.float32),'same')
-main=roar*0.9+hum*0.6+throb*0.5+crack*0.5
-x=int(0.25*R)                                                           # (its ends crossfaded: it loops without a click)
-main[:x]=main[:x]*np.linspace(0,1,x)+main[-x:]*np.linspace(1,0,x); main=main[:-x]
-write(norm(soft(main,2.2),0.9),'superlaserMainLoop')
+f0=41.0 if False else 41.25                                              # (165 cycles in the 4 s loop)
+hum=np.zeros(nm)
+for k,g in ((1,1.0),(2,0.55),(3,0.28),(4,0.12),(5,0.05)):
+    hum+=g*np.sin(2*np.pi*f0*k*t+k*0.7)
+beat=np.sin(2*np.pi*(f0+0.5)*t)*0.45+np.sin(2*np.pi*(f0*2+0.75)*t+1)*0.2   # (0.5 and 0.75 Hz beats: 2 and 3 in the loop)
+swell=0.75+0.25*np.sin(2*np.pi*0.25*t)                                     # (one slow swell a loop)
+noise=rng.standard_normal(nm*3).astype(np.float32)
+rumble=lowpass(lowpass(noise,600),400)[nm:2*nm]; rumble/=np.abs(rumble).max()
+x=int(0.5*R)                                                               # (the rumble's ends crossfaded)
+rr=np.concatenate([rumble,lowpass(lowpass(noise,600),400)[2*nm:2*nm+x]/np.abs(rumble).max()])
+rumble=rr[:nm].copy(); rumble[:x]=rumble[:x]*np.linspace(0,1,x)+rr[nm:nm+x]*np.linspace(1,0,x)
+main=(hum+beat)*swell*0.8+rumble*0.9*(0.8+0.2*np.sin(2*np.pi*0.5*t+2))
+write(norm(soft(main.astype(np.float32),1.6),0.95),'superlaserMainLoop')
 
 # the swap's snap: short and bright
 S=0.35; ns=int(S*R); t=np.arange(ns)/R

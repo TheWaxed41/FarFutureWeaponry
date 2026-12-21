@@ -1,5 +1,34 @@
 # Changelog
 
+## 3.12.0
+
+- **The superlaser's firing console.** The dish's "Fire superlaser" button and action groups are replaced by a
+  **Firing console** button and action group. The console has one column per tributary beam (generators feeding the
+  same merger count as one beam). Each column shows:
+  - its crystals and their multipliers, its power, its charge draw, its heat and the dampeners it needs;
+  - a red toggle switch;
+  - a soundboard-style fader for its power. Moving the fader sets the beam's power modulators; with none, it only
+    shows the power.
+
+  Switch beams on and they meet in a small sphere on standby, drawing and heating at 20% with no dampeners needed.
+  When every switched-on beam is there, the FIRE button lights. Pressing it builds the sphere up for about a second,
+  then the main beam fires for 5 seconds, or until a tributary runs out of charge or overheats. Switches, fader detents
+  and the button click. A tributary generator's own "Fire beam" button is hidden; it fires only from the console. A
+  single tributary at a dish now fires as the main beam.
+- **Shutting down in order:** the main beam thins away and the sphere shrinks first; only then do the tributaries
+  pull back.
+- **Fixed: a bright flash and a bang on every switch between ships while firing.** One missed report from a tributary
+  (a hitch, or switching ships) restarted the meeting, so it charged up and fired again with the impact frames. A beam
+  now counts for 0.25 s after its last report, and the main beam only fires from the fire button.
+- **Fixed: dampeners burned Graviolium once per firing tributary**, so 8 tributaries used it 8× too fast (10 units
+  lasted about 25 s instead of 200 s). Now each dampener burns 0.05/s, once. Running out of Graviolium has its own
+  message ("out of Graviolium (N fitted, none fuelled)") rather than "No flux dampeners", and the too-few message says
+  how many have run dry.
+- **Fixed: capacitor banks recharged while a beam drew from them**, so a beam could fire for far longer than its
+  charge. A bank now charges only when nothing is drawing from it.
+- **The main beam's sound** is now a deep, loud, rumbling hum (a 41 Hz hum and its low harmonics, slowly beating,
+  over a dark rumble) instead of the harsh roar.
+
 ## 3.11.0
 
 - **The screen shake works.** It was drawn by turning the flight cameras' view matrices, which showed nothing in game

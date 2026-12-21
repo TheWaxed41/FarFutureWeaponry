@@ -43,38 +43,17 @@ namespace FarFutureWeaponry
         }
 
         /// <summary>Its fire button back to "Fire superlaser" (the tributaries were shut down).</summary>
-        public void Reset() { firing = false; Events[nameof(ToggleFire)].guiName = "Fire superlaser"; }
+        // ---- The firing console (every tributary beam is switched on there, and the superlaser fired) ----
 
-        // ---- Firing every tributary at once ----
-
-        bool firing;
-
-        [KSPEvent(guiActive = true, guiName = "Fire superlaser")]
-        public void ToggleFire() => SetFiring(!firing);
-        [KSPAction("Fire superlaser (toggle)")] public void ActToggle(KSPActionParam p) => SetFiring(!firing);
-        [KSPAction("Start superlaser")] public void ActStart(KSPActionParam p) => SetFiring(true);
-        [KSPAction("Stop superlaser")] public void ActStop(KSPActionParam p) => SetFiring(false);
-
-        /// <summary>Starts or stops every generator on the ship whose beam leaves a tributary targeting array.</summary>
-        void SetFiring(bool on)
-        {
-            firing = on;
-            Events[nameof(ToggleFire)].guiName = on ? "Stop superlaser" : "Fire superlaser";
-            int n = 0;
-            if (vessel != null)
-                foreach (Part p in vessel.parts)
-                {
-                    ModuleFFWBeamGenerator g = p.FindModuleImplementing<ModuleFFWBeamGenerator>();
-                    if (g != null && g.EndsAtTributaryArray) { g.SetManual(on); n++; }
-                }
-            if (on && n == 0) ScreenMessages.PostScreenMessage("No tributary beams to fire: no generator's beam leaves a tributary targeting array.", 4, ScreenMessageStyle.UPPER_CENTER);
-        }
+        [KSPEvent(guiActive = true, guiName = "Firing console")]
+        public void OpenConsole() => SuperlaserConsole.Toggle(vessel);
+        [KSPAction("Toggle firing console")] public void ActConsole(KSPActionParam p) => SuperlaserConsole.Toggle(vessel);
 
         public override string GetInfo() =>
             $"The tributary beams of the ship's tributary targeting arrays meet at its focus, {focalPoint.magnitude:0.#} m in front of it.\n" +
             "If every one is aligned (a Resonance Alignment Lens after its crystal) they combine into one beam along its axis; if not, they explode.\n" +
             "An array whose beam would cross the dish can't aim at it.\n" +
-            "Its \"Fire superlaser\" button and action groups fire every tributary at once.";
+            "Its \"Firing console\" button (and action group) opens the superlaser's firing console: switch each tributary beam on there, then fire.";
 
         void Update()
         {
@@ -102,17 +81,21 @@ namespace FarFutureWeaponry
     /// Where a ship's tributary beams meet, and what happens there. Each generator whose beam leaves a tributary
     /// targeting array aims it at the meeting point (the dish's focus, or with no dish a set distance straight out from
     /// the arrays) and reports it each physics step; here they meet in a glowing sphere, building up for
-    /// <see cref="ChargeSeconds"/> (with its sound) before:
+    /// <see cref="ChargeSeconds"/> (with its sound) before (at a dish, only once the console's fire button is pressed: until
+    /// then they meet in a small sphere, on standby):
     ///  - any of them not aligned (no Resonance Alignment Lens after its crystal): at once a huge blast there, and every
     ///    tributary shut down;
     ///  - all aligned but no dish: they scatter into many thinner beams in random directions;
-    ///  - all aligned at a dish's focus: one beam with all their power, along the dish's axis;
-    ///  - only one: it carries on straight.
+    ///  - all aligned at a dish's focus (or only one, there): one beam with all their power, along the dish's axis, for
+    ///    <see cref="ShotSeconds"/>; then it thins away and the sphere shrinks, and then every tributary is shut down;
+    ///  - only one, with no dish: it carries on straight.
     /// </summary>
     public class Convergence : MonoBehaviour
     {
         public const float AimDeg = 60;           // how far a tributary array can turn its beam towards the meeting point
-        public const float ChargeSeconds = 1.05f; // from the beams meeting to the main beam firing (the meeting sound's build-up)
+        public const float ChargeSeconds = 1.05f; // from the fire button to the main beam firing (the meeting sound's build-up)
+        public const float ShotSeconds = 5;       // the main beam fires this long (or until a tributary runs out of charge or overheats)
+        const float Grace = 0.25f;                // s a tributary can miss reporting and still count (a hitch, a ship switch)
         const float BlastTntPerPower = 0.01f;     // unaligned: one blast, kg of TNT per unit of the beams' power together
         const float BlastTntMin = 200, BlastTntMax = 50000;
         const float ScatterRange = 2000;
@@ -215,6 +198,10 @@ namespace FarFutureWeaponry
             public float LitAt = -10, Since = -1;      // Since: when they started meeting (-1: not meeting)
             public bool Blown;                          // they exploded (until they stop arriving)
             public bool Fired;                          // the main beam has fired (its sound and impact frames played)
+            public bool FireAsked;                      // the console's fire button: charge up and fire
+            public float FiredAt = -1, EndAt = -1;      // the main beam fired; its shot is over (thinning away, then the tributaries shut down)
+            public bool Done;                           // the shot is over and its tributaries shut down: nothing more until they've stopped
+            public int Beams; public Superlaser.MeetOutcome Now = Superlaser.MeetOutcome.None;   // the last physics step's
             public float CollapseAt = -1, CollapseRadius; // shut off: its beam pulls back into the meeting point, then the sphere shrinks away
             public Superlaser.MeetOutcome Last = Superlaser.MeetOutcome.None;
             public Vector3 At; public float Radius; public Color Colour; public bool Show;
@@ -258,16 +245,26 @@ namespace FarFutureWeaponry
                 Vessel v = kv.Key; Meet m = kv.Value;
                 if (v == null) { Hide(m); gone.Add(v); continue; }
                 var live = new List<Rep>();
-                foreach (Rep r in m.Reps.Values) if (r.Gen != null && Time.fixedTime - r.At <= dt * 1.5f) live.Add(r);
-                if (live.Count == 0 || !Point(v.parts, out Vector3 at, out Vector3 axis, out bool dish)) { Off(m); continue; }
+                // (one that missed a step or two is still there: a hitch, or switching ships, used to start it all over)
+                foreach (Rep r in m.Reps.Values) if (r.Gen != null && Time.fixedTime - r.At <= Mathf.Max(dt * 1.5f, Grace)) live.Add(r);
+                m.Beams = live.Count;
+                if (live.Count == 0 || !Point(v.parts, out Vector3 at, out Vector3 axis, out bool dish))
+                {
+                    m.Now = Superlaser.MeetOutcome.None; m.Done = false; m.FireAsked = false;
+                    if (m.EndAt >= 0) { Ended(m); continue; }
+                    Off(m); continue;
+                }
                 double total = 0; bool aligned = true; Color c = Color.black;
                 foreach (Rep r in live) { total += r.Power; aligned &= r.Aligned; c += r.Colour * (float)r.Power; }
                 c = total > 0 ? c / (float)total : live[0].Colour; c.a = 1;
                 ModuleFFWBeamGenerator g = live[0].Gen;
                 Superlaser.MeetOutcome o = Superlaser.Meet(live.Count, aligned, dish);
+                if (dish && live.Count == 1) o = Superlaser.MeetOutcome.Combine;     // (one tributary at a dish is a superlaser too)
+                m.Now = o;
                 m.LitAt = Time.time;
-                m.CollapseAt = -1;
                 if (m.Blown) { Shots(m, 0, false); continue; }
+                if (o == Superlaser.MeetOutcome.Combine) { Combined(v, m, live, at, axis, total, c, g, dt); continue; }
+                m.CollapseAt = -1;
                 if (m.Since < 0)
                 {
                     m.Since = Time.time;
@@ -279,19 +276,6 @@ namespace FarFutureWeaponry
                 m.Radius = full * (t < ChargeSeconds ? Mathf.SmoothStep(0.05f, 1, t / ChargeSeconds) * (1 + 0.08f * Mathf.Sin(t * 30)) : 0.85f + 0.1f * Mathf.Sin(Time.time * 23));
                 if (o == Superlaser.MeetOutcome.Explode) { Blow(v, m, live, at, total, c); continue; }
                 if (t < ChargeSeconds) { Shots(m, 0, false); continue; }
-                if (!m.Fired)
-                {
-                    // the main beam fires: a boom, and the impact frames (one beam alone or scattered beams aren't it)
-                    m.Fired = true;
-                    if (o == Superlaser.MeetOutcome.Combine)
-                    {
-                        if (!ScreenFx.Shows(v)) PlayFire(m);     // (with the impact frames, they play its sounds in step with them)
-                        AirFx.Fired(at, axis, (float)Superlaser.MainRange, Mathf.Clamp((float)total * g.widthPerPower, 0.4f, g.maxWidth * 2), total);
-                        var gens = new List<ModuleFFWBeamGenerator>();
-                        foreach (Rep r in live) if (r.Gen != null && !gens.Contains(r.Gen)) gens.Add(r.Gen);
-                        ScreenFx.Impact(v, () => BeamRenderers(m, gens), at, axis, Mathf.Clamp((float)total * g.widthPerPower, 0.4f, g.maxWidth * 2));
-                    }
-                }
                 if (o != m.Last)
                 {
                     m.Last = o;
@@ -308,11 +292,6 @@ namespace FarFutureWeaponry
                         Shots(m, 1, false);
                         Fire(v, m.Shots[0], g, at, live[0].Dir, total, c, g.range, true, dt);
                         break;
-                    case Superlaser.MeetOutcome.Combine:
-                        m.RoarAt = Time.time;
-                        Shots(m, 1, false);
-                        Fire(v, m.Shots[0], g, at, axis, total, c, (float)Superlaser.MainRange, true, dt, true);
-                        break;
                     case Superlaser.MeetOutcome.Scatter:
                         Shots(m, Random.Range(ScatterMin, ScatterMax + 1), true);
                         foreach (Shot s in m.Shots)
@@ -324,6 +303,130 @@ namespace FarFutureWeaponry
                 }
             }
             foreach (Vessel v in gone) meets.Remove(v);
+        }
+
+        float Full(double total) => Mathf.Clamp(0.6f + Mathf.Pow((float)total, 1 / 3f) * 0.03f, 1, 5);
+        const float Standby = 0.3f;     // the sphere's size on standby, of its full size
+
+        // Combining at a dish: a small sphere on standby until the console's fire button; then it builds up, the main
+        // beam fires for ShotSeconds, it thins away as the sphere shrinks, and only then are the tributaries shut down.
+        void Combined(Vessel v, Meet m, List<Rep> live, Vector3 at, Vector3 axis, double total, Color c, ModuleFFWBeamGenerator g, float dt)
+        {
+            m.CollapseAt = -1;
+            if (m.Done) { m.Show = false; Shots(m, 0, false); return; }      // (shut down: waiting for them to pull back)
+            if (m.EndAt >= 0)
+            {
+                // the shot is over: the beam thins and the sphere shrinks (Update), then every tributary is shut down
+                if (Time.time - m.EndAt >= CollapseAll) Ended(m);
+                return;
+            }
+            float full = Full(total);
+            m.At = at; m.Colour = c; m.Show = true;
+            if (m.Last != Superlaser.MeetOutcome.Combine)
+            {
+                m.Last = Superlaser.MeetOutcome.Combine;
+                if (v.isActiveVessel)
+                    ScreenMessages.PostScreenMessage($"The tributary beams meet at the dish's focus: {total:N0} power, on standby (fire from the firing console)", 4, ScreenMessageStyle.UPPER_CENTER);
+            }
+            if (m.Since < 0)
+            {
+                // on standby: small, gently pulsing
+                m.Radius = full * Standby * (1 + 0.06f * Mathf.Sin(Time.time * 9));
+                Shots(m, 0, false);
+                if (!m.FireAsked) return;
+                m.FireAsked = false; m.Since = Time.time;
+                PlayMeet(m, at);
+            }
+            float t = Time.time - m.Since;
+            m.Radius = full * (t < ChargeSeconds ? Mathf.Lerp(Standby, 1, Mathf.SmoothStep(0, 1, t / ChargeSeconds)) * (1 + 0.08f * Mathf.Sin(t * 30)) : 0.85f + 0.1f * Mathf.Sin(Time.time * 23));
+            if (t < ChargeSeconds) { Shots(m, 0, false); return; }
+            float width = Mathf.Clamp((float)total * g.widthPerPower, 0.4f, g.maxWidth * 2);
+            if (!m.Fired)
+            {
+                // the main beam fires: the bang, and the impact frames
+                m.Fired = true; m.FiredAt = Time.time;
+                if (!ScreenFx.Shows(v)) PlayFire(m);     // (with the impact frames, they play its sounds in step with them)
+                AirFx.Fired(at, axis, (float)Superlaser.MainRange, width, total);
+                var gens = new List<ModuleFFWBeamGenerator>();
+                foreach (Rep r in live) if (r.Gen != null && !gens.Contains(r.Gen)) gens.Add(r.Gen);
+                ScreenFx.Impact(v, () => BeamRenderers(m, gens), at, axis, width);
+                if (v.isActiveVessel) ScreenMessages.PostScreenMessage($"The superlaser fires: {total:N0} power", 3, ScreenMessageStyle.UPPER_CENTER);
+            }
+            m.RoarAt = Time.time;
+            Shots(m, 1, false);
+            Fire(v, m.Shots[0], g, at, axis, total, c, (float)Superlaser.MainRange, true, dt, true);
+            if (Time.time - m.FiredAt >= ShotSeconds) End(m);
+        }
+
+        // The shot ends: the beam starts thinning away and the sphere shrinking.
+        void End(Meet m)
+        {
+            if (m.EndAt >= 0) return;
+            m.EndAt = Time.time; m.CollapseRadius = m.Radius;
+            if (!m.Fired) m.Sound?.Stop();
+        }
+
+        // ... and once they've gone, every tributary shuts down (they pull back into their generators).
+        void Ended(Meet m)
+        {
+            var stopped = new HashSet<ModuleFFWBeamGenerator>();
+            foreach (Rep r in m.Reps.Values) if (r.Gen != null && stopped.Add(r.Gen)) r.Gen.Shutdown("");
+            foreach (Shot s in m.Shots) Kill(s);
+            m.Shots.Clear();
+            m.EndAt = -1; m.Since = -1; m.Fired = false; m.FiredAt = -1; m.FireAsked = false; m.Show = false;
+            m.Last = Superlaser.MeetOutcome.None; m.Done = true;
+        }
+
+        /// <summary>What a ship's superlaser is doing, for its firing console.</summary>
+        public enum Phase { Off, Standby, Charging, Firing, Ending, Exploded, Scattering, Straight }
+
+        public static Phase State(Vessel v, out int beams, out float left)
+        {
+            beams = 0; left = 0;
+            if (instance == null || v == null || !instance.meets.TryGetValue(v, out Meet m)) return Phase.Off;
+            beams = Time.time - m.LitAt < Grace ? m.Beams : 0;
+            if (m.Blown) return Phase.Exploded;
+            if (m.EndAt >= 0) return Phase.Ending;
+            if (beams == 0 || m.Done) return Phase.Off;
+            switch (m.Now)
+            {
+                case Superlaser.MeetOutcome.Combine:
+                    if (m.Since < 0) return m.FireAsked ? Phase.Charging : Phase.Standby;
+                    if (!m.Fired) { left = ChargeSeconds - (Time.time - m.Since); return Phase.Charging; }
+                    left = Mathf.Max(0, ShotSeconds - (Time.time - m.FiredAt));
+                    return Phase.Firing;
+                case Superlaser.MeetOutcome.Scatter: return Phase.Scattering;
+                case Superlaser.MeetOutcome.Explode: return Phase.Exploded;
+                default: return Phase.Straight;
+            }
+        }
+
+        /// <summary>The fire button: the sphere on standby builds up and the main beam fires. False if it isn't on standby.</summary>
+        public static bool AskFire(Vessel v)
+        {
+            if (instance == null || v == null || !instance.meets.TryGetValue(v, out Meet m)) return false;
+            if (m.Now != Superlaser.MeetOutcome.Combine || m.Since >= 0 || m.EndAt >= 0 || m.Done || m.Blown || Time.time - m.LitAt > Grace) return false;
+            m.FireAsked = true;
+            return true;
+        }
+
+        /// <summary>The ship's tributaries meet on standby (they draw a little: see ModuleFFWBeamGenerator.StandbyLoad).</summary>
+        public static bool OnStandby(Vessel v) =>
+            instance != null && v != null && instance.meets.TryGetValue(v, out Meet m) && m.Now == Superlaser.MeetOutcome.Combine
+            && m.Since < 0 && !m.FireAsked && m.EndAt < 0 && !m.Done && Time.time - m.LitAt < Grace;
+
+        /// <summary>
+        /// A tributary can't go on (out of charge, overheated): if the superlaser is building up or firing, its shot ends
+        /// the proper way (the beam thins away and the sphere shrinks first, then every tributary shuts down) and this
+        /// returns true; the tributary keeps its beam there till then, drawing nothing.
+        /// </summary>
+        public static bool EndShot(Vessel v)
+        {
+            if (instance == null || v == null || !instance.meets.TryGetValue(v, out Meet m)) return false;
+            if (m.EndAt >= 0) return true;
+            if (m.Now != Superlaser.MeetOutcome.Combine || m.Since < 0 || m.Done || Time.time - m.LitAt > Grace) return false;
+            instance.End(m);
+            return true;
         }
 
         // Unaligned: one huge blast where they meet, and every tributary shut down at once.
@@ -344,7 +447,6 @@ namespace FarFutureWeaponry
             Visuals.Sparkle(at, 60, Color.white, 4, 60);
             var stopped = new HashSet<ModuleFFWBeamGenerator>();
             foreach (Rep r in m.Reps.Values) if (r.Gen != null && stopped.Add(r.Gen)) r.Gen.Shutdown("");
-            foreach (Part p in v.parts) p.FindModuleImplementing<ModuleFFWDish>()?.Reset();
             if (v.isActiveVessel)
                 ScreenMessages.PostScreenMessage("The tributary beams weren't aligned: they exploded where they met, and every tributary shut down! (each needs a Resonance Alignment Lens after its crystal)",
                                                  6, ScreenMessageStyle.UPPER_CENTER);
@@ -528,12 +630,12 @@ namespace FarFutureWeaponry
             if (main) AirFx.Beam(s, s.A, s.B, power);
         }
 
-        const float CollapseBeam = 0.45f, CollapseAll = 0.9f;     // s: the beam pulled back by the first, the sphere gone by the second
+        public const float CollapseBeam = 0.45f, CollapseAll = 0.9f;  // s: the beam thinned away by the first, the sphere gone by the second
 
         void Off(Meet m)
         {
             // (shutting off: the beam pulls back into the meeting point and the sphere shrinks away first)
-            if (m.CollapseAt < 0 && m.Since >= 0 && !m.Blown && m.Show)
+            if (m.CollapseAt < 0 && !m.Blown && m.Show)
             {
                 m.CollapseAt = Time.time; m.CollapseRadius = m.Radius;
                 foreach (Shot s in m.Shots) s.B0 = s.B;
@@ -611,7 +713,13 @@ namespace FarFutureWeaponry
                 if (on || m.Roar != null) Roar(m, m.At, on);
             }
             foreach (Meet m in meets.Values)
-                if (m.CollapseAt >= 0)
+                if (m.EndAt >= 0)
+                {
+                    float k = Mathf.Clamp01((Time.time - m.EndAt) / CollapseAll);
+                    m.Radius = m.CollapseRadius * (1 - Mathf.SmoothStep(0, 1, k)) * (1 + 0.12f * Mathf.Sin(Time.time * 40));
+                    if (k >= 1) m.Show = false;
+                }
+                else if (m.CollapseAt >= 0)
                 {
                     float k = Mathf.Clamp01((Time.time - m.CollapseAt - CollapseBeam * 0.6f) / (CollapseAll - CollapseBeam * 0.6f));
                     m.Radius = m.CollapseRadius * (1 - Mathf.SmoothStep(0, 1, k)) * (1 + 0.15f * Mathf.Sin(Time.time * 40));
@@ -627,17 +735,16 @@ namespace FarFutureWeaponry
                         if (mat == null) mat = Visuals.Additive(Visuals.Ribbon, Color.white);
                         s.Inner = Line("FFW superlaser meeting core"); s.Outer = Line("FFW superlaser meeting beam");
                     }
-                    if (m.CollapseAt >= 0)
-                    {
-                        float k = Mathf.Clamp01((Time.time - m.CollapseAt) / CollapseBeam);
-                        s.B = Vector3.Lerp(s.B0, s.A, k * k);
-                        if (k >= 1) { s.Inner.enabled = s.Outer.enabled = false; if (s.Far != null) s.Far.enabled = false; continue; }
-                    }
+                    // (shutting off: it thins away, all along it at once)
+                    float thin = 1;
+                    if (m.EndAt >= 0) thin = 1 - Mathf.SmoothStep(0, 1, (Time.time - m.EndAt) / (CollapseAll * 0.8f));
+                    else if (m.CollapseAt >= 0) thin = 1 - Mathf.SmoothStep(0, 1, (Time.time - m.CollapseAt) / CollapseBeam);
+                    if (thin <= 0.001f) { s.Inner.enabled = s.Outer.enabled = false; if (s.Far != null) s.Far.enabled = false; continue; }
                     var pts = new[] { s.A, s.B };
                     s.Inner.SetPositions(pts); s.Outer.SetPositions(pts);
-                    s.Inner.startWidth = s.Inner.endWidth = s.Width * 0.35f;
+                    s.Inner.startWidth = s.Inner.endWidth = s.Width * 0.35f * thin;
                     s.Inner.startColor = s.Inner.endColor = Color.Lerp(s.Colour, Color.white, 0.6f);
-                    s.Outer.startWidth = s.Outer.endWidth = s.Width * (0.9f + 0.15f * Mathf.Sin(Time.time * 37));
+                    s.Outer.startWidth = s.Outer.endWidth = s.Width * (0.9f + 0.15f * Mathf.Sin(Time.time * 37)) * thin;
                     s.Outer.startColor = s.Outer.endColor = new Color(s.Colour.r, s.Colour.g, s.Colour.b, 0.8f);
                     s.Inner.enabled = s.Outer.enabled = true;
                     DrawFar(s);
