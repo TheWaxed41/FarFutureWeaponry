@@ -20,7 +20,7 @@ namespace FarFutureWeaponry
     public class ScreenFx : MonoBehaviour
     {
         public const float MaxShakeDeg = 1.6f;      // the view's shake with all of its dampeners missing
-        public const float ImpactShakeDeg = 3f;     // and through the impact frames
+        public const float ImpactShakeDeg = 8f;     // and through the impact frames (more for a moment at each change)
 
         static ScreenFx instance;
         static ScreenFx Get()
@@ -121,6 +121,33 @@ namespace FarFutureWeaponry
         readonly Ink pen = new Ink();
 
         bool Playing => stage != Stage.None;
+        int kickFrame = -100;
+        AudioSource voice;
+
+        // Its sounds, played on the frames they go with: the boom as it starts, a snap at each change of the ink frames,
+        // a whoomp with the flash.
+        void Sound(string clip, int times = 1)
+        {
+            AudioClip c = GameDatabase.Instance.GetAudioClip("FarFutureWeaponry/Sounds/" + clip);
+            if (c == null) return;
+            if (voice == null)
+            {
+                voice = gameObject.AddComponent<AudioSource>();
+                voice.spatialBlend = 0; voice.playOnAwake = false; voice.loop = false; voice.dopplerLevel = 0; voice.volume = 1;
+            }
+            for (int i = 0; i < times; i++) voice.PlayOneShot(c, GameSettings.SHIP_VOLUME);   // (twice over, together: louder than one can be)
+        }
+
+        void Changed(Stage from, Stage to)
+        {
+            kickFrame = Time.frameCount;
+            switch (to)
+            {
+                case Stage.Invert: Sound("superlaserFire", 2); break;
+                case Stage.Ink: case Stage.Swap: Sound("superlaserCrack"); break;
+                case Stage.Flash: Sound("superlaserFlash", 2); break;
+            }
+        }
 
         // How hard the impact shakes the view: full through the frames and the flash, easing out over the aberration.
         float ImpactShake()
@@ -128,8 +155,8 @@ namespace FarFutureWeaponry
             switch (stage)
             {
                 case Stage.None: return 0;
-                case Stage.Aberration: float k = step / (float)AberrationFrames; return (1 - k) * (1 - k);
-                default: return 1;
+                case Stage.Aberration: float k = step / (float)AberrationFrames; return (1 - k) * (1 - k) * 0.8f;
+                default: return Time.frameCount - kickFrame < 2 ? 1.6f : 1;     // (a jolt at each change)
             }
         }
 
@@ -143,7 +170,11 @@ namespace FarFutureWeaponry
             ScreenFx s = Get(); if (s == null) return;
             s.ship = v; s.beam = beamRenderers; s.root = from; s.rootDir = dir.normalized; s.beamWidth = Mathf.Max(width, 0.5f);
             s.stage = Frames[0]; s.step = 0; s.lastFrame = -1;
+            s.Changed(Stage.None, s.stage);
         }
+
+        /// <summary>The impact frames will play (and their sounds) for this ship: the camera is on it.</summary>
+        public static bool Shows(Vessel v) => v != null && v.isActiveVessel && HighLogic.LoadedSceneIsFlight;
 
         void Collect()
         {
@@ -220,6 +251,7 @@ namespace FarFutureWeaponry
         {
             if (!Playing) { if (overlay != null && overlay.enabled) overlay.enabled = false; return; }
             if (!Ready()) { stage = Stage.None; return; }
+            Stage was = stage;
             if (stage == Stage.Flash)
             {
                 if (Time.unscaledTime - flashAt >= FlashSeconds) { stage = Stage.Aberration; step = 0; lastFrame = Time.frameCount; }
@@ -232,6 +264,7 @@ namespace FarFutureWeaponry
                 else if (step >= Frames.Length) { stage = Stage.Flash; flashAt = Time.unscaledTime; }
                 else stage = Frames[step];
             }
+            if (stage != was && stage != Stage.Aberration) Changed(was, stage);
             Follow();
             if (stage == Stage.Ink || stage == Stage.Swap)
             {

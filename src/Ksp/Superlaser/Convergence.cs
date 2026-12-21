@@ -285,7 +285,7 @@ namespace FarFutureWeaponry
                     m.Fired = true;
                     if (o == Superlaser.MeetOutcome.Combine)
                     {
-                        PlayFire(m);
+                        if (!ScreenFx.Shows(v)) PlayFire(m);     // (with the impact frames, they play its sounds in step with them)
                         AirFx.Fired(at, axis, (float)Superlaser.MainRange, Mathf.Clamp((float)total * g.widthPerPower, 0.4f, g.maxWidth * 2), total);
                         var gens = new List<ModuleFFWBeamGenerator>();
                         foreach (Rep r in live) if (r.Gen != null && !gens.Contains(r.Gen)) gens.Add(r.Gen);

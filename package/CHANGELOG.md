@@ -1,5 +1,22 @@
 # Changelog
 
+## 3.10.1
+
+- **Stronger shake** through the impact frames: 8° (was 3°), with a jolt to about 13° for two frames at each change
+  (the hit, the swap, the swap back, the flash). It eases out over the chromatic aberration.
+- **Sounds in step with the picture.** The impact frames now play their own sounds on the frames they go with, so they
+  line up at any frame rate:
+  - the boom as the inverted frames start;
+  - a sharp snap at the black-on-white frames, the swap and the swap back;
+  - a deep whoomp and rushing air with the white flash.
+
+  Without impact frames (watching another ship), the boom plays as the beam fires.
+- **Remade sounds.**
+  - The charge-up now builds from quiet to loud over the 1.05 s and cuts off just as the beam fires. It was compressed so
+    hard it was nearly full volume from the start, and its own boom was buried.
+  - The boom hits at its very first moment (a crack, then the impact and the sub-bass drop) and then decays. It was a
+    flat wall of sound with its peak a fraction of a second late.
+
 ## 3.10.0
 
 - **Impact frames, redone.** The view shakes hard (about 3°) all through. The sequence is:
