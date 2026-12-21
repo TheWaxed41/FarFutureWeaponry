@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.12.1
+
+- **Power modulators share their heat evenly** between every ionization chamber their thermal conduits reach. Before,
+  the first chamber took all the heat it could and the others only got what was left, so one chamber (and its vent)
+  glowed brighter. Any share a chamber can't take (full of plasma, or at its intake limit) goes to the others.
+- **Firing console:** each beam's dampener count is replaced by **Gravitational Stability**, how full the ship's flux
+  dampeners are of Graviolium, as a percentage (red under 25%). It is also shown in the footer, in place of the
+  Graviolium and dampener counts.
+
 ## 3.12.0
 
 - **The superlaser's firing console.** The dish's "Fire superlaser" button and action groups are replaced by a

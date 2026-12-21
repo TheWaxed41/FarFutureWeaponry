@@ -56,8 +56,21 @@ namespace FarFutureWeaponry
             if (Time.time >= nextLook) { nextLook = Time.time + 1; chambers = PowerLinks.Reached<ModuleFFWIonizer>(part, "thermal"); }
             float before = heatMJ;
             heatMJ = Mathf.Max(0, heatMJ - passiveKW * dt / 1000f);
-            foreach (ModuleFFWIonizer c in chambers)
-                if (c != null && c.part != null && c.vessel == vessel && heatMJ > 0) heatMJ -= c.Take(heatMJ, dt);
+            // shared evenly between its chambers (each glows and vents the same); what one can't take (full, or at its
+            // intake) goes round the others again
+            var open = new List<ModuleFFWIonizer>();
+            foreach (ModuleFFWIonizer c in chambers) if (c != null && c.part != null && c.vessel == vessel) open.Add(c);
+            for (int pass = 0; pass < 4 && open.Count > 0 && heatMJ > 1e-6f; pass++)
+            {
+                float share = heatMJ / open.Count;
+                for (int i = open.Count - 1; i >= 0; i--)
+                {
+                    float took = open[i].Take(share, dt);
+                    heatMJ -= took;
+                    if (took < share * 0.999f) open.RemoveAt(i);     // (it's taken all it can this step)
+                }
+            }
+            heatMJ = Mathf.Max(0, heatMJ);
             outKW = (before - heatMJ) * 1000f / Mathf.Max(dt, 1e-4f);
             if (locked && heatMJ <= capacityMJ * 0.5f) { locked = false; if (vessel.isActiveVessel) ScreenMessages.PostScreenMessage($"{part.partInfo.title}: has cooled down", 3, ScreenMessageStyle.UPPER_CENTER); }
             if (Time.time - lastHeld > 0.3f) heldKW = 0;

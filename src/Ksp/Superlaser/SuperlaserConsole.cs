@@ -117,6 +117,12 @@ namespace FarFutureWeaponry
 
         void Read()
         {
+            // how full the flux dampeners are (the Graviolium in their own tanks)
+            double grav = 0, gravMax = 0;
+            foreach (Part p in shown.parts)
+                if (p.FindModuleImplementing<ModuleFFWDampener>() != null)
+                    foreach (PartResource res in p.Resources) if (res.resourceName == "Graviolium") { grav += res.amount; gravMax += res.maxAmount; }
+            damped = gravMax > 0 ? (float)(grav / gravMax) : -1;
             foreach (Channel c in channels)
             {
                 c.Crystals.Clear(); c.Open.Clear(); c.Mods.Clear();
@@ -198,6 +204,8 @@ namespace FarFutureWeaponry
             GUI.DragWindow(new Rect(0, 0, window.width, 26));
         }
 
+        float damped = -1;     // Gravitational Stability: how full the ship's flux dampeners are of Graviolium (-1: none)
+
         void Column(int i, Channel c, Rect r, bool busy)
         {
             GUI.Box(new Rect(r.x, r.y, r.width, InfoH), "");
@@ -217,7 +225,9 @@ namespace FarFutureWeaponry
             Line(r, ref y, "Power", $"{c.Power:N0}");
             Line(r, ref y, "Draw", $"{c.Draw:0.#} charge/s");
             Line(r, ref y, "Heat", $"{c.HeatMW:0.#} MW");
-            Line(r, ref y, "Gravity", $"{c.Flux} dampener" + (c.Flux == 1 ? "" : "s"));
+            GUI.Label(new Rect(r.x + 6, y, r.width - 12, 16), "Gravitational Stability", dim);
+            GUI.Label(new Rect(r.x + 6, y, r.width - 12, 16), damped < 0 ? "—" : $"{damped:P0}", damped >= 0 && damped < 0.25f ? warnRight : right);
+            y += 16;
 
             // the switch
             Rect sw = new Rect(r.x + 14, r.y + InfoH + 34, 52, 88);
@@ -300,21 +310,18 @@ namespace FarFutureWeaponry
         void Footer(Rect r, Convergence.Phase phase, float left, bool busy)
         {
             // the ship: charge, Graviolium, dampeners
-            double charge = 0, chargeMax = 0, grav = 0, gravMax = 0; int damp = 0, need = 0;
+            double charge = 0, chargeMax = 0;
             foreach (Part p in shown.parts)
             {
                 ModuleFFWCapacitor cap = p.FindModuleImplementing<ModuleFFWCapacitor>();
                 if (cap != null) { charge += cap.Amount; chargeMax += cap.Max; }
-                if (p.FindModuleImplementing<ModuleFFWDampener>() != null) damp++;
-                foreach (PartResource res in p.Resources) if (res.resourceName == "Graviolium") { grav += res.amount; gravMax += res.maxAmount; }
             }
             int on = 0, ready = 0;
-            foreach (Channel c in channels) { need = Math.Max(need, c.Flux); if (c.On) { on++; if (c.Meeting) ready++; } }
+            foreach (Channel c in channels) if (c.On) { on++; if (c.Meeting) ready++; }
             GUI.Box(new Rect(r.x, r.y, r.width, 40), "");
             GUI.Label(new Rect(r.x + 8, r.y + 3, r.width - 16, 16), $"Charge  {charge:N0} / {chargeMax:N0}", text);
             GUI.Label(new Rect(r.x + 8, r.y + 20, r.width - 16, 16),
-                      $"Graviolium  {grav:0.#} / {gravMax:0.#}   ·   Dampeners  {damp}" + (need > 0 ? $" (a beam needs up to {need})" : ""),
-                      damp > 0 && grav < 0.01 ? warn : text);
+                      "Gravitational Stability  " + (damped < 0 ? "no flux dampeners" : $"{damped:P0}"), damped < 0.25f ? warnLeft : text);
 
             bool canFire = phase == Convergence.Phase.Standby && on > 0 && ready == on;
             string status;
@@ -364,7 +371,7 @@ namespace FarFutureWeaponry
 
         // ---- Its look ----
 
-        GUIStyle text, dim, dim2, right, head, warn, ready_, lampOn, lampOff, fireText, fireTextDim;
+        GUIStyle text, dim, dim2, right, head, warn, warnRight, warnLeft, ready_, lampOn, lampOff, fireText, fireTextDim;
 
         void Styles()
         {
@@ -377,6 +384,8 @@ namespace FarFutureWeaponry
             right = new GUIStyle(text) { alignment = TextAnchor.UpperRight };
             head = new GUIStyle(text) { fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter }; head.normal.textColor = new Color(0.85f, 0.9f, 0.9f);
             warn = new GUIStyle(head); warn.normal.textColor = new Color(1, 0.45f, 0.3f);
+            warnRight = new GUIStyle(right); warnRight.normal.textColor = warn.normal.textColor;
+            warnLeft = new GUIStyle(text); warnLeft.normal.textColor = warn.normal.textColor;
             ready_ = new GUIStyle(head); ready_.normal.textColor = new Color(0.45f, 1, 0.45f);
             lampOn = new GUIStyle(dim2); lampOn.normal.textColor = new Color(1, 0.3f, 0.25f);
             lampOff = new GUIStyle(dim2); lampOff.normal.textColor = new Color(0.35f, 0.35f, 0.35f);
