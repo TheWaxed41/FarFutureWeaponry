@@ -62,13 +62,13 @@ namespace FarFutureWeaponry
         public bool Playing { get { foreach (AudioSource a in sources) if (a != null && a.isPlaying) return true; return false; } }
 
         /// <summary>Plays a clip from FarFutureWeaponry/Sounds (looped or not), <paramref name="gain"/> times the setting.</summary>
-        public void Play(string clip, bool loop = false, float gain = 1)
+        public void Play(string clip, bool loop = false, float gain = 1, float pitch = 1)
         {
             AudioClip c = GameDatabase.Instance.GetAudioClip("FarFutureWeaponry/Sounds/" + clip);
             if (c == null || go == null) return;
             level = gain; fade = 1;
             double at = AudioSettings.dspTime + 0.03;
-            foreach (AudioSource a in sources) { a.Stop(); a.clip = c; a.loop = loop; }
+            foreach (AudioSource a in sources) { a.Stop(); a.clip = c; a.loop = loop; a.pitch = pitch; }
             Apply();
             foreach (AudioSource a in sources) a.PlayScheduled(at);    // (all of them, the silent ones too: a loop turned up stays in step)
         }

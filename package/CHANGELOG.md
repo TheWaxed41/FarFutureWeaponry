@@ -1,5 +1,25 @@
 # Changelog
 
+## 3.15.0
+
+- **Planet destruction.** The combined superlaser beam destroys a stock planet or moon it has the power for. Kerbin
+  and the Sun can't be destroyed yet; aiming at Kerbin says so.
+  - **The hit:** the strike glows white-hot and spreads for 1.5 s, then the body explodes.
+  - **The explosion**, all drawn in scaled space so it shows from the ship and on the map:
+    - a blinding flash, which lights a nearby ship like a second sun;
+    - a sphere of white-hot rock vapour and molten streaks cooling through yellow and orange to red;
+    - a thin, bright ring racing out in the equatorial plane, from the body's spin;
+    - a jet out of the far side;
+    - a deep boom;
+    - a glowing dust and gas cloud lit by the Sun. It spreads to fill the body's old sphere of influence over 10
+      in-game days and fades.
+  - **Heat:** inside the cloud a ship heats up, faster the nearer it is to where the body was, until it breaks.
+  - **The body is gone:** its terrain, look, orbit line and map icon, and its gravity. Its sphere of influence shrinks
+    to nothing, so craft round it go into orbit round its parent. Its moons are put into orbit round its parent from
+    their position and velocity at the time. Craft on it, or within half a radius of its surface, are destroyed.
+  - **Saved:** it stays destroyed in the save (a new PlanetKillScenario). Reverting to before the shot restores it.
+- The main beam no longer stops at a destroyed body.
+
 ## 3.14.1
 
 - **The main beam never gets too thin to see:** it is drawn at least 10 pixels wide on screen however far away it is.

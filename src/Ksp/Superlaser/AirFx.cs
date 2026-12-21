@@ -207,6 +207,9 @@ namespace FarFutureWeaponry
             }
         }
 
+        /// <summary>The soft, billowy puff texture (shared, made once).</summary>
+        internal static Texture2D PuffTex => puffTex != null ? puffTex : (puffTex = PuffTexture());
+
         // A puff of cloud: a soft round blob with a billowy, torn edge, white.
         static Texture2D PuffTexture()
         {

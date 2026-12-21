@@ -513,7 +513,7 @@ namespace FarFutureWeaponry
             dir = dir.normalized;
             foreach (CelestialBody b in FlightGlobals.Bodies)
             {
-                if (b == null) continue;
+                if (b == null || PlanetKill.IsDestroyed(b)) continue;     // (nothing left of it to hit)
                 double top = b.Radius + (b.pqsController != null ? Math.Max(0, b.pqsController.mapMaxHeight) : 0) + 10;
                 // the line's way through the sphere the body's highest ground reaches
                 Vector3d oc = from - b.position;
@@ -591,13 +591,12 @@ namespace FarFutureWeaponry
                     if (power >= need)
                     {
                         reach = s.BodyDist;
-                        if (s.Told != s.Body && v.isActiveVessel)
+                        if (s.Told != s.Body)
                         {
                             s.Told = s.Body;
                             Log.Info($"superlaser: {v.vesselName}'s beam ({power:N0} power) can destroy {s.Body.bodyName} (needs {need:N0})");
-                            ScreenMessages.PostScreenMessage($"The superlaser has the power to destroy {s.Body.displayName.LocalizeRemoveGender()} ({power:N0} of the {need:N0} it takes): " +
-                                                             "the beam reaches it (planet destruction isn't built yet)", 6, ScreenMessageStyle.UPPER_CENTER);
                         }
+                        PlanetKill.Hit(s.Body, s.BodyPoint, v);     // (it glows where it's struck, then explodes)
                     }
                     else reach = Math.Min(range, s.BodyDist);
                 }
