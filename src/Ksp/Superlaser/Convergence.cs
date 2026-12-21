@@ -768,10 +768,11 @@ namespace FarFutureWeaponry
 
         // ---- Bent space round it ----
 
-        const float MainWarp = 0.2f, SphereWarp = 0.35f, TributaryWarp = 0.12f;   // lens strengths (VFX Reconfigured): subtle
+        const float MainWarp = 0.2f, SphereWarp = 0.35f, TributaryWarp = 0.12f;   // how much space bends: the sphere's lens (VFX Reconfigured), the beams' (as a share of MainWarp)
         const float StandbyShare = 0.5f;          // the sphere and tributaries on standby: this much of it
 
-        // Round the main beam, the sphere and the tributaries: space bent a little (lenses along them, near the camera) and
+        // Round the main beam, the sphere and the tributaries: space bent a little (a lens on the sphere; the beams bent
+        // round their length, on screen: ScreenFx) and
         // their colours drawn slightly apart; close to the main beam, the view trembles a very little.
         void Warp(Meet m)
         {
@@ -795,8 +796,7 @@ namespace FarFutureWeaponry
                 {
                     if (r.Gen == null || Time.fixedTime - r.At > Grace) continue;
                     float w = Mathf.Clamp((float)r.Power * r.Gen.widthPerPower, 0.15f, r.Gen.maxWidth);
-                    Chain(r.From, m.At, Mathf.Max(1.5f, w * 3), TributaryWarp * k, eye, 8);
-                    ScreenFx.AuraAt(r.From, m.At, w, 0.5f * k);
+                    ScreenFx.AuraAt(r.From, m.At, w, 0.5f * k, TributaryWarp * k / MainWarp);
                 }
             // the main beam
             foreach (Shot s in m.Shots)
@@ -805,8 +805,7 @@ namespace FarFutureWeaponry
                 float thin = m.EndAt >= 0 ? 1 - Mathf.SmoothStep(0, 1, (Time.time - m.EndAt) / (CollapseAll * 0.8f)) : 1;
                 if (thin <= 0.01f) continue;
                 float w = s.Width * thin;
-                Chain(s.A, s.B, Mathf.Max(3, w * 3), MainWarp * thin, eye, 16);
-                ScreenFx.AuraAt(s.A, s.B, w, thin);
+                ScreenFx.AuraAt(s.A, s.B, w, thin, thin);     // (bent round its length, not lenses along it: they made beads)
                 // close to it: a slight tremble (out to about 40 beam widths and 150 m more)
                 float d = Mathf.Min(Distance(eye, s.A, s.B), Vector3.Distance(eye, m.At) - m.Radius);
                 float reach = w * 40 + 150;
@@ -818,32 +817,6 @@ namespace FarFutureWeaponry
         {
             Vector3 ab = b - a; float t = ab.sqrMagnitude > 1e-6f ? Mathf.Clamp01(Vector3.Dot(p - a, ab) / ab.sqrMagnitude) : 0;
             return Vector3.Distance(p, a + ab * t);
-        }
-
-        // Lenses along a stretch of beam (a lens is a point): about a radius apart, outward from the point nearest the
-        // camera, at most this many (the far ones too small to see).
-        static void Chain(Vector3 a, Vector3 b, float radius, float strength, Vector3 eye, int most)
-        {
-            if (strength <= 0.005f) return;
-            Vector3 ab = b - a; float len = ab.magnitude;
-            if (len < 0.01f) return;
-            Vector3 dir = ab / len;
-            float at = Mathf.Clamp(Vector3.Dot(eye - a, dir), 0, len), step = radius * 1.1f;
-            if (Vector3.Distance(eye, a + dir * at) > radius * 400) return;     // (far off: too small to matter)
-            int placed = 0;
-            for (int i = 0; placed < most; i++)
-            {
-                bool any = false;
-                foreach (int side in i == 0 ? new[] { 1 } : new[] { 1, -1 })
-                {
-                    float t = at + side * i * step;
-                    if (t < 0 || t > len || placed >= most) continue;
-                    any = true;
-                    Vfxr.LensCore(a + dir * t, radius, strength, 0, 0, 0);
-                    placed++;
-                }
-                if (!any) break;
-            }
         }
 
         // A beam reaching far past the loaded scene (out to a planet or moon) is drawn again in scaled space, where the

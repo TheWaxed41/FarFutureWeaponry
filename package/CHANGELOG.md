@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.15.1
+
+- **The beams bend space smoothly along their length.** The beads are gone: lenses dotted along a beam each bent the
+  light round a point. Now the picture is bent round the whole beam, as round a long heavy cylinder: across a band
+  either side of it, what you see is drawn from a little further out, most just outside the beam, fading smoothly to
+  nothing at the band's edges and never over the beam itself. The sphere keeps its own round lens.
+- **Planet strikes spread more slowly, and crack.** The glow spreads across the surface for 4 s before the body
+  explodes (was 1.5 s). Glowing cracks branch out from the strike as it does, white-hot at their tips and cooling to
+  orange behind, reaching about 85° round the body.
+- **The debris cloud is a smooth haze.** It is nested soft layers, brighter in the middle and a little brighter on the
+  Sun's side, dimming as it spreads and fading over the 10 days, with a faint scatter of specks. The large blotchy
+  puffs are gone.
+
 ## 3.15.0
 
 - **Planet destruction.** The combined superlaser beam destroys a stock planet or moon it has the power for. Kerbin

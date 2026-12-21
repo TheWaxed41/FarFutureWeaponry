@@ -8,7 +8,8 @@ namespace FarFutureWeaponry
     /// <summary>
     /// Planets and moons destroyed by the superlaser (stock ones, not Kerbin or the Sun, for now).
     /// <para>The main beam reaches a body it has the power to destroy (<see cref="Hit"/>): where it strikes glows white-hot
-    /// and spreads for <see cref="GlowSeconds"/>, then the body explodes, even if the shot has ended.</para>
+    /// and spreads, glowing cracks branching out across the surface from it, for <see cref="GlowSeconds"/>; then the body
+    /// explodes, even if the shot has ended.</para>
     /// <para>What's left of it: nothing. Its gravity goes (its sphere of influence shrinks to nothing, so craft round it
     /// fall into orbit round its parent, the way KSP changes spheres of influence; its moons are put into orbit round its
     /// parent, where they were and as fast as they were going); craft on it or within half a radius of its surface are
@@ -18,7 +19,7 @@ namespace FarFutureWeaponry
     /// body's spin flings it: a thin, bright ring racing out ahead; and a jet out of the far side, where the beam's energy
     /// blows through), cooling through yellow and orange to red as it spreads; then a glowing cloud of dust and gas,
     /// lit by the Sun on one side, expanding to fill where its sphere of influence was over <see cref="CloudDays"/> days
-    /// and fading out. It's all drawn in scaled space (it shows from the ship and on the map), and it keeps moving along
+    /// and fading out (a smooth haze, brightest in the middle and on the Sun's side). It's all drawn in scaled space (it shows from the ship and on the map), and it keeps moving along
     /// the body's old orbit (the debris keeps its momentum). There's no sound in space, but there's a deep boom anyway.</para>
     /// <para>Within the cloud, for those days, a ship heats up, the closer to where the body was the faster (like flying
     /// too close to the Sun), until it breaks.</para>
@@ -27,7 +28,7 @@ namespace FarFutureWeaponry
     [KSPAddon(KSPAddon.Startup.AllGameScenes, false)]
     public class PlanetKill : MonoBehaviour
     {
-        public const float GlowSeconds = 1.5f;
+        public const float GlowSeconds = 4;       // the strike glowing and cracking across the surface, before it blows
         public const double CloudDays = 10;
         const double Day = 6 * 3600;                // a Kerbin day
         static readonly HashSet<string> Destructible = new HashSet<string>
@@ -324,7 +325,7 @@ namespace FarFutureWeaponry
         /// <summary>One destroyed body's explosion and cloud, in scaled space.</summary>
         internal sealed class Blast
         {
-            const int Streaks = 1500, Jet = 380, Back = 160, RingN = 1700, Puffs = 70, Dust = 900;
+            const int Streaks = 1500, Jet = 380, Back = 160, RingN = 1700, Puffs = 7, Dust = 350;   // Puffs: the haze's layers
             readonly CelestialBody body; readonly Wreck wreck; readonly Original orig;
             readonly GameObject go;
             readonly ParticleSystem streaks, glows, puffs;
@@ -343,7 +344,7 @@ namespace FarFutureWeaponry
                 go = new GameObject("FFW destroyed " + b.bodyName);
                 streakMat = Visuals.Additive(Visuals.Glow, Color.white);
                 glowMat = Visuals.Additive(Visuals.Glow, Color.white);
-                puffMat = Visuals.Additive(AirFx.PuffTex, Color.white);
+                puffMat = Visuals.Additive(Haze, Color.white);
                 streaks = System("streaks", streakMat, ParticleSystemRenderMode.Stretch, Streaks + Jet + Back + RingN);
                 glows = System("glow", glowMat, ParticleSystemRenderMode.Billboard, 8);
                 puffs = System("cloud", puffMat, ParticleSystemRenderMode.Billboard, Puffs + Dust);
@@ -463,32 +464,66 @@ namespace FarFutureWeaponry
                 }
                 glows.SetParticles(gp, g);
 
-                // the cloud: glowing dust and gas, spreading to where its sphere of influence was, lit by the Sun
+                // the cloud: glowing dust and gas spreading to where its sphere of influence was, a smooth haze (layers of soft
+                // glow, nested, the inner ones brighter, shifted a little towards the Sun: its lit side), dimming as it
+                // spreads thinner and fading out; a faint scatter of specks in it
                 double cloudR = CloudRadius(orig, t);
                 float u = (float)(t / (CloudDays * Day)), fade = Mathf.Pow(1 - Mathf.Clamp01(u), 1.5f) * Mathf.Clamp01((tf - 1) / 6);
+                float thin = Mathf.Sqrt(Mathf.Clamp01((float)(orig.Radius * 3.5 / cloudR)));   // (the same dust over more room)
                 float glowShare = Mathf.Exp(-tf / 3600);           // (its own heat's glow, for the first hours; then only sunlight)
+                Color hot = Blackbody(Mathf.Lerp(1200, 2600, glowShare)), dusty = new Color(0.62f, 0.42f, 0.30f);
+                float Rc = (float)cloudR * sc;
                 int q = 0;
                 if (fade > 0.005f)
-                    for (int i = 0; i < pp.Length; i++)
+                {
+                    for (int i = 0; i < Puffs; i++)
                     {
-                        bool puff = i < Puffs;
-                        Vector3 d = rot * pdir[i];
-                        float dist = pdist[i] * (float)cloudR * sc;
-                        float lit = 0.35f + 0.65f * Mathf.Max(0, Vector3.Dot(d, sun));
-                        Color hot = Blackbody(Mathf.Lerp(1200, 2600, glowShare)), dusty = new Color(0.62f, 0.42f, 0.30f) * lit;
-                        Color col = Color.Lerp(dusty, hot, glowShare) * fade * (puff ? 0.35f : 0.6f);
-                        float s = puff ? (float)cloudR * sc * 0.6f * psize[i] : Rs * 0.04f * psize[i] * Mathf.Sqrt((float)(cloudR / orig.Radius));
+                        float f = (i + 1f) / Puffs;                                   // (0.14 .. 1 of the cloud's radius)
+                        Color col = Color.Lerp(dusty * 0.8f, hot, glowShare) * fade * (0.08f + 0.1f * thin) * (1.3f - f);
                         pp[q++] = new ParticleSystem.Particle
                         {
-                            position = c + d * dist, startSize = s, rotation = pspin[i] + tf * 0.002f * (i % 7 - 3),
-                            startColor = new Color(col.r, col.g, col.b, Mathf.Clamp01(fade)),
-                            remainingLifetime = 1e6f, startLifetime = 1e6f
+                            position = c + sun * (Rc * 0.18f * f), startSize = Rc * 2 * f,
+                            startColor = new Color(col.r, col.g, col.b, 1), remainingLifetime = 1e6f, startLifetime = 1e6f
                         };
                     }
+                    for (int i = Puffs; i < pp.Length; i++)
+                    {
+                        Vector3 d = rot * pdir[i];
+                        float lit = 0.35f + 0.65f * Mathf.Max(0, Vector3.Dot(d, sun));
+                        Color col = Color.Lerp(dusty * lit, hot, glowShare) * fade * thin * 0.18f;
+                        pp[q++] = new ParticleSystem.Particle
+                        {
+                            position = c + d * (pdist[i] * Rc), startSize = Rs * 0.025f * psize[i] * Mathf.Sqrt((float)(cloudR / orig.Radius)),
+                            startColor = new Color(col.r, col.g, col.b, 1), remainingLifetime = 1e6f, startLifetime = 1e6f
+                        };
+                    }
+                }
                 puffs.SetParticles(pp, q);
 
                 Light(t, flash, fire);
             }
+
+            /// <summary>A soft round haze: smooth all the way out, no hot core, fading to nothing at its edge.</summary>
+            static Texture2D Haze
+            {
+                get
+                {
+                    if (haze != null) return haze;
+                    const int N = 256;
+                    haze = new Texture2D(N, N, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave, name = "FFW haze" };
+                    var px = new Color[N * N];
+                    for (int y = 0; y < N; y++)
+                        for (int x = 0; x < N; x++)
+                        {
+                            float dx = (x + 0.5f) / N * 2 - 1, dy = (y + 0.5f) / N * 2 - 1, r2 = dx * dx + dy * dy;
+                            float v = r2 >= 1 ? 0 : Mathf.Pow(1 - r2, 2.5f);
+                            px[y * N + x] = new Color(v, v, v, v);
+                        }
+                    haze.SetPixels(px); haze.Apply(true, true);
+                    return haze;
+                }
+            }
+            static Texture2D haze;
 
             static ParticleSystem.Particle Glow(Vector3 at, float size, Color c) => new ParticleSystem.Particle
             { position = at, startSize = size, startColor = new Color(c.r, c.g, c.b, 1), remainingLifetime = 1e6f, startLifetime = 1e6f };
@@ -534,54 +569,115 @@ namespace FarFutureWeaponry
                 foreach (Material m in new[] { streakMat, glowMat, puffMat }) if (m != null) UnityEngine.Object.Destroy(m);
             }
 
-            // ---- The strike glowing, before it blows ----
+            // ---- The strike glowing, before it blows: the glow spreading from it, and glowing cracks branching out ----
 
-            static readonly Dictionary<string, KeyValuePair<GameObject, ParticleSystem>> strikes = new Dictionary<string, KeyValuePair<GameObject, ParticleSystem>>();
+            sealed class Strike
+            {
+                public GameObject Go; public ParticleSystem Glow, Cracks;
+                public List<Vector3> A = new List<Vector3>(), B = new List<Vector3>();   // crack segments: body-local unit vectors
+                public List<float> From = new List<float>();                            // how far from the strike each starts (radians)
+                public ParticleSystem.Particle[] P;
+            }
+            static readonly Dictionary<string, Strike> strikes = new Dictionary<string, Strike>();
             static readonly HashSet<string> drawn = new HashSet<string>();
             static Material strikeMat;
+            const float CrackReach = 1.5f;     // radians across the surface the cracks reach by the time it blows (~86 degrees)
+
+            static ParticleSystem Small(GameObject g, string name, ParticleSystemRenderMode mode, int max)
+            {
+                var c = new GameObject(name) { layer = 10 }; c.transform.SetParent(g.transform, false);
+                var ps = c.AddComponent<ParticleSystem>();
+                var main = ps.main; main.maxParticles = max; main.simulationSpace = ParticleSystemSimulationSpace.World; main.simulationSpeed = 0; main.playOnAwake = false;
+                var em = ps.emission; em.enabled = false;
+                var r = c.GetComponent<ParticleSystemRenderer>();
+                if (strikeMat == null) strikeMat = Visuals.Additive(Visuals.Glow, Color.white);
+                r.sharedMaterial = strikeMat; r.maxParticleSize = 50; r.renderMode = mode;
+                if (mode == ParticleSystemRenderMode.Stretch) { r.lengthScale = 1; r.velocityScale = 1; }
+                ps.Play(); ps.Pause();
+                return ps;
+            }
+
+            // The cracks: wandering lines across the sphere from the strike, forking as they go.
+            static void Crack(Strike s, Random rnd, Vector3 p, Vector3 heading, float from, float length, int depth)
+            {
+                float step = 0.025f;
+                for (float done = 0; done < length && s.A.Count < 2400; done += step)
+                {
+                    // turn a little, at random; then a step along the surface that way
+                    heading = Quaternion.AngleAxis(R(rnd, -22, 22), p) * heading;
+                    heading = (heading - p * Vector3.Dot(heading, p)).normalized;
+                    Vector3 q = (Quaternion.AngleAxis(step * Mathf.Rad2Deg, Vector3.Cross(p, heading)) * p).normalized;
+                    s.A.Add(p); s.B.Add(q); s.From.Add(from + done);
+                    heading = (heading - q * Vector3.Dot(heading, q)).normalized;
+                    p = q;
+                    if (depth < 2 && rnd.NextDouble() < 0.05)
+                        Crack(s, rnd, p, Quaternion.AngleAxis(R(rnd, 28, 55) * (rnd.NextDouble() < 0.5 ? -1 : 1), p) * heading, from + done, (length - done) * R(rnd, 0.35f, 0.7f), depth + 1);
+                }
+            }
 
             public static void Glow(CelestialBody b, Vector3 hitLocal, float k)
             {
                 if (b == null) return;
                 drawn.Add(b.bodyName);
-                if (!strikes.TryGetValue(b.bodyName, out var s))
+                if (!strikes.TryGetValue(b.bodyName, out Strike s))
                 {
-                    var g = new GameObject("FFW strike glow " + b.bodyName) { layer = 10 };
-                    var ps = g.AddComponent<ParticleSystem>();
-                    var main = ps.main; main.maxParticles = 3; main.simulationSpace = ParticleSystemSimulationSpace.World; main.simulationSpeed = 0; main.playOnAwake = false;
-                    var em = ps.emission; em.enabled = false;
-                    var r = g.GetComponent<ParticleSystemRenderer>();
-                    if (strikeMat == null) strikeMat = Visuals.Additive(Visuals.Glow, Color.white);
-                    r.sharedMaterial = strikeMat; r.maxParticleSize = 50;
-                    ps.Play(); ps.Pause();
-                    strikes[b.bodyName] = s = new KeyValuePair<GameObject, ParticleSystem>(g, ps);
+                    s = new Strike { Go = new GameObject("FFW strike " + b.bodyName) };
+                    s.Glow = Small(s.Go, "glow", ParticleSystemRenderMode.Billboard, 3);
+                    s.Cracks = Small(s.Go, "cracks", ParticleSystemRenderMode.Stretch, 2500);
+                    var rnd = new Random(b.bodyName.GetHashCode() ^ 7919);
+                    Vector3 h = hitLocal.normalized, t0 = Vector3.Cross(h, Mathf.Abs(h.y) < 0.9f ? Vector3.up : Vector3.right).normalized;
+                    int n = 14;
+                    for (int i = 0; i < n; i++)
+                        Crack(s, rnd, h, Quaternion.AngleAxis(360f * i / n + R(rnd, -10, 10), h) * t0, 0, CrackReach * R(rnd, 0.55f, 1), 0);
+                    s.P = new ParticleSystem.Particle[s.A.Count];
+                    strikes[b.bodyName] = s;
                 }
                 k = Mathf.Clamp01(k);
                 float sc = (float)ScaledSpace.InverseScaleFactor, Rs = (float)b.Radius * sc;
-                Vector3 n = b.transform.rotation * hitLocal;
-                Vector3 at = ScaledSpace.LocalToScaledSpace(b.position) + n * Rs * 1.002f;
+                Quaternion rot = b.transform.rotation;
+                Vector3 centre = ScaledSpace.LocalToScaledSpace(b.position), n0 = rot * hitLocal;
+                Vector3 at = centre + n0 * Rs * 1.015f;
                 float flick = 0.9f + 0.1f * Mathf.Sin(Time.time * 50);
-                var parts = new[]
+                // the glow spreading from the strike: slowly, then faster as it builds
+                float spread = k * k * (3 - 2 * k);
+                var glow = new[]
                 {
-                    Glow(at, Rs * Mathf.Lerp(0.05f, 0.7f, k * k), Blackbody(Mathf.Lerp(4000, 9000, k)) * flick),
-                    Glow(at, Rs * Mathf.Lerp(0.15f, 1.6f, k * k), Blackbody(3000) * (0.4f * k)),
+                    Glow(at, Rs * Mathf.Lerp(0.04f, 0.55f, spread), Blackbody(Mathf.Lerp(4500, 9000, k)) * flick),
+                    Glow(at, Rs * Mathf.Lerp(0.1f, 1.5f, spread), Blackbody(3000) * (0.45f * k)),
                 };
-                s.Value.SetParticles(parts, parts.Length);
+                s.Glow.SetParticles(glow, glow.Length);
+                // the cracks, out as far as they've spread: white-hot at their tips, cooling to orange behind
+                float reach = CrackReach * Mathf.Pow(k, 1.15f);
+                int live = 0;
+                for (int i = 0; i < s.A.Count; i++)
+                {
+                    float age = reach - s.From[i];
+                    if (age < 0) continue;
+                    Vector3 a = centre + rot * s.A[i] * (Rs * 1.015f), e = centre + rot * s.B[i] * (Rs * 1.015f);
+                    float heat = Mathf.Exp(-age / 0.35f);
+                    Color col = Blackbody(Mathf.Lerp(2200, 7000, heat)) * Mathf.Lerp(0.55f, 1.1f, heat) * (0.6f + 0.4f * k);
+                    s.P[live++] = new ParticleSystem.Particle
+                    {
+                        position = (a + e) * 0.5f, velocity = e - a, startSize = Rs * Mathf.Lerp(0.006f, 0.011f, k),
+                        startColor = new Color(col.r, col.g, col.b, 1), remainingLifetime = 1e6f, startLifetime = 1e6f
+                    };
+                }
+                s.Cracks.SetParticles(s.P, live);
                 // close by, in the flight scene: a glow there too
-                Vfxr.Glow(b.position + (Vector3d)(n * (float)b.Radius), (float)b.Radius * Mathf.Lerp(0.02f, 0.3f, k * k), 2.5f, 0.4f, Blackbody(4500), Color.white);
+                Vfxr.Glow(b.position + (Vector3d)(n0 * (float)b.Radius), (float)b.Radius * Mathf.Lerp(0.02f, 0.3f, spread), 2.5f, 0.4f, Blackbody(4500), Color.white);
             }
 
             public static void EndGlows()
             {
                 var gone = new List<string>();
                 foreach (var kv in strikes) if (!drawn.Contains(kv.Key)) gone.Add(kv.Key);
-                foreach (string n in gone) { UnityEngine.Object.Destroy(strikes[n].Key); strikes.Remove(n); }
+                foreach (string n in gone) { UnityEngine.Object.Destroy(strikes[n].Go); strikes.Remove(n); }
                 drawn.Clear();
             }
 
             public static void KillGlows()
             {
-                foreach (var kv in strikes) if (kv.Value.Key != null) UnityEngine.Object.Destroy(kv.Value.Key);
+                foreach (var kv in strikes) if (kv.Value.Go != null) UnityEngine.Object.Destroy(kv.Value.Go);
                 strikes.Clear();
             }
 

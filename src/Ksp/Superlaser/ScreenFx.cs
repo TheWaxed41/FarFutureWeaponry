@@ -81,19 +81,19 @@ namespace FarFutureWeaponry
 
         // ---- Round the beams: a little chromatic aberration, and a tremble close by ----
 
-        struct Aura { public Vector3 A, B; public float Width, Strength; }
+        struct Aura { public Vector3 A, B; public float Width, Strength, Bend; }
         readonly List<Aura> auras = new List<Aura>();
         int auraFrame = -1, nearFrame = -10; float nearLevel;
         bool Auras => auraFrame == Time.frameCount && auras.Count > 0;
 
         /// <summary>For this frame: the colours drawn slightly apart in a soft band round this stretch of beam (a == b:
         /// a disc round a point, width across), strength 0-1.</summary>
-        public static void AuraAt(Vector3 a, Vector3 b, float width, float strength)
+        public static void AuraAt(Vector3 a, Vector3 b, float width, float strength, float bend = 0)
         {
-            if (strength <= 0.01f || width <= 0) return;
+            if (strength <= 0.01f && bend <= 0.01f || width <= 0) return;
             ScreenFx s = Get(); if (s == null) return;
             if (s.auraFrame != Time.frameCount) { s.auras.Clear(); s.auraFrame = Time.frameCount; }
-            if (s.auras.Count < 64) s.auras.Add(new Aura { A = a, B = b, Width = width, Strength = Mathf.Clamp01(strength) });
+            if (s.auras.Count < 64) s.auras.Add(new Aura { A = a, B = b, Width = width, Strength = Mathf.Clamp01(strength), Bend = Mathf.Clamp01(bend) });
         }
 
         /// <summary>For this frame: the camera is this close to the main beam (0-1): the view trembles a very little.</summary>
@@ -109,6 +109,7 @@ namespace FarFutureWeaponry
         // from the point), fading to nothing at its edges.
         void DrawAuras(Camera c, float w, float h, Matrix4x4 screen)
         {
+            Bend(c, w, h, screen);
             if (red == null || blue == null) return;
             var vr = new List<Vector3>(); var vb = new List<Vector3>(); var uvr = new List<Vector2>(); var uvb = new List<Vector2>();
             var col = new List<Color>(); var tri = new List<int>();
@@ -116,6 +117,7 @@ namespace FarFutureWeaponry
             Vector2 size = new Vector2(w, h);
             foreach (Aura a in auras)
             {
+                if (a.Strength <= 0.01f) continue;
                 float shift = 0.0045f * h * a.Strength;      // pixels apart, each way
                 if (a.A == a.B)
                 {
@@ -174,6 +176,63 @@ namespace FarFutureWeaponry
             cmd.DrawMesh(auraB, Matrix4x4.identity, blue);
         }
 
+        // Space bent round each beam, the way light bends round a long, heavy cylinder: across a band either side of it,
+        // what's seen is drawn from a little further out (pulled in towards it), most just outside the beam and smoothly
+        // to nothing at the band's edges; never across the beam itself. One smooth band along its length (lenses dotted
+        // along it, before, bent the light round each one: a row of beads).
+        void Bend(Camera c, float w, float h, Matrix4x4 screen)
+        {
+            if (bendMat == null) return;
+            var v = new List<Vector3>(); var uv = new List<Vector2>(); var col = new List<Color>(); var tri = new List<int>();
+            float px = h / (2 * Mathf.Tan(c.fieldOfView * 0.5f * Mathf.Deg2Rad));
+            Vector2 size = new Vector2(w, h);
+            const int Rows = 16;
+            foreach (Aura a in auras)
+            {
+                if (a.Bend <= 0.01f || a.A == a.B) continue;
+                Vector3 pa = c.transform.InverseTransformPoint(a.A), pb = c.transform.InverseTransformPoint(a.B);
+                float zn = c.nearClipPlane + 0.5f;
+                if (pa.z < zn && pb.z < zn) continue;
+                if (pa.z < zn) pa = Vector3.Lerp(pa, pb, (zn - pa.z) / (pb.z - pa.z));
+                if (pb.z < zn) pb = Vector3.Lerp(pb, pa, (zn - pb.z) / (pa.z - pb.z));
+                Vector2 sa = c.WorldToScreenPoint(c.transform.TransformPoint(pa)), sb = c.WorldToScreenPoint(c.transform.TransformPoint(pb));
+                Vector2 dir = sb - sa;
+                if (dir.sqrMagnitude < 1) continue;
+                Vector2 nrm = new Vector2(-dir.y, dir.x).normalized;
+                int b0 = v.Count;
+                foreach (var e in new[] { (sa, pa.z), (sb, pb.z) })
+                {
+                    float beam = Mathf.Max(a.Width * 0.5f * px / e.Item2, 5);   // (drawn 10 px wide at least)              // the beam's half width (pixels)
+                    float band = Mathf.Clamp(beam * 7, 30, h * 0.6f);                     // the bent band's half width
+                    float most = band * 0.09f * a.Bend;                                    // the furthest it pulls from
+                    for (int r = 0; r <= Rows; r++)
+                    {
+                        float x = -1 + 2f * r / Rows, ax = Mathf.Abs(x), at = ax * band;
+                        // (none over the beam, rising just outside it, gone at the band's edge)
+                        float inside = Mathf.SmoothStep(0, 1, (at - beam) / Mathf.Max(beam, 1));
+                        float pull = most * inside * Mathf.Pow(1 - ax, 2) * 2.4f;
+                        Vector2 q = e.Item1 + nrm * (x * band);
+                        v.Add(new Vector3(q.x, q.y, -0.5f));
+                        uv.Add(Div(q + nrm * (Mathf.Sign(x) * pull), size));
+                        col.Add(Color.white);
+                    }
+                }
+                for (int r = 0; r < Rows; r++)
+                {
+                    int i0 = b0 + r, i1 = b0 + Rows + 1 + r;
+                    tri.AddRange(new[] { i0, i1, i1 + 1, i0, i1 + 1, i0 + 1, i0, i1 + 1, i1, i0, i0 + 1, i1 + 1 });
+                }
+            }
+            if (tri.Count == 0) return;
+            Fill(bendMesh, v, uv, col, tri);
+            Grab(w, h);
+            cmd.Blit(BuiltinRenderTextureType.CurrentActive, grab);
+            cmd.SetRenderTarget(BuiltinRenderTextureType.CameraTarget);
+            bendMat.mainTexture = grab;
+            cmd.SetViewProjectionMatrices(Matrix4x4.identity, screen);
+            cmd.DrawMesh(bendMesh, Matrix4x4.identity, bendMat);
+        }
+
         static Vector2 Div(Vector2 a, Vector2 b) => new Vector2(a.x / b.x, a.y / b.y);
 
         static void Fill(Mesh m, List<Vector3> v, List<Vector2> uv, List<Color> c, List<int> t)
@@ -211,7 +270,8 @@ namespace FarFutureWeaponry
         Vessel ship;
         Func<IEnumerable<Renderer>> beam;
         Vector3 root, rootDir; float beamWidth;      // where the main beam fires from, which way, how wide (world)
-        Mesh art, quadR, quadB, quadS, auraR, auraB;
+        Mesh art, quadR, quadB, quadS, auraR, auraB, bendMesh;
+        Material bendMat;     // the UI shader, every channel: the picture bent round a beam
         readonly Ink pen = new Ink();
 
         bool Playing => stage != Stage.None;
@@ -304,6 +364,8 @@ namespace FarFutureWeaponry
             art = new Mesh { name = "FFW impact art" }; art.MarkDynamic();
             quadR = new Mesh { name = "FFW impact red" }; quadB = new Mesh { name = "FFW impact blue" }; quadS = new Mesh { name = "FFW shake" };
             auraR = new Mesh { name = "FFW aura red" }; auraB = new Mesh { name = "FFW aura blue" }; auraR.MarkDynamic(); auraB.MarkDynamic();
+            bendMesh = new Mesh { name = "FFW beam bend" }; bendMesh.MarkDynamic();
+            if (ui != null) bendMat = Ui(ui, (int)ColorWriteMask.All);
             return true;
         }
 
@@ -609,7 +671,7 @@ namespace FarFutureWeaponry
             cmd?.Release();
             if (grab != null) { grab.Release(); Destroy(grab); }
             if (grabShake != null) { grabShake.Release(); Destroy(grabShake); }
-            foreach (UnityEngine.Object o in new UnityEngine.Object[] { fill, whole, ink, invert, red, blue, art, quadR, quadB, quadS, auraR, auraB }) if (o != null) Destroy(o);
+            foreach (UnityEngine.Object o in new UnityEngine.Object[] { fill, whole, ink, invert, red, blue, art, quadR, quadB, quadS, auraR, auraB, bendMesh, bendMat }) if (o != null) Destroy(o);
             if (instance == this) instance = null;
         }
 
