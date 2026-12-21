@@ -20,6 +20,7 @@ namespace FarFutureWeaponry
     public class ScreenFx : MonoBehaviour
     {
         public const float MaxShakeDeg = 1.6f;      // the view's shake with all of its dampeners missing
+        public const float NearShakeDeg = 0.35f;     // a very slight tremble with the camera close to the main beam
         public const float ImpactShakeDeg = 8f;     // and through the impact frames (more for a moment at each change)
 
         static ScreenFx instance;
@@ -55,9 +56,10 @@ namespace FarFutureWeaponry
         {
             shakeLevel = Mathf.MoveTowards(shakeLevel, Time.time < shakeUntil ? shakeWant : 0, Time.deltaTime * 4);
             float hit = ImpactShake();
-            if (shakeLevel <= 0 && hit <= 0) return Vector3.zero;
+            if (shakeLevel <= 0 && hit <= 0 && !(nearFrame >= Time.frameCount - 1 && nearLevel > 0)) return Vector3.zero;
             shakeTime += Time.deltaTime;
-            float e = Mathf.Max(shakeLevel * MaxShakeDeg, hit * ImpactShakeDeg), u = shakeTime;
+            float near = nearFrame >= Time.frameCount - 1 ? nearLevel : 0;
+            float e = Mathf.Max(Mathf.Max(shakeLevel * MaxShakeDeg, hit * ImpactShakeDeg), near * NearShakeDeg), u = shakeTime;
             // a rumble of a few unrelated sines per axis (no repeating pattern), mostly pitch and yaw
             float pitch = e * (0.6f * Mathf.Sin(u * 67.3f) + 0.4f * Mathf.Sin(u * 109.7f + 1.3f));
             float yaw = e * (0.6f * Mathf.Sin(u * 79.9f + 0.4f) + 0.4f * Mathf.Sin(u * 127.1f + 2.2f));
@@ -75,6 +77,119 @@ namespace FarFutureWeaponry
             if (c == null || overlay == null || c != overlay) return;
             Follow();
             if (Playing || Shaking) Build(c);
+        }
+
+        // ---- Round the beams: a little chromatic aberration, and a tremble close by ----
+
+        struct Aura { public Vector3 A, B; public float Width, Strength; }
+        readonly List<Aura> auras = new List<Aura>();
+        int auraFrame = -1, nearFrame = -10; float nearLevel;
+        bool Auras => auraFrame == Time.frameCount && auras.Count > 0;
+
+        /// <summary>For this frame: the colours drawn slightly apart in a soft band round this stretch of beam (a == b:
+        /// a disc round a point, width across), strength 0-1.</summary>
+        public static void AuraAt(Vector3 a, Vector3 b, float width, float strength)
+        {
+            if (strength <= 0.01f || width <= 0) return;
+            ScreenFx s = Get(); if (s == null) return;
+            if (s.auraFrame != Time.frameCount) { s.auras.Clear(); s.auraFrame = Time.frameCount; }
+            if (s.auras.Count < 64) s.auras.Add(new Aura { A = a, B = b, Width = width, Strength = Mathf.Clamp01(strength) });
+        }
+
+        /// <summary>For this frame: the camera is this close to the main beam (0-1): the view trembles a very little.</summary>
+        public static void Near(float level)
+        {
+            if (level <= 0) return;
+            ScreenFx s = Get(); if (s == null) return;
+            s.nearLevel = s.nearFrame == Time.frameCount ? Mathf.Max(s.nearLevel, Mathf.Clamp01(level)) : Mathf.Clamp01(level);
+            s.nearFrame = Time.frameCount;
+        }
+
+        // Each aura: the screen's red and blue under a soft band (or disc) redrawn shifted apart across the beam (or out
+        // from the point), fading to nothing at its edges.
+        void DrawAuras(Camera c, float w, float h, Matrix4x4 screen)
+        {
+            if (red == null || blue == null) return;
+            var vr = new List<Vector3>(); var vb = new List<Vector3>(); var uvr = new List<Vector2>(); var uvb = new List<Vector2>();
+            var col = new List<Color>(); var tri = new List<int>();
+            float px = h / (2 * Mathf.Tan(c.fieldOfView * 0.5f * Mathf.Deg2Rad));   // pixels per unit at 1 m
+            Vector2 size = new Vector2(w, h);
+            foreach (Aura a in auras)
+            {
+                float shift = 0.0045f * h * a.Strength;      // pixels apart, each way
+                if (a.A == a.B)
+                {
+                    Vector3 cp = c.transform.InverseTransformPoint(a.A);
+                    if (cp.z < c.nearClipPlane + 0.1f) continue;
+                    Vector2 m = c.WorldToScreenPoint(a.A);
+                    float r = Mathf.Max(a.Width * px / cp.z, 14);
+                    if (r > 4 * h) continue;
+                    int at = vr.Count, n = 24;
+                    vr.Add(m); vb.Add(m); uvr.Add(Div(m, size)); uvb.Add(Div(m, size)); col.Add(Color.white);
+                    for (int k = 0; k <= n; k++)
+                    {
+                        float t = 2 * Mathf.PI * k / n; Vector2 d = new Vector2(Mathf.Cos(t), Mathf.Sin(t));
+                        Vector2 q = m + d * r;
+                        vr.Add(q); vb.Add(q);
+                        uvr.Add(Div(q - d * shift, size)); uvb.Add(Div(q + d * shift, size));
+                        col.Add(new Color(1, 1, 1, 0));
+                        if (k > 0) tri.AddRange(new[] { at, at + k, at + k + 1 });
+                    }
+                    continue;
+                }
+                // the stretch in front of the camera only
+                Vector3 pa = c.transform.InverseTransformPoint(a.A), pb = c.transform.InverseTransformPoint(a.B);
+                float zn = c.nearClipPlane + 0.5f;
+                if (pa.z < zn && pb.z < zn) continue;
+                if (pa.z < zn) pa = Vector3.Lerp(pa, pb, (zn - pa.z) / (pb.z - pa.z));
+                if (pb.z < zn) pb = Vector3.Lerp(pb, pa, (zn - pb.z) / (pa.z - pb.z));
+                Vector2 sa = c.WorldToScreenPoint(c.transform.TransformPoint(pa)), sb = c.WorldToScreenPoint(c.transform.TransformPoint(pb));
+                Vector2 dir = sb - sa;
+                if (dir.sqrMagnitude < 1) continue;
+                Vector2 nrm = new Vector2(-dir.y, dir.x).normalized;
+                float ha = Mathf.Clamp(a.Width * 3 * px / pa.z, 10, h), hb = Mathf.Clamp(a.Width * 3 * px / pb.z, 10, h);
+                // three rows: an edge (clear), the middle (full), the other edge (clear)
+                int b0 = vr.Count;
+                foreach (var e in new[] { (sa, ha), (sb, hb) })
+                    for (int row = -1; row <= 1; row++)
+                    {
+                        Vector2 q = e.Item1 + nrm * (row * e.Item2);
+                        vr.Add(q); vb.Add(q);
+                        uvr.Add(Div(q + nrm * shift, size)); uvb.Add(Div(q - nrm * shift, size));
+                        col.Add(new Color(1, 1, 1, row == 0 ? 1 : 0));
+                    }
+                tri.AddRange(new[] { b0, b0 + 3, b0 + 4, b0, b0 + 4, b0 + 1, b0 + 1, b0 + 4, b0 + 5, b0 + 1, b0 + 5, b0 + 2 });
+            }
+            if (tri.Count == 0) return;
+            for (int i = 0; i < vr.Count; i++) { vr[i] = new Vector3(vr[i].x, vr[i].y, -0.5f); vb[i] = vr[i]; }
+            // (both ways round: never culled)
+            int tc = tri.Count; for (int i = 0; i < tc; i += 3) tri.AddRange(new[] { tri[i], tri[i + 2], tri[i + 1] });
+            Fill(auraR, vr, uvr, col, tri); Fill(auraB, vb, uvb, col, tri);
+            Grab(w, h);
+            cmd.Blit(BuiltinRenderTextureType.CurrentActive, grab);
+            cmd.SetRenderTarget(BuiltinRenderTextureType.CameraTarget);
+            red.mainTexture = grab; blue.mainTexture = grab;
+            cmd.SetViewProjectionMatrices(Matrix4x4.identity, screen);
+            cmd.DrawMesh(auraR, Matrix4x4.identity, red);
+            cmd.DrawMesh(auraB, Matrix4x4.identity, blue);
+        }
+
+        static Vector2 Div(Vector2 a, Vector2 b) => new Vector2(a.x / b.x, a.y / b.y);
+
+        static void Fill(Mesh m, List<Vector3> v, List<Vector2> uv, List<Color> c, List<int> t)
+        {
+            m.Clear(); m.SetVertices(v); m.SetUVs(0, uv); m.SetColors(c); m.SetTriangles(t, 0);
+            m.bounds = new Bounds(Vector3.zero, Vector3.one * 1e6f);
+        }
+
+        void Grab(float w, float h)
+        {
+            int iw = Mathf.Max(1, (int)w), ih = Mathf.Max(1, (int)h);
+            if (grab == null || grab.width != iw || grab.height != ih)
+            {
+                if (grab != null) { grab.Release(); Destroy(grab); }
+                grab = new RenderTexture(iw, ih, 0, RenderTextureFormat.ARGB32) { name = "FFW impact aberration" };
+            }
         }
 
         // ---- Impact frames ----
@@ -96,7 +211,7 @@ namespace FarFutureWeaponry
         Vessel ship;
         Func<IEnumerable<Renderer>> beam;
         Vector3 root, rootDir; float beamWidth;      // where the main beam fires from, which way, how wide (world)
-        Mesh art, quadR, quadB, quadS;
+        Mesh art, quadR, quadB, quadS, auraR, auraB;
         readonly Ink pen = new Ink();
 
         bool Playing => stage != Stage.None;
@@ -188,6 +303,7 @@ namespace FarFutureWeaponry
             overlay.AddCommandBuffer(CameraEvent.AfterForwardAlpha, cmd);
             art = new Mesh { name = "FFW impact art" }; art.MarkDynamic();
             quadR = new Mesh { name = "FFW impact red" }; quadB = new Mesh { name = "FFW impact blue" }; quadS = new Mesh { name = "FFW shake" };
+            auraR = new Mesh { name = "FFW aura red" }; auraB = new Mesh { name = "FFW aura blue" }; auraR.MarkDynamic(); auraB.MarkDynamic();
             return true;
         }
 
@@ -227,7 +343,7 @@ namespace FarFutureWeaponry
             if (!Playing)
             {
                 // shaking alone (too few dampeners): the overlay draws only the shake, over the scene
-                if (Shaking && Ready()) { Follow(); overlay.clearFlags = CameraClearFlags.Depth; overlay.enabled = true; }
+                if ((Shaking || Auras) && Ready()) { Follow(); overlay.clearFlags = CameraClearFlags.Depth; overlay.enabled = true; }
                 else if (overlay != null && overlay.enabled) overlay.enabled = false;
                 return;
             }
@@ -264,6 +380,7 @@ namespace FarFutureWeaponry
             float w = c.pixelWidth, h = c.pixelHeight;
             Matrix4x4 screen = Matrix4x4.Ortho(0, w, 0, h, 0, 1);
             if (Playing) Stages(c, w, h, screen);
+            else if (Auras) DrawAuras(c, w, h, screen);
             if (Shaking) Shake(c, w, h, screen);
         }
 
@@ -492,7 +609,7 @@ namespace FarFutureWeaponry
             cmd?.Release();
             if (grab != null) { grab.Release(); Destroy(grab); }
             if (grabShake != null) { grabShake.Release(); Destroy(grabShake); }
-            foreach (UnityEngine.Object o in new UnityEngine.Object[] { fill, whole, ink, invert, red, blue, art, quadR, quadB, quadS }) if (o != null) Destroy(o);
+            foreach (UnityEngine.Object o in new UnityEngine.Object[] { fill, whole, ink, invert, red, blue, art, quadR, quadB, quadS, auraR, auraB }) if (o != null) Destroy(o);
             if (instance == this) instance = null;
         }
 

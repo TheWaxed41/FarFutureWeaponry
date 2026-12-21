@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.14.0
+
+- **The beam keeps its weight after the impact frames.**
+  - **Gravitational distortion:** space is a little bent round the main beam, the sphere where the tributaries meet,
+    and the tributary beams. It uses VFX Reconfigured's lenses with no black core, placed along each beam near the
+    camera (up to 16 along the main beam and 8 along each tributary).
+  - **Chromatic aberration:** a soft band round each beam, and a disc round the sphere, where the colours are pulled
+    slightly apart. It fades to nothing at the edges.
+  - **Strength:** both are at half strength while the sphere waits on standby, grow as it charges, and fade as the
+    main beam thins away.
+  - **Close to the main beam** (within about 40 beam widths plus 150 m), the view trembles very slightly: up to 0.35°,
+    stronger the closer the camera is.
+
 ## 3.13.0
 
 - **The charge-up and the beam stay in step.** The build-up now follows its sound as it's heard, and the main beam
