@@ -41,7 +41,7 @@ namespace FarFutureWeaponry.Core
             double vx = this.cy * uz - this.cz * uy, vy = this.cz * ux - this.cx * uz, vz = this.cx * uy - this.cy * ux;
             // the planes it broke along: round it, each cutting the surface about cap radians out, not quite through the
             // centre (so the piece tapers to a blunt end where the core was)
-            nx = new double[Planes]; ny = new double[Planes]; nz = new double[Planes]; nd = new double[Planes];
+            nx = new double[Planes + 1]; ny = new double[Planes + 1]; nz = new double[Planes + 1]; nd = new double[Planes + 1];
             var rnd = new Random((int)seed);
             for (int i = 0; i < Planes; i++)
             {
@@ -54,7 +54,13 @@ namespace FarFutureWeaponry.Core
                        pz = -Math.Sin(th) * this.cz + Math.Cos(th) * wz + tilt * sz;
                 double pl = Math.Sqrt(px * px + py * py + pz * pz);
                 nx[i] = px / pl; ny[i] = py / pl; nz[i] = pz / pl;
-                nd[i] = radius * (0.03 + 0.08 * rnd.NextDouble());
+                nd[i] = radius * (0.07 + 0.08 * rnd.NextDouble());
+            }
+            // the tip where the core was, broken off: a last plane across the back, a little skewed
+            {
+                double px = -this.cx + 0.2 * ux - 0.1 * vx, py = -this.cy + 0.2 * uy - 0.1 * vy, pz = -this.cz + 0.2 * uz - 0.1 * vz;
+                double pl = Math.Sqrt(px * px + py * py + pz * pz);
+                nx[Planes] = px / pl; ny[Planes] = py / pl; nz[Planes] = pz / pl; nd[Planes] = radius * 0.03;
             }
         }
 
@@ -74,7 +80,18 @@ namespace FarFutureWeaponry.Core
         public double Broken(double x, double y, double z)
         {
             double h = double.MaxValue;
-            for (int i = 0; i < Planes; i++)
+            // (quickly: if no plane can come within reach even after the wobble below, it's on the KSC's face)
+            bool near = false;
+            for (int i = 0; i <= Planes && !near; i++)
+                if (x * nx[i] + y * ny[i] + z * nz[i] + 0.1 > nd[i] / (Radius * 1.12)) near = true;
+            if (!near) return h;
+            double ox = x, oy = y, oz = z;
+            // (the planes' lines on the surface jagged: the direction wobbled, and shifted block by block, so chunks look
+            // bitten out of the edge)
+            x += 0.035 * (Fbm(ox * 6, oy * 6, oz * 6, 2, 26) - 0.5) + 0.05 * (Block(ox * 11, oy * 11, oz * 11, 27) - 0.5) + 0.02 * (Block(ox * 30, oy * 30, oz * 30, 30) - 0.5);
+            y += 0.035 * (Fbm(ox * 6 + 17, oy * 6, oz * 6, 2, 28) - 0.5) + 0.05 * (Block(ox * 11, oy * 11, oz * 11, 29) - 0.5) + 0.02 * (Block(ox * 30, oy * 30, oz * 30, 31) - 0.5);
+            z += 0.035 * (Fbm(ox * 6, oy * 6 + 17, oz * 6, 2, 32) - 0.5) + 0.05 * (Block(ox * 11, oy * 11, oz * 11, 33) - 0.5) + 0.02 * (Block(ox * 30, oy * 30, oz * 30, 34) - 0.5);
+            for (int i = 0; i <= Planes; i++)
             {
                 double dn = x * nx[i] + y * ny[i] + z * nz[i];
                 if (dn <= 1e-6) continue;
@@ -82,7 +99,11 @@ namespace FarFutureWeaponry.Core
                 if (r < h) h = r;
             }
             if (h > Radius * 1.3) return h;
-            return h * (1 + 0.05 * (Fbm(x * 3, y * 3, z * 3, 3, 1) - 0.5) + 0.012 * (Fbm(x * 16, y * 16, z * 16, 2, 2) - 0.5));
+            // uneven, and crumbled into blocks: big slabs, and smaller ones on them
+            x = ox; y = oy; z = oz;
+            return h * (1 + 0.05 * (Fbm(x * 3, y * 3, z * 3, 3, 1) - 0.5) + 0.008 * (Fbm(x * 16, y * 16, z * 16, 2, 2) - 0.5)
+                          + 0.07 * (Block(x * 7, y * 7, z * 7, 25) - 0.5) + 0.035 * (Block(x * 18, y * 18, z * 18, 20) - 0.5)
+                          + 0.014 * (Block(x * 45, y * 45, z * 45, 21) - 0.5));
         }
 
         /// <summary>This direction (unit) is on the chunk's KSC face (not its broken sides).</summary>
@@ -101,6 +122,15 @@ namespace FarFutureWeaponry.Core
             {
                 s.OnCap = true;
                 grey = 0.31 + 0.10 * (Fbm(x * 40, y * 40, z * 40, 2, 4) - 0.5) + 0.06 * fine;
+                // its edge crumbling away: blocks broken off and sunk, more of them nearer the edge
+                double m = (hb - h0) / (Radius * 0.05);
+                if (m < 1)
+                {
+                    double k = Math.Pow(1 - m, 1.5);
+                    double drop = Block(x * 50, y * 50, z * 50, 22), drop2 = Block(x * 140, y * 140, z * 140, 23);
+                    h -= Radius * k * (0.03 * drop + 0.01 * drop2);
+                    grey -= 0.1 * k * drop;
+                }
             }
             else
             {
@@ -111,6 +141,14 @@ namespace FarFutureWeaponry.Core
                 double relief = Radius * (0.012 * (ridge - 0.5) + 0.004 * (Fbm(x * 40, y * 40, z * 40, 2, 6) - 0.5));
                 h = Math.Max(hb + relief * face, CoreRadius * 0.5);
                 grey = 0.19 + 0.08 * (Fbm(x * 30, y * 30, z * 30, 2, 7) - 0.5) + 0.05 * fine + 0.07 * (ridge - 0.5);
+                // deep inside, where the core was: still molten, glowing brighter the deeper, fading out to the faces' cracks
+                double core = Smooth(0.75, 0.15, h / Radius) * face;
+                if (core > 0)
+                {
+                    double mottle = 0.65 + 0.35 * Fbm(x * 20, y * 20, z * 20, 3, 24);
+                    s.Glow = Math.Max(s.Glow, 0.95 * core * mottle);
+                    grey *= 1 - 0.5 * core;
+                }
             }
 
             // craters: small ones everywhere, some big ones
@@ -199,6 +237,23 @@ namespace FarFutureWeaponry.Core
             double sum = 0, amp = 0.5, norm = 0;
             for (int o = 0; o < octaves; o++) { sum += amp * Value(x, y, z, salt + (uint)o * 101); norm += amp; amp *= 0.5; x *= 2.03; y *= 2.03; z *= 2.03; }
             return sum / norm;
+        }
+
+        /// <summary>Irregular blocks: each of a set of jittered cells (one per unit cell, in the middle half of it) has its
+        /// own random value, 0-1; a point takes its nearest cell's (of the eight cells round it).</summary>
+        public double Block(double x, double y, double z, uint salt)
+        {
+            long i0 = (long)Math.Floor(x), j0 = (long)Math.Floor(y), k0 = (long)Math.Floor(z);
+            long i1 = x - i0 < 0.5 ? i0 - 1 : i0 + 1, j1 = y - j0 < 0.5 ? j0 - 1 : j0 + 1, k1 = z - k0 < 0.5 ? k0 - 1 : k0 + 1;
+            double best = 9, v = 0;
+            for (int c = 0; c < 8; c++)
+            {
+                long i = (c & 1) == 0 ? i0 : i1, j = (c & 2) == 0 ? j0 : j1, k = (c & 4) == 0 ? k0 : k1;
+                double px = i + 0.25 + 0.5 * Hash(i, j, k, salt), py = j + 0.25 + 0.5 * Hash(i, j, k, salt + 1), pz = k + 0.25 + 0.5 * Hash(i, j, k, salt + 2);
+                double d = (px - x) * (px - x) + (py - y) * (py - y) + (pz - z) * (pz - z);
+                if (d < best) { best = d; v = Hash(i, j, k, salt + 3); }
+            }
+            return v;
         }
 
         static double Lerp(double a, double b, double t) => a + (b - a) * t;

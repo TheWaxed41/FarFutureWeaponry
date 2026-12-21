@@ -32,7 +32,7 @@ namespace FarFutureWeaponry
     [KSPAddon(KSPAddon.Startup.AllGameScenes, false)]
     public class PlanetKill : MonoBehaviour
     {
-        public const float GlowSeconds = 5;       // darkness, then glow and cracks, spreading across the surface before it blows
+        public const float GlowSeconds = 10;      // darkness, then glow and cracks, spreading across the surface before it blows
         public const double CloudDays = 10;
         const double Day = 6 * 3600;                // a Kerbin day
         static readonly HashSet<string> Destructible = new HashSet<string>
@@ -58,6 +58,7 @@ namespace FarFutureWeaponry
         {
             public string Name; public double At;           // its explosion (UT)
             public bool Fragment => Name == Home;            // (Kerbin: a fragment's left)
+            public ConfigNode OldOrbit, NewOrbit;              // (Kerbin: where its debris carries on, and where the fragment was flung)
             public Vector3 HitLocal = Vector3.up;            // where the beam struck it, body-local
             public readonly List<ConfigNode> Moons = new List<ConfigNode>();   // the orbits its moons were put on
         }
@@ -66,6 +67,17 @@ namespace FarFutureWeaponry
         static readonly Dictionary<string, Vector3> pendingHit = new Dictionary<string, Vector3>();
 
         public static bool IsDestroyed(CelestialBody b) { if (b == null) return false; foreach (Wreck w in wrecks) if (w.Name == b.bodyName) return true; return false; }
+        /// <summary>Where a destroyed body's debris cloud is (world): where the body is, but for Kerbin, whose fragment was
+        /// flung off it: the cloud carries on along Kerbin's old orbit.</summary>
+        internal static Vector3d CloudCentre(CelestialBody b)
+        {
+            if (b != null && cloudOrbits.TryGetValue(b.bodyName, out Orbit o) && o.referenceBody != null)
+                return o.referenceBody.position + o.getRelativePositionAtUT(UT).xzy;
+            return b != null ? b.position : Vector3d.zero;
+        }
+        static readonly Dictionary<string, Orbit> cloudOrbits = new Dictionary<string, Orbit>();
+        internal const double KickSpeed = 3000;      // m/s: Kerbin's fragment flung out by the blast, towards the KSC's side
+
         /// <summary>Destroyed with nothing left of it (not Kerbin's fragment).</summary>
         public static bool IsGone(CelestialBody b) => IsDestroyed(b) && b.bodyName != Home;
         static double UT => Planetarium.GetUniversalTime();
@@ -106,6 +118,30 @@ namespace FarFutureWeaponry
                     if (b != null) Explode(b, hit, at);
                 }
             }
+            foreach (var kv in pending) Blast.LocalGlow(FlightGlobals.GetBodyByName(kv.Key), pendingHit[kv.Key], 1 - (float)((kv.Value - now) / GlowSeconds));
+            KerbinChunk.Update();
+            drewFrame = -1;
+        }
+
+        // What's drawn in scaled space is placed just before the scaled-space camera draws: placed in Update, it lagged a
+        // frame behind the map camera and jittered as the view moved.
+        int drewFrame = -1;
+        void OnEnable() { Camera.onPreCull += PreCull; }
+        void OnDisable() { Camera.onPreCull -= PreCull; }
+
+        void PreCull(Camera cam)
+        {
+            if (drewFrame == Time.frameCount || cam == null) return;
+            Camera scaled = ScaledCamera.Instance != null ? ScaledCamera.Instance.cam : null;
+            if (cam != scaled && (PlanetariumCamera.Camera == null || cam != PlanetariumCamera.Camera)) return;
+            drewFrame = Time.frameCount;
+            try { DrawScaled(); } catch (Exception e) { Log.Warn($"superlaser: drawing destroyed planets: {e.Message}"); }
+        }
+
+        void DrawScaled()
+        {
+            if (HighLogic.LoadedScene != GameScenes.FLIGHT && HighLogic.LoadedScene != GameScenes.TRACKSTATION && HighLogic.LoadedScene != GameScenes.SPACECENTER) return;
+            double now = UT;
             foreach (var kv in pending) Blast.Glow(FlightGlobals.GetBodyByName(kv.Key), pendingHit[kv.Key], 1 - (float)((kv.Value - now) / GlowSeconds));
             // the explosions and clouds
             foreach (Wreck w in wrecks)
@@ -119,7 +155,6 @@ namespace FarFutureWeaponry
             }
             Blast.EndGlows();
             Blasts.DrawFar();
-            KerbinChunk.Update();
         }
 
         System.Collections.IEnumerator Start()
@@ -146,7 +181,7 @@ namespace FarFutureWeaponry
                 foreach (Vessel v in FlightGlobals.VesselsLoaded)
                 {
                     if (v == null || v.packed) continue;
-                    double d = (v.CoMD - b.position).magnitude;
+                    double d = (v.CoMD - CloudCentre(b)).magnitude;
                     if (d > cloud) continue;
                     // like sunlight far too close to the Sun: kW per m², falling off with the square of the distance
                     double flux = HeatAtSurface * o.HeatShare * fade * Math.Pow(o.Radius / Math.Max(d, o.Radius), 2);
@@ -177,6 +212,7 @@ namespace FarFutureWeaponry
         internal sealed class Original
         {
             public double Soi, Hill, Mu, Mass, Radius, Gee, GMag, HeatShare = 1; public bool Atmosphere, Ocean, Fragment;
+            public Orbit OwnOrbit;
             public bool PqsOn, ScaledOn; public OrbitRendererBase.DrawMode Draw; public OrbitRendererBase.DrawIcons Icons;
             public readonly Dictionary<string, KeyValuePair<Orbit, CelestialBody>> MoonOrbits = new Dictionary<string, KeyValuePair<Orbit, CelestialBody>>();
             public readonly Dictionary<string, KeyValuePair<double, double>> MoonSoi = new Dictionary<string, KeyValuePair<double, double>>();
@@ -353,6 +389,29 @@ namespace FarFutureWeaponry
                 }
                 b.Mass = o.Mass * FragmentMass; b.gravParameter = o.Mu * FragmentMass;
                 b.gMagnitudeAtCenter = o.GMag * FragmentMass; b.GeeASL = o.Gee * FragmentMass;
+                // flung out by the blast, its debris carrying on where it was
+                if (b.orbit != null && b.orbitDriver != null)
+                {
+                    o.OwnOrbit = b.orbitDriver.orbit;
+                    Orbit old = null, flung = null;
+                    if (!fresh && w.OldOrbit != null) old = OrbitFrom(w.OldOrbit, parent);
+                    if (!fresh && w.NewOrbit != null) flung = OrbitFrom(w.NewOrbit, parent);
+                    if (old == null) old = new Orbit(o.OwnOrbit.inclination, o.OwnOrbit.eccentricity, o.OwnOrbit.semiMajorAxis, o.OwnOrbit.LAN, o.OwnOrbit.argumentOfPeriapsis, o.OwnOrbit.meanAnomalyAtEpoch, o.OwnOrbit.epoch, parent);
+                    if (flung == null && fresh)
+                    {
+                        Vector3d out_ = b.pqsController != null ? (Vector3d)(b.pqsController.transform.rotation * (Vector3)KerbinChunk.KscDirection(b)) : (Vector3d)b.transform.up;
+                        Vector3d pos = b.orbit.getRelativePositionAtUT(now), vel = b.orbit.getOrbitalVelocityAtUT(now) + out_.normalized.xzy * KickSpeed;
+                        flung = new Orbit(); flung.UpdateFromStateVectors(pos, vel, parent, now);
+                    }
+                    w.OldOrbit = OrbitNode(b.bodyName, old); w.OldOrbit.name = "OLD_ORBIT";
+                    cloudOrbits[b.bodyName] = old;
+                    if (flung != null)
+                    {
+                        w.NewOrbit = OrbitNode(b.bodyName, flung); w.NewOrbit.name = "NEW_ORBIT";
+                        b.orbitDriver.orbit = flung; b.orbitDriver.updateFromParameters();
+                        Log.Info($"superlaser: {b.bodyName}'s fragment flung onto a {flung.semiMajorAxis:N0} m, e {flung.eccentricity:0.###} orbit");
+                    }
+                }
                 if (b.orbit != null)
                 {
                     b.sphereOfInfluence = b.orbit.semiMajorAxis * Math.Pow(b.Mass / parent.Mass, 0.4);
@@ -403,7 +462,13 @@ namespace FarFutureWeaponry
             try
             {
                 b.sphereOfInfluence = o.Soi; b.hillSphere = o.Hill; b.gravParameter = o.Mu; b.Mass = o.Mass; b.atmosphere = o.Atmosphere; b.ocean = o.Ocean;
-                if (o.Fragment) { b.GeeASL = o.Gee; b.gMagnitudeAtCenter = o.GMag; KerbinChunk.Restore(b); }
+                if (o.Fragment)
+                {
+                    b.GeeASL = o.Gee; b.gMagnitudeAtCenter = o.GMag;
+                    if (o.OwnOrbit != null && b.orbitDriver != null) { b.orbitDriver.orbit = o.OwnOrbit; b.orbitDriver.updateFromParameters(); }
+                    cloudOrbits.Remove(b.bodyName);
+                    KerbinChunk.Restore(b);
+                }
                 else
                 {
                     if (b.pqsController != null) b.pqsController.gameObject.SetActive(o.PqsOn);
@@ -544,9 +609,10 @@ namespace FarFutureWeaponry
             {
                 if (orig == null || go == null) return;
                 float Rw = (float)orig.Radius, sc = (float)ScaledSpace.InverseScaleFactor;
-                Vector3 c = ScaledSpace.LocalToScaledSpace(body.position);
+                Vector3d mid = CloudCentre(body);
+                Vector3 c = ScaledSpace.LocalToScaledSpace(mid);
                 Quaternion rot = frame;     // (as it was when it blew: the debris doesn't turn with where the body was)
-                Vector3 sun = Planetarium.fetch != null && Planetarium.fetch.Sun != null ? ((Vector3)(Planetarium.fetch.Sun.position - body.position)).normalized : Vector3.up;
+                Vector3 sun = Planetarium.fetch != null && Planetarium.fetch.Sun != null ? ((Vector3)(Planetarium.fetch.Sun.position - mid)).normalized : Vector3.up;
                 float tf = (float)t;
                 float Rs = Rw * sc;
 
@@ -633,6 +699,8 @@ namespace FarFutureWeaponry
                 Light(t, flash, fire);
             }
 
+            internal static Texture2D HazeTexture => Haze;
+
             /// <summary>A soft round haze: smooth all the way out, no hot core, fading to nothing at its edge.</summary>
             static Texture2D Haze
             {
@@ -665,7 +733,7 @@ namespace FarFutureWeaponry
                 float near = 0;
                 if (want)
                 {
-                    double d = (FlightGlobals.ActiveVessel.CoMD - body.position).magnitude;
+                    double d = (FlightGlobals.ActiveVessel.CoMD - CloudCentre(body)).magnitude;
                     near = Mathf.Clamp01((float)Math.Pow(20 * orig.Radius / Math.Max(d, 1), 2));
                     want = near > 0.01f && flash + fire > 0.01f;
                 }
@@ -676,7 +744,7 @@ namespace FarFutureWeaponry
                     light = lgo.AddComponent<Light>(); light.type = LightType.Directional; light.shadows = LightShadows.None;
                     light.cullingMask = ~((1 << 9) | (1 << 10));     // (the ship and the ground near it, not the planets in scaled space)
                 }
-                Vector3 from = ((Vector3)(FlightGlobals.ActiveVessel.CoMD - body.position)).normalized;
+                Vector3 from = ((Vector3)(FlightGlobals.ActiveVessel.CoMD - CloudCentre(body))).normalized;
                 light.transform.rotation = Quaternion.LookRotation(from);
                 light.color = Color.Lerp(Blackbody(2200), Color.white, flash);
                 light.intensity = (2.5f * flash + 0.8f * fire) * near;
@@ -715,7 +783,7 @@ namespace FarFutureWeaponry
                 public Color32[] DarkC, HotC;
                 public List<float> TFrom = new List<float>(), TFromM = new List<float>();   // the trenches' vertices: how far from the strike
                 public Color32[] TrenchC, MoltenC;
-                public float Seed;
+                public float Seed, HitLift = 1;
             }
             static readonly Dictionary<string, Strike> strikes = new Dictionary<string, Strike>();
             static readonly HashSet<string> drawn = new HashSet<string>();
@@ -789,11 +857,31 @@ namespace FarFutureWeaponry
                 }
                 s.V = v.ToArray(); s.Ang = new float[s.V.Length];
                 for (int i = 0; i < s.V.Length; i++) s.Ang[i] = Mathf.Acos(Mathf.Clamp(Vector3.Dot(s.V[i], h), -1, 1));
+                // just above the ground under each (the highest of it and its neighbours': over a mountain, not through it)
+                var ground = new Ground(b);
+                float[] lift = new float[s.V.Length];
+                for (int i = 0; i < lift.Length; i++) lift[i] = ground.Lift(s.V[i]);
+                var lifted = new Vector3[s.V.Length];
+                int per = (Face + 1) * (Face + 1);
+                for (int i = 0; i < lifted.Length; i++)
+                {
+                    int f0 = i / per * per, q = i - f0, gi = q % (Face + 1), gj = q / (Face + 1);
+                    float m = lift[i];
+                    for (int dj = -1; dj <= 1; dj++)
+                        for (int di = -1; di <= 1; di++)
+                        {
+                            int ni = gi + di, nj = gj + dj;
+                            if (ni < 0 || nj < 0 || ni > Face || nj > Face) continue;
+                            m = Mathf.Max(m, lift[f0 + nj * (Face + 1) + ni]);
+                        }
+                    lifted[i] = s.V[i] * (m + 0.003f);
+                }
+                s.HitLift = ground.Lift(h) + 0.004f;
                 s.DarkC = new Color32[s.V.Length]; s.HotC = new Color32[s.V.Length];
                 foreach (Mesh m in new[] { s.Dark, s.Hot })
                 {
-                    m.vertices = s.V; m.uv = uv.ToArray(); m.colors32 = new Color32[s.V.Length];
-                    m.SetTriangles(tri, 0); m.bounds = new Bounds(Vector3.zero, Vector3.one * 2.2f);
+                    m.vertices = lifted; m.uv = uv.ToArray(); m.colors32 = new Color32[s.V.Length];
+                    m.SetTriangles(tri, 0); m.bounds = new Bounds(Vector3.zero, Vector3.one * 2.6f);
                 }
 
                 // the trenches: jagged lines from the strike, forking, a ribbon of molten rock in a wider dark split
@@ -804,8 +892,10 @@ namespace FarFutureWeaponry
                 const int Main = 11;
                 for (int i = 0; i < Main; i++)
                     Trench(lines, froms, rnd, h, h, Quaternion.AngleAxis(360f * i / Main + R(rnd, -12, 12), h) * t0, 0, Mathf.PI * R(rnd, 0.6f, 1.05f), 0);
-                Ribbons(s, lines, froms, s.Trench, s.TFrom, 2.2f, out s.TrenchC);
-                Ribbons(s, lines, froms, s.Molten, s.TFromM, 1f, out s.MoltenC);
+                var lifts = new List<List<float>>();
+                foreach (List<Vector3> l in lines) { var lf = new List<float>(); foreach (Vector3 p in l) lf.Add(ground.Lift(p) + 0.004f); lifts.Add(lf); }
+                Ribbons(s, lines, froms, lifts, s.Trench, s.TFrom, 2.2f, out s.TrenchC);
+                Ribbons(s, lines, froms, lifts, s.Molten, s.TFromM, 1f, out s.MoltenC);
                 return s;
             }
 
@@ -831,7 +921,7 @@ namespace FarFutureWeaponry
             }
 
             // Ribbons lying on the sphere along each line, wide at the strike and narrowing to a point at the end.
-            static void Ribbons(Strike s, List<List<Vector3>> lines, List<List<float>> froms, Mesh mesh, List<float> from, float widen, out Color32[] cols)
+            static void Ribbons(Strike s, List<List<Vector3>> lines, List<List<float>> froms, List<List<float>> lifts, Mesh mesh, List<float> from, float widen, out Color32[] cols)
             {
                 var v = new List<Vector3>(); var uv = new List<Vector2>(); var tri = new List<int>();
                 for (int l = 0; l < lines.Count; l++)
@@ -846,7 +936,8 @@ namespace FarFutureWeaponry
                         Vector3 side = Vector3.Cross(p, along).normalized;
                         float w = widen * Mathf.Lerp(0.011f, 0.003f, Mathf.Clamp01(fr[i] / Mathf.PI)) * (1 - 0.85f * Mathf.Pow((fr[i] - start) / Mathf.Max(end - start, 1e-3f), 2));
                         if (l > 0 && fr[0] > 0) w *= 0.75f;
-                        v.Add((p + side * w).normalized * 1.002f); v.Add((p - side * w).normalized * 1.002f);
+                        float up = lifts[l][i];
+                        v.Add((p + side * w).normalized * up); v.Add((p - side * w).normalized * up);
                         uv.Add(new Vector2(0, fr[i] * 12)); uv.Add(new Vector2(1, fr[i] * 12));
                         from.Add(fr[i]); from.Add(fr[i]);
                         if (i > 0) { int q = b0 + 2 * (i - 1); tri.AddRange(new[] { q, q + 1, q + 2, q + 1, q + 3, q + 2 }); }   // (outward)
@@ -854,6 +945,31 @@ namespace FarFutureWeaponry
                 }
                 mesh.SetVertices(v); mesh.SetUVs(0, uv); cols = new Color32[v.Count]; mesh.colors32 = cols;
                 mesh.SetTriangles(tri, 0); mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 2.2f);
+            }
+
+            // How high (in body radii) the ground is in a direction (the body's own frame), from its terrain; the sea's surface
+            // over a sea floor. Without its terrain running: its highest ground.
+            sealed class Ground
+            {
+                readonly CelestialBody b; readonly PQS pqs; readonly Quaternion toPqs; readonly float top; bool failed;
+                public Ground(CelestialBody body)
+                {
+                    b = body; pqs = body.pqsController;
+                    top = 1 + (pqs != null ? (float)(Math.Max(0, pqs.mapMaxHeight) / body.Radius) : 0);
+                    toPqs = pqs != null ? Quaternion.Inverse(pqs.transform.rotation) * body.transform.rotation : Quaternion.identity;
+                }
+                public float Lift(Vector3 dir)
+                {
+                    if (pqs == null || failed) return top;
+                    try
+                    {
+                        double h = pqs.GetSurfaceHeight((Vector3d)(toPqs * dir.normalized));
+                        if (double.IsNaN(h) || h <= 0) return top;
+                        if (b.ocean) h = Math.Max(h, pqs.radius);
+                        return (float)(h / b.Radius);
+                    }
+                    catch { failed = true; return top; }
+                }
             }
 
             static Color32 C(Color c, float a = 1) => new Color32((byte)(Mathf.Clamp01(c.r) * 255), (byte)(Mathf.Clamp01(c.g) * 255), (byte)(Mathf.Clamp01(c.b) * 255), (byte)(Mathf.Clamp01(a) * 255));
@@ -868,7 +984,7 @@ namespace FarFutureWeaponry
                 Quaternion rot = b.transform.rotation;
                 Vector3 centre = ScaledSpace.LocalToScaledSpace(b.position), n0 = rot * hitLocal.normalized;
                 s.Shell.transform.SetPositionAndRotation(centre, rot);
-                s.Shell.transform.localScale = Vector3.one * (Rs * 1.006f);
+                s.Shell.transform.localScale = Vector3.one * Rs;
 
                 // how far each has spread (radians from the strike)
                 float dark = Mathf.PI * 1.2f * Mathf.SmoothStep(0, 1, k / DarkBy);
@@ -899,7 +1015,7 @@ namespace FarFutureWeaponry
                 s.Trench.colors32 = s.TrenchC; s.Molten.colors32 = s.MoltenC;
 
                 // the strike itself: a yellow-orange glare, growing (not a white blot)
-                Vector3 at = centre + n0 * Rs * 1.012f;
+                Vector3 at = centre + n0 * Rs * (s.HitLift + 0.006f);
                 float spread = k * k * (3 - 2 * k);
                 var gl = new[]
                 {
@@ -907,7 +1023,15 @@ namespace FarFutureWeaponry
                     Glow(at, Rs * Mathf.Lerp(0.15f, 0.9f, spread), Blackbody(2200) * (0.3f * k)),
                 };
                 s.Glow.SetParticles(gl, gl.Length);
-                // close by, in the flight scene: a glow there too
+            }
+
+            /// <summary>Close by, in the flight scene: a glow at the strike too (VFX Reconfigured's, drawn this frame).</summary>
+            public static void LocalGlow(CelestialBody b, Vector3 hitLocal, float k)
+            {
+                if (b == null) return;
+                k = Mathf.Clamp01(k);
+                float spread = k * k * (3 - 2 * k);
+                Vector3 n0 = b.transform.rotation * hitLocal.normalized;
                 Vfxr.Glow(b.position + (Vector3d)(n0 * (float)b.Radius), (float)b.Radius * Mathf.Lerp(0.02f, 0.2f, spread), 2f, 0.4f, Blackbody(3200), Color.white);
             }
 
@@ -1066,6 +1190,8 @@ namespace FarFutureWeaponry
                 n.AddValue("at", w.At.ToString("R"));
                 n.AddValue("hit", $"{w.HitLocal.x:R},{w.HitLocal.y:R},{w.HitLocal.z:R}");
                 foreach (ConfigNode m in w.Moons) n.AddNode(m);
+                if (w.OldOrbit != null) n.AddNode(w.OldOrbit);
+                if (w.NewOrbit != null) n.AddNode(w.NewOrbit);
             }
             Blasts.Save(node);
         }
@@ -1084,6 +1210,7 @@ namespace FarFutureWeaponry
                     && float.TryParse(h[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float z))
                     w.HitLocal = new Vector3(x, y, z);
                 w.Moons.AddRange(n.GetNodes("MOON"));
+                w.OldOrbit = n.GetNode("OLD_ORBIT"); w.NewOrbit = n.GetNode("NEW_ORBIT");
                 if (!string.IsNullOrEmpty(w.Name)) saved.Add(w);
             }
             var keep = new HashSet<string>(); foreach (var w in saved) keep.Add(w.Name);

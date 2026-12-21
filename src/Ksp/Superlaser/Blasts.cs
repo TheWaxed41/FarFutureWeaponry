@@ -16,7 +16,7 @@ namespace FarFutureWeaponry
     ///  - a fireball (max radius about 66 m x kilotons^0.4, as a nuclear one) cooling from white through orange to red;
     ///  - streaks of debris flung out;
     ///  - a shock ring;
-    ///  - a glowing cloud;
+    ///  - an expanding glow that slowly fades, as an exploding planet's;
     ///  - its light on the ship;
     ///  - a deep boom;
     ///  - the impact frames, as a burst.
@@ -111,7 +111,31 @@ namespace FarFutureWeaponry
             ScreenFx.Impact(v, () => core != null ? new[] { core } : new Renderer[0], at, Vector3.up, radius * 2, burst: true);
         }
 
+        // Damage waits until the impact frames are over (BDArmory's blast is heavy: the frames would stutter), at most 3 s;
+        // its place is kept in the body's frame (the floating origin moves).
+        sealed class Due { public CelestialBody Body; public Vector3d Rel; public double Tnt; public string Source, Weapon; public float From; }
+        static readonly List<Due> due = new List<Due>();
+
         static void Damage(Vector3 at, double tnt, string source, string weapon)
+        {
+            CelestialBody b = FlightGlobals.currentMainBody;
+            if (b == null) { Hurt(at, tnt, source, weapon); return; }
+            due.Add(new Due { Body = b, Rel = (Vector3d)at - b.position, Tnt = tnt, Source = source, Weapon = weapon, From = Time.time });
+        }
+
+        static void DamageDue()
+        {
+            for (int i = due.Count - 1; i >= 0; i--)
+            {
+                Due d = due[i];
+                float age = Time.time - d.From;
+                if (age < 0.1f || (ScreenFx.Busy && age < 3)) continue;
+                due.RemoveAt(i);
+                if (d.Body != null) Hurt((Vector3)(d.Body.position + d.Rel), d.Tnt, d.Source, d.Weapon);
+            }
+        }
+
+        static void Hurt(Vector3 at, double tnt, string source, string weapon)
         {
             float t = (float)Math.Min(tnt, MaxDamageTnt);
             Bda.CreateExplosion(at, t, "FarFutureWeaponry/FX/Hits/rodBlast", "FarFutureWeaponry/Sounds/superlaserImpact", source, weapon);
@@ -139,6 +163,7 @@ namespace FarFutureWeaponry
 
         void LateUpdate()
         {
+            DamageDue();
             for (int i = booms.Count - 1; i >= 0; i--)
                 if (!booms[i].Draw(Time.deltaTime)) { booms[i].Kill(); booms.RemoveAt(i); }
         }
@@ -151,10 +176,11 @@ namespace FarFutureWeaponry
             public bool Surface; public double Lat, Lon, Alt;     // on a surface: fixed to it
             public Vector3d Rel, Vel;                             // else: from the body's middle, drifting
             public readonly float R, Born; readonly Vector3 axis;
-            public Renderer Core => core;
+            public Renderer Core => null;
             const float Life = 45;
-            GameObject go; ParticleSystem glows, streaks, ring, cloud; MeshRenderer core; Material coreMat; Light light; Mesh sphere;
-            Vector3[] sd, rd, cd; float[] ss, cs;
+            GameObject go; ParticleSystem glows, streaks, ring, haze; Light light;
+            Vector3[] sd, rd; float[] ss;
+            const int Layers = 6;            // the glow's nested layers
             readonly int seed;
 
             public Boom(CelestialBody body, double tnt, Vector3 axis)
@@ -171,21 +197,7 @@ namespace FarFutureWeaponry
                 glows = Ps(go, "glows", Visuals.Glow, ParticleSystemRenderMode.Billboard, 4, false);
                 streaks = Ps(go, "streaks", Visuals.Glow, ParticleSystemRenderMode.Stretch, 600, false);
                 ring = Ps(go, "ring", Visuals.Glow, ParticleSystemRenderMode.Billboard, 400, false);
-                cloud = Ps(go, "cloud", AirFx.PuffTex, ParticleSystemRenderMode.Billboard, 90, false);
-                var s = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                UnityEngine.Object.Destroy(s.GetComponent<Collider>());
-                s.name = "core"; s.transform.SetParent(go.transform, false);
-                core = s.GetComponent<MeshRenderer>();
-                // (its own copy of the sphere, coloured white: the particle shaders multiply by the vertex colour, and the
-                // built-in sphere has none)
-                MeshFilter mf = s.GetComponent<MeshFilter>();
-                sphere = UnityEngine.Object.Instantiate(mf.sharedMesh);
-                var white = new Color32[sphere.vertexCount]; for (int i = 0; i < white.Length; i++) white[i] = new Color32(255, 255, 255, 255);
-                sphere.colors32 = white; mf.sharedMesh = sphere;
-                coreMat = Visuals.Additive(Visuals.Glow, Color.white);
-                coreMat.mainTexture = Texture2D.whiteTexture;
-                core.sharedMaterial = coreMat;
-                core.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; core.receiveShadows = false;
+                haze = Ps(go, "haze", PlanetKill.Blast.HazeTexture, ParticleSystemRenderMode.Billboard, Layers, false);
                 var lg = new GameObject("light"); lg.transform.SetParent(go.transform, false);
                 light = lg.AddComponent<Light>(); light.type = LightType.Point; light.shadows = LightShadows.None;
                 Vector3 up = Up();
@@ -200,13 +212,6 @@ namespace FarFutureWeaponry
                 Vector3 t0 = Vector3.Cross(n, Mathf.Abs(n.y) < 0.9f ? Vector3.up : Vector3.right).normalized;
                 rd = new Vector3[400];
                 for (int i = 0; i < rd.Length; i++) rd[i] = Quaternion.AngleAxis(360f * i / rd.Length + (float)rnd.NextDouble() * 2, n) * t0;
-                cd = new Vector3[90]; cs = new float[90];
-                for (int i = 0; i < cd.Length; i++)
-                {
-                    Vector3 d = Dir(rnd);
-                    if (Surface && Vector3.Dot(d, up) < 0) d = Vector3.Reflect(d, up);
-                    cd[i] = d; cs[i] = (float)(0.6 + 0.8 * rnd.NextDouble());
-                }
             }
 
             Vector3 Up() { Vector3 u = Where - (Vector3)Body.position; return u.sqrMagnitude > 1 ? u.normalized : Vector3.up; }
@@ -236,7 +241,7 @@ namespace FarFutureWeaponry
                 position = at, startSize = size, velocity = vel, startColor = new Color(c.r, c.g, c.b, 1), remainingLifetime = 1e6f, startLifetime = 1e6f
             };
 
-            ParticleSystem.Particle[] gp = new ParticleSystem.Particle[4], sp = new ParticleSystem.Particle[600], rp = new ParticleSystem.Particle[400], cp = new ParticleSystem.Particle[90];
+            ParticleSystem.Particle[] gp = new ParticleSystem.Particle[4], sp = new ParticleSystem.Particle[600], rp = new ParticleSystem.Particle[400], hp = new ParticleSystem.Particle[Layers];
 
             public bool Draw(float dt)
             {
@@ -249,14 +254,12 @@ namespace FarFutureWeaponry
                 float T = 1500 + 8500 * Mathf.Exp(-t / 1.6f), bright = Mathf.Exp(-t / 7);
                 float flash = t < 0.25f ? 1 : Mathf.Exp(-(t - 0.25f) / 0.45f);
                 Color hot = PlanetKill.Blast.Blackbody(T);
-                // the fireball
-                core.transform.position = c + (Surface ? up * r * 0.3f * Mathf.Clamp01(t / 8) : Vector3.zero);    // (rising, on a surface)
-                core.transform.localScale = Vector3.one * (r * 1.6f + 1);
-                coreMat.SetColor("_TintColor", hot * (0.5f * bright));
+                // the fireball: a white-hot glow, cooling as it grows
+                Vector3 mid = c + (Surface ? up * r * 0.3f * Mathf.Clamp01(t / 8) : Vector3.zero);    // (rising, on a surface)
                 int g = 0;
                 gp[g++] = P(c, R * 9 * flash + 1, Color.white * flash);
-                gp[g++] = P(core.transform.position, r * 2.8f + 1, hot * bright);
-                gp[g++] = P(core.transform.position, r * 6 + 1, PlanetKill.Blast.Blackbody(2200) * (0.3f * bright));
+                gp[g++] = P(mid, r * 2.8f + 1, hot * bright);
+                gp[g++] = P(mid, r * 6 + 1, PlanetKill.Blast.Blackbody(2200) * (0.3f * bright));
                 glows.SetParticles(gp, g);
                 // debris flung out
                 float fling = R * 4 * (1 - Mathf.Exp(-t / 2.5f)), sfade = Mathf.Exp(-t / 9);
@@ -269,12 +272,17 @@ namespace FarFutureWeaponry
                 Color rc = Color.Lerp(PlanetKill.Blast.Blackbody(2400), new Color(0.85f, 0.9f, 1), Mathf.Exp(-t / 1.5f)) * (0.6f * rfade);
                 for (int i = 0; i < rp.Length; i++) rp[i] = P(c + rd[i] * rr, R * 0.2f * (1 + t * 0.05f), rc);
                 ring.SetParticles(rp, rfade > 0.01f ? rp.Length : 0);
-                // the glowing cloud
-                float cfade = Mathf.Clamp01(t / 0.6f) * Mathf.Exp(-t / 14);
-                Color cc = PlanetKill.Blast.Blackbody(1200 + 3000 * Mathf.Exp(-t / 3)) * (0.12f * cfade);
-                float spread = R * 1.8f * (1 - Mathf.Exp(-t / 4));
-                for (int i = 0; i < cp.Length; i++) cp[i] = P(c + cd[i] * (spread * cs[i]) + (Surface ? up * R * 0.05f * t : Vector3.zero), R * cs[i] * (0.9f + t / 12), cc);
-                cloud.SetParticles(cp, cp.Length);
+                // then a glow, expanding and slowly fading (as a planet's debris cloud): nested soft layers, the inner ones
+                // hotter, each spreading out at its own pace, cooling from yellow to a dull red
+                for (int i = 0; i < Layers; i++)
+                {
+                    float k = (i + 1f) / Layers;                       // (0: innermost)
+                    float size = R * (2 + 14 * k) * (1 - Mathf.Exp(-t / (2 + 5 * k))) + 1;
+                    float fade = Mathf.Clamp01(t / 0.4f) * Mathf.Exp(-t / (12 + 10 * k)) * (1 - t / Life);
+                    Color hc = PlanetKill.Blast.Blackbody(1100 + 2600 * Mathf.Exp(-t / (4 + 4 * k)) * (1.2f - 0.5f * k)) * (0.32f * fade * (1.15f - 0.6f * k));
+                    hp[i] = P(mid + (Surface ? up * R * 0.04f * t * k : Vector3.zero), size, hc);
+                }
+                haze.SetParticles(hp, Layers);
                 // its light
                 light.transform.position = c;
                 light.color = hot; light.range = R * 40; light.intensity = 6 * Mathf.Exp(-t / 1.2f) + 2 * flash;
@@ -286,8 +294,6 @@ namespace FarFutureWeaponry
             public void Kill()
             {
                 if (go != null) UnityEngine.Object.Destroy(go);
-                if (coreMat != null) UnityEngine.Object.Destroy(coreMat);
-                if (sphere != null) UnityEngine.Object.Destroy(sphere);
                 go = null;
             }
         }

@@ -11,9 +11,11 @@ namespace FarFutureWeaponry
     /// Other mods' looks and sites on Kerbin, off while it's a fragment (all by reflection: none of them is needed). Each
     /// is best effort: a mod that's missing, or changed, is skipped (and logged once).
     /// <list type="bullet">
-    /// <item>Scatterer (0.0878): Kerbin's sky, scattering and ocean unloaded and kept from loading again (it rebuilds its
-    /// list every scene, so checked every second).</item>
-    /// <item>EVE (and EVE Redux): Kerbin's clouds and city lights removed (kept, to put back).</item>
+    /// <item>Scatterer (0.0878 and the volumetric 0.9xx): Kerbin's sky, scattering and ocean unloaded and kept from loading
+    /// again (it rebuilds its list every scene, so checked all the time).</item>
+    /// <item>EVE (Redux, and the volumetric 3.x, which loads and unloads each body's clouds by distance: Kerbin's handler is
+    /// taken off its list): Kerbin's clouds and city lights removed (kept, to put back).</item>
+    /// <item>Realistic Volumetric Aurorae: Kerbin's aurora switched off (found by what its components refer to).</item>
     /// <item>Parallax Continued (1.1): Kerbin's terrain shader and scatters off; the fragment's terrain is drawn instead.</item>
     /// <item>Kerbal Konstructs: Kerbin's statics hidden and its launch sites taken out of the lists, but for those at the
     /// KSC.</item>
@@ -24,7 +26,7 @@ namespace FarFutureWeaponry
         const BindingFlags Any = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
         const string Kerbin = "Kerbin";
         static readonly HashSet<string> warned = new HashSet<string>();
-        static float nextTick;
+        static float nextTick; static int ticks;
 
         static void Warn(string what, Exception e)
         {
@@ -63,7 +65,7 @@ namespace FarFutureWeaponry
             t = t ?? o.GetType();
             foreach (MethodInfo m in t.GetMethods(Any))
             {
-                if (m.Name != name) continue;
+                if (!string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase)) continue;    // (Scatterer renamed its own between versions)
                 ParameterInfo[] ps = m.GetParameters();
                 if (ps.Length != args.Length) continue;
                 bool ok = true;
@@ -77,22 +79,60 @@ namespace FarFutureWeaponry
         {
             try { Scatterer(); } catch (Exception e) { Warn("Scatterer", e); }
             try { EveOff(); } catch (Exception e) { Warn("EVE", e); }
+            try { AuroraOff(b); } catch (Exception e) { Warn("the aurorae", e); }
             try { ParallaxOff(b); } catch (Exception e) { Warn("Parallax", e); }
             try { KkStaticsOff(b); } catch (Exception e) { Warn("Kerbal Konstructs statics", e); }
         }
 
-        /// <summary>Every frame while Kerbin's a fragment (does its work once a second).</summary>
+        /// <summary>Every frame while Kerbin's a fragment (does its work a few times a second).</summary>
         internal static void Tick()
         {
             if (Time.realtimeSinceStartup < nextTick) return;
-            nextTick = Time.realtimeSinceStartup + 1;
+            nextTick = Time.realtimeSinceStartup + 0.25f;
             try { Scatterer(); } catch (Exception e) { Warn("Scatterer", e); }
+            try { EveOff(); } catch (Exception e) { Warn("EVE", e); }
+            if (++ticks % 4 != 0) return;
+            try { AuroraOff(FlightGlobals.GetBodyByName(Kerbin)); } catch (Exception e) { Warn("the aurorae", e); }
+            try { Sweep(FlightGlobals.GetBodyByName(Kerbin)); } catch (Exception e) { Warn("other mods' objects", e); }
+        }
+
+        /// <summary>Whatever other mods hang on Kerbin, whatever their version: anything drawn that's on its scaled body
+        /// (atmospheres, clouds, aurorae seen from afar) or on the body itself beside its terrain (clouds, skies close up),
+        /// hidden (kept, to put back), but for KSP's terrain and FFW's own.</summary>
+        static readonly HashSet<GameObject> swept = new HashSet<GameObject>();
+        static void Sweep(CelestialBody b)
+        {
+            if (b == null) return;
+            if (b.scaledBody != null) foreach (Transform c in b.scaledBody.transform) SweepOne(c.gameObject, b);
+            foreach (Transform c in b.transform)
+            {
+                if (b.pqsController != null && c.gameObject == b.pqsController.gameObject) continue;
+                if (c.GetComponent<PQS>() != null || c.GetComponentInChildren<Renderer>(true) == null) continue;
+                SweepOne(c.gameObject, b);
+            }
+        }
+
+        static void SweepOne(GameObject g, CelestialBody b)
+        {
+            if (g == null || !g.activeSelf || g.name.StartsWith("FFW")) return;
+            if (swept.Add(g)) Log.Info($"superlaser: hid \"{g.name}\" on Kerbin ({DescribeComponents(g)})");
+            KerbinChunk.Hide(g);
+        }
+
+        static string DescribeComponents(GameObject g)
+        {
+            var names = new List<string>();
+            foreach (Component c in g.GetComponentsInChildren<Component>(true))
+                if (c != null && !(c is Transform) && names.Count < 6 && !names.Contains(c.GetType().Name)) names.Add(c.GetType().Name);
+            return string.Join(", ", names.ToArray());
         }
 
         internal static void On()
         {
+            swept.Clear();
             try { ScattererOn(); } catch (Exception e) { Warn("Scatterer (putting back)", e); }
             try { EveOn(); } catch (Exception e) { Warn("EVE (putting back)", e); }
+            try { AuroraOn(); } catch (Exception e) { Warn("the aurorae (putting back)", e); }
             try { ParallaxOn(); } catch (Exception e) { Warn("Parallax (putting back)", e); }
             try { KkOn(); } catch (Exception e) { Warn("Kerbal Konstructs (putting back)", e); }
         }
@@ -116,6 +156,7 @@ namespace FarFutureWeaponry
             foreach (object sb in list)
             {
                 if (sb == null || (Get(sb, "celestialBodyName") as string) != Kerbin) continue;
+                if (Get(sb, "isFound") is bool found && found) Set(sb, "isFound", false);
                 if (Get(sb, "active") is bool on && on)
                 {
                     if (manager != null) Call(manager, "unloadEffectsForBody", null, sb);
@@ -127,7 +168,6 @@ namespace FarFutureWeaponry
                     }
                     Log.Info("superlaser: Scatterer's Kerbin (sky and ocean) unloaded");
                 }
-                if (Get(sb, "isFound") is bool found && found) Set(sb, "isFound", false);
             }
         }
 
@@ -149,7 +189,36 @@ namespace FarFutureWeaponry
         // ---- EVE ----
 
         static readonly List<KeyValuePair<IList, object>> eveOff = new List<KeyValuePair<IList, object>>();
-        static readonly string[] EveManagers = { "Atmosphere.CloudsManager", "CityLights.CityLightsManager" };
+        static readonly string[] EveManagers = { "Atmosphere.CloudsManager", "Atmosphere.AtmosphereManager", "CityLights.CityLightsManager" };
+
+        // The volumetric EVE's per-body cloud handlers: Kerbin's unloaded and off the list (else it loads its clouds again,
+        // and trips over the ones taken from it).
+        static object eveHandler;
+
+        static IList EveHandlers(out object manager)
+        {
+            Type t = T("Atmosphere.CloudsManager");
+            manager = t != null ? Get(null, "instance", t) : null;
+            return manager != null ? Get(manager, "celestialBodyCloudsHandlers") as IList : null;
+        }
+
+        static bool KerbinHandler(object h) => h != null && Get(h, "celestialBody") is CelestialBody b && b != null && b.bodyName == Kerbin;
+
+        static void EveHandlerOff()
+        {
+            IList handlers = EveHandlers(out object manager);
+            if (handlers == null) return;
+            for (int i = handlers.Count - 1; i >= 0; i--)
+            {
+                object h = handlers[i];
+                if (!KerbinHandler(h)) continue;
+                handlers.RemoveAt(i); eveHandler = h;
+                if (!(Get(h, "isLoaded") is bool loaded) || !loaded) continue;
+                Call(h, "UnloadBody", null, EveList("Atmosphere.CloudsManager"));
+                Log.Info("superlaser: EVE's Kerbin clouds unloaded");
+                try { Call(manager, "PostApplyConfigNodes", null); } catch (Exception e) { Warn("EVE (after its clouds)", e); }    // (tells Scatterer)
+            }
+        }
 
         static IList EveList(string manager)
         {
@@ -167,6 +236,7 @@ namespace FarFutureWeaponry
 
         static void EveOff()
         {
+            EveHandlerOff();
             bool any = false;
             foreach (string m in EveManagers)
             {
@@ -197,6 +267,80 @@ namespace FarFutureWeaponry
             }
             if (eveOff.Count > 0) ScattererCloudsChanged();
             eveOff.Clear();
+            if (eveHandler != null)
+            {
+                IList handlers = EveHandlers(out _);
+                bool there = false;
+                if (handlers != null) foreach (object h in handlers) there |= KerbinHandler(h);
+                if (handlers != null && !there) handlers.Add(eveHandler);    // (it loads its clouds itself, next time round)
+                eveHandler = null;
+            }
+        }
+
+        // ---- Realistic Volumetric Aurorae ----
+
+        static readonly List<Behaviour> auroraOff = new List<Behaviour>();
+
+        // Its components that are Kerbin's: on Kerbin, or that refer to it (its body, its transforms or its name) and to no
+        // other body (the other planets' aurorae know Kerbin only as something in the way), and whatever shares an object
+        // with one of those.
+        static void AuroraOff(CelestialBody b)
+        {
+            if (b == null) return;
+            System.Reflection.Assembly rva = null;
+            foreach (AssemblyLoader.LoadedAssembly a in AssemblyLoader.loadedAssemblies)
+                if (a.assembly.GetName().Name == "RealisticVolumetricAurorae") rva = a.assembly;
+            if (rva == null) return;
+            var mine = new HashSet<GameObject>(); var all = new List<MonoBehaviour>();
+            foreach (MonoBehaviour m in Object.FindObjectsOfType<MonoBehaviour>())
+            {
+                if (m == null || m.GetType().Assembly != rva) continue;
+                all.Add(m);
+                if (AuroraIsOn(m, b)) mine.Add(m.gameObject);
+            }
+            foreach (MonoBehaviour m in all)
+            {
+                if (!m.enabled || !mine.Contains(m.gameObject)) continue;
+                // (an addon that starts it all, or the cameras': only its own parts of the drawing)
+                if (m.GetComponent<Camera>() != null && !AuroraIsOn(m, b)) continue;
+                m.enabled = false; auroraOff.Add(m);
+                Log.Info($"superlaser: Kerbin's aurora: {m.GetType().Name} on \"{m.gameObject.name}\" off");
+                foreach (Renderer r in m.GetComponents<Renderer>()) if (r.gameObject != b.scaledBody && r.enabled) { r.enabled = false; auroraRenderers.Add(r); }
+            }
+        }
+        static readonly List<Renderer> auroraRenderers = new List<Renderer>();
+
+        static bool AuroraIsOn(MonoBehaviour m, CelestialBody b)
+        {
+            Transform scaled = b.scaledBody != null ? b.scaledBody.transform : null;
+            if (m.transform.IsChildOf(b.transform) || (scaled != null && m.transform.IsChildOf(scaled))) return true;
+            bool kerbin = false;
+            for (Type k = m.GetType(); k != null && k != typeof(MonoBehaviour); k = k.BaseType)
+                foreach (FieldInfo f in k.GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+                {
+                    if (f.FieldType != typeof(CelestialBody) && f.FieldType != typeof(Transform) && f.FieldType != typeof(GameObject) && f.FieldType != typeof(string)) continue;
+                    object v = f.GetValue(m);
+                    CelestialBody at = null;
+                    if (v is CelestialBody cb) at = cb;
+                    else if (v is string s) at = s.Length > 0 && FlightGlobals.Bodies != null ? FlightGlobals.Bodies.Find(x => x != null && x.bodyName == s) : null;
+                    else
+                    {
+                        Transform tr = v is Transform vt ? vt : v is GameObject vg && vg != null ? vg.transform : null;
+                        if (tr != null && FlightGlobals.Bodies != null)
+                            at = FlightGlobals.Bodies.Find(x => x != null && (tr == x.transform || tr == x.bodyTransform || (x.scaledBody != null && tr == x.scaledBody.transform)));
+                    }
+                    if (at == null || at.isStar) continue;
+                    if (at != b) return false;
+                    kerbin = true;
+                }
+            return kerbin;
+        }
+
+        static void AuroraOn()
+        {
+            foreach (Behaviour m in auroraOff) if (m != null) m.enabled = true;
+            foreach (Renderer r in auroraRenderers) if (r != null) r.enabled = true;
+            auroraOff.Clear(); auroraRenderers.Clear();
         }
 
         // ---- Parallax ----

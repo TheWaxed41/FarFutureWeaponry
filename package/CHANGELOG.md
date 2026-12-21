@@ -1,5 +1,35 @@
 # Changelog
 
+## 3.19.0
+
+- **New part: the TB-C Superlaser Firing Computer**, a small radial console that opens the firing console, dish or not.
+- **The firing console warns you** of anything that would go wrong:
+  - no dish, or a dish over its power limit;
+  - no Resonance Alignment Lens (the beams would explode);
+  - too few flux dampeners;
+  - a shaft without enough containment coils;
+  - too much power for a beam's crystal;
+  - no focusing coil, guide coil, capacitor bank or conduit.
+  - For too much power, it gives the safe fader setting.
+- **The console's "i" button:** pick a planet or moon to see the power it takes to destroy it against what your ship has.
+- **Planet strikes:**
+  - The cracks and glow are drawn on top of the terrain. They were at sea level, so on the Mun they showed only in
+    craters.
+  - 10 s from impact to explosion (was 5).
+  - The explosion should no longer jitter on the map as you turn the view: it's placed just before each camera draws.
+- **Unaligned and surface blasts:**
+  - The damage waits until the impact frames are over, so its lag doesn't spoil them.
+  - The fireball's sphere and cloud are gone. An expanding glow that slowly fades takes their place.
+- **Kerbin's fragment:**
+  - The blast flings it out at 3 km/s. The debris cloud stays on the old orbit.
+  - Its outline and edges are jagged and crumbling, and its tip is broken off.
+  - Its inner end glows like a molten core, fading outwards.
+  - Loose rocks lie round it (they're part of the fragment for now).
+  - Fixed: Scatterer's sky and EVE's clouds stayed on with their volumetric versions (Scatterer 0.9, EVE 3). Scatterer
+    could also put Kerbin's own shape back, and left its own layer over the fragment.
+  - Realistic Volumetric Aurorae's Kerbin aurora is switched off too, and so is anything else drawn on Kerbin by other
+    mods (named in the log).
+
 ## 3.18.0
 
 - **Kerbin can be broken.** With the power (about 1.96 million), the superlaser breaks Kerbin like any other planet,

@@ -24,6 +24,8 @@ namespace FarFutureWeaponry
         const int WindowId = 0x5F1C0A;
         const string LockId = "FFWSuperlaserConsole";
 
+        public static bool IsOpenFor(Vessel v) => v != null && shown == v;
+
         /// <summary>Opens the console for this ship, or closes it if it's open for it.</summary>
         public static void Toggle(Vessel v)
         {
@@ -46,6 +48,8 @@ namespace FarFutureWeaponry
             public string Heat = "";
             public float Fader = 1, ShownFader = 1, LastTick = -1;
             public long Key;
+            public readonly List<string> Problems = new List<string>();
+            public double CrystalSafe = 1;
         }
 
         readonly List<Channel> channels = new List<Channel>();
@@ -144,6 +148,48 @@ namespace FarFutureWeaponry
                 if (!anyOn) c.Meeting = false;
                 c.Fader = c.Unheld > 0 ? Mathf.Clamp01((float)(c.Power / c.Unheld)) : 1;
                 if (dragging == -1) c.ShownFader = c.Fader;
+                c.Problems.Clear(); c.CrystalSafe = 1;
+                foreach (ModuleFFWBeamGenerator g in c.Gens)
+                {
+                    if (g == null) continue;
+                    List<string> found = g.Problems(out double safe);
+                    foreach (string s in found) if (!c.Problems.Contains(s)) c.Problems.Add(s);
+                    c.CrystalSafe = Math.Min(c.CrystalSafe, safe);
+                }
+            }
+            Warnings();
+        }
+
+        // ---- What would go wrong ----
+
+        readonly List<string> warnings = new List<string>();
+
+        void Warnings()
+        {
+            warnings.Clear();
+            ShipIndex ix = ShipIndex.Of(shown);
+            ModuleFFWDish dish = null;
+            foreach (ModuleFFWDish d in ix.Dishes) if (d != null) { dish = d; break; }
+            if (channels.Count == 0)
+            {
+                if (ix.Generators.Count == 0) warnings.Add("No superlaser generator");
+                else if (ix.Tributaries.Count == 0) warnings.Add("No tributary targeting array: the ship's beams are fired from their own generators, not from here");
+                else warnings.Add("No generator's beam reaches a tributary targeting array: something's in its way, or the parts aren't lined up");
+                if (dish == null) warnings.Add("No focusing dish");
+                return;
+            }
+            double total = 0; foreach (Channel c in channels) total += c.Power;
+            if (dish == null)
+                warnings.Add(channels.Count > 1 ? "No focusing dish: the tributaries can't combine into a main beam (aligned, they scatter into random beams)" :
+                                                  "No focusing dish: the beam can't be fired as a main beam");
+            else if (total > dish.maxPower)
+                warnings.Add($"The dish is over its limit ({total:N0} of {dish.maxPower:N0}): it overheats, and breaks. Safe up to {100 * dish.maxPower / total:0}% of this power (the MASTER fader)");
+            for (int i = 0; i < channels.Count; i++)
+            {
+                Channel c = channels[i];
+                if (c.CrystalSafe < 0.999)
+                    warnings.Add($"Beam {i + 1}: too much power for its crystal: it wears out. Safe up to {100 * c.Fader * c.CrystalSafe:0}% on its fader");
+                foreach (string s in c.Problems) warnings.Add($"Beam {i + 1}: {s}");
             }
         }
 
@@ -161,7 +207,7 @@ namespace FarFutureWeaponry
             if (shown == null || !HighLogic.LoadedSceneIsFlight) { Lock(false); return; }
             if (switchOff == null) MakeTextures();
             float scale = GameSettings.UI_SCALE;
-            float w = Mathf.Clamp(channels.Count, 1, 6) * ColW + 24, h = 560;
+            float w = Mathf.Clamp(channels.Count, 2, 6) * ColW + 24, h = (channels.Count == 0 ? 90 : 560) + WarningsHeight(w);
             window.width = w; window.height = h;
             window.x = Mathf.Clamp(window.x, 0, Mathf.Max(0, Screen.width / scale - w));
             window.y = Mathf.Clamp(window.y, 0, Mathf.Max(0, Screen.height / scale - h));
@@ -169,9 +215,20 @@ namespace FarFutureWeaponry
             GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1));
             GUI.skin = HighLogic.Skin;
             window = GUI.Window(WindowId, window, Draw, "Superlaser Firing Console");
+            if (info)
+            {
+                infoRect.width = 300; infoRect.height = 230;
+                if (infoRect.x < 0) infoRect.position = new Vector2(window.xMax + 6, window.y);
+                infoRect.x = Mathf.Clamp(infoRect.x, 0, Mathf.Max(0, Screen.width / scale - infoRect.width));
+                infoRect.y = Mathf.Clamp(infoRect.y, 0, Mathf.Max(0, Screen.height / scale - infoRect.height));
+                infoRect = GUI.Window(WindowId + 1, infoRect, Info, "Power to destroy");
+            }
             GUI.matrix = keep;
             if (Event.current.type == EventType.Repaint)
-                Lock(new Rect(window.position * scale, window.size * scale).Contains(new Vector2(Input.mousePosition.x, Screen.height - Input.mousePosition.y)));
+            {
+                var mouse = new Vector2(Input.mousePosition.x, Screen.height - Input.mousePosition.y);
+                Lock(new Rect(window.position * scale, window.size * scale).Contains(mouse) || info && new Rect(infoRect.position * scale, infoRect.size * scale).Contains(mouse));
+            }
         }
 
         void Lock(bool on)
@@ -187,12 +244,14 @@ namespace FarFutureWeaponry
         void Draw(int id)
         {
             if (GUI.Button(new Rect(window.width - 26, 4, 20, 20), "×")) { shown = null; return; }
+            if (GUI.Button(new Rect(window.width - 50, 4, 20, 20), "i")) { info = !info; infoRect.x = -1; }
             Convergence.Phase phase = Convergence.State(shown, out int met, out float left);
             bool busy = phase == Convergence.Phase.Charging || phase == Convergence.Phase.Firing || phase == Convergence.Phase.Ending;
             Styles();
             if (channels.Count == 0)
             {
-                GUI.Label(new Rect(12, 40, window.width - 24, 60), "No tributary beams: no generator's beam leaves a tributary targeting array.", text);
+                GUI.Label(new Rect(12, 40, window.width - 24, 60), "No tributary beams: no generator's beam leaves a tributary targeting array.", dimWrap);
+                if (WarningsHeight(window.width) > 0) DrawWarnings(new Rect(12, 80, window.width - 24, WarningsHeight(window.width) - 4));
                 GUI.DragWindow();
                 return;
             }
@@ -201,8 +260,83 @@ namespace FarFutureWeaponry
             scroll = GUI.BeginScrollView(view, scroll, inner);
             for (int i = 0; i < channels.Count; i++) Column(i, channels[i], new Rect(i * ColW, 0, ColW - 8, 365), busy);
             GUI.EndScrollView();
-            Footer(new Rect(12, 404, window.width - 24, 150), phase, left, busy);
+            float wh = WarningsHeight(window.width);
+            if (wh > 0) DrawWarnings(new Rect(12, 404, window.width - 24, wh - 4));
+            Footer(new Rect(12, 404 + wh, window.width - 24, 150), phase, left, busy);
             GUI.DragWindow(new Rect(0, 0, window.width, 26));
+        }
+
+        float WarningsHeight(float w)
+        {
+            if (warnings.Count == 0 || text == null) return warnings.Count == 0 ? 0 : 22 + 18 * warnings.Count;
+            float h = 26;
+            foreach (string s in warnings) h += warnWrap.CalcHeight(new GUIContent(s), w - 44) + 2;
+            return Mathf.Min(h, 260);
+        }
+
+        void DrawWarnings(Rect r)
+        {
+            GUI.Box(r, "");
+            GUI.Label(new Rect(r.x + 8, r.y + 3, r.width - 16, 18), $"WARNINGS ({warnings.Count})", warnLeft);
+            float y = r.y + 22;
+            foreach (string s in warnings)
+            {
+                float h = warnWrap.CalcHeight(new GUIContent(s), r.width - 20);
+                if (y + h > r.yMax) { GUI.Label(new Rect(r.x + 8, y, r.width - 16, 16), "…", warnWrap); break; }
+                GUI.Label(new Rect(r.x + 10, y, r.width - 20, h), s, warnWrap);
+                y += h + 2;
+            }
+        }
+
+        // ---- The power to destroy a planet or moon ----
+
+        bool info, pickOpen;
+        Rect infoRect = new Rect(-1, 0, 300, 230);
+        string picked;
+        Vector2 pickScroll;
+
+        void Info(int id)
+        {
+            if (GUI.Button(new Rect(infoRect.width - 26, 4, 20, 20), "×")) { info = false; return; }
+            var bodies = new List<CelestialBody>();
+            foreach (CelestialBody b in FlightGlobals.Bodies) if (b != null && b.orbit != null && b.referenceBody != null && b.referenceBody != b) bodies.Add(b);
+            if (bodies.Count == 0) return;
+            CelestialBody sel = bodies.Find(b => b.bodyName == picked);
+            if (sel == null) { sel = shown != null && bodies.Contains(shown.mainBody) ? shown.mainBody : bodies[0]; picked = sel.bodyName; }
+            double unheld = 0, now = 0;
+            foreach (Channel c in channels) { now += c.Power; unheld += c.Unheld; }
+            double need = FarFutureWeaponry.Core.Superlaser.PowerToDestroy(sel.Mass);
+            if (PlanetKill.IsDestroyed(sel) && sel.bodyName == PlanetKill.Home) need = 0;
+            float y = 30;
+            GUI.Label(new Rect(12, y, 80, 20), "Planet:", text);
+            if (GUI.Button(new Rect(80, y - 2, infoRect.width - 92, 22), sel.displayName.LocalizeRemoveGender() + "  ▾")) pickOpen = !pickOpen;
+            y += 28;
+            if (pickOpen)
+            {
+                Rect view = new Rect(80, y, infoRect.width - 92, 150), inner = new Rect(0, 0, view.width - 18, bodies.Count * 22);
+                pickScroll = GUI.BeginScrollView(view, pickScroll, inner);
+                for (int i = 0; i < bodies.Count; i++)
+                    if (GUI.Button(new Rect(0, i * 22, inner.width, 21), bodies[i].displayName.LocalizeRemoveGender())) { picked = bodies[i].bodyName; pickOpen = false; }
+                GUI.EndScrollView();
+                GUI.DragWindow(new Rect(0, 0, infoRect.width, 26));
+                return;
+            }
+            string why = null;
+            bool can = PlanetKill.CanDestroy(sel, out why);
+            Line(new Rect(0, 0, infoRect.width - 12, 0), ref y, "Needs", need > 0 ? $"{need:N0}" : "-");
+            Line(new Rect(0, 0, infoRect.width - 12, 0), ref y, "Set now", $"{now:N0}");
+            Line(new Rect(0, 0, infoRect.width - 12, 0), ref y, "At full", $"{unheld:N0}");
+            y += 6;
+            string verdict;
+            GUIStyle st = text;
+            if (!can) { verdict = $"Can't be destroyed: {why}."; st = warnWrap; }
+            else if (now >= need) { verdict = "Enough power to destroy it" + (sel.bodyName == PlanetKill.Home ? " (it breaks, leaving a fragment round the KSC)." : "."); st = readyWrap; }
+            else if (unheld >= need) verdict = $"Enough at full power: raise the faders to {100 * need / Math.Max(unheld, 1):0}% or more.";
+            else { verdict = $"Not enough: {need - unheld:N0} more power needed at full power."; st = warnWrap; }
+            GUI.Label(new Rect(12, y, infoRect.width - 24, 60), verdict, st);
+            y += 44;
+            GUI.Label(new Rect(12, y, infoRect.width - 24, 40), "(Only the main beam, combined at a dish from aligned tributaries, can destroy a planet.)", dimWrap);
+            GUI.DragWindow(new Rect(0, 0, infoRect.width, 26));
         }
 
         float damped = -1;     // Gravitational Stability: how full the ship's flux dampeners are of Graviolium (-1: none)
@@ -403,7 +537,7 @@ namespace FarFutureWeaponry
 
         // ---- Its look ----
 
-        GUIStyle text, dim, dim2, right, head, warn, warnRight, warnLeft, ready_, lampOn, lampOff, fireText, fireTextDim;
+        GUIStyle text, dim, dim2, right, head, warn, warnRight, warnLeft, ready_, lampOn, lampOff, fireText, fireTextDim, warnWrap, readyWrap, dimWrap;
 
         void Styles()
         {
@@ -418,7 +552,10 @@ namespace FarFutureWeaponry
             warn = new GUIStyle(head); warn.normal.textColor = new Color(1, 0.45f, 0.3f);
             warnRight = new GUIStyle(right); warnRight.normal.textColor = warn.normal.textColor;
             warnLeft = new GUIStyle(text); warnLeft.normal.textColor = warn.normal.textColor;
+            warnWrap = new GUIStyle(warnLeft) { wordWrap = true };
+            dimWrap = new GUIStyle(dim) { wordWrap = true, fontSize = 11 };
             ready_ = new GUIStyle(head); ready_.normal.textColor = new Color(0.45f, 1, 0.45f);
+            readyWrap = new GUIStyle(text) { wordWrap = true }; readyWrap.normal.textColor = ready_.normal.textColor;
             lampOn = new GUIStyle(dim2); lampOn.normal.textColor = new Color(1, 0.3f, 0.25f);
             lampOff = new GUIStyle(dim2); lampOff.normal.textColor = new Color(0.35f, 0.35f, 0.35f);
             fireText = new GUIStyle(head) { fontSize = 15 }; fireText.normal.textColor = Color.white;

@@ -28,7 +28,7 @@ namespace FarFutureWeaponry
         static readonly List<KeyValuePair<GameObject, bool>> hidden = new List<KeyValuePair<GameObject, bool>>();
         static readonly List<PQSMod> modsOff = new List<PQSMod>();
         static PQSLandControl landControl; static bool landScatter;
-        static Mesh scaledMesh, ownMesh; static Material scaledMat, ownScaledMat;
+        static Mesh scaledMesh, ownMesh; static Material scaledMat; static Material[] ownScaledMats;
 
         public static bool Active => Field != null;
 
@@ -129,7 +129,7 @@ namespace FarFutureWeaponry
                     if (child != null) Hide(child.gameObject);
         }
 
-        static void Hide(GameObject go)
+        internal static void Hide(GameObject go)
         {
             if (go == null) return;
             if (!hidden.Exists(kv => kv.Key == go)) hidden.Add(new KeyValuePair<GameObject, bool>(go, go.activeSelf));
@@ -193,7 +193,7 @@ namespace FarFutureWeaponry
         // ---- Scaled space ----
 
         const int FaceVerts = 81, FaceTex = 512;
-        const string CacheVersion = "1";
+        const string CacheVersion = "2";
         static volatile ScaledData ScaledReady;
         static Thread worker;
 
@@ -209,12 +209,13 @@ namespace FarFutureWeaponry
             MeshFilter mf = b.scaledBody.GetComponent<MeshFilter>();
             MeshRenderer mr = b.scaledBody.GetComponent<MeshRenderer>();
             if (mf == null || mr == null) return;
-            ownMesh = mf.sharedMesh; ownScaledMat = mr.sharedMaterial;
+            if (ownMesh == null) { ownMesh = mf.sharedMesh; ownScaledMats = mr.sharedMaterials; }
             // the mesh's radius in its own units (stock: 1000)
             float meshR = 1000;
             if (ownMesh != null && ownMesh.vertexCount > 0) { Vector3[] v = ownMesh.vertices; double s = 0; int n = Math.Min(v.Length, 400); for (int i = 0; i < n; i++) s += v[i * v.Length / n].magnitude; meshR = (float)(s / n); }
             // its frame: the body's (ScaledMovement turns it as the body); the terrain's within that
             Quaternion toScaled = Quaternion.Inverse(b.transform.rotation) * b.pqsController.transform.rotation;
+            try { Rocks(b, meshR, toScaled); } catch (Exception e) { Log.Warn($"superlaser: the rocks round Kerbin's fragment: {e}"); }
             ChunkField f = Field;
             string cache = CachePath(f);
             ScaledReady = null;
@@ -224,6 +225,128 @@ namespace FarFutureWeaponry
                 catch (Exception e) { Log.Warn($"superlaser: making Kerbin's scaled body: {e}"); }
             }) { IsBackground = true, Priority = System.Threading.ThreadPriority.BelowNormal };
             worker.Start();
+        }
+
+        // ---- Rocks round it ----
+        // Pieces broken off with it, drifting round it (for now part of its look: no gravity of their own, nothing to touch).
+        // Each drawn twice: in scaled space (far off, the map) and in the local scene (close up, over the terrain).
+
+        const int RockCount = 46;
+        static readonly List<GameObject> rocks = new List<GameObject>();
+        static readonly List<Mesh> rockMeshes = new List<Mesh>();
+        static Material rockMat;
+
+        static void Rocks(CelestialBody b, float meshR, Quaternion toScaled)
+        {
+            ChunkField f = Field;
+            var rnd = new System.Random(7351);
+            double R = f.Radius;
+            Shader sh = FfwShaders.ChunkTerrain ?? Shader.Find("KSP/Diffuse");
+            rockMat = terrainMat != null ? terrainMat : new Material(sh);
+            int made = 0;
+            for (int tries = 0; made < RockCount && tries < RockCount * 40; tries++)
+            {
+                // a direction away from the KSC's face (round the broken sides and the end), a distance off the rock
+                double z = rnd.NextDouble() * 2 - 1, a = rnd.NextDouble() * Math.PI * 2, s = Math.Sqrt(1 - z * z);
+                double x = s * Math.Cos(a), y = s * Math.Sin(a);
+                if (f.Angle(x, y, z) < f.Cap * 0.75) continue;
+                double size = R * Math.Exp(Math.Log(0.002) + (Math.Log(0.035) - Math.Log(0.002)) * Math.Pow(rnd.NextDouble(), 2.2));
+                double r = R * (0.25 + 1.0 * rnd.NextDouble());
+                if (r < f.At(x, y, z, R).Height + size * 2.5) continue;
+                Mesh m = RockMesh(f, rnd, new Vector3d(-x, -y, -z));
+                rockMeshes.Add(m);
+                Vector3 at = new Vector3((float)(x * r), (float)(y * r), (float)(z * r));
+                Quaternion turn = Quaternion.Euler((float)(rnd.NextDouble() * 360), (float)(rnd.NextDouble() * 360), (float)(rnd.NextDouble() * 360));
+                Vector3 shape = new Vector3(1, (float)(0.55 + 0.45 * rnd.NextDouble()), (float)(0.45 + 0.4 * rnd.NextDouble())) * (float)size;
+                // close up
+                if (b.pqsController != null)
+                {
+                    var g = new GameObject("FFW rock " + made) { layer = 15 };
+                    g.transform.SetParent(b.pqsController.transform, false);
+                    g.transform.localPosition = at; g.transform.localRotation = turn; g.transform.localScale = shape;
+                    g.AddComponent<MeshFilter>().sharedMesh = m;
+                    var mr = g.AddComponent<MeshRenderer>(); mr.sharedMaterial = rockMat;
+                    rocks.Add(g);
+                }
+                // far off
+                if (b.scaledBody != null)
+                {
+                    var g = new GameObject("FFW rock " + made + " (far)") { layer = 10 };
+                    g.transform.SetParent(b.scaledBody.transform, false);
+                    g.transform.localPosition = toScaled * (at * (float)(meshR / R));
+                    g.transform.localRotation = toScaled * turn; g.transform.localScale = shape * (float)(meshR / R);
+                    g.AddComponent<MeshFilter>().sharedMesh = m;
+                    var mr = g.AddComponent<MeshRenderer>(); mr.sharedMaterial = rockMat;
+                    mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    rocks.Add(g);
+                }
+                made++;
+            }
+            Log.Info($"superlaser: {made} rocks round Kerbin's fragment");
+        }
+
+        // A lumpy, broken rock (unit size): an icosphere pushed in and out, in blocks; grey, glowing molten on the side
+        // that faced the core.
+        static Mesh RockMesh(ChunkField f, System.Random rnd, Vector3d inward)
+        {
+            var verts = new List<Vector3>(); var tris = new List<int>();
+            float p = (1 + Mathf.Sqrt(5)) / 2;
+            foreach (Vector3 v in new[] { new Vector3(-1, p, 0), new Vector3(1, p, 0), new Vector3(-1, -p, 0), new Vector3(1, -p, 0), new Vector3(0, -1, p), new Vector3(0, 1, p),
+                                          new Vector3(0, -1, -p), new Vector3(0, 1, -p), new Vector3(p, 0, -1), new Vector3(p, 0, 1), new Vector3(-p, 0, -1), new Vector3(-p, 0, 1) })
+                verts.Add(v.normalized);
+            tris.AddRange(new[] { 0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11, 1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8,
+                                  3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9, 4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1 });
+            for (int level = 0; level < 2; level++)
+            {
+                var mid = new Dictionary<long, int>(); var nt = new List<int>();
+                int Mid(int i, int j)
+                {
+                    long k = i < j ? ((long)i << 32) | (uint)j : ((long)j << 32) | (uint)i;
+                    if (mid.TryGetValue(k, out int at)) return at;
+                    verts.Add(((verts[i] + verts[j]) * 0.5f).normalized); mid[k] = verts.Count - 1; return verts.Count - 1;
+                }
+                for (int i = 0; i < tris.Count; i += 3)
+                {
+                    int a = tris[i], b = tris[i + 1], c = tris[i + 2], ab = Mid(a, b), bc = Mid(b, c), ca = Mid(c, a);
+                    nt.AddRange(new[] { a, ab, ca, b, bc, ab, c, ca, bc, ab, bc, ca });
+                }
+                tris = nt;
+            }
+            double o = rnd.NextDouble() * 100;
+            var cols = new Color[verts.Count];
+            Vector3 inw = ((Vector3)inward).normalized;
+            for (int i = 0; i < verts.Count; i++)
+            {
+                Vector3 v = verts[i];
+                double bump = 0.35 * (f.Fbm(v.x * 1.8 + o, v.y * 1.8, v.z * 1.8, 3, 40) - 0.5) + 0.25 * (f.Block(v.x * 2.2 + o, v.y * 2.2, v.z * 2.2, 41) - 0.5);
+                verts[i] = v * (float)(1 + bump);
+                float g = 0.17f + 0.12f * (float)f.Fbm(v.x * 6 + o, v.y * 6, v.z * 6, 2, 42);
+                float molten = Mathf.Clamp01((Vector3.Dot(v, inw) - 0.35f) / 0.65f) * (float)(0.5 + 0.5 * f.Fbm(v.x * 5 + o, v.y * 5, v.z * 5, 2, 43));
+                cols[i] = new Color(g, g * 0.98f, g * 0.95f, terrainMat != null ? molten : 1);
+            }
+            // (unshared corners for a faceted, broken look)
+            var fv = new Vector3[tris.Count]; var fc = new Color[tris.Count]; var ft = new int[tris.Count];
+            for (int i = 0; i < tris.Count; i++) { fv[i] = verts[tris[i]]; fc[i] = cols[tris[i]]; ft[i] = i; }
+            for (int i = 0; i < ft.Length; i += 3)
+            {
+                // outward winding (Unity: the face points along Cross(b - a, c - a))
+                Vector3 n = Vector3.Cross(fv[i + 1] - fv[i], fv[i + 2] - fv[i]);
+                if (Vector3.Dot(n, fv[i] + fv[i + 1] + fv[i + 2]) < 0) { ft[i + 1] = i + 2; ft[i + 2] = i + 1; }
+            }
+            var m = new Mesh { name = "FFW rock" };
+            m.vertices = fv; m.colors = fc; m.triangles = ft;
+            m.RecalculateNormals(); m.RecalculateBounds();
+            return m;
+        }
+
+        static void DropRocks()
+        {
+            foreach (GameObject g in rocks) if (g != null) UnityEngine.Object.Destroy(g);
+            rocks.Clear();
+            foreach (Mesh m in rockMeshes) if (m != null) UnityEngine.Object.Destroy(m);
+            rockMeshes.Clear();
+            if (rockMat != null && rockMat != terrainMat) UnityEngine.Object.Destroy(rockMat);
+            rockMat = null;
         }
 
         static string CachePath(ChunkField f)
@@ -239,8 +362,21 @@ namespace FarFutureWeaponry
         {
             if (!Active || body == null) return;
             OtherMods.Tick();
-            if (ScaledReady != null && body.scaledBody != null && scaledMesh == null) Swap();
+            if (ScaledReady != null && body.scaledBody != null && (scaledMesh == null || !Swapped())) Swap();
         }
+
+        // (Scatterer puts Kerbin's own mesh back when it unloads, and adds a material when it loads)
+        static bool Swapped()
+        {
+            MeshFilter mf = body.scaledBody.GetComponent<MeshFilter>();
+            MeshRenderer mr = body.scaledBody.GetComponent<MeshRenderer>();
+            if (mf == null || mr == null) return true;
+            if (mf.sharedMesh != scaledMesh) return false;
+            swapMats.Clear(); mr.GetSharedMaterials(swapMats);
+            return swapMats.Count == 1 && swapMats[0] == scaledMat;
+        }
+        static bool saidSwapped;
+        static readonly List<Material> swapMats = new List<Material>();
 
         static void Swap()
         {
@@ -265,8 +401,9 @@ namespace FarFutureWeaponry
                 if (scaledMat.HasProperty("_EmissiveColor")) scaledMat.SetColor("_EmissiveColor", Color.white);
             }
             if (mf.sharedMesh != scaledMesh) mf.sharedMesh = scaledMesh;
-            if (mr.sharedMaterial != scaledMat) mr.sharedMaterial = scaledMat;
-            Log.Info("superlaser: Kerbin's scaled body is now the fragment");
+            // (all of them: Scatterer adds one of its own)
+            mr.sharedMaterials = new[] { scaledMat };
+            if (!saidSwapped) { saidSwapped = true; Log.Info("superlaser: Kerbin's scaled body is now the fragment"); }
         }
 
         // (in the background) the scaled mesh and its textures: a cube-sphere in six faces, each face's texture a tile of a
@@ -419,6 +556,7 @@ namespace FarFutureWeaponry
             Log.Info("superlaser: Kerbin restored from a fragment");
             try
             {
+                DropRocks();
                 if (mod != null) { mod.modEnabled = false; UnityEngine.Object.Destroy(mod.gameObject); }
                 mod = null;
                 if (terrainMat != null) UnityEngine.Object.Destroy(terrainMat);
@@ -438,7 +576,7 @@ namespace FarFutureWeaponry
                     MeshFilter mf = b.scaledBody.GetComponent<MeshFilter>();
                     MeshRenderer mr = b.scaledBody.GetComponent<MeshRenderer>();
                     if (mf != null && ownMesh != null) mf.sharedMesh = ownMesh;
-                    if (mr != null && ownScaledMat != null) mr.sharedMaterial = ownScaledMat;
+                    if (mr != null && ownScaledMats != null) mr.sharedMaterials = ownScaledMats;
                 }
                 if (scaledMesh != null) UnityEngine.Object.Destroy(scaledMesh);
                 if (scaledMat != null)
@@ -447,7 +585,7 @@ namespace FarFutureWeaponry
                     if (scaledMat.HasProperty("_Emissive")) UnityEngine.Object.Destroy(scaledMat.GetTexture("_Emissive"));
                     UnityEngine.Object.Destroy(scaledMat);
                 }
-                scaledMesh = null; scaledMat = null; ownMesh = null; ownScaledMat = null; ScaledReady = null;
+                scaledMesh = null; scaledMat = null; ownMesh = null; ownScaledMats = null; ScaledReady = null;
                 Field = null; body = null;
                 if (b.pqsController != null && ownSurface != null) b.pqsController.surfaceMaterial = ownSurface;
                 ownSurface = null;

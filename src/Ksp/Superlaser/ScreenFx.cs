@@ -328,6 +328,9 @@ namespace FarFutureWeaponry
         }
 
         /// <summary>The impact frames will play (and their sounds) for this ship: the camera is on it.</summary>
+        /// <summary>Impact frames are playing (or their flash and aberration).</summary>
+        public static bool Busy { get { ScreenFx s = instance; return s != null && s.Playing; } }
+
         public static bool Shows(Vessel v) => v != null && v.isActiveVessel && HighLogic.LoadedSceneIsFlight;
 
         void Collect()

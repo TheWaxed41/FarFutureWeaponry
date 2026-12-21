@@ -1032,3 +1032,23 @@ namespace FarFutureWeaponry
         }
     }
 }
+
+namespace FarFutureWeaponry
+{
+    /// <summary>The TB-C Superlaser Firing Computer: opens the firing console from anywhere on the ship, with or without a
+    /// dish (its screen glows while the console is open for its ship).</summary>
+    public class ModuleFFWFiringComputer : PartModule, IFFWActivity
+    {
+        [KSPEvent(guiActive = true, guiName = "Firing console")]
+        public void OpenConsole() => SuperlaserConsole.Toggle(vessel);
+        [KSPAction("Toggle firing console")] public void ActConsole(KSPActionParam p) => SuperlaserConsole.Toggle(vessel);
+
+        public float Activity => SuperlaserConsole.IsOpenFor(vessel) ? 1 : 0;
+        public float LastEvent => -1;
+
+        public override string GetInfo() =>
+            "Its \"Firing console\" button (and action group) opens the superlaser's firing console: switch each tributary beam " +
+            "on there, then fire. The console warns of anything that would go wrong, and its info button gives the power needed " +
+            "to destroy each planet and moon.";
+    }
+}

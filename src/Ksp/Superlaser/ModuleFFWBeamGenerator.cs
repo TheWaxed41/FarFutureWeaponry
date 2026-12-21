@@ -272,6 +272,42 @@ namespace FarFutureWeaponry
         }
         public List<ModuleFFWModulator> PowerModulators() => Modulators();
 
+        /// <summary>What would go wrong with this beam as it's built and set now (for the firing console's warnings), and
+        /// the share of its present power that would be safe for its crystals (1: they're within their limits).</summary>
+        public List<string> Problems(out double crystalSafe)
+        {
+            var list = new List<string>(); crystalSafe = 1;
+            if (trace == null) return list;
+            double worstShaft = 1; bool unaligned = false, cone = false, open = false;
+            foreach (BeamTrace n in trace.All())
+            {
+                foreach (var kv in n.CrystalOver)
+                {
+                    BeamPart c = n.Parts?.Find(q => q.Id == kv.Key);
+                    if (c != null && c.CrystalMaxPower > 0) crystalSafe = Math.Min(crystalSafe, c.CrystalMaxPower / (c.CrystalMaxPower + kv.Value));
+                }
+                foreach (int id in n.Shafts) worstShaft = Math.Min(worstShaft, n.Containment(id, tu));
+            }
+            foreach (BeamTrace l in trace.Leaves())
+            {
+                if (l.End == BeamEnd.TributaryArray && !l.Aligned) unaligned = true;
+                if (l.Unfocused) cone = true;
+                if (l.Unguided) open = true;
+            }
+            if (unaligned) list.Add("no Resonance Alignment Lens after its crystal: unaligned, the beams EXPLODE where they meet");
+            if (cone) list.Add("no focusing coil by the generator: the beam sprays out as a cone");
+            if (open) list.Add("too much open air without a guide coil: the beam sprays out");
+            if (worstShaft < 0.999) list.Add($"a shaft only {worstShaft * 100:0}% contained: add containment coils (a ring of {tu.CoilsPerRing} round it)");
+            int need = Superlaser.DampenersNeeded(ownPower, tu), have = 0;
+            ShipIndex ix = ShipIndex.Of(ShipParts());
+            if (ix != null) foreach (ModuleFFWDampener d in ix.Dampeners) if (d != null) have++;
+            if (have < need) list.Add($"needs {need} flux dampeners, the ship has {have}: the ship shakes itself apart");
+            Linked(out List<ModuleFFWCapacitor> all);
+            if (all.Count == 0) list.Add("no capacitor bank");
+            else if (Linked(out _).Count == 0) list.Add("no conduit to the capacitor banks");
+            return list;
+        }
+
         /// <summary>
         /// Its power with no power modulator holding it back, and for each modulator on its path what the crystal after it
         /// would put out unheld (the console's fader sets each to a share of that).
