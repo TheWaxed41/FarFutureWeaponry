@@ -19,10 +19,8 @@ Along X (5.0 m overall, the bulb's axis on the X axis through the origin):
   round mating flange 2.5 m across (to match the TB-E Thermal Vent's 2.5 m flange), back at x = 2.30, its flat face
   at x = 2.50 with a violet glowing ring and a shallow glowing throat; on its back, facing the bulb's tip, a glowing
   intake funnel.
-- Under the middle, the mount: a flat pad (2.5 x 1.9 m, its underside at z = -1.80, the surface-attach face), a
-  pedestal on it, and three curved saddles that cup the coils from below (r 1.25 .. 1.42, 110 deg), four gussets.
-  Plates: "TB-I / IONIZATION CHAMBER" on the pedestal's -Y side, "THERMAL" on its -X end, "PLASMA" on its +X end; two
-  xenon feed inlets (valve block, handwheel, flanged stub) on its -Y side either side of the plate.
+- Nothing under it (3.12.2: the mount, its plates and xenon inlets were taken off; mount(), plates() and xenon() are
+  kept but not built). It surface-attaches by the coils' undersides (z = -1.26).
 
 Inside the glass, the plasma: a three-turn helical filament (a thick glowing tube, r 0.45, x -1.05 .. 1.05, coming in
 to the axis at its ends like a bulb's coiled filament) and three thin wisps (r ~0.7) spiralling the other way; these
@@ -33,15 +31,14 @@ Run with tools/model.py SuperlaserIonizer. Writes model.mu, SuperlaserIonizer.pn
 
 Axes (Blender): the bulb's axis is Blender X (= KSP X); Blender Z is KSP/Unity Y (up, the surface normal when
 radially attached); Blender Y is KSP Z. Nodes (KSP): thermal port face at (-2.5, 0, 0) facing -X (size 1), plasma
-flange face at (2.5, 0, 0) facing +X (size 2), the pad's underside at (0, -1.8, 0) facing -Y (surface attach).
+flange face at (2.5, 0, 0) facing +X (size 2), the coils' undersides at (0, -1.26, 0) facing -Y (surface attach).
 Transforms: "model" (root) > "SuperlaserIonizer" (the static mesh, main material), "chamberGlass" (the glass,
 KSP/Alpha/Translucent Specular, its own material, _Color alpha 0.75, _SpecColor alpha 0.1); "plasma" (glow group, an
 empty at the origin) > "plasmaGlow" (the core and the port's throats: neutral white emissive, tinted at runtime) and
 "plasmaSpin" (an empty at the origin, identity rotation: spin it about its local X, the bulb's axis) >
 "plasmaFilament" (the helix and the wisps, neutral white emissive); "rings" (glow group, an empty at the origin) >
 "ringGlow" (the coils' inner lips: neutral white emissive).
-Colliders: "collider" x4 (convex hulls: the body and coils, the base and thermal port, the neck and plasma flange,
-the mount).
+Colliders: "collider" x3 (convex hulls: the body and coils, the base and thermal port, the neck and plasma flange).
 Texture (1024 x 1024): v 0-0.5 the superlaser swatches (slkit_power.NAMES with 'grav' -> 'heat' (orange glow),
 'gravglow' -> 'heatpaint' (heat-red paint), 'stripe' -> 'plasmapaint' (violet paint), 'cable' -> 'violet' (violet
 glow)); v 0.5-0.75 the plates. The glass texture: 32 x 32 RGBA, white, alpha 1.
@@ -401,8 +398,7 @@ def main():
     bs = Builders()
     base(bs)
     placed(bs.m, thermal_port, rz(math.pi))
-    coils(bs); plasma_port(bs); plasma(bs); mount(bs)
-    plates(bs.m); xenon(bs.m)
+    coils(bs); plasma_port(bs); plasma(bs)     # (no mount under it since 3.12.2: only the bulb, its coils and ports)
     flatten_uvs(bs.p); flatten_uvs(bs.r)
     hull = K.mesh(PART, bs.m, mat, model)
     go = mulib.mesh_object('chamberGlass', glass().bm, gmat, model)
@@ -419,11 +415,6 @@ def main():
     mulib.hull_collider(model, circ(-1.62, 0.83) + circ(-2.14, 0.80) +
                         [Vector((-x, y, z)) for x in (2.20, TX1) for y in (-TH, TH) for z in (-TH, TH)])
     mulib.hull_collider(model, circ(1.62, 0.74) + circ(FL_BACK, FL_R) + circ(FL_FACE, FL_R))
-    hx, hy, z0, _ = PAD
-    sx = SAD[1] * math.sin(SAD[2]); sz = -SAD[1] * math.cos(SAD[2])
-    mulib.hull_collider(model, [Vector((x, y, z0)) for x in (-hx, hx) for y in (-hy, hy)] +
-                        [Vector((x, y, sz)) for x in (-0.98, 0.98) for y in (-sx, sx)] +
-                        [Vector((x, 0, -SAD[1])) for x in (-0.98, 0.98)])
     mulib.export(model, os.path.join(out, 'model.mu'))
     if o['preview']:
         t = (0, 0, -0.2)

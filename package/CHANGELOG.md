@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.12.2
+
+- **TB-I Ionization Chamber:** the dark mount under the bulb is gone (its pad, pedestal, saddles, name plates and
+  xenon inlets). Only the bulb, its containment coils and its two ports are left. It still surface-attaches, now by the
+  undersides of its coils (the attach point is 1.26 m below its axis, was 1.8 m). Everything else is unchanged.
+
 ## 3.12.1
 
 - **Power modulators share their heat evenly** between every ionization chamber their thermal conduits reach. Before,
