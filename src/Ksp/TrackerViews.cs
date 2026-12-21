@@ -310,6 +310,8 @@ namespace FarFutureWeaponry
 
         void OnGUI()
         {
+            // (no window open: nothing to draw; let go of the input lock if it was held)
+            if (open.Count == 0) { if (Event.current.type == EventType.Repaint) SetInputLock(false); return; }
             bool any = false;
             if (!hidden && FlightGlobals.ActiveVessel != null)
             {

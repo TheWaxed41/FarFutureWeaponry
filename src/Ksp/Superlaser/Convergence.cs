@@ -61,7 +61,7 @@ namespace FarFutureWeaponry
             List<Part> parts = HighLogic.LoadedSceneIsEditor ? EditorLogic.fetch?.ship?.parts : vessel?.parts;
             if (parts == null) return;
             int n = 0, aim = 0, far = 0, blocked = 0;
-            foreach (Part p in parts)
+            foreach (Part p in ShipIndex.Of(parts).Tributaries)
             {
                 if (!Convergence.TributaryArray(p, out _, out _)) continue;
                 n++;
@@ -135,12 +135,10 @@ namespace FarFutureWeaponry
             if (to.magnitude < out_ + 0.5f) return Reach.TooClose;
             if (Vector3.Angle(axis, to) > AimDeg) return Reach.TooFar;
             Vector3 m = pivot + to.normalized * out_;
-            if (parts != null)
-                foreach (Part q in parts)
-                {
-                    ModuleFFWDish d = q != null ? q.FindModuleImplementing<ModuleFFWDish>() : null;
+            ShipIndex ix = ShipIndex.Of(parts);
+            if (ix != null)
+                foreach (ModuleFFWDish d in ix.Dishes)
                     if (d != null && d.Blocks(m, meet)) return Reach.Dish;
-                }
             mouth = m; dir = to.normalized;
             return Reach.Ok;
         }
@@ -152,11 +150,11 @@ namespace FarFutureWeaponry
             if (parts == cachedFor && Time.frameCount == cachedFrame) { point = cachedPoint; axis = cachedAxis; dish = cachedDish; return cachedOk; }
             point = axis = default; dish = false;
             bool ok = false;
-            if (parts != null)
+            ShipIndex ix = ShipIndex.Of(parts);
+            if (ix != null)
             {
-                foreach (Part p in parts)
+                foreach (ModuleFFWDish d in ix.Dishes)
                 {
-                    ModuleFFWDish d = p != null ? p.FindModuleImplementing<ModuleFFWDish>() : null;
                     if (d == null) continue;
                     point = d.Focus; axis = d.Axis; dish = ok = true;
                     break;
@@ -164,7 +162,7 @@ namespace FarFutureWeaponry
                 if (!ok)
                 {
                     Vector3 centre = Vector3.zero, way = Vector3.zero; float dist = 0; int n = 0;
-                    foreach (Part p in parts)
+                    foreach (Part p in ix.Tributaries)
                     {
                         if (!TributaryArray(p, out Vector3 m, out Vector3 dd)) continue;
                         ModuleFFWTributaryHead h = p.FindModuleImplementing<ModuleFFWTributaryHead>();
@@ -971,8 +969,21 @@ namespace FarFutureWeaponry
         {
             if (yawT == null || pitchT == null) return;
             if (!HighLogic.LoadedSceneIsFlight && !HighLogic.LoadedSceneIsEditor) return;
+            if (HighLogic.LoadedSceneIsFlight && (vessel == null || vessel.packed)) return;
+            // (where to turn to: worked out a few times a second, it's costly (the dish's shape in the way); turning to it every frame)
+            if (Time.time >= nextAim) { nextAim = Time.time + (HighLogic.LoadedSceneIsEditor ? 0.1f : 0.2f); Target(); }
+            float step = HighLogic.LoadedSceneIsEditor ? 360 : slewDegPerSecond * Time.deltaTime;
+            yaw = Mathf.MoveTowardsAngle(yaw, wantYaw, step);
+            pitch = Mathf.MoveTowardsAngle(pitch, wantPitch, step);
+            yawT.localRotation = yawRest * Quaternion.AngleAxis(yaw, yawAxis);
+            pitchT.localRotation = pitchRest * Quaternion.AngleAxis(pitch, Vector3.right);
+        }
+        float nextAim, wantYaw, wantPitch;
+
+        void Target()
+        {
             List<Part> parts = HighLogic.LoadedSceneIsEditor ? EditorLogic.fetch?.ship?.parts : vessel?.parts;
-            float wantYaw = yaw, wantPitch = 0;
+            wantYaw = yaw; wantPitch = 0;
             Convergence.Reach r = Convergence.Reach.NotArray;
             if (parts != null && Convergence.Point(parts, out Vector3 meet, out _, out bool dish))
             {
@@ -991,17 +1002,13 @@ namespace FarFutureWeaponry
                         wantYaw = y; wantPitch = p;
                     }
                 }
-                aimState = r == Convergence.Reach.Ok ? (dish ? "at the dish's focus" : $"at the meeting point, {Vector3.Distance(part.transform.position, meet):0} m")
-                         : r == Convergence.Reach.TooFar ? $"can't: over {Convergence.AimDeg:0} degrees off"
-                         : r == Convergence.Reach.Dish ? "can't: its beam would cross the dish"
-                         : r == Convergence.Reach.TooClose ? "can't: too close" : "";
+                if (part.PartActionWindow != null || HighLogic.LoadedSceneIsEditor)
+                    aimState = r == Convergence.Reach.Ok ? (dish ? "at the dish's focus" : $"at the meeting point, {Vector3.Distance(part.transform.position, meet):0} m")
+                             : r == Convergence.Reach.TooFar ? $"can't: over {Convergence.AimDeg:0} degrees off"
+                             : r == Convergence.Reach.Dish ? "can't: its beam would cross the dish"
+                             : r == Convergence.Reach.TooClose ? "can't: too close" : "";
             }
             else aimState = "no meeting point";
-            float step = HighLogic.LoadedSceneIsEditor ? 360 : slewDegPerSecond * Time.deltaTime;
-            yaw = Mathf.MoveTowardsAngle(yaw, wantYaw, step);
-            pitch = Mathf.MoveTowardsAngle(pitch, wantPitch, step);
-            yawT.localRotation = yawRest * Quaternion.AngleAxis(yaw, yawAxis);
-            pitchT.localRotation = pitchRest * Quaternion.AngleAxis(pitch, Vector3.right);
         }
     }
 }

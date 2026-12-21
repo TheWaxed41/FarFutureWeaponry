@@ -107,8 +107,13 @@ namespace FarFutureWeaponry
 
         // Each aura: the screen's red and blue under a soft band (or disc) redrawn shifted apart across the beam (or out
         // from the point), fading to nothing at its edges.
+        // The flight camera is what's seen (not the map, nor from inside the cockpit): the bending and colour fringes round
+        // the beams are worked out from its view, so they'd be in the wrong place on any other.
+        static bool Outside => !MapView.MapIsEnabled && CameraManager.Instance != null && CameraManager.Instance.currentCameraMode == CameraManager.CameraMode.Flight;
+
         void DrawAuras(Camera c, float w, float h, Matrix4x4 screen)
         {
+            if (!Outside) return;
             Bend(c, w, h, screen);
             if (red == null || blue == null) return;
             var vr = new List<Vector3>(); var vb = new List<Vector3>(); var uvr = new List<Vector2>(); var uvb = new List<Vector2>();
@@ -405,7 +410,7 @@ namespace FarFutureWeaponry
             if (!Playing)
             {
                 // shaking alone (too few dampeners): the overlay draws only the shake, over the scene
-                if ((Shaking || Auras) && Ready()) { Follow(); overlay.clearFlags = CameraClearFlags.Depth; overlay.enabled = true; }
+                if ((Shaking || (Auras && Outside)) && Ready()) { Follow(); overlay.clearFlags = CameraClearFlags.Depth; overlay.enabled = true; }
                 else if (overlay != null && overlay.enabled) overlay.enabled = false;
                 return;
             }

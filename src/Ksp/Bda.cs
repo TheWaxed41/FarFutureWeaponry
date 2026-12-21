@@ -304,7 +304,21 @@ namespace FarFutureWeaponry
             return null;
         }
 
-        public static bool MissileFired(PartModule missile) => missile != null && missileHasFired != null && (bool)missileHasFired.GetValue(missile, null);
+        // (asked every frame by several modules on every missile a ship carries: read by reflection once a frame per
+        // missile, and kept for good once it has fired; before, a reflection read and a boxed bool each time)
+        static readonly Dictionary<PartModule, int> firedAsked = new Dictionary<PartModule, int>();
+        static readonly Dictionary<PartModule, bool> firedWas = new Dictionary<PartModule, bool>();
+        static GameScenes firedScene;
+
+        public static bool MissileFired(PartModule missile)
+        {
+            if (missile == null || missileHasFired == null) return false;
+            if (firedScene != HighLogic.LoadedScene || firedAsked.Count > 4000) { firedAsked.Clear(); firedWas.Clear(); firedScene = HighLogic.LoadedScene; }
+            if (firedWas.TryGetValue(missile, out bool was) && (was || (firedAsked.TryGetValue(missile, out int f) && f == Time.frameCount))) return was;
+            bool now = (bool)missileHasFired.GetValue(missile, null);
+            firedWas[missile] = now; firedAsked[missile] = Time.frameCount;
+            return now;
+        }
 
         public static Vessel MissileSource(PartModule missile) => missile != null ? missileSourceVessel?.GetValue(missile, null) as Vessel : null;
 

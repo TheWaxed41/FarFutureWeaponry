@@ -857,6 +857,8 @@ static class Program
             Check(!Superlaser.Trace(gen, far, tu).Through.Contains(70), "not more than 15 degrees (a coil 1.2 m off over 4 m)");
             Check(Superlaser.PowerToDestroy(5.2915158e22) > 1.9e6 && Superlaser.PowerToDestroy(5.2915158e22) < 2e6,
                   "Kerbin takes just under 2 million power to destroy (" + Superlaser.PowerToDestroy(5.2915158e22).ToString("N0") + ")");
+            Check(Superlaser.PowerToDestroy(9.7599066e20) == 500000 && Superlaser.PowerToDestroy(3e15) == 500000,
+                  "the Mun and Gilly take the minimum, 500,000 power");
             // a guide coil raised a little above where the tilted one would sit: still reached
             double q = 45 * Math.PI / 180; V3 tilt = new V3(Math.Sin(q), Math.Cos(q), 0);
             var raised = new List<BeamPart> { gen, parts[1], parts[2], P(71, BeamPartKind.GuideCoil, 0, 4, 0, u, 0.5, 1), P(72, BeamPartKind.GuideCoil, 0.15, 5.2, 0, tilt, 0.5, 1) };

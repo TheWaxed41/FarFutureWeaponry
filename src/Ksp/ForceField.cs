@@ -80,6 +80,9 @@ namespace FarFutureWeaponry
                 upSince = Time.time;
                 if (!HarmonyBridge.Present && up) ScreenMessages.PostScreenMessage("Force field: Harmony isn't installed, so it can't block damage.", 5, ScreenMessageStyle.UPPER_CENTER);
             }
+            // (it was on another craft (undocked, decoupled, shot off): that one no longer has it)
+            if (lastVessel != null && lastVessel != vessel && fields.TryGetValue(lastVessel, out var old) && old == this) fields.Remove(lastVessel);
+            lastVessel = vessel;
             if (up) fields[vessel] = this;
             else if (fields.TryGetValue(vessel, out var f) && f == this) fields.Remove(vessel);
             status = !fieldOn ? "off" : up ? "up" : Time.time < knockedOutUntil ? $"KNOCKED OUT ({knockedOutUntil - Time.time:0} s)" : "NO POWER";
@@ -94,6 +97,7 @@ namespace FarFutureWeaponry
         // ---- Shieldbreaker (1.4.0) ----
 
         float knockedOutUntil = -1;
+        Vessel lastVessel;
         (Vector3 at, float tnt, int pen, string model, string sound, string source, string weapon)? blast;
 
         /// <summary>A Shieldbreaker bolt hit: the field drops for a while, and a blast goes off where the bolt hit (in the
@@ -191,14 +195,15 @@ namespace FarFutureWeaponry
         public static void Pierce(Vessel v, float seconds) { if (v != null) pierced[v] = Time.time + seconds; }
 
         /// <summary>The craft's force field is up (the Heavy Laser's heating stops at it).</summary>
-        internal static bool Shields(Vessel v) => v != null && fields.TryGetValue(v, out var f) && f != null && f.up;
+        internal static bool Shields(Vessel v) => v != null && fields.TryGetValue(v, out var f) && f != null && f.up && f.vessel == v;
 
         static ModuleFFWForceField FieldOn(Part p)
         {
             if (bypass > 0 || p == null || p.vessel == null) return null;
             if (TimeStop.Stopped(p.vessel)) return null;      // (stopped in time: Chrono drops the damage; nothing to pay for)
             if (pierced.TryGetValue(p.vessel, out float until) && Time.time < until) return null;
-            return fields.TryGetValue(p.vessel, out var f) && f != null && f.up ? f : null;
+            // (only while it's on that craft: a field that has gone off with a separated part protects that one, not this)
+            return fields.TryGetValue(p.vessel, out var f) && f != null && f.up && f.vessel == p.vessel ? f : null;
         }
 
         bool Pay(double ec, Part at)

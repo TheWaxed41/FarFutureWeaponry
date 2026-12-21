@@ -84,11 +84,21 @@ namespace FarFutureWeaponry
                 reported.Clear();
             }
             ReconcileBda();
+            // (it was on another craft (undocked, decoupled, shot off): that one is no longer cloaked by it; another cloak
+            // still on it adds it back on its own next step)
+            if (lastVessel != null && lastVessel != vessel)
+            {
+                if (owners.TryGetValue(lastVessel, out var was) && was == this) owners.Remove(lastVessel);
+                cloaked.Remove(lastVessel);
+            }
+            lastVessel = vessel;
             if (active) { cloaked.Add(vessel); if (!owners.TryGetValue(vessel, out var o) || o == null) owners[vessel] = this; }
             else if (owners.TryGetValue(vessel, out var o2) && o2 == this) { owners.Remove(vessel); if (!AnyActive()) cloaked.Remove(vessel); }
             status = !cloakOn ? "off" : active ? "cloaked" : "NO POWER";
         }
 
+        Vessel lastVessel;
+        bool settled;
         static FieldInfo bdaEnabled, bdaEnabling, bdaDisabling;
 
         /// <summary>
@@ -114,6 +124,13 @@ namespace FarFutureWeaponry
             float t = Time.time - switchedAt;
             bool rippling = t < rippleSeconds;
             bool overlay = active || rippling;
+            // (off and settled: everything is back in view; nothing to do each frame till it's switched on)
+            if (!overlay && !(bdaCloak != null && t < 3))
+            {
+                if (!settled) { Show(); ClearOverlays(); settled = true; }
+                return;
+            }
+            settled = false;
             Vector3 c = vessel.CoM;
             // BDArmory's cloak fades every part's material opacity (Part.SetOpacity) as it switches; ours already hides
             // them, and with Deferred a see-through part material darkens the scene. Keep them opaque.
@@ -163,6 +180,7 @@ namespace FarFutureWeaponry
         void Hide(Vector3? centre, float radius)
         {
             bool rescan = Time.time >= nextRescan;
+            Gone();
             foreach (Part p in vessel.parts)
             {
                 if (p == null) continue;
@@ -171,9 +189,22 @@ namespace FarFutureWeaponry
             }
         }
 
+        // Parts no longer on this craft (dropped stages, parts shot off): back in view, not ours to hide.
+        void Gone()
+        {
+            foreach (var d in new[] { hullHidden, fxHidden })
+            {
+                List<Part> off = null;
+                foreach (var kv in d) if (kv.Key == null || kv.Key.vessel != vessel) (off = off ?? new List<Part>()).Add(kv.Key);
+                if (off == null) continue;
+                foreach (Part p in off) { foreach (Renderer r in d[p]) if (r != null) { r.enabled = true; allHidden.Remove(r); } d.Remove(p); }
+            }
+        }
+
         void HideOutside(Vector3 centre, float radius)
         {
             bool rescan = Time.time >= nextRescan;
+            Gone();
             foreach (Part p in vessel.parts)
             {
                 if (p == null) continue;

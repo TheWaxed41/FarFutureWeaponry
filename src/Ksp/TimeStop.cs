@@ -88,15 +88,25 @@ namespace FarFutureWeaponry
             Vessel = v;
             if (v != null) holding[v] = this;
             inside = Time.timeSinceLevelLoad;
+            var mine = new HashSet<Part>();
             foreach (Part p in v.parts)
             {
                 if (p == null || !taken.Add(p)) continue;   // (a piece broken off a caught craft is caught already)
+                mine.Add(p);
                 if (p.rb != null) parts[p] = new Motion { U = (Vector3d)p.rb.velocity - RestVelocity(p.rb.position), Ang = p.rb.angularVelocity, WasKinematic = p.rb.isKinematic };
                 foreach (PartModule m in p.Modules)
                     if (m != null && !KeepRunning.Contains(m.GetType().Name)) modules.Add((m, m.enabled, m.isEnabled));
-                Collect(p.transform, p);
                 foreach (ProtoCrewMember c in p.protoModuleCrew)
                     if (c?.KerbalRef != null) Collect(c.KerbalRef.transform, null);
+            }
+            // What the parts run: gathered from the top of each piece of the ship (a part's children include the parts
+            // attached below it), each thing kept for the part it belongs to. (Before, from every part: the whole tree
+            // under each part again, a long freeze on a big ship.)
+            foreach (Part p in mine)
+            {
+                Transform up = p.transform.parent;
+                Part above = up != null ? up.GetComponentInParent<Part>() : null;
+                if (above == null || !mine.Contains(above)) Collect(p.transform, mine);
             }
         }
 
@@ -106,11 +116,17 @@ namespace FarFutureWeaponry
 
         /// <summary>
         /// Gather what a part runs. Its children include the parts attached below it (and, on the root part, the flight
-        /// camera): only what belongs to this part itself (owner; null for a kerbal's model) and isn't a camera's.
+        /// camera): only what belongs to these parts (owners; null for a kerbal's model) and isn't a camera's.
         /// </summary>
-        void Collect(Transform root, Part owner)
+        void Collect(Transform root, HashSet<Part> owners)
         {
-            bool Mine(Component c) => c != null && !Visuals.OnCamera(c) && (owner == null || c.GetComponentInParent<Part>() == owner);
+            bool Mine(Component c)
+            {
+                if (c == null || Visuals.OnCamera(c)) return false;
+                if (owners == null) return true;
+                Part o = c.GetComponentInParent<Part>();
+                return o != null && owners.Contains(o);
+            }
             foreach (AudioSource a in root.GetComponentsInChildren<AudioSource>(true)) if (Mine(a)) sounds.Add((a, a.pitch));
             foreach (Animation a in root.GetComponentsInChildren<Animation>(true))
                 if (Mine(a)) foreach (AnimationState s in a) anims.Add((s, s.speed));
@@ -118,9 +134,9 @@ namespace FarFutureWeaponry
             foreach (ParticleSystem ps in root.GetComponentsInChildren<ParticleSystem>(true)) if (Mine(ps)) particles.Add((ps, ps.main.simulationSpeed));
             foreach (KSPParticleEmitter e in root.GetComponentsInChildren<KSPParticleEmitter>(true)) if (Mine(e)) emitters.Add((e, e.enabled));
             foreach (Renderer r in root.GetComponentsInChildren<Renderer>(true))
-                if (Mine(r)) foreach (Material m in r.sharedMaterials)
+                foreach (Material m in r != null ? r.sharedMaterials : new Material[0])
                 {
-                    if (m == null || m.shader == null || !m.shader.name.StartsWith("Waterfall")) continue;
+                    if (m == null || m.shader == null || !m.shader.name.StartsWith("Waterfall") || !Mine(r)) continue;
                     foreach (string prop in ScrollProps)
                     {
                         if (!m.HasProperty(prop)) continue;

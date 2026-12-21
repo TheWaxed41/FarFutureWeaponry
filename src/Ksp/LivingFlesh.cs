@@ -226,7 +226,7 @@ namespace FarFutureWeaponry
         static float PartRadius(Part p)
         {
             Bounds b = new Bounds(p.transform.position, Vector3.zero); bool any = false;
-            foreach (Collider c in p.GetComponentsInChildren<Collider>())
+            foreach (Collider c in p.FindModelComponents<Collider>())   // (its own: not the parts attached below it)
             {
                 if (c == null || !c.enabled || c.isTrigger || Visuals.OnCamera(c)) continue;
                 if (!any) { b = c.bounds; any = true; } else b.Encapsulate(c.bounds);
@@ -507,7 +507,7 @@ namespace FarFutureWeaponry
             Prepare();
             var rng = new System.Random(seed);
             var cols = new List<Collider>();
-            foreach (Collider c in p.GetComponentsInChildren<Collider>()) if (c != null && c.enabled && !c.isTrigger && !Visuals.OnCamera(c)) cols.Add(c);
+            foreach (Collider c in p.FindModelComponents<Collider>()) if (c != null && c.enabled && !c.isTrigger && !Visuals.OnCamera(c)) cols.Add(c);   // (its own: not the parts attached below it)
             Bounds bounds = new Bounds(p.transform.position, Vector3.one * 0.5f); bool any = false;
             foreach (Collider c in cols) { if (!any) { bounds = c.bounds; any = true; } else bounds.Encapsulate(c.bounds); }
             float radius = Mathf.Max(0.25f, bounds.extents.magnitude);

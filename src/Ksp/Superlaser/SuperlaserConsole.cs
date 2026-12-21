@@ -120,9 +120,9 @@ namespace FarFutureWeaponry
         {
             // how full the flux dampeners are (the Graviolium in their own tanks)
             double grav = 0, gravMax = 0;
-            foreach (Part p in shown.parts)
-                if (p.FindModuleImplementing<ModuleFFWDampener>() != null)
-                    foreach (PartResource res in p.Resources) if (res.resourceName == "Graviolium") { grav += res.amount; gravMax += res.maxAmount; }
+            foreach (ModuleFFWDampener d in ShipIndex.Of(shown).Dampeners)
+                if (d != null)
+                    foreach (PartResource res in d.part.Resources) if (res.resourceName == "Graviolium") { grav += res.amount; gravMax += res.maxAmount; }
             damped = gravMax > 0 ? (float)(grav / gravMax) : -1;
             foreach (Channel c in channels)
             {
@@ -345,11 +345,8 @@ namespace FarFutureWeaponry
         {
             // the ship: charge, Graviolium, dampeners
             double charge = 0, chargeMax = 0;
-            foreach (Part p in shown.parts)
-            {
-                ModuleFFWCapacitor cap = p.FindModuleImplementing<ModuleFFWCapacitor>();
+            foreach (ModuleFFWCapacitor cap in ShipIndex.Of(shown).Capacitors)
                 if (cap != null) { charge += cap.Amount; chargeMax += cap.Max; }
-            }
             int on = 0, ready = 0;
             foreach (Channel c in channels) if (c.On) { on++; if (c.Meeting) ready++; }
             GUI.Box(new Rect(r.x, r.y, r.width, 40), "");

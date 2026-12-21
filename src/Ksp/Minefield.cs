@@ -231,7 +231,10 @@ namespace FarFutureWeaponry
 
         void Update()
         {
-            if (mirror != null && !dying && spinner != null && (HighLogic.LoadedSceneIsEditor || HighLogic.LoadedSceneIsFlight))
+            // (its reflections: one face of six every third frame, and only while a mirror face is on screen near the camera
+            // (in the editor, every tenth); before, a face every frame from the moment it loaded, a whole extra scene render)
+            if (mirror != null && !dying && spinner != null && (HighLogic.LoadedSceneIsEditor || HighLogic.LoadedSceneIsFlight)
+                && Time.frameCount % (HighLogic.LoadedSceneIsEditor ? 10 : 3) == 0 && mirror.Seen(spinner.position))
                 mirror.Render(spinner.position, vessel != null ? vessel.mainBody : null, part.transform, restMax * 2 + 100);
             if (!HighLogic.LoadedSceneIsFlight || dying) return;
             float dt = Time.deltaTime;
@@ -803,6 +806,16 @@ namespace FarFutureWeaponry
                 renderers.Add(r);
             }
             Log.Info($"{who}: {n} mirror faces ({mat.shader.name}){(n == 0 ? $": no '{faceMaterial}' material on the model" : "")}.");
+        }
+
+        /// <summary>A mirror face is drawn on screen, within a few km of the camera (or in the editor).</summary>
+        public bool Seen(Vector3 at)
+        {
+            if (HighLogic.LoadedSceneIsEditor) return true;
+            Camera c = FlightCamera.fetch != null ? FlightCamera.fetch.mainCamera : null;
+            if (c == null || (c.transform.position - at).sqrMagnitude > 4000f * 4000f) return false;
+            foreach (Renderer r in renderers) if (r != null && r.isVisible) return true;
+            return false;
         }
 
         /// <summary>One more face of the cubemap, seen from <paramref name="at"/>.</summary>

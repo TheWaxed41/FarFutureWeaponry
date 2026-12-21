@@ -62,7 +62,8 @@ namespace FarFutureWeaponry
         Transform spin, swing;
         Quaternion swingRest;
         Color tint = Color.clear, tintTo = Color.white;
-        float nextTint;
+        float nextTint, swung = -1;
+        Color shown = new Color(-1, -1, -1, -1);
 
         public override void OnStart(StartState state)
         {
@@ -93,9 +94,9 @@ namespace FarFutureWeaponry
         {
             float target = followed != null ? Mathf.Clamp01(followed.Activity) : 0;
             level = level < 0 ? target : Mathf.MoveTowards(level, target, Time.deltaTime / Mathf.Max(0.01f, ease));
-            if (spin != null)
-                spin.localRotation *= Quaternion.AngleAxis(Mathf.Lerp(idleSpin, activeSpin, level) * Time.deltaTime, spinAxis);
-            if (swing != null) swing.localRotation = swingRest * Quaternion.AngleAxis(swingAngle * level, swingAxis);
+            float rate = Mathf.Lerp(idleSpin, activeSpin, level);
+            if (spin != null && rate != 0) spin.localRotation *= Quaternion.AngleAxis(rate * Time.deltaTime, spinAxis);
+            if (swing != null && level != swung) { swung = level; swing.localRotation = swingRest * Quaternion.AngleAxis(swingAngle * level, swingAxis); }
             if (mats.Count == 0) return;
             phase += Time.deltaTime;
             float k = Mathf.Lerp(idleGlow, activeGlow, level);
@@ -108,9 +109,13 @@ namespace FarFutureWeaponry
             {
                 if (Time.time >= nextTint) { nextTint = Time.time + 0.3f; tintTo = SuperlaserTint.Of(part); }
                 tint = tint.a <= 0 ? tintTo : Color.Lerp(tint, tintTo, Time.deltaTime * 4);
+                if (Mathf.Abs(tint.r - tintTo.r) + Mathf.Abs(tint.g - tintTo.g) + Mathf.Abs(tint.b - tintTo.b) < 0.003f) tint = tintTo;   // (settled)
                 c *= tint;
             }
             c.a = 1;
+            // (only when it changes: most of a big ship's glowing parts sit still, and setting it is the costly part)
+            if (c == shown) return;
+            shown = c;
             foreach (Material m in mats) if (m != null) m.SetColor(EmissiveId, c);
         }
 

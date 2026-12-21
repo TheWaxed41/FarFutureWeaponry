@@ -120,9 +120,6 @@ namespace FarFutureWeaponry
     {
         public static readonly Color Idle = new Color(0.74f, 0.76f, 0.8f, 1);
         static readonly Dictionary<Part, KeyValuePair<Color, float>> claims = new Dictionary<Part, KeyValuePair<Color, float>>();
-        static object cacheShip;
-        static int cacheFrame = -1;
-        static Color cacheColour;
 
         public static void Claim(Part p, Color c) { if (p != null) claims[p] = new KeyValuePair<Color, float>(c, Time.time + 1.5f); }
 
@@ -139,17 +136,17 @@ namespace FarFutureWeaponry
 
         static Color ShipColour(Part p)
         {
-            List<Part> parts = PowerLinks.ShipParts(p);
-            if (parts == null) return Idle;
-            if (ReferenceEquals(parts, cacheShip) && cacheFrame == Time.frameCount) return cacheColour;
+            // (kept a second for the ship: hundreds of glowing parts ask)
+            ShipIndex ix = ShipIndex.Of(PowerLinks.ShipParts(p));
+            if (ix == null) return Idle;
+            if (Time.time < ix.TintUntil) return ix.Tint;
             Color c = Idle;
-            foreach (Part q in parts)
+            foreach (ModuleFFWCrystalChamber ch in ix.Chambers)
             {
-                ModuleFFWCrystalChamber ch = q != null ? q.FindModuleImplementing<ModuleFFWCrystalChamber>() : null;
                 ModuleFFWCrystal x = ch != null ? ch.Holds : null;
                 if (x != null) { c = x.Colour; break; }
             }
-            cacheShip = parts; cacheFrame = Time.frameCount; cacheColour = c;
+            ix.Tint = c; ix.TintUntil = Time.time + 1;
             return c;
         }
 
@@ -387,12 +384,13 @@ namespace FarFutureWeaponry
             if (instance == null)
             {
                 instance = new GameObject("FFW superlaser scorches").AddComponent<Scorches>();
-                GameEvents.onGameSceneLoadRequested.Add(OnScene);
+                if (!hooked) { hooked = true; GameEvents.onGameSceneLoadRequested.Add(OnScene); }   // (once: it's static)
             }
             instance.Add(key, at, normal, width, tint, body);
         }
 
         static void OnScene(GameScenes s) { if (instance != null) instance.Clear(); }
+        static bool hooked;
 
         static Texture2D Tex()
         {

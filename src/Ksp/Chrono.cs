@@ -59,7 +59,7 @@ namespace FarFutureWeaponry
         const BindingFlags Any = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
         const BindingFlags S = BindingFlags.Static | BindingFlags.NonPublic;
 
-        static void InstallPatches()
+        internal static void InstallPatches()
         {
             if (patched) return;
             patched = true;

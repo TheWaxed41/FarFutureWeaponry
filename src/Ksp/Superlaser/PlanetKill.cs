@@ -7,9 +7,9 @@ namespace FarFutureWeaponry
 {
     /// <summary>
     /// Planets and moons destroyed by the superlaser (stock ones, not Kerbin or the Sun, for now).
-    /// <para>The main beam reaches a body it has the power to destroy (<see cref="Hit"/>): where it strikes glows white-hot
-    /// and spreads, glowing cracks branching out across the surface from it, for <see cref="GlowSeconds"/>; then the body
-    /// explodes, even if the shot has ended.</para>
+    /// <para>The main beam reaches a body it has the power to destroy (<see cref="Hit"/>): for <see cref="GlowSeconds"/>
+    /// darkness sweeps over its surface from the strike, then an orange glow full of fine cracks spreads after it, with big
+    /// jagged trenches splitting ahead, molten in their depths; then the body explodes, even if the shot has ended.</para>
     /// <para>What's left of it: nothing. Its gravity goes (its sphere of influence shrinks to nothing, so craft round it
     /// fall into orbit round its parent, the way KSP changes spheres of influence; its moons are put into orbit round its
     /// parent, where they were and as fast as they were going); craft on it or within half a radius of its surface are
@@ -28,7 +28,7 @@ namespace FarFutureWeaponry
     [KSPAddon(KSPAddon.Startup.AllGameScenes, false)]
     public class PlanetKill : MonoBehaviour
     {
-        public const float GlowSeconds = 4;       // the strike glowing and cracking across the surface, before it blows
+        public const float GlowSeconds = 5;       // darkness, then glow and cracks, spreading across the surface before it blows
         public const double CloudDays = 10;
         const double Day = 6 * 3600;                // a Kerbin day
         static readonly HashSet<string> Destructible = new HashSet<string>
@@ -569,19 +569,30 @@ namespace FarFutureWeaponry
                 foreach (Material m in new[] { streakMat, glowMat, puffMat }) if (m != null) UnityEngine.Object.Destroy(m);
             }
 
-            // ---- The strike glowing, before it blows: the glow spreading from it, and glowing cracks branching out ----
+            // ---- The strike, before it blows ----
+            // Darkness sweeps over the whole surface from the strike (the crust scorched and fracturing); behind it an orange
+            // glow spreads, a mesh of fine glowing cracks (molten rock showing through), hottest round the strike, until the
+            // whole body glows; ahead of the glow, big jagged trenches split outwards, molten in their depths. All of it on
+            // shells just above the scaled body, in its frame (it turns with it).
 
             sealed class Strike
             {
-                public GameObject Go; public ParticleSystem Glow, Cracks;
-                public List<Vector3> A = new List<Vector3>(), B = new List<Vector3>();   // crack segments: body-local unit vectors
-                public List<float> From = new List<float>();                            // how far from the strike each starts (radians)
-                public ParticleSystem.Particle[] P;
+                public GameObject Go, Shell;
+                public ParticleSystem Glow;
+                public Mesh Dark, Hot, Trench, Molten;
+                public Vector3[] V;                          // the shells' vertices (unit sphere)
+                public float[] Ang;                          // each one's angle from the strike
+                public Color32[] DarkC, HotC;
+                public List<float> TFrom = new List<float>(), TFromM = new List<float>();   // the trenches' vertices: how far from the strike
+                public Color32[] TrenchC, MoltenC;
+                public float Seed;
             }
             static readonly Dictionary<string, Strike> strikes = new Dictionary<string, Strike>();
             static readonly HashSet<string> drawn = new HashSet<string>();
-            static Material strikeMat;
-            const float CrackReach = 1.5f;     // radians across the surface the cracks reach by the time it blows (~86 degrees)
+            static Material strikeMat, darkMat, hotMat, trenchMat, moltenMat;
+            static Texture2D crackTex, trenchTex, moltenTex;
+            const int Face = 40;               // the shells' grid: Face x Face quads on each face of a cube, puffed into a sphere
+            const float DarkBy = 0.4f, Lead = 0.45f;   // darkness covers it all by 40% of the way; trenches split this far (rad) ahead of the glow
 
             static ParticleSystem Small(GameObject g, string name, ParticleSystemRenderMode mode, int max)
             {
@@ -590,94 +601,305 @@ namespace FarFutureWeaponry
                 var main = ps.main; main.maxParticles = max; main.simulationSpace = ParticleSystemSimulationSpace.World; main.simulationSpeed = 0; main.playOnAwake = false;
                 var em = ps.emission; em.enabled = false;
                 var r = c.GetComponent<ParticleSystemRenderer>();
-                if (strikeMat == null) strikeMat = Visuals.Additive(Visuals.Glow, Color.white);
+                if (strikeMat == null) { strikeMat = Visuals.Additive(Visuals.Glow, Color.white); strikeMat.renderQueue = 3104; }
                 r.sharedMaterial = strikeMat; r.maxParticleSize = 50; r.renderMode = mode;
-                if (mode == ParticleSystemRenderMode.Stretch) { r.lengthScale = 1; r.velocityScale = 1; }
                 ps.Play(); ps.Pause();
                 return ps;
             }
 
-            // The cracks: wandering lines across the sphere from the strike, forking as they go.
-            static void Crack(Strike s, Random rnd, Vector3 p, Vector3 heading, float from, float length, int depth)
+            static Mesh Part(GameObject shell, string name, Material m)
             {
-                float step = 0.025f;
-                for (float done = 0; done < length && s.A.Count < 2400; done += step)
+                var g = new GameObject(name) { layer = 10 }; g.transform.SetParent(shell.transform, false);
+                var mesh = new Mesh { name = "FFW strike " + name }; mesh.MarkDynamic();
+                g.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var r = g.AddComponent<MeshRenderer>(); r.sharedMaterial = m;
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false;
+                return mesh;
+            }
+
+            static void Materials()
+            {
+                if (darkMat != null) return;
+                darkMat = Visuals.AlphaBlended(Texture2D.whiteTexture, new Color(0.5f, 0.5f, 0.5f, 0.5f)); darkMat.renderQueue = 3100;
+                hotMat = Visuals.Additive(CrackTex, Color.white); hotMat.renderQueue = 3101;
+                trenchMat = Visuals.AlphaBlended(TrenchTex, new Color(0.5f, 0.5f, 0.5f, 0.5f)); trenchMat.renderQueue = 3102;
+                moltenMat = Visuals.Additive(MoltenTex, Color.white); moltenMat.renderQueue = 3103;
+            }
+
+            static Strike Make(CelestialBody b, Vector3 hitLocal)
+            {
+                Materials();
+                var s = new Strike { Go = new GameObject("FFW strike " + b.bodyName) };
+                s.Shell = new GameObject("shell") { layer = 10 }; s.Shell.transform.SetParent(s.Go.transform, false);
+                s.Glow = Small(s.Go, "glow", ParticleSystemRenderMode.Billboard, 3);
+                s.Dark = Part(s.Shell, "dark", darkMat); s.Hot = Part(s.Shell, "hot", hotMat);
+                s.Trench = Part(s.Shell, "trench", trenchMat); s.Molten = Part(s.Shell, "molten", moltenMat);
+                Vector3 h = hitLocal.normalized;
+
+                // the shells: a cube puffed into a sphere, each face tiled twice with the crack texture
+                var v = new List<Vector3>(); var uv = new List<Vector2>(); var tri = new List<int>();
+                Vector3[] fn = { Vector3.right, Vector3.left, Vector3.up, Vector3.down, Vector3.forward, Vector3.back };
+                foreach (Vector3 n in fn)
                 {
-                    // turn a little, at random; then a step along the surface that way
-                    heading = Quaternion.AngleAxis(R(rnd, -22, 22), p) * heading;
+                    Vector3 ax = new Vector3(n.y, n.z, n.x), ay = Vector3.Cross(n, ax);
+                    int b0 = v.Count;
+                    for (int j = 0; j <= Face; j++)
+                        for (int i = 0; i <= Face; i++)
+                        {
+                            float x = 2f * i / Face - 1, y = 2f * j / Face - 1;
+                            v.Add((n + ax * x + ay * y).normalized);
+                            uv.Add(new Vector2(i * 2f / Face, j * 2f / Face));
+                        }
+                    for (int j = 0; j < Face; j++)
+                        for (int i = 0; i < Face; i++)
+                        {
+                            int q = b0 + j * (Face + 1) + i;
+                            tri.AddRange(new[] { q, q + 1, q + Face + 1, q + 1, q + Face + 2, q + Face + 1 });   // (outward)
+                        }
+                }
+                s.V = v.ToArray(); s.Ang = new float[s.V.Length];
+                for (int i = 0; i < s.V.Length; i++) s.Ang[i] = Mathf.Acos(Mathf.Clamp(Vector3.Dot(s.V[i], h), -1, 1));
+                s.DarkC = new Color32[s.V.Length]; s.HotC = new Color32[s.V.Length];
+                foreach (Mesh m in new[] { s.Dark, s.Hot })
+                {
+                    m.vertices = s.V; m.uv = uv.ToArray(); m.colors32 = new Color32[s.V.Length];
+                    m.SetTriangles(tri, 0); m.bounds = new Bounds(Vector3.zero, Vector3.one * 2.2f);
+                }
+
+                // the trenches: jagged lines from the strike, forking, a ribbon of molten rock in a wider dark split
+                var rnd = new Random(b.bodyName.GetHashCode() ^ 7919);
+                s.Seed = (float)rnd.NextDouble() * 100;
+                var lines = new List<List<Vector3>>(); var froms = new List<List<float>>();
+                Vector3 t0 = Vector3.Cross(h, Mathf.Abs(h.y) < 0.9f ? Vector3.up : Vector3.right).normalized;
+                const int Main = 11;
+                for (int i = 0; i < Main; i++)
+                    Trench(lines, froms, rnd, h, h, Quaternion.AngleAxis(360f * i / Main + R(rnd, -12, 12), h) * t0, 0, Mathf.PI * R(rnd, 0.6f, 1.05f), 0);
+                Ribbons(s, lines, froms, s.Trench, s.TFrom, 2.2f, out s.TrenchC);
+                Ribbons(s, lines, froms, s.Molten, s.TFromM, 1f, out s.MoltenC);
+                return s;
+            }
+
+            // A jagged line across the sphere: straight stretches with sharp turns, kept heading away from the strike.
+            static void Trench(List<List<Vector3>> lines, List<List<float>> froms, Random rnd, Vector3 h, Vector3 p, Vector3 heading, float from, float length, int depth)
+            {
+                var pts = new List<Vector3> { p }; var fr = new List<float> { from };
+                lines.Add(pts); froms.Add(fr);
+                for (float done = 0; done < length && lines.Count < 90; )
+                {
+                    float step = R(rnd, 0.025f, 0.075f);
+                    Vector3 away = (p * Vector3.Dot(p, h) - h); away = (away - p * Vector3.Dot(away, p));
+                    if (away.sqrMagnitude > 1e-6f) heading = Vector3.Slerp(heading, away.normalized, 0.35f);
+                    heading = Quaternion.AngleAxis(R(rnd, -42, 42), p) * heading;
                     heading = (heading - p * Vector3.Dot(heading, p)).normalized;
-                    Vector3 q = (Quaternion.AngleAxis(step * Mathf.Rad2Deg, Vector3.Cross(p, heading)) * p).normalized;
-                    s.A.Add(p); s.B.Add(q); s.From.Add(from + done);
-                    heading = (heading - q * Vector3.Dot(heading, q)).normalized;
-                    p = q;
-                    if (depth < 2 && rnd.NextDouble() < 0.05)
-                        Crack(s, rnd, p, Quaternion.AngleAxis(R(rnd, 28, 55) * (rnd.NextDouble() < 0.5 ? -1 : 1), p) * heading, from + done, (length - done) * R(rnd, 0.35f, 0.7f), depth + 1);
+                    p = (Quaternion.AngleAxis(step * Mathf.Rad2Deg, Vector3.Cross(p, heading)) * p).normalized;
+                    done += step;
+                    pts.Add(p); fr.Add(from + done);
+                    if (depth < 2 && rnd.NextDouble() < 0.12 && length - done > 0.2f)
+                        Trench(lines, froms, rnd, h, p, Quaternion.AngleAxis(R(rnd, 25, 60) * (rnd.NextDouble() < 0.5 ? -1 : 1), p) * heading,
+                               from + done, (length - done) * R(rnd, 0.3f, 0.65f), depth + 1);
                 }
             }
+
+            // Ribbons lying on the sphere along each line, wide at the strike and narrowing to a point at the end.
+            static void Ribbons(Strike s, List<List<Vector3>> lines, List<List<float>> froms, Mesh mesh, List<float> from, float widen, out Color32[] cols)
+            {
+                var v = new List<Vector3>(); var uv = new List<Vector2>(); var tri = new List<int>();
+                for (int l = 0; l < lines.Count; l++)
+                {
+                    List<Vector3> pts = lines[l]; List<float> fr = froms[l];
+                    if (pts.Count < 2) continue;
+                    float end = fr[fr.Count - 1], start = fr[0];
+                    int b0 = v.Count;
+                    for (int i = 0; i < pts.Count; i++)
+                    {
+                        Vector3 p = pts[i], along = pts[Mathf.Min(i + 1, pts.Count - 1)] - pts[Mathf.Max(i - 1, 0)];
+                        Vector3 side = Vector3.Cross(p, along).normalized;
+                        float w = widen * Mathf.Lerp(0.011f, 0.003f, Mathf.Clamp01(fr[i] / Mathf.PI)) * (1 - 0.85f * Mathf.Pow((fr[i] - start) / Mathf.Max(end - start, 1e-3f), 2));
+                        if (l > 0 && fr[0] > 0) w *= 0.75f;
+                        v.Add((p + side * w).normalized * 1.002f); v.Add((p - side * w).normalized * 1.002f);
+                        uv.Add(new Vector2(0, fr[i] * 12)); uv.Add(new Vector2(1, fr[i] * 12));
+                        from.Add(fr[i]); from.Add(fr[i]);
+                        if (i > 0) { int q = b0 + 2 * (i - 1); tri.AddRange(new[] { q, q + 1, q + 2, q + 1, q + 3, q + 2 }); }   // (outward)
+                    }
+                }
+                mesh.SetVertices(v); mesh.SetUVs(0, uv); cols = new Color32[v.Count]; mesh.colors32 = cols;
+                mesh.SetTriangles(tri, 0); mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 2.2f);
+            }
+
+            static Color32 C(Color c, float a = 1) => new Color32((byte)(Mathf.Clamp01(c.r) * 255), (byte)(Mathf.Clamp01(c.g) * 255), (byte)(Mathf.Clamp01(c.b) * 255), (byte)(Mathf.Clamp01(a) * 255));
 
             public static void Glow(CelestialBody b, Vector3 hitLocal, float k)
             {
                 if (b == null) return;
                 drawn.Add(b.bodyName);
-                if (!strikes.TryGetValue(b.bodyName, out Strike s))
-                {
-                    s = new Strike { Go = new GameObject("FFW strike " + b.bodyName) };
-                    s.Glow = Small(s.Go, "glow", ParticleSystemRenderMode.Billboard, 3);
-                    s.Cracks = Small(s.Go, "cracks", ParticleSystemRenderMode.Stretch, 2500);
-                    var rnd = new Random(b.bodyName.GetHashCode() ^ 7919);
-                    Vector3 h = hitLocal.normalized, t0 = Vector3.Cross(h, Mathf.Abs(h.y) < 0.9f ? Vector3.up : Vector3.right).normalized;
-                    int n = 14;
-                    for (int i = 0; i < n; i++)
-                        Crack(s, rnd, h, Quaternion.AngleAxis(360f * i / n + R(rnd, -10, 10), h) * t0, 0, CrackReach * R(rnd, 0.55f, 1), 0);
-                    s.P = new ParticleSystem.Particle[s.A.Count];
-                    strikes[b.bodyName] = s;
-                }
+                if (!strikes.TryGetValue(b.bodyName, out Strike s)) strikes[b.bodyName] = s = Make(b, hitLocal);
                 k = Mathf.Clamp01(k);
                 float sc = (float)ScaledSpace.InverseScaleFactor, Rs = (float)b.Radius * sc;
                 Quaternion rot = b.transform.rotation;
-                Vector3 centre = ScaledSpace.LocalToScaledSpace(b.position), n0 = rot * hitLocal;
-                Vector3 at = centre + n0 * Rs * 1.015f;
-                float flick = 0.9f + 0.1f * Mathf.Sin(Time.time * 50);
-                // the glow spreading from the strike: slowly, then faster as it builds
-                float spread = k * k * (3 - 2 * k);
-                var glow = new[]
+                Vector3 centre = ScaledSpace.LocalToScaledSpace(b.position), n0 = rot * hitLocal.normalized;
+                s.Shell.transform.SetPositionAndRotation(centre, rot);
+                s.Shell.transform.localScale = Vector3.one * (Rs * 1.006f);
+
+                // how far each has spread (radians from the strike)
+                float dark = Mathf.PI * 1.2f * Mathf.SmoothStep(0, 1, k / DarkBy);
+                float glow = Mathf.PI * 1.15f * Mathf.Pow(Mathf.Clamp01((k - 0.12f) / 0.85f), 1.35f);
+                float crack = Mathf.Min(glow + Lead * Mathf.Clamp01(k / 0.15f), Mathf.PI * 1.1f);
+                float flick = 0.92f + 0.08f * Mathf.Sin(Time.time * 37 + s.Seed);
+                float rise = 0.55f + 0.45f * k;
+                for (int i = 0; i < s.V.Length; i++)
                 {
-                    Glow(at, Rs * Mathf.Lerp(0.04f, 0.55f, spread), Blackbody(Mathf.Lerp(4500, 9000, k)) * flick),
-                    Glow(at, Rs * Mathf.Lerp(0.1f, 1.5f, spread), Blackbody(3000) * (0.45f * k)),
-                };
-                s.Glow.SetParticles(glow, glow.Length);
-                // the cracks, out as far as they've spread: white-hot at their tips, cooling to orange behind
-                float reach = CrackReach * Mathf.Pow(k, 1.15f);
-                int live = 0;
-                for (int i = 0; i < s.A.Count; i++)
-                {
-                    float age = reach - s.From[i];
-                    if (age < 0) continue;
-                    Vector3 a = centre + rot * s.A[i] * (Rs * 1.015f), e = centre + rot * s.B[i] * (Rs * 1.015f);
-                    float heat = Mathf.Exp(-age / 0.35f);
-                    Color col = Blackbody(Mathf.Lerp(2200, 7000, heat)) * Mathf.Lerp(0.55f, 1.1f, heat) * (0.6f + 0.4f * k);
-                    s.P[live++] = new ParticleSystem.Particle
-                    {
-                        position = (a + e) * 0.5f, velocity = e - a, startSize = Rs * Mathf.Lerp(0.006f, 0.011f, k),
-                        startColor = new Color(col.r, col.g, col.b, 1), remainingLifetime = 1e6f, startLifetime = 1e6f
-                    };
+                    float a = s.Ang[i];
+                    s.DarkC[i] = new Color32(0, 0, 0, (byte)(Mathf.Clamp01((dark - a) / 0.5f) * 0.72f * 255));
+                    float g = Mathf.Clamp01((glow - a) / 0.45f);
+                    if (g <= 0) { s.HotC[i] = default; continue; }
+                    float near = Mathf.Exp(-a / 0.5f);
+                    Color c = Blackbody(Mathf.Lerp(1500, 2600, near)) * (g * rise * (1.1f + 0.6f * near) * flick);
+                    s.HotC[i] = C(c);
                 }
-                s.Cracks.SetParticles(s.P, live);
+                s.Dark.colors32 = s.DarkC; s.Hot.colors32 = s.HotC;
+                for (int i = 0; i < s.TFrom.Count; i++)
+                {
+                    float d = crack - s.TFrom[i];
+                    float on = Mathf.Clamp01(d / 0.06f);
+                    s.TrenchC[i] = new Color32(0, 0, 0, (byte)(on * 230));
+                    float tip = Mathf.Exp(-d / 0.25f);           // (fresh splits glow brighter)
+                    Color c = Blackbody(Mathf.Lerp(1800, 2900, Mathf.Max(tip, Mathf.Exp(-s.TFrom[i] / 0.6f)))) * (on * (0.8f + 0.2f * k) * (1 + 0.4f * tip) * flick);
+                    s.MoltenC[i] = C(c);
+                }
+                s.Trench.colors32 = s.TrenchC; s.Molten.colors32 = s.MoltenC;
+
+                // the strike itself: a yellow-orange glare, growing (not a white blot)
+                Vector3 at = centre + n0 * Rs * 1.012f;
+                float spread = k * k * (3 - 2 * k);
+                var gl = new[]
+                {
+                    Glow(at, Rs * Mathf.Lerp(0.05f, 0.3f, spread), Blackbody(Mathf.Lerp(3200, 4200, k)) * (0.8f * flick)),
+                    Glow(at, Rs * Mathf.Lerp(0.15f, 0.9f, spread), Blackbody(2200) * (0.3f * k)),
+                };
+                s.Glow.SetParticles(gl, gl.Length);
                 // close by, in the flight scene: a glow there too
-                Vfxr.Glow(b.position + (Vector3d)(n0 * (float)b.Radius), (float)b.Radius * Mathf.Lerp(0.02f, 0.3f, spread), 2.5f, 0.4f, Blackbody(4500), Color.white);
+                Vfxr.Glow(b.position + (Vector3d)(n0 * (float)b.Radius), (float)b.Radius * Mathf.Lerp(0.02f, 0.2f, spread), 2f, 0.4f, Blackbody(3200), Color.white);
+            }
+
+            // Fine cracks: a tiling crackle, cell edges (warped, so jagged) in two sizes, molten orange, cells faintly lit.
+            static Texture2D CrackTex
+            {
+                get
+                {
+                    if (crackTex != null) return crackTex;
+                    const int N = 512;
+                    var rnd = new Random(4242);
+                    float[] big = Cells(rnd, N, 9, 0.055f), small = Cells(rnd, N, 23, 0.09f);
+                    var px = new Color32[N * N];
+                    for (int i = 0; i < px.Length; i++)
+                    {
+                        float c = Mathf.Max(big[i], small[i] * 0.55f);
+                        float fill = 0.16f;
+                        Color col = new Color(1, 0.62f, 0.22f) * c + new Color(1, 0.3f, 0.05f) * fill;
+                        px[i] = C(col, Mathf.Max(c, fill));
+                    }
+                    crackTex = new Texture2D(N, N, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Repeat, name = "FFW cracks", hideFlags = HideFlags.HideAndDontSave, anisoLevel = 4 };
+                    crackTex.SetPixels32(px); crackTex.Apply(true, true);
+                    return crackTex;
+                }
+            }
+
+            // How near each pixel is to a cell edge (1 on it), cells on a G x G jittered grid that tiles; the lookup point
+            // wobbled by a tiling noise so the edges zigzag.
+            static float[] Cells(Random rnd, int N, int G, float width)
+            {
+                var pt = new Vector2[G * G];
+                for (int i = 0; i < pt.Length; i++) pt[i] = new Vector2((float)rnd.NextDouble(), (float)rnd.NextDouble());
+                var ph = new float[8]; for (int i = 0; i < 8; i++) ph[i] = (float)rnd.NextDouble() * 6.283f;
+                var o = new float[N * N];
+                for (int y = 0; y < N; y++)
+                    for (int x = 0; x < N; x++)
+                    {
+                        float u = (x + 0.5f) / N, w = (y + 0.5f) / N, tp = 6.2831853f;
+                        // (integer frequencies, so it tiles)
+                        float du = 0.5f * Mathf.Sin(tp * (G * 2 * u + G * w) + ph[0]) + 0.3f * Mathf.Sin(tp * (G * 5 * w - G * 3 * u) + ph[1]) + 0.2f * Mathf.Sin(tp * (G * 9 * u + G * 7 * w) + ph[2]);
+                        float dv = 0.5f * Mathf.Sin(tp * (G * 2 * w - G * u) + ph[3]) + 0.3f * Mathf.Sin(tp * (G * 5 * u + G * 4 * w) + ph[4]) + 0.2f * Mathf.Sin(tp * (G * 8 * w - G * 7 * u) + ph[5]);
+                        float gx = u * G + du * 0.12f, gy = w * G + dv * 0.12f;
+                        int cx = Mathf.FloorToInt(gx), cy = Mathf.FloorToInt(gy);
+                        float f1 = 9, f2 = 9;
+                        for (int j = -1; j <= 1; j++)
+                            for (int i = -1; i <= 1; i++)
+                            {
+                                int px = cx + i, py = cy + j;
+                                Vector2 q = pt[((py % G + G) % G) * G + ((px % G + G) % G)];
+                                float dx = px + q.x - gx, dy = py + q.y - gy, d = Mathf.Sqrt(dx * dx + dy * dy);
+                                if (d < f1) { f2 = f1; f1 = d; } else if (d < f2) f2 = d;
+                            }
+                        float e = f2 - f1;
+                        o[y * N + x] = Mathf.Clamp01(1 - e / width) * (0.75f + 0.25f * Mathf.Sin(tp * (u * 3 + w * 2) + ph[6]));
+                    }
+                return o;
+            }
+
+            // Across a trench (u): dark, deepest in the middle, with soft edges.
+            static Texture2D TrenchTex
+            {
+                get
+                {
+                    if (trenchTex != null) return trenchTex;
+                    const int W = 64;
+                    var px = new Color32[W * 4];
+                    for (int x = 0; x < W; x++)
+                    {
+                        float u = Mathf.Abs((x + 0.5f) / W * 2 - 1);
+                        float a = Mathf.Clamp01((1 - u) / 0.45f);
+                        for (int y = 0; y < 4; y++) px[y * W + x] = new Color32(0, 0, 0, (byte)(a * a * (3 - 2 * a) * 255));
+                    }
+                    trenchTex = new Texture2D(W, 4, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, name = "FFW trench", hideFlags = HideFlags.HideAndDontSave };
+                    trenchTex.SetPixels32(px); trenchTex.Apply(false, true);
+                    return trenchTex;
+                }
+            }
+
+            // Along and across the molten rock in a trench: a bright yellow-orange thread, an orange glow round it, broken
+            // into irregular lengths along it (v).
+            static Texture2D MoltenTex
+            {
+                get
+                {
+                    if (moltenTex != null) return moltenTex;
+                    const int W = 64, H = 64;
+                    var px = new Color32[W * H];
+                    for (int y = 0; y < H; y++)
+                    {
+                        float v = (y + 0.5f) / H, wob = 0.18f * Mathf.Sin(v * 6.283f * 3) + 0.1f * Mathf.Sin(v * 6.283f * 7 + 1);
+                        float pulse = 0.75f + 0.25f * Mathf.Sin(v * 6.283f * 5 + 2);
+                        for (int x = 0; x < W; x++)
+                        {
+                            float u = (x + 0.5f) / W * 2 - 1 - wob * 0.5f;
+                            float core = Mathf.Exp(-u * u / 0.09f), halo = Mathf.Exp(-u * u / 0.45f) * 0.5f;
+                            Color c = (new Color(1, 0.78f, 0.38f) * core + new Color(1, 0.38f, 0.07f) * halo) * pulse;
+                            px[y * W + x] = C(c, Mathf.Max(core, halo));
+                        }
+                    }
+                    moltenTex = new Texture2D(W, H, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Repeat, name = "FFW molten", hideFlags = HideFlags.HideAndDontSave };
+                    moltenTex.SetPixels32(px); moltenTex.Apply(true, true);
+                    return moltenTex;
+                }
+            }
+
+            static void Drop(Strike s)
+            {
+                foreach (Mesh m in new[] { s.Dark, s.Hot, s.Trench, s.Molten }) if (m != null) UnityEngine.Object.Destroy(m);
+                if (s.Go != null) UnityEngine.Object.Destroy(s.Go);
             }
 
             public static void EndGlows()
             {
                 var gone = new List<string>();
                 foreach (var kv in strikes) if (!drawn.Contains(kv.Key)) gone.Add(kv.Key);
-                foreach (string n in gone) { UnityEngine.Object.Destroy(strikes[n].Go); strikes.Remove(n); }
+                foreach (string n in gone) { Drop(strikes[n]); strikes.Remove(n); }
                 drawn.Clear();
             }
 
             public static void KillGlows()
             {
-                foreach (var kv in strikes) if (kv.Value.Go != null) UnityEngine.Object.Destroy(kv.Value.Go);
+                foreach (var kv in strikes) Drop(kv.Value);
                 strikes.Clear();
             }
 
@@ -692,8 +914,9 @@ namespace FarFutureWeaponry
                     double d = (FlightGlobals.ActiveVessel.CoMD - b.position).magnitude;
                     g = Mathf.Clamp(1.3f - 0.25f * (float)Math.Log10(Math.Max(1, d / b.Radius)), 0.35f, 1.4f);
                 }
-                if (boom == null) boom = new SuperlaserVoice("FFW planet boom");
-                if (rumble == null) rumble = new SuperlaserVoice("FFW planet rumble");
+                // (again after a scene change, which destroyed the old ones: before, it went silent after the first)
+                if (boom == null || !boom.Alive) boom = new SuperlaserVoice("FFW planet boom");
+                if (rumble == null || !rumble.Alive) rumble = new SuperlaserVoice("FFW planet rumble");
                 boom.Play("superlaserFire", false, g, 0.55f);
                 rumble.Play("superlaserMainLoop", false, g * 0.8f, 0.5f);
             }

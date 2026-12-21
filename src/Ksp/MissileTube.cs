@@ -106,6 +106,7 @@ namespace FarFutureWeaponry
             builtKey = Key;
             model = MT.Build(radius, length, square, Body, HatchKind);
             if (root != null) Destroy(root);
+            DropMeshes();
             pieces.Clear(); colliders.Clear();
             Transform modelRoot = part.transform.Find("model") ?? part.transform;
             root = new GameObject("FFW tube");
@@ -147,6 +148,7 @@ namespace FarFutureWeaponry
             go.transform.SetParent(parent, false);
             go.transform.localPosition = offset;
             var mesh = new Mesh { name = "FFW tube " + name };
+            meshes.Add(mesh);
             if (d.Count > 65000) mesh.indexFormat = IndexFormat.UInt32;
             var vs = new List<Vector3>(d.Count); var ns = new List<Vector3>(d.Count); var uv = new List<Vector2>(d.Count);
             for (int i = 0; i < d.Count; i++)
@@ -162,6 +164,10 @@ namespace FarFutureWeaponry
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             go.AddComponent<MeshRenderer>().sharedMaterial = material;
         }
+
+        // (its meshes: destroyed with the old model on every rebuild, as the size sliders move; before, they piled up)
+        readonly List<Mesh> meshes = new List<Mesh>();
+        void DropMeshes() { foreach (Mesh m in meshes) if (m != null) Destroy(m); meshes.Clear(); }
 
         static Vector3 V(double[] a) => new Vector3((float)a[0], (float)a[1], (float)a[2]);
 
@@ -296,6 +302,7 @@ namespace FarFutureWeaponry
         {
             foreach (Flying f in flying) if (f.T != null) Destroy(f.T.gameObject);
             flying.Clear();
+            DropMeshes();
         }
 
         // ------------------------------------------------------------------ the missile in the bore

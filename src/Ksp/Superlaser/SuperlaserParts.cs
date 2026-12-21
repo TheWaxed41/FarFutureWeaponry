@@ -571,10 +571,19 @@ namespace FarFutureWeaponry
             if (hp < 0 || HighLogic.LoadedSceneIsEditor) hp = maxHp;
             Transform g = part.FindModelTransform(gemTransform);
             gem = g != null ? g.GetComponentsInChildren<Renderer>(true) : new Renderer[0];
+            gemMats.Clear(); glowMats.Clear();
             foreach (Renderer rd in gem)
-                foreach (Material m in rd.materials)
+                foreach (Material m in rd.materials)      // (its own copies, made once)
+                {
+                    gemMats.Add(m);
                     if (m.HasProperty("_Color")) m.color = new Color(Colour.r, Colour.g, Colour.b, m.color.a);
+                    if (m.HasProperty(EmissiveId)) glowMats.Add(m);
+                }
         }
+        readonly List<Material> gemMats = new List<Material>(), glowMats = new List<Material>();
+        static readonly int EmissiveId = Shader.PropertyToID("_EmissiveColor");
+        Color glowShown = new Color(-1, -1, -1, -1);
+        void OnDestroy() { foreach (Material m in gemMats) if (m != null) Destroy(m); }
 
         public override string GetInfo() =>
             $"Multiplies a superlaser beam's power x{multiplier:0.##}, colouring it.\nPutting out over {maxPower:N0} power it takes damage: {maxHp:0} HP, " +
@@ -605,8 +614,10 @@ namespace FarFutureWeaponry
             }
             glow = Mathf.MoveTowards(glow, 0.5f + 2.5f * Lit, Time.deltaTime * 4);
             Color e = Colour * (glow * (1 + 0.15f * Mathf.Sin(Time.time * 31) * Lit));
-            foreach (Renderer rd in gem)
-                if (rd != null) foreach (Material m in rd.materials) if (m.HasProperty("_EmissiveColor")) m.SetColor("_EmissiveColor", e);
+            // (only when it changes; before, rd.materials made new copies of its materials every frame)
+            if (e == glowShown) return;
+            glowShown = e;
+            foreach (Material m in glowMats) if (m != null) m.SetColor(EmissiveId, e);
         }
 
         float lastDamage = -10, damageRate, lastTold = -100;

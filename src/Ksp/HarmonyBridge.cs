@@ -50,7 +50,10 @@ namespace FarFutureWeaponry
         public static bool Patch(MethodBase original, MethodInfo prefix, MethodInfo postfix)
         {
             Init();
-            if (!Present || original == null || (prefix == null && postfix == null)) return false;
+            if (!Present) return false;
+            // (say so: a BDArmory update renaming or changing a method otherwise left a feature quietly not working)
+            if (original == null) { Log.Warn($"Harmony: the method to patch with {(prefix ?? postfix)?.DeclaringType?.Name}.{(prefix ?? postfix)?.Name} wasn't found (another mod changed?): that part of FFW won't work."); return false; }
+            if (prefix == null && postfix == null) { Log.Warn($"Harmony: no patch method for {original.DeclaringType?.Name}.{original.Name}."); return false; }
             try
             {
                 var args = new object[patch.GetParameters().Length];

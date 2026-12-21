@@ -24,6 +24,7 @@ namespace FarFutureWeaponry
             FfwShaders.Load();
             HarmonyBridge.Init();
             ModuleFFWForceField.InstallPatches();
+            Chrono.InstallPatches();        // (at the start, not mid-battle at the first tachyon hit: a hitch then; idle they do nothing)
             ModuleFFWCloak.InstallPatch();
             TimeStop.InstallSavePatch();
             Targets.InstallCommPatch();

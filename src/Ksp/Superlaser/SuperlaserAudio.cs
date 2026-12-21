@@ -55,6 +55,9 @@ namespace FarFutureWeaponry
 
         public Vector3 Position { set { if (go != null) go.transform.position = value; } }
 
+        /// <summary>Its object still exists (a scene change destroys it).</summary>
+        public bool Alive => go != null;
+
         /// <summary>How far into its clip it is (s), as heard: real time, whatever speed the game runs at.</summary>
         public float Elapsed { get { foreach (AudioSource a in sources) if (a != null && a.isPlaying) return a.time; return -1; } }
         /// <summary>Its clip's length (s), or 0.</summary>

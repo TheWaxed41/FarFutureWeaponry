@@ -1,5 +1,58 @@
 # Changelog
 
+## 3.16.0
+
+- **Planet strikes look like a planet cracking open.** For 5 s (was 4):
+  - darkness sweeps over the whole surface from the strike;
+  - then an orange glow spreads after it: a mesh of many fine, jagged molten cracks, hottest round the strike, until
+    the whole body glows;
+  - ahead of the glow, about a dozen big trenches split outwards and fork. They're jagged (straight runs with sharp
+    turns), wide, dark at their edges and molten orange in their depths. They replace the old thin cracks, which
+    looked like dotted lines.
+  - The glare at the strike is a smaller yellow-orange, not a big white blot.
+- **Destroying a body takes at least 500,000 power.** The Mun, Minmus, Duna and the smaller bodies now take 500,000.
+  (The 3.15.0 docs said Duna took 1.7 million. It took about 167,000.)
+- **Less lag from superlaser parts.** Measured on a 478-part test ship with 4 generators, 241 glowing parts, not firing.
+  - **Beam generators** used about 0.58 ms each, every physics step. They were tracing their beam through the whole
+    ship and searching every part for capacitors, dampeners and arrays. Now:
+    - a ship's superlaser parts are found once and kept until the ship changes;
+    - an idle generator traces its beam four times a second;
+    - its part-window lines update every 2 s unless the window is open or it's firing;
+    - it doesn't call SystemHeat every step while idle.
+  - **Tributary heads** work out where to aim five times a second (they still turn smoothly every frame) and find
+    the dish without searching the ship.
+  - **Glowing strips** only set their colour when it changes, and the ship's crystal colour is kept for a second
+    instead of searched for several times a frame.
+  - **Crystals** no longer make new copies of their materials every frame.
+  - **The firing console** no longer searches the ship on every redraw.
+- **Fixes, superlaser:**
+  - A generator torn apart by its own flux (no fuelled dampeners) fired again on the next physics step, tearing the
+    ship apart again every step (a new glitch each time) until the charge ran out. It now stays off.
+  - The planet-destruction boom was silent after the first scene change.
+  - The beams' space bending and colour fringes aren't drawn over map view or IVA (they were placed from the outside
+    view).
+  - The scorch marks no longer add a scene-change handler each flight.
+- **Fixes, other weapons:**
+  - **Force field:** a force field on a part that separated from the craft (undocked, decoupled, shot off) kept
+    protecting the craft it left, paid for by the new one.
+  - **Cloak:** the craft a cloak left stayed counted as cloaked, and dropped stages and shot-off parts stayed
+    invisible.
+  - **Cloak:** an idle cloak (switched off) does nothing each frame. It used to measure every part every frame.
+  - **Tachyon weapons:** the bullet patches are put in at game start, not at the first tachyon hit (a hitch
+    mid-battle).
+  - **Time stop:** catching a big ship no longer freezes the game. It used to gather sounds, animations and particles
+    from every part's whole subtree of attached parts again.
+  - **Living Flesh:** growths are sized and placed on their own part only. It used to count every part attached below
+    it.
+  - **Missile tube:** moving the size sliders in the editor no longer leaks meshes.
+  - **Mirrorball:** it renders its reflections only while a mirror face is on screen within 4 km, one face every third
+    frame. It used to render one face every frame from the moment it loaded, even stowed.
+  - **Tracker windows:** they do nothing when none is open.
+  - **BDArmory missiles:** a missile's "has it fired" is read once a frame (and kept once it has), not by every module
+    on it every frame.
+  - **Harmony patches:** one whose method isn't found (a changed BDArmory, say) now says so in the log instead of
+    failing silently.
+
 ## 3.15.1
 
 - **The beams bend space smoothly along their length.** The beads are gone: lenses dotted along a beam each bent the
