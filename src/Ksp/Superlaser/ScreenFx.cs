@@ -8,8 +8,8 @@ namespace FarFutureWeaponry
     /// <summary>
     /// The superlaser's screen effects:
     ///  - <see cref="Rumble"/>: the view shakes while a beam fires with too few flux dampeners, harder the more are
-    ///    missing. It adds a small rotation to the flight cameras' view matrices just before they render and takes it off
-    ///    straight after, so KSP's camera, the ship and physics are never moved (the way VFX Reconfigured shakes them).
+    ///    missing. The overlay copies the finished picture and draws it again shaken (KSP's camera, the ship and physics
+    ///    are never moved; KSP's UI, drawn after, stays still).
     ///  - <see cref="Impact"/>: impact frames as the main beam fires, with a strong shake all through: 3 frames of the scene's
     ///    colours inverted; 4 of the ship and beams black on white, sharp black spikes in from the screen's edges and
     ///    shards along the beam; 2 the other way round; 2 back; a white flash fading in 0.3 s; then a heavy chromatic
@@ -34,8 +34,7 @@ namespace FarFutureWeaponry
         // ---- Shake ----
 
         float shakeLevel, shakeWant, shakeUntil, shakeTime, wantAt = -1;
-        readonly List<Camera> shaken = new List<Camera>();
-        Quaternion current = Quaternion.identity; int shakeFrame = -1; bool shaking;
+        Vector3 shake;      // this frame's shake: pitch, yaw, roll (degrees)
 
         /// <summary>Shake the view (0-1: how short of dampeners) for this moment: call it every physics step it lasts.
         /// Only for the ship the camera is on.</summary>
@@ -49,53 +48,33 @@ namespace FarFutureWeaponry
             s.shakeUntil = Time.time + 0.15f;
         }
 
-        void OnEnable() { Camera.onPreCull += Before; Camera.onPostRender += After; }
-        void OnDisable()
-        {
-            Camera.onPreCull -= Before; Camera.onPostRender -= After;
-            foreach (Camera c in shaken) if (c != null) c.ResetWorldToCameraMatrix();
-            shaken.Clear();
-        }
+        void OnEnable() { Camera.onPreCull += Before; }
+        void OnDisable() { Camera.onPreCull -= Before; }
 
-        Quaternion Compute()
+        Vector3 Compute()
         {
             shakeLevel = Mathf.MoveTowards(shakeLevel, Time.time < shakeUntil ? shakeWant : 0, Time.deltaTime * 4);
             float hit = ImpactShake();
-            if (shakeLevel <= 0 && hit <= 0) return Quaternion.identity;
+            if (shakeLevel <= 0 && hit <= 0) return Vector3.zero;
             shakeTime += Time.deltaTime;
             float e = Mathf.Max(shakeLevel * MaxShakeDeg, hit * ImpactShakeDeg), u = shakeTime;
             // a rumble of a few unrelated sines per axis (no repeating pattern), mostly pitch and yaw
             float pitch = e * (0.6f * Mathf.Sin(u * 67.3f) + 0.4f * Mathf.Sin(u * 109.7f + 1.3f));
             float yaw = e * (0.6f * Mathf.Sin(u * 79.9f + 0.4f) + 0.4f * Mathf.Sin(u * 127.1f + 2.2f));
             float roll = e * 0.3f * Mathf.Sin(u * 93.1f + 0.9f);
-            return Quaternion.Euler(pitch, yaw, roll);
+            return new Vector3(pitch, yaw, roll);
         }
 
-        static bool Shakes(Camera c)
-        {
-            if (c == null || c.orthographic || c.targetTexture != null) return false;
-            if (FlightCamera.fetch != null && c == FlightCamera.fetch.mainCamera) return true;
-            string n = c.name;
-            return n == "Camera 00" || n == "Camera 01" || n == "Camera ScaledSpace" || n == "GalaxyCamera" || n == "FFW impact frame";
-        }
+        bool Shaking => shake.sqrMagnitude > 1e-4f;
 
+        // (3.10.2) The shake is drawn by the overlay: the finished picture copied and drawn again moved, turned and a
+        // little enlarged (so no edge shows). Turning the flight cameras' view matrices, as before, showed nothing in
+        // game: something else sets them.
         void Before(Camera c)
         {
-            if (c == null) return;
-            bool ov = overlay != null && c == overlay;
-            if (ov) Follow();
-            if (Time.timeScale > 0 && Shakes(c))
-            {
-                if (Time.frameCount != shakeFrame) { shakeFrame = Time.frameCount; current = Compute(); shaking = Quaternion.Angle(current, Quaternion.identity) > 0.001f; }
-                if (shaking) { c.worldToCameraMatrix = Matrix4x4.Rotate(current) * c.worldToCameraMatrix; shaken.Add(c); }
-            }
-            if (ov && Playing) Build(c);
-        }
-
-        void After(Camera c)
-        {
-            int i = shaken.IndexOf(c); if (i < 0) return;
-            shaken.RemoveAt(i); c.ResetWorldToCameraMatrix();
+            if (c == null || overlay == null || c != overlay) return;
+            Follow();
+            if (Playing || Shaking) Build(c);
         }
 
         // ---- Impact frames ----
@@ -108,34 +87,28 @@ namespace FarFutureWeaponry
         const float AberrationShare = 0.03f;          // how far apart red and blue start, as a share of the screen's width
         Camera overlay;
         CommandBuffer cmd;
-        Material fill, ink, invert, red, blue;        // fill: KSP/Unlit; ink, invert: GL's coloured shader; red, blue: the UI shader
+        Material fill, ink, invert, red, blue, whole; // fill, whole: KSP/Unlit; ink, invert: GL's coloured shader; red, blue: the UI shader
         Stage stage = Stage.None;
         int step, lastFrame = -1;
         float flashAt;
-        RenderTexture grab;
+        RenderTexture grab, grabShake;
         readonly List<Renderer> shipShapes = new List<Renderer>(), beamShapes = new List<Renderer>();
         Vessel ship;
         Func<IEnumerable<Renderer>> beam;
         Vector3 root, rootDir; float beamWidth;      // where the main beam fires from, which way, how wide (world)
-        Mesh art, quadR, quadB;
+        Mesh art, quadR, quadB, quadS;
         readonly Ink pen = new Ink();
 
         bool Playing => stage != Stage.None;
         int kickFrame = -100;
-        AudioSource voice;
+        SuperlaserVoice bang, snap, whoomp;
 
-        // Its sounds, played on the frames they go with: the boom as it starts, a snap at each change of the ink frames,
-        // a whoomp with the flash.
-        void Sound(string clip, int times = 1)
+        // Its sounds, played on the frames they go with: the bang as it starts, a snap at each change of the ink frames,
+        // a whoomp with the flash (each its own voice: one doesn't cut another off).
+        void Sound(ref SuperlaserVoice voice, string clip)
         {
-            AudioClip c = GameDatabase.Instance.GetAudioClip("FarFutureWeaponry/Sounds/" + clip);
-            if (c == null) return;
-            if (voice == null)
-            {
-                voice = gameObject.AddComponent<AudioSource>();
-                voice.spatialBlend = 0; voice.playOnAwake = false; voice.loop = false; voice.dopplerLevel = 0; voice.volume = 1;
-            }
-            for (int i = 0; i < times; i++) voice.PlayOneShot(c, GameSettings.SHIP_VOLUME);   // (twice over, together: louder than one can be)
+            if (voice == null) voice = new SuperlaserVoice("FFW impact sound " + clip, transform);
+            voice.Play(clip);
         }
 
         void Changed(Stage from, Stage to)
@@ -143,9 +116,9 @@ namespace FarFutureWeaponry
             kickFrame = Time.frameCount;
             switch (to)
             {
-                case Stage.Invert: Sound("superlaserFire", 2); break;
-                case Stage.Ink: case Stage.Swap: Sound("superlaserCrack"); break;
-                case Stage.Flash: Sound("superlaserFlash", 2); break;
+                case Stage.Invert: Sound(ref bang, "superlaserFire"); break;
+                case Stage.Ink: case Stage.Swap: Sound(ref snap, "superlaserCrack"); break;
+                case Stage.Flash: Sound(ref whoomp, "superlaserFlash"); break;
             }
         }
 
@@ -195,6 +168,7 @@ namespace FarFutureWeaponry
             Camera main = FlightCamera.fetch != null ? FlightCamera.fetch.mainCamera : Camera.main;
             if (main == null) return false;
             fill = new Material(Shader.Find("KSP/Unlit") ?? Shader.Find("Unlit/Color"));
+            whole = new Material(fill.shader) { color = Color.white };
             Shader gl = Shader.Find("Hidden/Internal-Colored");
             if (gl != null)
             {
@@ -213,7 +187,7 @@ namespace FarFutureWeaponry
             cmd = new CommandBuffer { name = "FFW impact frame" };
             overlay.AddCommandBuffer(CameraEvent.AfterForwardAlpha, cmd);
             art = new Mesh { name = "FFW impact art" }; art.MarkDynamic();
-            quadR = new Mesh { name = "FFW impact red" }; quadB = new Mesh { name = "FFW impact blue" };
+            quadR = new Mesh { name = "FFW impact red" }; quadB = new Mesh { name = "FFW impact blue" }; quadS = new Mesh { name = "FFW shake" };
             return true;
         }
 
@@ -249,7 +223,14 @@ namespace FarFutureWeaponry
 
         void LateUpdate()
         {
-            if (!Playing) { if (overlay != null && overlay.enabled) overlay.enabled = false; return; }
+            shake = Time.timeScale > 0 ? Compute() : Vector3.zero;
+            if (!Playing)
+            {
+                // shaking alone (too few dampeners): the overlay draws only the shake, over the scene
+                if (Shaking && Ready()) { Follow(); overlay.clearFlags = CameraClearFlags.Depth; overlay.enabled = true; }
+                else if (overlay != null && overlay.enabled) overlay.enabled = false;
+                return;
+            }
             if (!Ready()) { stage = Stage.None; return; }
             Stage was = stage;
             if (stage == Stage.Flash)
@@ -282,6 +263,42 @@ namespace FarFutureWeaponry
             cmd.Clear();
             float w = c.pixelWidth, h = c.pixelHeight;
             Matrix4x4 screen = Matrix4x4.Ortho(0, w, 0, h, 0, 1);
+            if (Playing) Stages(c, w, h, screen);
+            if (Shaking) Shake(c, w, h, screen);
+        }
+
+        // The whole picture moved by this frame's shake: the yaw and pitch as a shift (as far as they'd turn the view),
+        // the roll as a turn, enlarged enough to cover the screen.
+        void Shake(Camera c, float w, float h, Matrix4x4 screen)
+        {
+            int iw = Mathf.Max(1, (int)w), ih = Mathf.Max(1, (int)h);
+            if (grabShake == null || grabShake.width != iw || grabShake.height != ih)
+            {
+                if (grabShake != null) { grabShake.Release(); Destroy(grabShake); }
+                grabShake = new RenderTexture(iw, ih, 0, RenderTextureFormat.ARGB32) { name = "FFW screen shake" };
+            }
+            float perDeg = h / (2 * Mathf.Tan(c.fieldOfView * 0.5f * Mathf.Deg2Rad)) * Mathf.Deg2Rad;
+            Vector2 off = new Vector2(shake.y, shake.x) * perDeg;
+            float roll = shake.z * Mathf.Deg2Rad, cos = Mathf.Cos(roll), sin = Mathf.Sin(roll);
+            float scale = 1 + 2 * Mathf.Max(Mathf.Abs(off.x) / w, Mathf.Abs(off.y) / h) + Mathf.Abs(sin) * 1.2f + 0.01f;
+            Vector2 mid = new Vector2(w / 2 + off.x, h / 2 + off.y);
+            Vector2 ax = new Vector2(cos, sin) * (w / 2 * scale), ay = new Vector2(-sin, cos) * (h / 2 * scale);
+            Vector2[] corner = { mid - ax - ay, mid + ax - ay, mid + ax + ay, mid - ax + ay };
+            quadS.vertices = new[] { (Vector3)corner[0] + Vector3.forward * -0.5f, (Vector3)corner[1] + Vector3.forward * -0.5f, (Vector3)corner[2] + Vector3.forward * -0.5f, (Vector3)corner[3] + Vector3.forward * -0.5f };
+            quadS.uv = new[] { new Vector2(0, 0), new Vector2(1, 0), new Vector2(1, 1), new Vector2(0, 1) };
+            quadS.colors = new[] { Color.white, Color.white, Color.white, Color.white };
+            quadS.triangles = new[] { 0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2 };     // (both ways round: never culled)
+            quadS.bounds = new Bounds(Vector3.zero, Vector3.one * 1e6f);
+            cmd.Blit(BuiltinRenderTextureType.CurrentActive, grabShake);
+            cmd.SetRenderTarget(BuiltinRenderTextureType.CameraTarget);
+            cmd.ClearRenderTarget(true, false, Color.clear);
+            whole.mainTexture = grabShake;
+            cmd.SetViewProjectionMatrices(Matrix4x4.identity, screen);
+            cmd.DrawMesh(quadS, Matrix4x4.identity, whole);
+        }
+
+        void Stages(Camera c, float w, float h, Matrix4x4 screen)
+        {
             switch (stage)
             {
                 case Stage.Invert:
@@ -474,7 +491,8 @@ namespace FarFutureWeaponry
             if (overlay != null) Destroy(overlay.gameObject);
             cmd?.Release();
             if (grab != null) { grab.Release(); Destroy(grab); }
-            foreach (UnityEngine.Object o in new UnityEngine.Object[] { fill, ink, invert, red, blue, art, quadR, quadB }) if (o != null) Destroy(o);
+            if (grabShake != null) { grabShake.Release(); Destroy(grabShake); }
+            foreach (UnityEngine.Object o in new UnityEngine.Object[] { fill, whole, ink, invert, red, blue, art, quadR, quadB, quadS }) if (o != null) Destroy(o);
             if (instance == this) instance = null;
         }
 

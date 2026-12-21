@@ -218,7 +218,7 @@ namespace FarFutureWeaponry
             public float CollapseAt = -1, CollapseRadius; // shut off: its beam pulls back into the meeting point, then the sphere shrinks away
             public Superlaser.MeetOutcome Last = Superlaser.MeetOutcome.None;
             public Vector3 At; public float Radius; public Color Colour; public bool Show;
-            public GameObject Ball, Core; public Material BallMat, CoreMat; public AudioSource Sound, FireSound;
+            public GameObject Ball, Core; public Material BallMat, CoreMat; public SuperlaserVoice Sound, FireSound, Roar; public float RoarLevel, RoarAt = -10;
         }
 
         static Convergence instance;
@@ -309,6 +309,7 @@ namespace FarFutureWeaponry
                         Fire(v, m.Shots[0], g, at, live[0].Dir, total, c, g.range, true, dt);
                         break;
                     case Superlaser.MeetOutcome.Combine:
+                        m.RoarAt = Time.time;
                         Shots(m, 1, false);
                         Fire(v, m.Shots[0], g, at, axis, total, c, (float)Superlaser.MainRange, true, dt, true);
                         break;
@@ -330,7 +331,7 @@ namespace FarFutureWeaponry
         {
             m.Blown = true; m.Show = false;
             Shots(m, 0, false);
-            if (m.Sound != null) m.Sound.Stop();
+            m.Sound?.Stop();
             float tnt = Mathf.Clamp((float)total * BlastTntPerPower, BlastTntMin, BlastTntMax);
             Log.Info($"superlaser: unaligned tributaries met on {v.vesselName}: {total:N0} power, a {tnt:N0} kg blast");
             if (!Bda.CreateExplosion(at, tnt, "FarFutureWeaponry/FX/Hits/rodBlast", "FarFutureWeaponry/Sounds/superlaserImpact", v.vesselName, "superlaser tributaries"))
@@ -351,33 +352,29 @@ namespace FarFutureWeaponry
 
         void PlayMeet(Meet m, Vector3 at)
         {
-            if (m.Sound == null)
-            {
-                var go = new GameObject("FFW superlaser meeting sound");
-                m.Sound = go.AddComponent<AudioSource>();
-                m.Sound.clip = GameDatabase.Instance.GetAudioClip("FarFutureWeaponry/Sounds/superlaserMeet");
-                m.Sound.loop = false; m.Sound.playOnAwake = false; m.Sound.spatialBlend = 1; m.Sound.dopplerLevel = 0;
-                m.Sound.rolloffMode = AudioRolloffMode.Logarithmic; m.Sound.minDistance = 600; m.Sound.maxDistance = 50000;
-                m.Sound.spatialBlend = 0.5f;     // (half heard as if at the camera: loud however far away it's watched from)
-            }
-            m.Sound.transform.position = at;
-            m.Sound.volume = GameSettings.SHIP_VOLUME;
-            if (m.Sound.clip != null) m.Sound.Play();
+            // (half heard as if at the camera: loud however far away it's watched from)
+            if (m.Sound == null) m.Sound = new SuperlaserVoice("FFW superlaser meeting sound", null, 0.5f);
+            m.Sound.Position = at;
+            m.Sound.Play("superlaserMeet");
         }
 
-        // The main beam firing: a deep boom heard wherever the camera is (the meeting sound's own boom is in the world).
+        // The main beam firing, with no impact frames to play its bang (another ship's): the bang, heard at the camera.
         void PlayFire(Meet m)
         {
-            if (m.FireSound == null)
-            {
-                var go = new GameObject("FFW superlaser fire sound");
-                m.FireSound = go.AddComponent<AudioSource>();
-                m.FireSound.clip = GameDatabase.Instance.GetAudioClip("FarFutureWeaponry/Sounds/superlaserFire");
-                m.FireSound.loop = false; m.FireSound.playOnAwake = false; m.FireSound.spatialBlend = 0; m.FireSound.dopplerLevel = 0;
-            }
-            m.FireSound.volume = 1;
-            // (twice over, together: louder than one source can play it)
-            if (m.FireSound.clip != null) for (int i = 0; i < 2; i++) m.FireSound.PlayOneShot(m.FireSound.clip, GameSettings.SHIP_VOLUME);
+            if (m.FireSound == null) m.FireSound = new SuperlaserVoice("FFW superlaser fire sound");
+            m.FireSound.Play("superlaserFire");
+        }
+
+        // The main beam's roar while it's on: in at once with the bang, out over the collapse.
+        void Roar(Meet m, Vector3 at, bool on)
+        {
+            if (on && m.Roar == null) m.Roar = new SuperlaserVoice("FFW superlaser main beam", null, 0.6f, 800, 60000);
+            if (m.Roar == null) return;
+            m.Roar.Position = at;
+            if (on && !m.Roar.Playing) { m.Roar.Play("superlaserMainLoop", true); m.RoarLevel = 1; }
+            m.RoarLevel = on ? 1 : Mathf.MoveTowards(m.RoarLevel, 0, Time.deltaTime / CollapseAll);
+            m.Roar.Fade = m.RoarLevel;
+            if (m.RoarLevel <= 0 && m.Roar.Playing) m.Roar.Stop();
         }
 
         // What draws the ship's beams: the meeting glow, the main beam and every tributary feeding it (for the impact frames).
@@ -540,7 +537,7 @@ namespace FarFutureWeaponry
             {
                 m.CollapseAt = Time.time; m.CollapseRadius = m.Radius;
                 foreach (Shot s in m.Shots) s.B0 = s.B;
-                if (!m.Fired && m.Sound != null && m.Sound.isPlaying) m.Sound.Stop();   // (cut off before it fired: no boom)
+                if (!m.Fired) m.Sound?.Stop();   // (cut off before it fired)
                 m.Since = -1; m.Fired = false; m.Last = Superlaser.MeetOutcome.None;
                 return;
             }
@@ -561,8 +558,7 @@ namespace FarFutureWeaponry
             if (m.Core != null) Destroy(m.Core);
             if (m.BallMat != null) Destroy(m.BallMat);
             if (m.CoreMat != null) Destroy(m.CoreMat);
-            if (m.Sound != null) Destroy(m.Sound.gameObject);
-            if (m.FireSound != null) Destroy(m.FireSound.gameObject);
+            m.Sound?.Destroy(); m.FireSound?.Destroy(); m.Roar?.Destroy();
         }
 
         // The glowing sphere where they meet: VFX Reconfigured's glow if it can, else an additive shell round a white core.
@@ -609,6 +605,11 @@ namespace FarFutureWeaponry
 
         void Update()
         {
+            foreach (Meet m in meets.Values)
+            {
+                bool on = Time.time - m.RoarAt < 0.15f;
+                if (on || m.Roar != null) Roar(m, m.At, on);
+            }
             foreach (Meet m in meets.Values)
                 if (m.CollapseAt >= 0)
                 {

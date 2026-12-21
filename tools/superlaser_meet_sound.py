@@ -1,8 +1,8 @@
 # The superlaser's firing sounds, mixed from its other sounds (themselves from Kenney's CC0 Sci-Fi Sounds pack):
 #  - superlaserMeet.ogg: the charge-up as the tributaries meet, a crescendo over Convergence.ChargeSeconds (1.05 s) that
 #    swells to its loudest and cuts off right as the main beam fires (no boom of its own);
-#  - superlaserFire.ogg: the main beam firing, a hard hit at its very first sample (a crack, the impact and start
-#    sounds trimmed to their peaks, a sub-bass drop) decaying into a long rumble;
+#  - superlaserFire.ogg: the main beam firing, a loud explosive bang at its very first sample, into a rumble;
+#  - superlaserMainLoop.ogg: the main beam's roar while it's on (a loop);
 #  - superlaserCrack.ogg: a short sharp snap, for the impact frames' swap;
 #  - superlaserFlash.ogg: a deep whoomp and a rushing tail, for the white flash and the chromatic aberration after it.
 # The impact frames play the last three at the frames they belong to (ScreenFx), so they line up at any frame rate.
@@ -38,16 +38,34 @@ meet=(rise*0.8+tone*0.3*(0.5+0.5*pulse))*(0.12+0.88*u**2.2)+swell*0.9
 meet=soft(meet,1.6); meet[-int(0.012*R):]*=np.linspace(1,0,int(0.012*R))
 write(norm(meet),'superlaserMeet')
 
-# the firing boom: everything hits at sample 0, then decays (loud for its first half second, rumbling on for 4 s)
-F=4.0; nf=int(F*R); t=np.arange(nf)/R; fire=np.zeros(nf,np.float32)
-crack=rng.standard_normal(nf).astype(np.float32)*np.exp(-t/0.015); fire+=crack*1.2
-for src,k,g in ((impact,0.45,1.0),(start,0.5,0.9),(impact,0.8,0.6)):
-    y=from_peak(pitch(src,k))[:nf]; fire[:len(y)]+=y*g
-sub=np.sin(2*np.pi*np.cumsum(np.linspace(58,22,nf))/R)*np.exp(-t*1.1); fire+=sub*1.4
-rumble=lowpass(rng.standard_normal(nf).astype(np.float32),300); fire+=rumble/np.abs(rumble).max()*np.exp(-t*0.8)*0.7
-fire*=np.exp(-np.maximum(t-0.35,0)*0.9)            # (the body falls away after its first moments)
-fire[-int(1.0*R):]*=np.linspace(1,0,int(1.0*R))
-write(norm(soft(fire,2.5)),'superlaserFire')
+# the firing bang: an explosion's crack, not a thump. Everything hits at sample 0: a broadband blast of noise, the
+# impact sound bright and low, a short punch in the low mids, a sub kick; then a rumbling tail. Clipped hard: loud.
+F=3.5; nf=int(F*R); t=np.arange(nf)/R; fire=np.zeros(nf,np.float32)
+noise=rng.standard_normal(nf).astype(np.float32)
+blast=noise*(np.exp(-t/0.05)*1.0+np.exp(-t/0.25)*0.35)                 # the crack, and the air ringing after it
+fire+=blast*1.6
+fire+=lowpass(noise,8)*np.exp(-t/0.12)*1.2                             # (its body: darker noise)
+for src,k,g in ((impact,1.0,1.0),(impact,0.6,1.0),(start,0.7,0.6)):
+    y=from_peak(pitch(src,k))[:nf]; fire[:len(y)]+=y*g*np.exp(-t[:len(y)]/0.6)
+punch=np.sin(2*np.pi*np.cumsum(np.linspace(260,90,nf))/R)*np.exp(-t/0.09); fire+=punch*1.2
+kick=np.sin(2*np.pi*np.cumsum(np.linspace(70,30,nf))/R)*np.exp(-t/0.35); fire+=kick*1.0
+rumble=lowpass(rng.standard_normal(nf).astype(np.float32),250); fire+=rumble/np.abs(rumble).max()*np.exp(-t*0.9)*np.clip(t/0.05,0,1)*0.8
+fire[-int(0.8*R):]*=np.linspace(1,0,int(0.8*R))
+fire=norm(soft(fire,4.0))
+write(fire,'superlaserFire')
+
+# the main beam's roar while it's on (a seamless loop): a deep roaring rush, the beam's hum pitched down, a low throb
+# and crackling
+M=4.0; nm=int(M*R); t=np.arange(nm)/R
+roar=lowpass(rng.standard_normal(nm).astype(np.float32),40); roar/=np.abs(roar).max()
+hum=sweep(loop,0.55,0.55,M)[:nm]; hum/=np.abs(hum).max()
+throb=np.sin(2*np.pi*42*t)*(0.6+0.4*np.sin(2*np.pi*3*t))                 # (3 Hz: four whole beats in the loop... 12)
+crack=rng.standard_normal(nm).astype(np.float32)*(rng.random(nm)<0.0009).astype(np.float32)
+crack=np.convolve(crack,np.exp(-np.arange(int(0.01*R))/(0.002*R)).astype(np.float32),'same')
+main=roar*0.9+hum*0.6+throb*0.5+crack*0.5
+x=int(0.25*R)                                                           # (its ends crossfaded: it loops without a click)
+main[:x]=main[:x]*np.linspace(0,1,x)+main[-x:]*np.linspace(1,0,x); main=main[:-x]
+write(norm(soft(main,2.2),0.9),'superlaserMainLoop')
 
 # the swap's snap: short and bright
 S=0.35; ns=int(S*R); t=np.arange(ns)/R

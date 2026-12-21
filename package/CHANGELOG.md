@@ -1,5 +1,20 @@
 # Changelog
 
+## 3.11.0
+
+- **The screen shake works.** It was drawn by turning the flight cameras' view matrices, which showed nothing in game
+  (something else sets them). Now the overlay copies the finished picture and draws it again shifted, turned and a
+  little enlarged, so it shakes whatever else is changing the cameras. KSP's UI stays still. This covers the impact
+  frames' shake and the too-few-dampeners shake.
+- **A real bang** as the main beam fires: a broadband explosive crack with a punch and a kick, clipped hard and loud, into
+  a rumble. It replaces the deep thump.
+- **The main beam roars** while it's on: a deep roaring rush with the beam's hum, a throb and crackling. It fades out as
+  the beam collapses.
+- **Superlaser volume** setting: Settings → Difficulty Options → Far Future Weaponry → Superlaser volume, 0-400%
+  (default 200%). It covers the beams meeting, the bang, the roar and the impact frames' sounds. It is on top of
+  Master and not under the Ship slider. Over 100%, each sound is played by up to four sources started on the same
+  audio sample, so they add up. The generator's own hum and sounds, the crystal and the vent stay under Ship.
+
 ## 3.10.1
 
 - **Stronger shake** through the impact frames: 8° (was 3°), with a jolt to about 13° for two frames at each change
