@@ -360,9 +360,9 @@ namespace FarFutureWeaponry
             {
                 if (flow <= 0.01f) return;
                 hiss = part.gameObject.AddComponent<AudioSource>();
-                hiss.clip = GameDatabase.Instance.GetAudioClip("FarFutureWeaponry/Sounds/superlaserSizzle");
+                hiss.clip = GameDatabase.Instance.GetAudioClip("FarFutureWeaponry/Sounds/thermalVent");     // (a plasma jet's roar; was the beam's sizzle, which bubbled)
                 hiss.loop = true; hiss.playOnAwake = false; hiss.spatialBlend = 1; hiss.dopplerLevel = 0;
-                hiss.rolloffMode = AudioRolloffMode.Logarithmic; hiss.minDistance = 20; hiss.maxDistance = 3000; hiss.pitch = 0.65f;
+                hiss.rolloffMode = AudioRolloffMode.Logarithmic; hiss.minDistance = 20; hiss.maxDistance = 3000; hiss.pitch = 1;
             }
             hiss.volume = flow * 0.7f * GameSettings.SHIP_VOLUME;
             if (hiss.volume > 0 && !hiss.isPlaying && hiss.clip != null) hiss.Play();

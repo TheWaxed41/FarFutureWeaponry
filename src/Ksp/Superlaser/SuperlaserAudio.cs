@@ -54,6 +54,11 @@ namespace FarFutureWeaponry
         }
 
         public Vector3 Position { set { if (go != null) go.transform.position = value; } }
+
+        /// <summary>How far into its clip it is (s), as heard: real time, whatever speed the game runs at.</summary>
+        public float Elapsed { get { foreach (AudioSource a in sources) if (a != null && a.isPlaying) return a.time; return -1; } }
+        /// <summary>Its clip's length (s), or 0.</summary>
+        public float Length { get { foreach (AudioSource a in sources) if (a != null && a.clip != null) return a.clip.length; return 0; } }
         public bool Playing { get { foreach (AudioSource a in sources) if (a != null && a.isPlaying) return true; return false; } }
 
         /// <summary>Plays a clip from FarFutureWeaponry/Sounds (looped or not), <paramref name="gain"/> times the setting.</summary>

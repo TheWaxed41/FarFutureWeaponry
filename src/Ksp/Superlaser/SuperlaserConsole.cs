@@ -50,7 +50,8 @@ namespace FarFutureWeaponry
 
         readonly List<Channel> channels = new List<Channel>();
         float nextBuild, nextRead;
-        int dragging = -1;
+        int dragging = -1;      // the fader being moved: a beam's, or Master (-2)
+        const int Master = -2;
         Vector2 scroll;
         bool locked;
 
@@ -67,7 +68,7 @@ namespace FarFutureWeaponry
         {
             if (shown == null) return;
             if (shown != FlightGlobals.ActiveVessel || shown.packed && !shown.loaded) { shown = null; channels.Clear(); return; }
-            if (dragging >= 0 && !Input.GetMouseButton(0)) { dragging = -1; Sound("consoleTick", 0.5f); }   // (let go, even off the window)
+            if (dragging != -1 && !Input.GetMouseButton(0)) { dragging = -1; Sound("consoleTick", 0.5f); }   // (let go, even off the window)
             if (Time.time >= nextBuild) { nextBuild = Time.time + 1; Build(); }
             if (Time.time >= nextRead) { nextRead = Time.time + 0.25f; Read(); }
             // a switch thrown by itself (the shot over, a beam out of charge): it clacks back off
@@ -142,7 +143,7 @@ namespace FarFutureWeaponry
                 }
                 if (!anyOn) c.Meeting = false;
                 c.Fader = c.Unheld > 0 ? Mathf.Clamp01((float)(c.Power / c.Unheld)) : 1;
-                if (dragging < 0) c.ShownFader = c.Fader;
+                if (dragging == -1) c.ShownFader = c.Fader;
             }
         }
 
@@ -298,6 +299,39 @@ namespace FarFutureWeaponry
             }
         }
 
+        // Master: every beam with power modulators at once (to the same share of what each would put out unheld). It shows
+        // their average; moved, they all go to where it is.
+        void MasterFader(Rect track)
+        {
+            int n = 0; float sum = 0;
+            foreach (Channel c in channels) if (c.Open.Count > 0) { n++; sum += c.ShownFader; }
+            float share = n > 0 ? sum / n : 1;
+            GUI.Label(new Rect(track.x - 30, track.y - 4, track.width + 60, 14), "MASTER", dim2);
+            track.y += 12;
+            GUI.DrawTexture(track, faderTrack);
+            float travel = track.height - 20;
+            Rect knob = new Rect(track.center.x - 17, track.y + 10 + (1 - share) * travel - 11, 34, 22);
+            Color keep = GUI.color;
+            if (n == 0) GUI.color = new Color(0.65f, 0.65f, 0.65f, 0.8f);
+            GUI.DrawTexture(knob, faderKnob);
+            GUI.color = keep;
+            GUI.Label(new Rect(track.xMax + 6, track.center.y - 8, 90, 16), n > 0 ? $"{share:P0}" : "no modulators", dim);
+            Event e = Event.current;
+            if (e.type == EventType.MouseDown && e.button == 0 && (knob.Contains(e.mousePosition) || track.Contains(e.mousePosition)))
+            {
+                if (n == 0) { Sound("consoleDenied", 0.5f); e.Use(); return; }
+                dragging = Master; Sound("consoleTick", 0.6f);
+                e.Use();
+            }
+            if (dragging == Master && (e.type == EventType.MouseDrag || e.type == EventType.MouseDown))
+            {
+                float s = Mathf.Round(Mathf.Clamp01(1 - (e.mousePosition.y - track.y - 10) / travel) * 100) / 100;
+                if (Mathf.FloorToInt(s * 20) != Mathf.FloorToInt(share * 20)) Sound("consoleTick", 0.35f);
+                foreach (Channel c in channels) if (c.Open.Count > 0) { c.ShownFader = s; SetPower(c, s); }
+                e.Use();
+            }
+        }
+
         void Line(Rect r, ref float y, string what, string value)
         {
             GUI.Label(new Rect(r.x + 6, y, 60, 16), what, dim);
@@ -346,6 +380,7 @@ namespace FarFutureWeaponry
             GUI.DrawTexture(b, busy ? firePressed : lit ? fireLit : fireDark);
             GUI.color = keep;
             GUI.Label(new Rect(b.x, b.y, b.width, b.height), "FIRE", lit ? fireText : fireTextDim);
+            MasterFader(new Rect(b.xMax + 46, r.y + 62, 40, 70));
             if (Event.current.type == EventType.MouseDown && Event.current.button == 0 && b.Contains(Event.current.mousePosition))
             {
                 if (canFire && Convergence.AskFire(shown)) Sound("consoleButton");

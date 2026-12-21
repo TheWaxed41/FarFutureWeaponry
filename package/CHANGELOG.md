@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.13.0
+
+- **The charge-up and the beam stay in step.** The build-up now follows its sound as it's heard, and the main beam
+  fires as the sound ends. KSP's clock runs slower than real time when the frame rate drops below about 25 fps, so the
+  1.05 s build-up could take twice as long as the sound did.
+- **The main beam fires for 2 seconds** (was 5).
+- **Firing console: a MASTER fader** beside the FIRE button. It sets every beam with power modulators at once, to the
+  same share of the power it would have with nothing held back. It shows their average.
+- **TB-E Thermal Vent: a new sound**, a steady roaring plasma jet with a low rumble and a faint electric hum. It used
+  to play the beam's sizzle slowed down, which has a slime sound in it and sounded like bubbling.
+
 ## 3.12.2
 
 - **TB-I Ionization Chamber:** the dark mount under the bulb is gone (its pad, pedestal, saddles, name plates and

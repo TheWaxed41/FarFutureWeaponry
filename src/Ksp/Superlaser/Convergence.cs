@@ -94,7 +94,7 @@ namespace FarFutureWeaponry
     {
         public const float AimDeg = 60;           // how far a tributary array can turn its beam towards the meeting point
         public const float ChargeSeconds = 1.05f; // from the fire button to the main beam firing (the meeting sound's build-up)
-        public const float ShotSeconds = 5;       // the main beam fires this long (or until a tributary runs out of charge or overheats)
+        public const float ShotSeconds = 2;       // the main beam fires this long (or until a tributary runs out of charge or overheats)
         const float Grace = 0.25f;                // s a tributary can miss reporting and still count (a hitch, a ship switch)
         const float BlastTntPerPower = 0.01f;     // unaligned: one blast, kg of TNT per unit of the beams' power together
         const float BlastTntMin = 200, BlastTntMax = 50000;
@@ -199,6 +199,8 @@ namespace FarFutureWeaponry
             public bool Blown;                          // they exploded (until they stop arriving)
             public bool Fired;                          // the main beam has fired (its sound and impact frames played)
             public bool FireAsked;                      // the console's fire button: charge up and fire
+            public float Charge;                        // s into the build-up: following its sound as it's heard (real time), so the
+                                                        // beam fires as the sound ends however slowly the game runs
             public float FiredAt = -1, EndAt = -1;      // the main beam fired; its shot is over (thinning away, then the tributaries shut down)
             public bool Done;                           // the shot is over and its tributaries shut down: nothing more until they've stopped
             public int Beams; public Superlaser.MeetOutcome Now = Superlaser.MeetOutcome.None;   // the last physics step's
@@ -334,10 +336,10 @@ namespace FarFutureWeaponry
                 m.Radius = full * Standby * (1 + 0.06f * Mathf.Sin(Time.time * 9));
                 Shots(m, 0, false);
                 if (!m.FireAsked) return;
-                m.FireAsked = false; m.Since = Time.time;
+                m.FireAsked = false; m.Since = Time.time; m.Charge = 0;
                 PlayMeet(m, at);
             }
-            float t = Time.time - m.Since;
+            float t = ChargeAt(m);
             m.Radius = full * (t < ChargeSeconds ? Mathf.Lerp(Standby, 1, Mathf.SmoothStep(0, 1, t / ChargeSeconds)) * (1 + 0.08f * Mathf.Sin(t * 30)) : 0.85f + 0.1f * Mathf.Sin(Time.time * 23));
             if (t < ChargeSeconds) { Shots(m, 0, false); return; }
             float width = Mathf.Clamp((float)total * g.widthPerPower, 0.4f, g.maxWidth * 2);
@@ -356,6 +358,20 @@ namespace FarFutureWeaponry
             Shots(m, 1, false);
             Fire(v, m.Shots[0], g, at, axis, total, c, (float)Superlaser.MainRange, true, dt, true);
             if (Time.time - m.FiredAt >= ShotSeconds) End(m);
+        }
+
+        // How far into the build-up it is: where its sound has got to (it's heard in real time; the game's clock runs slow
+        // when the frame rate drops, and the sound used to end well before the beam fired). With no sound (or once it has
+        // played out), the game's clock; never going back.
+        float ChargeAt(Meet m)
+        {
+            float heard = m.Sound != null ? m.Sound.Elapsed : -1, game = Time.time - m.Since;
+            float len = m.Sound != null ? m.Sound.Length : 0;
+            if (heard >= 0 && len > 0) m.Charge = Mathf.Max(m.Charge, heard / len * ChargeSeconds);     // (playing; 0 while it's scheduled to start)
+            else if (len > 0 && game > 0.2f) m.Charge = ChargeSeconds;                                // (played out: done)
+            else m.Charge = Mathf.Max(m.Charge, game);                                                // (no sound)
+            if (game > ChargeSeconds * 6) m.Charge = ChargeSeconds;                                     // (never stuck)
+            return m.Charge;
         }
 
         // The shot ends: the beam starts thinning away and the sphere shrinking.
@@ -392,7 +408,7 @@ namespace FarFutureWeaponry
             {
                 case Superlaser.MeetOutcome.Combine:
                     if (m.Since < 0) return m.FireAsked ? Phase.Charging : Phase.Standby;
-                    if (!m.Fired) { left = ChargeSeconds - (Time.time - m.Since); return Phase.Charging; }
+                    if (!m.Fired) { left = ChargeSeconds - m.Charge; return Phase.Charging; }
                     left = Mathf.Max(0, ShotSeconds - (Time.time - m.FiredAt));
                     return Phase.Firing;
                 case Superlaser.MeetOutcome.Scatter: return Phase.Scattering;
