@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.14.1
+
+- **The main beam never gets too thin to see:** it is drawn at least 10 pixels wide on screen however far away it is.
+  Points along it are packed closest where it passes nearest the camera, each widened as far as its distance needs.
+  The faint line drawn in scaled space past the loaded scene (out to a planet) is 10 pixels wide too (was 3).
+
 ## 3.14.0
 
 - **The beam keeps its weight after the impact frames.**

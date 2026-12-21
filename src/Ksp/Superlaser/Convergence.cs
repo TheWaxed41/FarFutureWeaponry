@@ -757,11 +757,10 @@ namespace FarFutureWeaponry
                     if (m.EndAt >= 0) thin = 1 - Mathf.SmoothStep(0, 1, (Time.time - m.EndAt) / (CollapseAll * 0.8f));
                     else if (m.CollapseAt >= 0) thin = 1 - Mathf.SmoothStep(0, 1, (Time.time - m.CollapseAt) / CollapseBeam);
                     if (thin <= 0.001f) { s.Inner.enabled = s.Outer.enabled = false; if (s.Far != null) s.Far.enabled = false; continue; }
-                    var pts = new[] { s.A, s.B };
-                    s.Inner.SetPositions(pts); s.Outer.SetPositions(pts);
-                    s.Inner.startWidth = s.Inner.endWidth = s.Width * 0.35f * thin;
+                    float outer = s.Width * (0.9f + 0.15f * Mathf.Sin(Time.time * 37)) * thin;
+                    Widen(s.Outer, s.A, s.B, outer, MinPixels * thin);
+                    Widen(s.Inner, s.A, s.B, s.Width * 0.35f * thin, MinPixels * 0.35f * thin);
                     s.Inner.startColor = s.Inner.endColor = Color.Lerp(s.Colour, Color.white, 0.6f);
-                    s.Outer.startWidth = s.Outer.endWidth = s.Width * (0.9f + 0.15f * Mathf.Sin(Time.time * 37)) * thin;
                     s.Outer.startColor = s.Outer.endColor = new Color(s.Colour.r, s.Colour.g, s.Colour.b, 0.8f);
                     s.Inner.enabled = s.Outer.enabled = true;
                     DrawFar(s);
@@ -871,7 +870,7 @@ namespace FarFutureWeaponry
                 // the points closer together near the ship (the far end is a long way off)
                 float u = i / (float)(FarPoints - 1), f = u * u * u;
                 pts[i] = Vector3.Lerp(a, b, f);
-                w[i] = Mathf.Max((pts[i] - cam.transform.position).magnitude * perPixel * 3, 1e-5f);
+                w[i] = Mathf.Max((pts[i] - cam.transform.position).magnitude * perPixel * MinPixels, 1e-5f);
                 widest = Mathf.Max(widest, w[i]);
             }
             for (int i = 0; i < FarPoints; i++) curve.AddKey(new Keyframe(Mathf.Pow(i / (float)(FarPoints - 1), 3), w[i] / widest));
@@ -881,6 +880,47 @@ namespace FarFutureWeaponry
             s.Far.enabled = true;
         }
         const int FarPoints = 24;
+        const float MinPixels = 10;       // the main beam is never drawn thinner than this on screen, however far off
+
+        // A beam from a to b this wide, but never under minPx pixels on screen: points along it packed closest where it
+        // passes nearest the camera, each as wide as it must be at its distance (a width curve along the line).
+        static void Widen(LineRenderer lr, Vector3 a, Vector3 b, float width, float minPx)
+        {
+            Camera cam = FlightCamera.fetch != null ? FlightCamera.fetch.mainCamera : Camera.main;
+            Vector3 ab = b - a; float len = ab.magnitude;
+            if (cam == null || len < 0.01f || minPx <= 0)
+            {
+                lr.positionCount = 2; lr.SetPositions(new[] { a, b });
+                lr.widthMultiplier = 1; lr.widthCurve = AnimationCurve.Constant(0, 1, width);
+                return;
+            }
+            Vector3 eye = cam.transform.position, dir = ab / len;
+            float perPixel = 2 * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad) / Mathf.Max(1, cam.pixelHeight);
+            float near = Mathf.Clamp(Vector3.Dot(eye - a, dir), 0, len), off = Mathf.Max(Vector3.Distance(eye, a + dir * near), 1);
+            // distances along it: the nearest point, then out each way in growing steps
+            var ts = new List<float> { 0, near, len };
+            foreach (int side in new[] { -1, 1 })
+                for (float step = Mathf.Max(off * 0.4f, width); ; step *= 1.7f)
+                {
+                    float t = near + side * step;
+                    if (t <= 0 || t >= len || ts.Count > 40) break;
+                    ts.Add(t);
+                }
+            ts.Sort();
+            var pts = new List<Vector3>(); var ws = new List<float>(); float widest = 0, last = -1;
+            foreach (float t in ts)
+            {
+                if (t - last < 1e-3f) continue;
+                last = t;
+                Vector3 p = a + dir * t;
+                float w = Mathf.Max(width, minPx * perPixel * Vector3.Distance(eye, p));
+                pts.Add(p); ws.Add(w); widest = Mathf.Max(widest, w);
+            }
+            var curve = new AnimationCurve();
+            for (int i = 0; i < pts.Count; i++) curve.AddKey(new Keyframe(Vector3.Distance(a, pts[i]) / len, ws[i] / widest));
+            lr.positionCount = pts.Count; lr.SetPositions(pts.ToArray());
+            lr.widthCurve = curve; lr.widthMultiplier = widest;
+        }
 
         LineRenderer Line(string name)
         {
