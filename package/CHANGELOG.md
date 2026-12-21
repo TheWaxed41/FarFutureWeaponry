@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.10.0
+
+- **Impact frames, redone.** The view shakes hard (about 3°) all through. The sequence is:
+  - 3 frames of the scene with its colours inverted;
+  - 4 frames of the ship and beams black on white, with sharp black spikes in from the screen's edges and shards
+    along the beam;
+  - 2 frames the other way round, then 2 back;
+  - the white flash, fading in 0.3 s;
+  - a heavy chromatic aberration (the screen's red and blue pulled apart towards the edges) fading over 20 frames, with
+    the shake easing out alongside it.
+
+  The hatching and ink strokes are gone.
+
 ## 3.9.1
 
 - **Cloud rings are 3D:** each is a lumpy torus of cloud puffs, lit from the sun's side and drawn back to front, so it

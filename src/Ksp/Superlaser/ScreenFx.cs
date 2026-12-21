@@ -10,15 +10,17 @@ namespace FarFutureWeaponry
     ///  - <see cref="Rumble"/>: the view shakes while a beam fires with too few flux dampeners, harder the more are
     ///    missing. It adds a small rotation to the flight cameras' view matrices just before they render and takes it off
     ///    straight after, so KSP's camera, the ship and physics are never moved (the way VFX Reconfigured shakes them).
-    ///  - <see cref="Impact"/>: impact frames as the main beam fires, drawn like a manga panel by an overlay camera over
-    ///    the flight cameras (under KSP's UI): ten frames (four, two inverted, four) of a hatched grey ground with focus
-    ///    lines in towards where the beam fires; the ship drawn in hand-drawn ink strokes pointing away from the beam (kept
-    ///    to the ship's shape by the stencil, marked with the UI shader, which has stencil settings); and the beam white, with a glare where it leaves and dark
-    ///    shards streaming along its edges. Then a white flash that fades in 0.3 s.
+    ///  - <see cref="Impact"/>: impact frames as the main beam fires, with a strong shake all through: 3 frames of the scene's
+    ///    colours inverted; 4 of the ship and beams black on white, sharp black spikes in from the screen's edges and
+    ///    shards along the beam; 2 the other way round; 2 back; a white flash fading in 0.3 s; then a heavy chromatic
+    ///    aberration (the screen's red and blue drawn apart) fading over 20 frames. An overlay camera draws it over the
+    ///    flight cameras, under KSP's UI. No shader of FFW's own: the inversion is a blend, the aberration the screen
+    ///    copied and redrawn a channel at a time (the UI shader's colour mask).
     /// </summary>
     public class ScreenFx : MonoBehaviour
     {
-        public const float MaxShakeDeg = 1.6f;      // the view's shake with no dampeners at all short... (all of them missing)
+        public const float MaxShakeDeg = 1.6f;      // the view's shake with all of its dampeners missing
+        public const float ImpactShakeDeg = 3f;     // and through the impact frames
 
         static ScreenFx instance;
         static ScreenFx Get()
@@ -58,9 +60,10 @@ namespace FarFutureWeaponry
         Quaternion Compute()
         {
             shakeLevel = Mathf.MoveTowards(shakeLevel, Time.time < shakeUntil ? shakeWant : 0, Time.deltaTime * 4);
-            if (shakeLevel <= 0) return Quaternion.identity;
+            float hit = ImpactShake();
+            if (shakeLevel <= 0 && hit <= 0) return Quaternion.identity;
             shakeTime += Time.deltaTime;
-            float e = shakeLevel * MaxShakeDeg, u = shakeTime;
+            float e = Mathf.Max(shakeLevel * MaxShakeDeg, hit * ImpactShakeDeg), u = shakeTime;
             // a rumble of a few unrelated sines per axis (no repeating pattern), mostly pitch and yaw
             float pitch = e * (0.6f * Mathf.Sin(u * 67.3f) + 0.4f * Mathf.Sin(u * 109.7f + 1.3f));
             float yaw = e * (0.6f * Mathf.Sin(u * 79.9f + 0.4f) + 0.4f * Mathf.Sin(u * 127.1f + 2.2f));
@@ -86,7 +89,7 @@ namespace FarFutureWeaponry
                 if (Time.frameCount != shakeFrame) { shakeFrame = Time.frameCount; current = Compute(); shaking = Quaternion.Angle(current, Quaternion.identity) > 0.001f; }
                 if (shaking) { c.worldToCameraMatrix = Matrix4x4.Rotate(current) * c.worldToCameraMatrix; shaken.Add(c); }
             }
-            if (ov && (step >= 0 || flashAt >= 0)) Build(c);
+            if (ov && Playing) Build(c);
         }
 
         void After(Camera c)
@@ -97,33 +100,49 @@ namespace FarFutureWeaponry
 
         // ---- Impact frames ----
 
-        // the frames, in order: true = ink on paper, false = the other way round
-        static readonly bool[] Pattern = { true, true, true, true, false, false, true, true, true, true };
+        enum Stage { None, Invert, Ink, Swap, Flash, Aberration }
+        // the frames, in order
+        static readonly Stage[] Frames = { Stage.Invert, Stage.Invert, Stage.Invert, Stage.Ink, Stage.Ink, Stage.Ink, Stage.Ink, Stage.Swap, Stage.Swap, Stage.Ink, Stage.Ink };
         const float FlashSeconds = 0.3f;
+        const int AberrationFrames = 20;
+        const float AberrationShare = 0.03f;          // how far apart red and blue start, as a share of the screen's width
         Camera overlay;
         CommandBuffer cmd;
-        Material fill, beamFill, ink, mask, inkMasked;   // fill: KSP/Unlit; ink: GL's coloured shader, blended; mask and
-                                                         // inkMasked: the UI shader, marking the ship in the stencil and
-                                                         // drawing only there
-        int step = -1, lastFrame = -1;
-        float flashAt = -1;
+        Material fill, ink, invert, red, blue;        // fill: KSP/Unlit; ink, invert: GL's coloured shader; red, blue: the UI shader
+        Stage stage = Stage.None;
+        int step, lastFrame = -1;
+        float flashAt;
+        RenderTexture grab;
         readonly List<Renderer> shipShapes = new List<Renderer>(), beamShapes = new List<Renderer>();
         Vessel ship;
         Func<IEnumerable<Renderer>> beam;
         Vector3 root, rootDir; float beamWidth;      // where the main beam fires from, which way, how wide (world)
-        Mesh back, strokes, beamArt, shards, flash;
+        Mesh art, quadR, quadB;
         readonly Ink pen = new Ink();
 
-        /// <summary>Play the impact frames: the ship (its parts) drawn in ink strokes, the renderers
-        /// <paramref name="beamRenderers"/> gives (asked again each frame, as its lines may be made after this) white, and
-        /// the main beam from <paramref name="from"/> along <paramref name="dir"/> (<paramref name="width"/> m) white with
-        /// dark shards along it.</summary>
+        bool Playing => stage != Stage.None;
+
+        // How hard the impact shakes the view: full through the frames and the flash, easing out over the aberration.
+        float ImpactShake()
+        {
+            switch (stage)
+            {
+                case Stage.None: return 0;
+                case Stage.Aberration: float k = step / (float)AberrationFrames; return (1 - k) * (1 - k);
+                default: return 1;
+            }
+        }
+
+        /// <summary>Play the impact frames: the ship (its parts) and the renderers <paramref name="beamRenderers"/> gives
+        /// (asked again each frame, as its lines may be made after this) in ink, and the main beam from
+        /// <paramref name="from"/> along <paramref name="dir"/> (<paramref name="width"/> m) as a bold band with shards
+        /// along it.</summary>
         public static void Impact(Vessel v, Func<IEnumerable<Renderer>> beamRenderers, Vector3 from, Vector3 dir, float width)
         {
             if (v == null || !v.isActiveVessel) return;
             ScreenFx s = Get(); if (s == null) return;
             s.ship = v; s.beam = beamRenderers; s.root = from; s.rootDir = dir.normalized; s.beamWidth = Mathf.Max(width, 0.5f);
-            s.step = 0; s.lastFrame = -1; s.flashAt = -1;
+            s.stage = Frames[0]; s.step = 0; s.lastFrame = -1;
         }
 
         void Collect()
@@ -144,18 +163,17 @@ namespace FarFutureWeaponry
             if (overlay != null) return true;
             Camera main = FlightCamera.fetch != null ? FlightCamera.fetch.mainCamera : Camera.main;
             if (main == null) return false;
-            Shader unlit = Shader.Find("KSP/Unlit") ?? Shader.Find("Unlit/Color");
-            fill = new Material(unlit); beamFill = new Material(unlit);
+            fill = new Material(Shader.Find("KSP/Unlit") ?? Shader.Find("Unlit/Color"));
             Shader gl = Shader.Find("Hidden/Internal-Colored");
-            if (gl != null) ink = Gl(gl, CompareFunction.Always);
-            else Log.Warn("superlaser impact frames: no Hidden/Internal-Colored shader: no ink art");
-            Shader ui = Shader.Find("UI/Default");
-            if (ui != null)
+            if (gl != null)
             {
-                mask = Ui(ui, 0, CompareFunction.Always, StencilOp.Replace);      // (the ship's shape into the stencil, no colour)
-                inkMasked = Ui(ui, 15, CompareFunction.Equal, StencilOp.Keep);   // (strokes only where the ship is)
+                ink = Gl(gl, BlendMode.SrcAlpha, BlendMode.OneMinusSrcAlpha);
+                invert = Gl(gl, BlendMode.OneMinusDstColor, BlendMode.Zero);    // (white x (1 - what's there): the negative)
             }
-            else Log.Warn("superlaser impact frames: no UI/Default shader: the ship is drawn without its strokes");
+            else Log.Warn("superlaser impact frames: no Hidden/Internal-Colored shader: no inverted frames, spikes or flash");
+            Shader ui = Shader.Find("UI/Default");
+            if (ui != null) { red = Ui(ui, (int)ColorWriteMask.Red); blue = Ui(ui, (int)ColorWriteMask.Blue); }
+            else Log.Warn("superlaser impact frames: no UI/Default shader: no chromatic aberration");
             var go = new GameObject("FFW impact frame");
             overlay = go.AddComponent<Camera>();
             overlay.cullingMask = 0;               // (it draws nothing of its own: only its command buffer)
@@ -163,26 +181,24 @@ namespace FarFutureWeaponry
             overlay.enabled = false;
             cmd = new CommandBuffer { name = "FFW impact frame" };
             overlay.AddCommandBuffer(CameraEvent.AfterForwardAlpha, cmd);
-            back = new Mesh { name = "FFW impact back" }; strokes = new Mesh { name = "FFW impact strokes" };
-            beamArt = new Mesh { name = "FFW impact beam" }; shards = new Mesh { name = "FFW impact shards" }; flash = new Mesh { name = "FFW impact flash" };
-            foreach (Mesh m in new[] { back, strokes, beamArt, shards, flash }) m.MarkDynamic();
+            art = new Mesh { name = "FFW impact art" }; art.MarkDynamic();
+            quadR = new Mesh { name = "FFW impact red" }; quadB = new Mesh { name = "FFW impact blue" };
             return true;
         }
 
-        static Material Gl(Shader gl, CompareFunction test)
+        static Material Gl(Shader gl, BlendMode src, BlendMode dst)
         {
             var m = new Material(gl) { hideFlags = HideFlags.HideAndDontSave };
-            m.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha); m.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
-            m.SetInt("_Cull", (int)CullMode.Off); m.SetInt("_ZWrite", 0); m.SetInt("_ZTest", (int)test);
+            m.SetInt("_SrcBlend", (int)src); m.SetInt("_DstBlend", (int)dst);
+            m.SetInt("_Cull", (int)CullMode.Off); m.SetInt("_ZWrite", 0); m.SetInt("_ZTest", (int)CompareFunction.Always);
             m.SetColor("_Color", Color.white);
             return m;
         }
 
-        static Material Ui(Shader ui, int colorMask, CompareFunction comp, StencilOp op)
+        static Material Ui(Shader ui, int colorMask)
         {
             var m = new Material(ui) { hideFlags = HideFlags.HideAndDontSave };
-            m.SetInt("_Stencil", 1); m.SetInt("_StencilComp", (int)comp); m.SetInt("_StencilOp", (int)op);
-            m.SetInt("_StencilReadMask", 255); m.SetInt("_StencilWriteMask", 255); m.SetInt("_ColorMask", colorMask);
+            m.SetInt("_ColorMask", colorMask);
             m.SetColor("_Color", Color.white);
             return m;
         }
@@ -202,98 +218,115 @@ namespace FarFutureWeaponry
 
         void LateUpdate()
         {
-            if (step < 0 && flashAt < 0) { if (overlay != null && overlay.enabled) overlay.enabled = false; return; }
-            if (!Ready()) { step = -1; flashAt = -1; return; }
-            if (flashAt >= 0)
+            if (!Playing) { if (overlay != null && overlay.enabled) overlay.enabled = false; return; }
+            if (!Ready()) { stage = Stage.None; return; }
+            if (stage == Stage.Flash)
             {
-                if (Time.unscaledTime - flashAt >= FlashSeconds) { flashAt = -1; overlay.enabled = false; return; }
-                overlay.clearFlags = CameraClearFlags.Depth;     // (over the scene, not instead of it)
-                overlay.enabled = true;
-                return;
+                if (Time.unscaledTime - flashAt >= FlashSeconds) { stage = Stage.Aberration; step = 0; lastFrame = Time.frameCount; }
             }
-            if (Time.frameCount == lastFrame) return;
-            if (lastFrame >= 0) step++;
-            lastFrame = Time.frameCount;
-            if (step >= Pattern.Length) { step = -1; flashAt = Time.unscaledTime; overlay.clearFlags = CameraClearFlags.Depth; return; }
+            else if (Time.frameCount != lastFrame)
+            {
+                if (lastFrame >= 0) step++;
+                lastFrame = Time.frameCount;
+                if (stage == Stage.Aberration) { if (step >= AberrationFrames) { stage = Stage.None; overlay.enabled = false; return; } }
+                else if (step >= Frames.Length) { stage = Stage.Flash; flashAt = Time.unscaledTime; }
+                else stage = Frames[step];
+            }
             Follow();
-            Collect();
-            bool dark = Pattern[step];
-            overlay.clearFlags = CameraClearFlags.SolidColor;
-            overlay.backgroundColor = dark ? Paper(0.8f) : Dark(0.12f);
+            if (stage == Stage.Ink || stage == Stage.Swap)
+            {
+                Collect();
+                overlay.clearFlags = CameraClearFlags.SolidColor;
+                overlay.backgroundColor = stage == Stage.Ink ? Color.white : Color.black;
+            }
+            else overlay.clearFlags = CameraClearFlags.Depth;     // (over the scene, not instead of it)
             overlay.enabled = true;
         }
-
-        static Color Paper(float v) => new Color(v, v * 0.99f, v * 0.97f, 1);
-        static Color Dark(float v) => new Color(v, v, v * 1.02f, 1);
 
         // The frame's drawing, built as the overlay renders (after the camera and its shake are set).
         void Build(Camera c)
         {
             cmd.Clear();
-            Matrix4x4 screen = Matrix4x4.Ortho(0, c.pixelWidth, 0, c.pixelHeight, 0, 1);
-            if (flashAt >= 0)
+            float w = c.pixelWidth, h = c.pixelHeight;
+            Matrix4x4 screen = Matrix4x4.Ortho(0, w, 0, h, 0, 1);
+            switch (stage)
             {
-                // the white flash after: full at once, fading out over FlashSeconds
-                float k = Mathf.Clamp01((Time.unscaledTime - flashAt) / FlashSeconds), a = (1 - k) * (1 - k);
-                pen.Begin(); pen.Quad(new Vector2(-10, -10), new Vector2(c.pixelWidth + 10, -10), new Vector2(c.pixelWidth + 10, c.pixelHeight + 10), new Vector2(-10, c.pixelHeight + 10), new Color(1, 1, 1, a)); pen.To(flash);
-                if (ink != null) { cmd.SetViewProjectionMatrices(Matrix4x4.identity, screen); cmd.DrawMesh(flash, Matrix4x4.identity, ink); }
-                return;
+                case Stage.Invert:
+                    if (invert == null) return;
+                    pen.Begin(); pen.Quad(new Vector2(-10, -10), new Vector2(w + 10, -10), new Vector2(w + 10, h + 10), new Vector2(-10, h + 10), Color.white); pen.To(art);
+                    cmd.SetViewProjectionMatrices(Matrix4x4.identity, screen);
+                    cmd.DrawMesh(art, Matrix4x4.identity, invert);
+                    return;
+                case Stage.Flash:
+                    if (ink == null) return;
+                    float k = Mathf.Clamp01((Time.unscaledTime - flashAt) / FlashSeconds), a = (1 - k) * (1 - k);
+                    pen.Begin(); pen.Quad(new Vector2(-10, -10), new Vector2(w + 10, -10), new Vector2(w + 10, h + 10), new Vector2(-10, h + 10), new Color(1, 1, 1, a)); pen.To(art);
+                    cmd.SetViewProjectionMatrices(Matrix4x4.identity, screen);
+                    cmd.DrawMesh(art, Matrix4x4.identity, ink);
+                    return;
+                case Stage.Aberration:
+                    Aberration(c, w, h, screen);
+                    return;
             }
-            bool dark = Pattern[Mathf.Clamp(step, 0, Pattern.Length - 1)];
-            Color paper = dark ? Paper(0.93f) : Dark(0.05f), inkC = dark ? Dark(0.05f) : Paper(0.93f);
-            Color light = dark ? Color.white : Color.black;            // the beam
+            // Ink or Swap: the ship and beams in one ink over the paper, sharp spikes in from the screen's edges, shards
+            // along the beam
+            Color inkC = stage == Stage.Ink ? Color.black : Color.white;
+            cmd.SetViewProjectionMatrices(c.worldToCameraMatrix, c.projectionMatrix);
+            fill.color = inkC;
+            foreach (Renderer r in shipShapes) Draw(r, fill);
+            foreach (Renderer r in beamShapes) Draw(r, fill);
+            if (ink == null) return;
             var rnd = new System.Random(step * 7919 + Time.frameCount * 31);
-            float w = c.pixelWidth, h = c.pixelHeight, diag = Mathf.Sqrt(w * w + h * h);
+            float diag = Mathf.Sqrt(w * w + h * h);
             Vector3 sp = c.WorldToScreenPoint(root);
             Vector2 p = sp.z > 0 ? new Vector2(sp.x, sp.y) : new Vector2(w / 2, h / 2);
             Vector3 sq = c.WorldToScreenPoint(root + rootDir * 100);
             Vector2 d = sq.z > 0 && sp.z > 0 ? new Vector2(sq.x - sp.x, sq.y - sp.y) : Vector2.up;
             d = d.sqrMagnitude > 1 ? d.normalized : Vector2.up;
-            // the beam's width on screen where it leaves (it narrows away into the distance)
             float px = sp.z > 0 ? beamWidth / (2 * sp.z * Mathf.Tan(c.fieldOfView * 0.5f * Mathf.Deg2Rad)) * h : 8;
             px = Mathf.Clamp(px, 6, diag * 0.12f);
+            pen.Begin();
+            // the main beam, bold
+            Vector2 far = p + d * diag * 1.5f;
+            pen.Quad(p - Side(d) * px * 0.5f, p + Side(d) * px * 0.5f, far + Side(d) * px * 0.2f, far - Side(d) * px * 0.2f, inkC);
+            EdgeSpikes(pen, rnd, p, w, h, diag, inkC);
+            Shards(pen, rnd, p, d, px, diag, inkC);
+            pen.To(art);
+            cmd.SetViewProjectionMatrices(Matrix4x4.identity, screen);
+            cmd.DrawMesh(art, Matrix4x4.identity, ink);
+        }
 
-            // 1. the ground: grey hatching and focus lines in towards where it fires
-            if (ink != null)
+        // The screen copied, and its red drawn a little bigger and its blue a little smaller (about the middle): the colours
+        // pulled apart towards the edges, less each frame.
+        void Aberration(Camera c, float w, float h, Matrix4x4 screen)
+        {
+            if (red == null || blue == null) return;
+            int iw = Mathf.Max(1, (int)w), ih = Mathf.Max(1, (int)h);
+            if (grab == null || grab.width != iw || grab.height != ih)
             {
-                pen.Begin();
-                Background(pen, rnd, p, d, w, h, diag, inkC);
-                pen.To(back);
-                cmd.SetViewProjectionMatrices(Matrix4x4.identity, screen);
-                cmd.DrawMesh(back, Matrix4x4.identity, ink);
+                if (grab != null) { grab.Release(); Destroy(grab); }
+                grab = new RenderTexture(iw, ih, 0, RenderTextureFormat.ARGB32) { name = "FFW impact aberration" };
             }
-            // 2. the ship: a dark wash (its shape marked in the stencil), then its ink strokes over it, only there
-            cmd.SetViewProjectionMatrices(c.worldToCameraMatrix, c.projectionMatrix);
-            fill.color = inkMasked != null ? Color.Lerp(inkC, paper, 0.3f) : inkC;
-            foreach (Renderer r in shipShapes) Draw(r, fill);
-            if (mask != null) foreach (Renderer r in shipShapes) Draw(r, mask);
-            if (inkMasked != null)
-            {
-                pen.Begin();
-                ShipStrokes(pen, rnd, c, p, d, inkC, paper);
-                pen.To(strokes);
-                cmd.SetViewProjectionMatrices(Matrix4x4.identity, screen);
-                cmd.DrawMesh(strokes, Matrix4x4.identity, inkMasked);
-            }
-            // 3. the beams, white (the ship's tributaries' and the meeting glow too)
-            cmd.SetViewProjectionMatrices(c.worldToCameraMatrix, c.projectionMatrix);
-            beamFill.color = light;
-            foreach (Renderer r in beamShapes) Draw(r, beamFill);
-            if (ink != null)
-            {
-                // the main beam, bold, with a glare where it leaves, and dark shards streaming along its edges
-                pen.Begin();
-                Vector2 far = p + d * diag * 1.5f;
-                pen.Quad(p - Side(d) * px * 0.5f, p + Side(d) * px * 0.5f, far + Side(d) * px * 0.2f, far - Side(d) * px * 0.2f, light);
-                pen.Ellipse(p, px * 2.2f, px * 1.1f, Side(d), light, 28);
-                pen.To(beamArt);
-                pen.Begin();
-                Shards(pen, rnd, p, d, px, diag, inkC);
-                pen.To(shards);
-                cmd.SetViewProjectionMatrices(Matrix4x4.identity, screen);
-                cmd.DrawMesh(beamArt, Matrix4x4.identity, ink);
-                cmd.DrawMesh(shards, Matrix4x4.identity, ink);
-            }
+            float k = step / (float)AberrationFrames, s = AberrationShare * (1 - k) * (1 - k);
+            if (s < 0.0005f) return;
+            cmd.Blit(BuiltinRenderTextureType.CurrentActive, grab);
+            cmd.SetRenderTarget(BuiltinRenderTextureType.CameraTarget);
+            red.mainTexture = grab; blue.mainTexture = grab;
+            cmd.SetViewProjectionMatrices(Matrix4x4.identity, screen);
+            Screen(quadR, w, h, 1 + s * 2); cmd.DrawMesh(quadR, Matrix4x4.identity, red);
+            Screen(quadB, w, h, 1 - s * 2); cmd.DrawMesh(quadB, Matrix4x4.identity, blue);
+        }
+
+        // (a quad over the screen, its picture scaled about the middle; each channel has its own, as meshes are drawn
+        // only when the buffer runs)
+        static void Screen(Mesh m, float w, float h, float scale)
+        {
+            float cx = w / 2, cy = h / 2, hw = w / 2 * scale, hh = h / 2 * scale;
+            m.vertices = new[] { new Vector3(cx - hw, cy - hh, -0.5f), new Vector3(cx + hw, cy - hh, -0.5f), new Vector3(cx + hw, cy + hh, -0.5f), new Vector3(cx - hw, cy + hh, -0.5f) };
+            m.uv = new[] { new Vector2(0, 0), new Vector2(1, 0), new Vector2(1, 1), new Vector2(0, 1) };
+            m.colors = new[] { Color.white, Color.white, Color.white, Color.white };
+            m.triangles = new[] { 0, 1, 2, 0, 2, 3 };
+            m.bounds = new Bounds(Vector3.zero, Vector3.one * 1e6f);
         }
 
         void Draw(Renderer r, Material m)
@@ -306,61 +339,20 @@ namespace FarFutureWeaponry
         static Vector2 Side(Vector2 d) => new Vector2(-d.y, d.x);
         static float R(System.Random rnd, float a, float b) => a + (float)rnd.NextDouble() * (b - a);
 
-        // Grey hatching over the ground (short strokes, mostly across the beam), darker away from it, and focus lines
-        // from the screen's edges in towards where it fires.
-        static void Background(Ink pen, System.Random rnd, Vector2 p, Vector2 d, float w, float h, float diag, Color inkC)
+        // Sharp black spikes in from the screen's edges towards where the beam fires, the middle left clear.
+        static void EdgeSpikes(Ink pen, System.Random rnd, Vector2 p, float w, float h, float diag, Color inkC)
         {
-            Vector2 across = Side(d);
-            for (int i = 0; i < 700; i++)
-            {
-                Vector2 q = new Vector2(R(rnd, -20, w + 20), R(rnd, -20, h + 20));
-                float far = Mathf.Clamp01((q - p).magnitude / (diag * 0.6f));
-                Vector2 u = (across + d * R(rnd, -0.06f, 0.06f)).normalized;
-                float len = R(rnd, 40, 140);
-                pen.Stroke(q - u * len * 0.5f, q + u * len * 0.5f, R(rnd, 0.8f, 1.6f), new Color(inkC.r, inkC.g, inkC.b, 0.08f + 0.25f * far), rnd);
-            }
-            for (int i = 0; i < 150; i++)
+            for (int i = 0; i < 110; i++)
             {
                 float a = R(rnd, 0, Mathf.PI * 2);
                 Vector2 u = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
-                float inner = diag * R(rnd, 0.12f, 0.3f), outer = diag * 1.2f, wid = rnd.NextDouble() < 0.15 ? R(rnd, 6, 14) : R(rnd, 1, 4);
-                pen.Tri(p + u * inner, p + u * outer + Side(u) * wid, p + u * outer - Side(u) * wid, new Color(inkC.r, inkC.g, inkC.b, R(rnd, 0.35f, 0.8f)));
-            }
-        }
-
-        // The ship in ink: hand-drawn strokes over its shape, each pointing away from the beam (out from its line, or
-        // from where it leaves for what's behind that), dense and dark. Only where the ship drew is kept (inkMasked).
-        void ShipStrokes(Ink pen, System.Random rnd, Camera c, Vector2 p, Vector2 d, Color inkC, Color paper)
-        {
-            bool any = false; Vector2 lo = new Vector2(float.MaxValue, float.MaxValue), hi = new Vector2(float.MinValue, float.MinValue);
-            foreach (Renderer r in shipShapes)
-            {
-                if (r == null) continue;
-                Bounds b = r.bounds;
-                for (int k = 0; k < 8; k++)
-                {
-                    Vector3 corner = b.center + Vector3.Scale(b.extents, new Vector3((k & 1) == 0 ? -1 : 1, (k & 2) == 0 ? -1 : 1, (k & 4) == 0 ? -1 : 1));
-                    Vector3 s = c.WorldToScreenPoint(corner);
-                    if (s.z <= 0) continue;
-                    any = true; lo = Vector2.Min(lo, s); hi = Vector2.Max(hi, s);
-                }
-            }
-            if (!any) return;
-            lo = Vector2.Max(lo, new Vector2(-50, -50)); hi = Vector2.Min(hi, new Vector2(c.pixelWidth + 50, c.pixelHeight + 50));
-            float area = Mathf.Max(0, hi.x - lo.x) * Mathf.Max(0, hi.y - lo.y);
-            int n = Mathf.Clamp((int)(area / 45), 300, 7000);
-            for (int i = 0; i < n; i++)
-            {
-                Vector2 q = new Vector2(R(rnd, lo.x, hi.x), R(rnd, lo.y, hi.y));
-                float along = Vector2.Dot(q - p, d);
-                Vector2 away = along > 0 ? q - (p + d * along) : q - p;
-                away = away.sqrMagnitude > 1 ? away.normalized : Side(d);
-                away = (away + Side(away) * R(rnd, -0.06f, 0.06f)).normalized;
-                // mostly heavy dark strokes; one in six a light one, picking out the shape between them
-                bool light = rnd.NextDouble() < 0.16;
-                float len = light ? R(rnd, 12, 40) : R(rnd, 25, 90);
-                Color col = light ? new Color(paper.r, paper.g, paper.b, R(rnd, 0.5f, 0.85f)) : new Color(inkC.r, inkC.g, inkC.b, R(rnd, 0.75f, 1));
-                pen.Stroke(q - away * len * 0.3f, q + away * len * 0.7f, light ? R(rnd, 0.8f, 1.6f) : R(rnd, 1.6f, 4f), col, rnd);
+                // how far out the screen's edge is that way, so every spike starts off the screen
+                float tx = Mathf.Abs(u.x) > 1e-4f ? Mathf.Max((-p.x) / u.x, (w - p.x) / u.x) : float.MaxValue;
+                float ty = Mathf.Abs(u.y) > 1e-4f ? Mathf.Max((-p.y) / u.y, (h - p.y) / u.y) : float.MaxValue;
+                float edge = Mathf.Min(tx, ty);
+                float inner = edge * R(rnd, 0.45f, 0.85f), outer = edge + 40;
+                float wid = rnd.NextDouble() < 0.25f ? R(rnd, 8, 22) : R(rnd, 2, 7);
+                pen.Tri(p + u * inner, p + u * outer + Side(u) * wid, p + u * outer - Side(u) * wid, inkC);
             }
         }
 
@@ -448,7 +440,8 @@ namespace FarFutureWeaponry
         {
             if (overlay != null) Destroy(overlay.gameObject);
             cmd?.Release();
-            foreach (UnityEngine.Object o in new UnityEngine.Object[] { fill, beamFill, ink, mask, inkMasked, back, strokes, beamArt, shards, flash }) if (o != null) Destroy(o);
+            if (grab != null) { grab.Release(); Destroy(grab); }
+            foreach (UnityEngine.Object o in new UnityEngine.Object[] { fill, ink, invert, red, blue, art, quadR, quadB }) if (o != null) Destroy(o);
             if (instance == this) instance = null;
         }
 
