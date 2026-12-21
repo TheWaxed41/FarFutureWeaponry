@@ -12,8 +12,8 @@ namespace FarFutureWeaponry
     ///    straight after, so KSP's camera, the ship and physics are never moved (the way VFX Reconfigured shakes them).
     ///  - <see cref="Impact"/>: impact frames as the main beam fires, drawn like a manga panel by an overlay camera over
     ///    the flight cameras (under KSP's UI): ten frames (four, two inverted, four) of a hatched grey ground with focus
-    ///    lines in towards where the beam fires; the ship drawn in hand-drawn ink strokes pointing away from the beam (the
-    ///    strokes are kept to the ship's shape by its depth); and the beam white, with a glare where it leaves and dark
+    ///    lines in towards where the beam fires; the ship drawn in hand-drawn ink strokes pointing away from the beam (kept
+    ///    to the ship's shape by the stencil, marked with the UI shader, which has stencil settings); and the beam white, with a glare where it leaves and dark
     ///    shards streaming along its edges. Then a white flash that fades in 0.3 s.
     /// </summary>
     public class ScreenFx : MonoBehaviour
@@ -102,7 +102,9 @@ namespace FarFutureWeaponry
         const float FlashSeconds = 0.3f;
         Camera overlay;
         CommandBuffer cmd;
-        Material fill, beamFill, ink, inkMasked;     // fill: KSP/Unlit (writes depth); ink: GL's coloured shader, blended
+        Material fill, beamFill, ink, mask, inkMasked;   // fill: KSP/Unlit; ink: GL's coloured shader, blended; mask and
+                                                         // inkMasked: the UI shader, marking the ship in the stencil and
+                                                         // drawing only there
         int step = -1, lastFrame = -1;
         float flashAt = -1;
         readonly List<Renderer> shipShapes = new List<Renderer>(), beamShapes = new List<Renderer>();
@@ -145,12 +147,15 @@ namespace FarFutureWeaponry
             Shader unlit = Shader.Find("KSP/Unlit") ?? Shader.Find("Unlit/Color");
             fill = new Material(unlit); beamFill = new Material(unlit);
             Shader gl = Shader.Find("Hidden/Internal-Colored");
-            if (gl != null)
+            if (gl != null) ink = Gl(gl, CompareFunction.Always);
+            else Log.Warn("superlaser impact frames: no Hidden/Internal-Colored shader: no ink art");
+            Shader ui = Shader.Find("UI/Default");
+            if (ui != null)
             {
-                ink = Gl(gl, CompareFunction.Always);
-                inkMasked = Gl(gl, CompareFunction.Greater);   // (only where the ship has drawn: nearer than the far plane)
+                mask = Ui(ui, 0, CompareFunction.Always, StencilOp.Replace);      // (the ship's shape into the stencil, no colour)
+                inkMasked = Ui(ui, 15, CompareFunction.Equal, StencilOp.Keep);   // (strokes only where the ship is)
             }
-            else Log.Warn("superlaser impact frames: no Hidden/Internal-Colored shader: the ship is drawn solid, without strokes");
+            else Log.Warn("superlaser impact frames: no UI/Default shader: the ship is drawn without its strokes");
             var go = new GameObject("FFW impact frame");
             overlay = go.AddComponent<Camera>();
             overlay.cullingMask = 0;               // (it draws nothing of its own: only its command buffer)
@@ -169,6 +174,15 @@ namespace FarFutureWeaponry
             var m = new Material(gl) { hideFlags = HideFlags.HideAndDontSave };
             m.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha); m.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
             m.SetInt("_Cull", (int)CullMode.Off); m.SetInt("_ZWrite", 0); m.SetInt("_ZTest", (int)test);
+            m.SetColor("_Color", Color.white);
+            return m;
+        }
+
+        static Material Ui(Shader ui, int colorMask, CompareFunction comp, StencilOp op)
+        {
+            var m = new Material(ui) { hideFlags = HideFlags.HideAndDontSave };
+            m.SetInt("_Stencil", 1); m.SetInt("_StencilComp", (int)comp); m.SetInt("_StencilOp", (int)op);
+            m.SetInt("_StencilReadMask", 255); m.SetInt("_StencilWriteMask", 255); m.SetInt("_ColorMask", colorMask);
             m.SetColor("_Color", Color.white);
             return m;
         }
@@ -248,14 +262,15 @@ namespace FarFutureWeaponry
                 cmd.SetViewProjectionMatrices(Matrix4x4.identity, screen);
                 cmd.DrawMesh(back, Matrix4x4.identity, ink);
             }
-            // 2. the ship, filled with paper (its depth marks where its strokes go), then its strokes
+            // 2. the ship: a dark wash (its shape marked in the stencil), then its ink strokes over it, only there
             cmd.SetViewProjectionMatrices(c.worldToCameraMatrix, c.projectionMatrix);
-            fill.color = ink != null ? paper : inkC;
+            fill.color = inkMasked != null ? Color.Lerp(inkC, paper, 0.3f) : inkC;
             foreach (Renderer r in shipShapes) Draw(r, fill);
-            if (ink != null)
+            if (mask != null) foreach (Renderer r in shipShapes) Draw(r, mask);
+            if (inkMasked != null)
             {
                 pen.Begin();
-                ShipStrokes(pen, rnd, c, p, d, inkC);
+                ShipStrokes(pen, rnd, c, p, d, inkC, paper);
                 pen.To(strokes);
                 cmd.SetViewProjectionMatrices(Matrix4x4.identity, screen);
                 cmd.DrawMesh(strokes, Matrix4x4.identity, inkMasked);
@@ -296,13 +311,13 @@ namespace FarFutureWeaponry
         static void Background(Ink pen, System.Random rnd, Vector2 p, Vector2 d, float w, float h, float diag, Color inkC)
         {
             Vector2 across = Side(d);
-            for (int i = 0; i < 900; i++)
+            for (int i = 0; i < 700; i++)
             {
                 Vector2 q = new Vector2(R(rnd, -20, w + 20), R(rnd, -20, h + 20));
                 float far = Mathf.Clamp01((q - p).magnitude / (diag * 0.6f));
-                Vector2 u = (across + d * R(rnd, -0.15f, 0.15f)).normalized;
-                float len = R(rnd, 25, 90);
-                pen.Stroke(q - u * len * 0.5f, q + u * len * 0.5f, R(rnd, 0.6f, 1.4f), new Color(inkC.r, inkC.g, inkC.b, 0.12f + 0.3f * far), rnd);
+                Vector2 u = (across + d * R(rnd, -0.06f, 0.06f)).normalized;
+                float len = R(rnd, 40, 140);
+                pen.Stroke(q - u * len * 0.5f, q + u * len * 0.5f, R(rnd, 0.8f, 1.6f), new Color(inkC.r, inkC.g, inkC.b, 0.08f + 0.25f * far), rnd);
             }
             for (int i = 0; i < 150; i++)
             {
@@ -315,7 +330,7 @@ namespace FarFutureWeaponry
 
         // The ship in ink: hand-drawn strokes over its shape, each pointing away from the beam (out from its line, or
         // from where it leaves for what's behind that), dense and dark. Only where the ship drew is kept (inkMasked).
-        void ShipStrokes(Ink pen, System.Random rnd, Camera c, Vector2 p, Vector2 d, Color inkC)
+        void ShipStrokes(Ink pen, System.Random rnd, Camera c, Vector2 p, Vector2 d, Color inkC, Color paper)
         {
             bool any = false; Vector2 lo = new Vector2(float.MaxValue, float.MaxValue), hi = new Vector2(float.MinValue, float.MinValue);
             foreach (Renderer r in shipShapes)
@@ -333,16 +348,19 @@ namespace FarFutureWeaponry
             if (!any) return;
             lo = Vector2.Max(lo, new Vector2(-50, -50)); hi = Vector2.Min(hi, new Vector2(c.pixelWidth + 50, c.pixelHeight + 50));
             float area = Mathf.Max(0, hi.x - lo.x) * Mathf.Max(0, hi.y - lo.y);
-            int n = Mathf.Clamp((int)(area / 70), 200, 6000);
+            int n = Mathf.Clamp((int)(area / 45), 300, 7000);
             for (int i = 0; i < n; i++)
             {
                 Vector2 q = new Vector2(R(rnd, lo.x, hi.x), R(rnd, lo.y, hi.y));
                 float along = Vector2.Dot(q - p, d);
                 Vector2 away = along > 0 ? q - (p + d * along) : q - p;
                 away = away.sqrMagnitude > 1 ? away.normalized : Side(d);
-                away = (away + Side(away) * R(rnd, -0.18f, 0.18f)).normalized;
-                float len = R(rnd, 14, 60);
-                pen.Stroke(q - away * len * 0.3f, q + away * len * 0.7f, R(rnd, 1.2f, 3.2f), new Color(inkC.r, inkC.g, inkC.b, R(rnd, 0.6f, 0.95f)), rnd);
+                away = (away + Side(away) * R(rnd, -0.06f, 0.06f)).normalized;
+                // mostly heavy dark strokes; one in six a light one, picking out the shape between them
+                bool light = rnd.NextDouble() < 0.16;
+                float len = light ? R(rnd, 12, 40) : R(rnd, 25, 90);
+                Color col = light ? new Color(paper.r, paper.g, paper.b, R(rnd, 0.5f, 0.85f)) : new Color(inkC.r, inkC.g, inkC.b, R(rnd, 0.75f, 1));
+                pen.Stroke(q - away * len * 0.3f, q + away * len * 0.7f, light ? R(rnd, 0.8f, 1.6f) : R(rnd, 1.6f, 4f), col, rnd);
             }
         }
 
@@ -379,21 +397,34 @@ namespace FarFutureWeaponry
             public void Begin() { v.Clear(); c.Clear(); t.Clear(); }
             public void Tri(Vector2 a, Vector2 b, Vector2 e, Color col)
             {
-                if (v.Count > 64000) return;
+                if (v.Count > 900000) return;
                 int i = v.Count;
                 v.Add(new Vector3(a.x, a.y, Z)); v.Add(new Vector3(b.x, b.y, Z)); v.Add(new Vector3(e.x, e.y, Z));
                 c.Add(col); c.Add(col); c.Add(col);
                 t.Add(i); t.Add(i + 1); t.Add(i + 2);
             }
             public void Quad(Vector2 a, Vector2 b, Vector2 e, Vector2 f, Color col) { Tri(a, b, e, col); Tri(a, e, f, col); }
-            // a hand-drawn stroke: thin at both ends, a slight bow in the middle
+            // A pen stroke: straight, with a very slight even curve (one way, as a hand sweeps), thickest a little after it
+            // starts (where the pen presses) and tapering to a fine point at each end.
             public void Stroke(Vector2 a, Vector2 b, float width, Color col, System.Random rnd)
             {
                 Vector2 dir = b - a; float len = dir.magnitude; if (len < 0.5f) return;
-                Vector2 n = new Vector2(-dir.y, dir.x) / len;
-                Vector2 mid = (a + b) * 0.5f + n * len * R(rnd, -0.06f, 0.06f);
-                Tri(a, mid + n * width * 0.5f, mid - n * width * 0.5f, col);
-                Tri(b, mid - n * width * 0.5f, mid + n * width * 0.5f, col);
+                Vector2 u = dir / len, n = new Vector2(-u.y, u.x);
+                float bow = len * R(rnd, 0.012f, 0.035f) * (rnd.NextDouble() < 0.5 ? 1 : -1);
+                const int S = 6;
+                Vector2 prevL = a, prevR = a;
+                for (int i = 1; i <= S; i++)
+                {
+                    float t = i / (float)S;
+                    Vector2 c = a + dir * t + n * (bow * 4 * t * (1 - t));
+                    // the stroke's width along it: rises fast, eases off to the tip
+                    float wt = i == S ? 0 : width * 0.5f * Mathf.Pow(Mathf.Sin(Mathf.PI * Mathf.Pow(t, 0.8f)), 0.7f);
+                    Vector2 tan = (dir + n * (bow * 4 * (1 - 2 * t))).normalized, side = new Vector2(-tan.y, tan.x);
+                    Vector2 l = c + side * wt, r = c - side * wt;
+                    Tri(prevL, prevR, r, col);
+                    if (i < S) Tri(prevL, r, l, col);
+                    prevL = l; prevR = r;
+                }
             }
             public void Ellipse(Vector2 o, float ra, float rb, Vector2 axisB, Color col, int segs)
             {
@@ -417,7 +448,7 @@ namespace FarFutureWeaponry
         {
             if (overlay != null) Destroy(overlay.gameObject);
             cmd?.Release();
-            foreach (UnityEngine.Object o in new UnityEngine.Object[] { fill, beamFill, ink, inkMasked, back, strokes, beamArt, shards, flash }) if (o != null) Destroy(o);
+            foreach (UnityEngine.Object o in new UnityEngine.Object[] { fill, beamFill, ink, mask, inkMasked, back, strokes, beamArt, shards, flash }) if (o != null) Destroy(o);
             if (instance == this) instance = null;
         }
 

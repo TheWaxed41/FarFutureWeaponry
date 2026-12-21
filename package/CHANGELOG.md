@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.9.1
+
+- **Cloud rings are 3D:** each is a lumpy torus of cloud puffs, lit from the sun's side and drawn back to front, so it
+  has depth from any angle (they were flat images).
+- **Impact frames, the ship:** its ink strokes now land on it. They are kept to its shape with the stencil; the depth
+  test used in 3.9.0 left them off it. The ship is now mostly black: a dark wash under dense heavy strokes, with a few
+  light ones picking out its shape.
+- **Pen strokes:** every stroke (ship and background hatching) is now straight with a very slight even curve. It is
+  thickest just after it starts and tapers to a fine point at each end, instead of the squiggly strokes before.
+
 ## 3.9.0
 
 - **Air effects only on the combined beam.** Tributary beams leave the air and clouds alone.
