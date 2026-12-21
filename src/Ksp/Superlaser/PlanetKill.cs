@@ -1,12 +1,13 @@
 using System;
 using System.Collections.Generic;
+using FarFutureWeaponry.Core;
 using UnityEngine;
 using Random = System.Random;
 
 namespace FarFutureWeaponry
 {
     /// <summary>
-    /// Planets and moons destroyed by the superlaser (stock ones, not Kerbin or the Sun, for now).
+    /// Planets and moons destroyed by the superlaser (stock ones, Kerbin too, not the Sun).
     /// <para>The main beam reaches a body it has the power to destroy (<see cref="Hit"/>): for <see cref="GlowSeconds"/>
     /// darkness sweeps over its surface from the strike, then an orange glow full of fine cracks spreads after it, with big
     /// jagged trenches splitting ahead, molten in their depths; then the body explodes, even if the shot has ended.</para>
@@ -21,6 +22,9 @@ namespace FarFutureWeaponry
     /// lit by the Sun on one side, expanding to fill where its sphere of influence was over <see cref="CloudDays"/> days
     /// and fading out (a smooth haze, brightest in the middle and on the Sun's side). It's all drawn in scaled space (it shows from the ship and on the map), and it keeps moving along
     /// the body's old orbit (the debris keeps its momentum). There's no sound in space, but there's a deep boom anyway.</para>
+    /// <para>Kerbin breaks the same way, but leaves a fragment, about a tenth of it, with the KSC on it
+    /// (<see cref="KerbinChunk"/>): its gravity drops to the fragment's, its moons are flung into orbit round the Sun,
+    /// craft on it or flying low over it die unless they're on the fragment, and craft in orbit stay round it.</para>
     /// <para>Within the cloud, for those days, a ship heats up, the closer to where the body was the faster (like flying
     /// too close to the Sun), until it breaks.</para>
     /// <para>Kept in the save (<see cref="PlanetKillScenario"/>); reverting a flight to before the shot brings it back.</para>
@@ -32,15 +36,17 @@ namespace FarFutureWeaponry
         public const double CloudDays = 10;
         const double Day = 6 * 3600;                // a Kerbin day
         static readonly HashSet<string> Destructible = new HashSet<string>
-            { "Moho", "Eve", "Gilly", "Mun", "Minmus", "Duna", "Ike", "Dres", "Jool", "Laythe", "Vall", "Tylo", "Bop", "Pol", "Eeloo" };
+            { "Moho", "Eve", "Gilly", "Kerbin", "Mun", "Minmus", "Duna", "Ike", "Dres", "Jool", "Laythe", "Vall", "Tylo", "Bop", "Pol", "Eeloo" };
+        internal const string Home = "Kerbin";      // (broken, not destroyed: a fragment's left)
+        internal const double FragmentMass = 0.1;   // of Kerbin's
 
-        /// <summary>What can be destroyed now: stock planets and moons, not Kerbin (not yet) or the Sun.</summary>
+        /// <summary>What can be destroyed now: stock planets and moons (Kerbin is broken, leaving a fragment), not the Sun.</summary>
         public static bool CanDestroy(CelestialBody b, out string why)
         {
             why = null;
             if (b == null) return false;
             if (IsDestroyed(b)) { why = "already destroyed"; return false; }
-            if (b == FlightGlobals.GetHomeBody() || b.bodyName == "Kerbin") { why = "Kerbin can't be destroyed (not yet)"; return false; }
+            if (b == FlightGlobals.GetHomeBody() && b.bodyName != Home) { why = "only stock Kerbin can be broken"; return false; }
             if (b.orbit == null || b.referenceBody == null || b.referenceBody == b) { why = "a star can't be destroyed"; return false; }
             if (!Destructible.Contains(b.bodyName)) { why = "only the stock planets and moons can be destroyed (for now)"; return false; }
             return true;
@@ -51,6 +57,7 @@ namespace FarFutureWeaponry
         internal sealed class Wreck
         {
             public string Name; public double At;           // its explosion (UT)
+            public bool Fragment => Name == Home;            // (Kerbin: a fragment's left)
             public Vector3 HitLocal = Vector3.up;            // where the beam struck it, body-local
             public readonly List<ConfigNode> Moons = new List<ConfigNode>();   // the orbits its moons were put on
         }
@@ -59,6 +66,8 @@ namespace FarFutureWeaponry
         static readonly Dictionary<string, Vector3> pendingHit = new Dictionary<string, Vector3>();
 
         public static bool IsDestroyed(CelestialBody b) { if (b == null) return false; foreach (Wreck w in wrecks) if (w.Name == b.bodyName) return true; return false; }
+        /// <summary>Destroyed with nothing left of it (not Kerbin's fragment).</summary>
+        public static bool IsGone(CelestialBody b) => IsDestroyed(b) && b.bodyName != Home;
         static double UT => Planetarium.GetUniversalTime();
 
         /// <summary>The main beam is on this body (it has the power to destroy it), striking it here (world).</summary>
@@ -92,8 +101,9 @@ namespace FarFutureWeaponry
                 {
                     CelestialBody b = FlightGlobals.GetBodyByName(n);
                     Vector3 hit = pendingHit.TryGetValue(n, out Vector3 h) ? h : Vector3.up;
+                    double at = pending[n];
                     pending.Remove(n); pendingHit.Remove(n);
-                    if (b != null) Explode(b, hit, pending.ContainsKey(n) ? pending[n] : now);
+                    if (b != null) Explode(b, hit, at);
                 }
             }
             foreach (var kv in pending) Blast.Glow(FlightGlobals.GetBodyByName(kv.Key), pendingHit[kv.Key], 1 - (float)((kv.Value - now) / GlowSeconds));
@@ -109,6 +119,17 @@ namespace FarFutureWeaponry
             }
             Blast.EndGlows();
             Blasts.DrawFar();
+            KerbinChunk.Update();
+        }
+
+        System.Collections.IEnumerator Start()
+        {
+            // other mods (and KSP) set Kerbin up again in each scene: take it back to the fragment, now and once they're done
+            KerbinChunk.Refresh();
+            yield return new WaitForSeconds(2);
+            KerbinChunk.Refresh();
+            yield return new WaitForSeconds(8);
+            KerbinChunk.Refresh();
         }
 
         void FixedUpdate()
@@ -128,7 +149,7 @@ namespace FarFutureWeaponry
                     double d = (v.CoMD - b.position).magnitude;
                     if (d > cloud) continue;
                     // like sunlight far too close to the Sun: kW per m², falling off with the square of the distance
-                    double flux = HeatAtSurface * fade * Math.Pow(o.Radius / Math.Max(d, o.Radius), 2);
+                    double flux = HeatAtSurface * o.HeatShare * fade * Math.Pow(o.Radius / Math.Max(d, o.Radius), 2);
                     if (flux < 0.5) continue;
                     foreach (Part p in v.parts) p.AddThermalFlux(flux * p.radiativeArea * 0.5);
                     if (v.isActiveVessel && Time.time - lastHeatMsg > 30 && flux > 20)
@@ -140,6 +161,7 @@ namespace FarFutureWeaponry
             }
         }
         const double HeatAtSurface = 3000;    // kW/m² where its surface was, just after (a ship there cooks in seconds)
+        const double KerbinHeat = 25;         // kW/m² (Kerbin's: weaker, so a quick launch through it can be survived)
         static float lastHeatMsg = -100;
 
         /// <summary>How far the cloud has spread (m) this long after the explosion: out to its sphere of influence's edge.</summary>
@@ -154,7 +176,7 @@ namespace FarFutureWeaponry
 
         internal sealed class Original
         {
-            public double Soi, Hill, Mu, Mass, Radius; public bool Atmosphere, Ocean;
+            public double Soi, Hill, Mu, Mass, Radius, Gee, GMag, HeatShare = 1; public bool Atmosphere, Ocean, Fragment;
             public bool PqsOn, ScaledOn; public OrbitRendererBase.DrawMode Draw; public OrbitRendererBase.DrawIcons Icons;
             public readonly Dictionary<string, KeyValuePair<Orbit, CelestialBody>> MoonOrbits = new Dictionary<string, KeyValuePair<Orbit, CelestialBody>>();
             public readonly Dictionary<string, KeyValuePair<double, double>> MoonSoi = new Dictionary<string, KeyValuePair<double, double>>();
@@ -166,6 +188,14 @@ namespace FarFutureWeaponry
             if (IsDestroyed(b)) return;
             Log.Info($"superlaser: {b.bodyName} destroyed at UT {at:0.0}");
             var w = new Wreck { Name = b.bodyName, At = at, HitLocal = hitLocal };
+            if (w.Fragment)
+            {
+                Break(b, w);
+                wrecks.Add(w);
+                Blast.Boom(b);
+                ScreenMessages.PostScreenMessage($"{b.displayName.LocalizeRemoveGender()} has been broken apart.", 8, ScreenMessageStyle.UPPER_CENTER);
+                return;
+            }
             // what's on it or right by it goes with it
             double reach = b.Radius * 1.5 + (b.atmosphere ? b.atmosphereDepth : 0);
             foreach (Vessel v in new List<Vessel>(FlightGlobals.Vessels))
@@ -183,11 +213,49 @@ namespace FarFutureWeaponry
             ScreenMessages.PostScreenMessage($"{b.displayName.LocalizeRemoveGender()} has been destroyed.", 8, ScreenMessageStyle.UPPER_CENTER);
         }
 
+        /// <summary>Kerbin breaking: craft on it or flying low over it die unless they're over the fragment's KSC face (those
+        /// landed there are set down on its new ground), and it becomes the fragment.</summary>
+        static void Break(CelestialBody b, Wreck w)
+        {
+            ChunkField f = KerbinChunk.FieldFor(b);
+            var settle = new List<KeyValuePair<Vessel, double>>();      // landed on the fragment, unloaded: (its height above the ground)
+            foreach (Vessel v in new List<Vessel>(FlightGlobals.Vessels))
+            {
+                if (v == null || v.mainBody != b) continue;
+                bool down = v.LandedOrSplashed || v.situation == Vessel.Situations.PRELAUNCH;
+                bool low = down || v.situation == Vessel.Situations.FLYING || (v.situation == Vessel.Situations.SUB_ORBITAL && v.altitude < b.atmosphereDepth);
+                if (!low) continue;
+                Vector3d pos = down && !v.loaded ? b.GetWorldSurfacePosition(v.latitude, v.longitude, v.altitude) : v.GetWorldPos3D();
+                if (KerbinChunk.OverCap(b, f, pos))
+                {
+                    if (down && !v.loaded) settle.Add(new KeyValuePair<Vessel, double>(v, v.Splashed ? 2 : Math.Max(0.5, v.altitude - b.TerrainAltitude(v.latitude, v.longitude, true))));
+                    continue;
+                }
+                Log.Info($"superlaser: {v.vesselName} destroyed with Kerbin");
+                try { v.Die(); } catch (Exception e) { Log.Warn($"superlaser: couldn't destroy {v.vesselName}: {e.Message}"); }
+            }
+            Remove(b, w, true);
+            foreach (var kv in settle)
+            {
+                Vessel v = kv.Key;
+                if (v == null) continue;
+                try
+                {
+                    double alt = b.TerrainAltitude(v.latitude, v.longitude, true) + kv.Value;
+                    v.altitude = alt;
+                    if (v.protoVessel != null) { v.protoVessel.altitude = alt; v.protoVessel.splashed = false; v.protoVessel.landed = true; }
+                    if (v.Splashed) { v.Splashed = false; v.Landed = true; v.situation = Vessel.Situations.LANDED; }
+                }
+                catch (Exception e) { Log.Warn($"superlaser: setting {v.vesselName} down on the fragment: {e.Message}"); }
+            }
+        }
+
         /// <summary>Takes the body away: gravity, terrain, its look, its moons (fresh: from where they are now; else from
-        /// the orbits kept in the save).</summary>
+        /// the orbits kept in the save). Kerbin: leaves the fragment (<see cref="KerbinChunk"/>).</summary>
         internal static void Remove(CelestialBody b, Wreck w, bool fresh)
         {
             if (originals.ContainsKey(b.bodyName)) return;
+            if (w.Fragment) { Fragment(b, w, fresh); return; }
             CelestialBody parent = b.referenceBody;
             var o = new Original { Soi = b.sphereOfInfluence, Hill = b.hillSphere, Mu = b.gravParameter, Mass = b.Mass, Radius = b.Radius, Atmosphere = b.atmosphere, Ocean = b.ocean };
             originals[b.bodyName] = o;
@@ -244,6 +312,63 @@ namespace FarFutureWeaponry
             }
         }
 
+        // Kerbin's fragment: its moons flung round the Sun, its pull a tenth, its water and air gone, the fragment's look.
+        static void Fragment(CelestialBody b, Wreck w, bool fresh)
+        {
+            CelestialBody parent = b.referenceBody;
+            var o = new Original
+            {
+                Soi = b.sphereOfInfluence, Hill = b.hillSphere, Mu = b.gravParameter, Mass = b.Mass, Radius = b.Radius, Gee = b.GeeASL,
+                GMag = b.gMagnitudeAtCenter, Atmosphere = b.atmosphere, Ocean = b.ocean, Fragment = true, HeatShare = KerbinHeat / HeatAtSurface
+            };
+            originals[b.bodyName] = o;
+            double now = UT;
+            // craft round it on rails: where and how fast they are now (its pull changes under them)
+            var states = new List<KeyValuePair<Vessel, Vector3d[]>>();
+            if (fresh)
+                foreach (Vessel v in FlightGlobals.Vessels)
+                {
+                    if (v == null || v.orbitDriver == null || v.orbit == null || v.orbit.referenceBody != b || (v.loaded && !v.packed) || v.LandedOrSplashed || v.situation == Vessel.Situations.PRELAUNCH) continue;
+                    states.Add(new KeyValuePair<Vessel, Vector3d[]>(v, new[] { v.orbit.getRelativePositionAtUT(now), v.orbit.getOrbitalVelocityAtUT(now) }));
+                }
+            try
+            {
+                foreach (CelestialBody m in new List<CelestialBody>(b.orbitingBodies))
+                {
+                    o.MoonOrbits[m.bodyName] = new KeyValuePair<Orbit, CelestialBody>(m.orbitDriver.orbit, b);
+                    o.MoonSoi[m.bodyName] = new KeyValuePair<double, double>(m.sphereOfInfluence, m.hillSphere);
+                    Orbit no = null;
+                    if (!fresh) foreach (ConfigNode n in w.Moons) if (n.GetValue("name") == m.bodyName) no = OrbitFrom(n, parent);
+                    if (no == null)
+                    {
+                        Vector3d pos = m.orbit.getRelativePositionAtUT(now) + b.orbit.getRelativePositionAtUT(now);
+                        Vector3d vel = m.orbit.getOrbitalVelocityAtUT(now) + b.orbit.getOrbitalVelocityAtUT(now);
+                        // (flung out by the blast: a little faster, outwards)
+                        vel += m.orbit.getOrbitalVelocityAtUT(now).normalized * 120;
+                        no = new Orbit(); no.UpdateFromStateVectors(pos, vel, parent, now);
+                        w.Moons.Add(OrbitNode(m.bodyName, no));
+                    }
+                    Reparent(m, b, parent, no);
+                    Log.Info($"superlaser: {m.bodyName} now orbits {parent.bodyName} (a {no.semiMajorAxis:N0} m, e {no.eccentricity:0.###})");
+                }
+                b.Mass = o.Mass * FragmentMass; b.gravParameter = o.Mu * FragmentMass;
+                b.gMagnitudeAtCenter = o.GMag * FragmentMass; b.GeeASL = o.Gee * FragmentMass;
+                if (b.orbit != null)
+                {
+                    b.sphereOfInfluence = b.orbit.semiMajorAxis * Math.Pow(b.Mass / parent.Mass, 0.4);
+                    b.hillSphere = b.orbit.semiMajorAxis * (1 - b.orbit.eccentricity) * Math.Pow(b.Mass / (3 * parent.Mass), 1 / 3.0);
+                }
+                KerbinChunk.Apply(b);
+            }
+            catch (Exception e) { Log.Warn($"superlaser: breaking {b.bodyName}: {e}"); }
+            foreach (var kv in states)
+            {
+                Vessel v = kv.Key;
+                try { v.orbit.UpdateFromStateVectors(kv.Value[0], kv.Value[1], b, now); v.orbitDriver.updateFromParameters(); }
+                catch (Exception e) { Log.Warn($"superlaser: {v.vesselName}'s orbit round the fragment: {e.Message}"); }
+            }
+        }
+
         static void Reparent(CelestialBody m, CelestialBody from, CelestialBody to, Orbit o)
         {
             from.orbitingBodies.Remove(m);
@@ -278,10 +403,14 @@ namespace FarFutureWeaponry
             try
             {
                 b.sphereOfInfluence = o.Soi; b.hillSphere = o.Hill; b.gravParameter = o.Mu; b.Mass = o.Mass; b.atmosphere = o.Atmosphere; b.ocean = o.Ocean;
-                if (b.pqsController != null) b.pqsController.gameObject.SetActive(o.PqsOn);
-                if (b.scaledBody != null) b.scaledBody.SetActive(o.ScaledOn);
-                OrbitRendererBase r = b.orbitDriver != null ? b.orbitDriver.Renderer : null;
-                if (r != null) { r.drawMode = o.Draw; r.drawIcons = o.Icons; }
+                if (o.Fragment) { b.GeeASL = o.Gee; b.gMagnitudeAtCenter = o.GMag; KerbinChunk.Restore(b); }
+                else
+                {
+                    if (b.pqsController != null) b.pqsController.gameObject.SetActive(o.PqsOn);
+                    if (b.scaledBody != null) b.scaledBody.SetActive(o.ScaledOn);
+                    OrbitRendererBase r = b.orbitDriver != null ? b.orbitDriver.Renderer : null;
+                    if (r != null) { r.drawMode = o.Draw; r.drawIcons = o.Icons; }
+                }
                 if (PlanetariumCamera.fetch != null && b.MapObject != null && !PlanetariumCamera.fetch.targets.Contains(b.MapObject)) PlanetariumCamera.fetch.targets.Add(b.MapObject);
                 foreach (var kv in o.MoonOrbits)
                 {

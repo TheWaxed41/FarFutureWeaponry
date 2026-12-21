@@ -525,7 +525,7 @@ namespace FarFutureWeaponry
             dir = dir.normalized;
             foreach (CelestialBody b in FlightGlobals.Bodies)
             {
-                if (b == null || PlanetKill.IsDestroyed(b)) continue;     // (nothing left of it to hit)
+                if (b == null || PlanetKill.IsGone(b)) continue;     // (nothing left of it to hit)
                 double top = b.Radius + (b.pqsController != null ? Math.Max(0, b.pqsController.mapMaxHeight) : 0) + 10;
                 // the line's way through the sphere the body's highest ground reaches
                 Vector3d oc = from - b.position;

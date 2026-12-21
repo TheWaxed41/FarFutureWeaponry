@@ -197,7 +197,7 @@ planets.
 | **TB-I Ionization Chamber** | A glass bulb in containment coils, with nothing under it, mounted radially on its side. Takes up to 50 MW of heat through the thermal input on its base and, with xenon (2 XenonGas/s at full intake; it holds 2000 and draws on the ship's tanks), makes plasma (10/s): Blueshift's Electro Plasma, which FFW defines itself without Blueshift. It holds 1000. Its plasma glows through the glass, brighter the faster it's making plasma and the more it holds. | Full of plasma, it explodes (5 t TNT). |
 | **TB-E Thermal Vent** | On a chamber's plasma output, it lets the plasma out (25/s) as a jet. Venting, it heats up, glowing from its throat outwards, brightest in its middle; it never breaks. Open or close it from its window or action groups. | The plasma builds up. |
 
-**Blasts.** Without the power to destroy the body it's aimed at (or at Kerbin, for now, or the Sun), the main beam still
+**Blasts.** Without the power to destroy the body it's aimed at (or at Kerbin's fragment, or the Sun), the main beam still
 reaches it, and 0.8 s after it strikes, it blasts the surface: **100 t of TNT per unit of power** (a 600,000-power beam:
 60 megatons). Unaligned tributaries meeting blow up with **10 t of TNT per unit of their power together**. Both are drawn
 at their full size: a flash; a fireball (about 66 m x kilotons^0.4 across its radius, like a nuclear one: a few km)
@@ -207,7 +207,7 @@ further and it would freeze the game). A surface blast also glows from orbit and
 pixels), and leaves a dark scar on the planet that fades over 3 days (kept in the save; it's drawn on the planet as seen
 from a distance, not on the terrain close up).
 
-**Destroying planets.** The stock planets and moons can be destroyed (not Kerbin, not yet, and not the Sun). Where the
+**Destroying planets.** The stock planets and moons can be destroyed (Kerbin breaks, leaving a fragment: see below; not the Sun). Where the
 combined beam strikes a body it has the power for, for 5 seconds: darkness sweeps over the whole surface from the strike
 (the crust scorched and fracturing), then an orange glow spreads after it, a mesh of fine molten cracks, hottest round
 the strike, until the whole body glows; ahead of the glow, big jagged trenches split outwards, molten orange in their
@@ -233,7 +233,25 @@ Nothing is left of the body:
   parent from where they were and as fast as they were going;
 - craft on it, or within half a radius of its surface (plus its atmosphere), are destroyed with it.
 
-This is kept in the save; reverting a flight to before the shot brings the body back.
+**Kerbin** breaks the same way, but a fragment is left: about a tenth of it, round the KSC (about 600 km across its
+KSC face).
+- The KSC's face is Kerbin's own ground, dry, grey and black, pocked with small craters (and some big ones), split by
+  long jagged cracks glowing molten orange (by night too, for ever). None come within about 20 km of the KSC.
+- Its other sides are where it broke: rough, ridged faces, cracked and glowing, tapering in to a blunt end where the
+  core was. It's the same shape from far off and on the map.
+- No water and no air. Scatterer's sky and ocean, EVE's clouds and city lights, Parallax's terrain and scatters (the
+  fragment's own terrain is drawn instead) and Kerbal Konstructs' statics are switched off on it.
+- Every site but the KSC is gone: the Island Airfield, the old KSC, the monuments, Making History's launch sites,
+  Kerbal Konstructs' launch sites.
+- Its pull drops to a tenth (the fragment's). The Mun and Minmus are flung into orbit round the Sun.
+- Craft on it or flying low over it die, unless they're over the fragment's KSC face (those landed there are set down on
+  its new ground). Craft in orbit stay round it, on new orbits (many escape: it pulls a tenth as hard).
+- Its debris cloud is hot too, but much less: about 25 kW/m² where its surface was, so a quick launch through it can be
+  survived.
+- (It needs the shader bundle for its look; without it, the fragment is drawn in Kerbin's own terrain shader, greyed,
+  without the glow up close.)
+
+This is kept in the save; reverting a flight to before the shot brings the body back (Kerbin whole again).
 
 **Firing.** Through its targeting array (a BDArmory weapon), or the generator's "Fire beam" button and action groups
 (with or without an array). A tributary beam (one leaving a tributary targeting array) fires only from the dish's firing console. The beam moves through the ship at 25 m/s, lighting each part it reaches, then reaches

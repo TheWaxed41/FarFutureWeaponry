@@ -1,5 +1,21 @@
 # Changelog
 
+## 3.18.0
+
+- **Kerbin can be broken.** With the power (about 1.96 million), the superlaser breaks Kerbin like any other planet,
+  but leaves a fragment, about a tenth of it, round the KSC.
+  - Its KSC face: Kerbin's own ground, dry, grey and black, small craters, long jagged cracks glowing for ever. Nothing
+    within about 20 km of the KSC changes.
+  - Its other sides: fracture faces tapering in to where the core was. The same shape from far off and on the map.
+  - No water, no air. Scatterer, EVE, Parallax and Kerbal Konstructs are switched off on it.
+  - Every site but the KSC is gone (stock, Making History's and Kerbal Konstructs').
+  - Its pull drops to a tenth; the Mun and Minmus are flung round the Sun.
+  - Craft on it or flying low die unless they're over the fragment's KSC face; craft in orbit stay round it.
+  - Its debris cloud is far cooler than other planets' (25 kW/m²).
+  - Kept in the save; reverting to before brings Kerbin back.
+- A new shader in the bundle: the fragment's terrain.
+- Fixed: a destroyed body's explosion time was always "now" instead of when it was due.
+
 ## 3.17.0
 
 - **Small and large focusing dishes.**

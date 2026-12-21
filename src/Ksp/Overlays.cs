@@ -12,7 +12,7 @@ namespace FarFutureWeaponry
     internal static class FfwShaders
     {
         static bool loaded;
-        public static Shader Rust, Wave, PhaseLens, Shield, Cloak, Hologram, BlackHole, PhaseBlur, Slime, Glitch, Highlight, Mirror;
+        public static Shader Rust, Wave, PhaseLens, Shield, Cloak, Hologram, BlackHole, PhaseBlur, Slime, Glitch, Highlight, Mirror, ChunkTerrain;
 
         public static void Load()
         {
@@ -40,6 +40,7 @@ namespace FarFutureWeaponry
                     case "FarFutureWeaponry/KrakenGlitch": Glitch = s; break;
                     case "FarFutureWeaponry/TargetHighlight": Highlight = s; break;
                     case "FarFutureWeaponry/Mirror": Mirror = s; break;
+                    case "FarFutureWeaponry/ChunkTerrain": ChunkTerrain = s; break;
                 }
             }
             Log.Info($"Shaders: rust {(Rust != null ? "ok" : "MISSING")}, contour wave {(Wave != null ? "ok" : "MISSING")}, phase lens {(PhaseLens != null ? "ok" : "MISSING")}, " +

@@ -865,6 +865,26 @@ static class Program
             tr = Superlaser.Trace(gen, raised, tu);
             Check(tr.Through.Contains(72) && V3.AngleDeg(tr.ExitDir, tilt) < 0.01, "a tilted guide coil set a little off the line still turns it");
         }
+        // Kerbin's fragment
+        {
+            var f = new ChunkField(600000, 0.3, -0.2, 0.93);
+            double n = Math.Sqrt(0.3 * 0.3 + 0.2 * 0.2 + 0.93 * 0.93), kx = 0.3 / n, ky = -0.2 / n, kz = 0.93 / n;
+            var at = f.At(kx, ky, kz, 600120);
+            Check(at.OnCap && Math.Abs(at.Height - 600120) < 1e-6 && at.Glow == 0, "the KSC's ground is Kerbin's own, untouched");
+            Check(f.At(-kx, -ky, -kz, 600000).Height < 600000 * 0.1, "the far side is gone, down to where the core was");
+            // its volume: about a tenth of Kerbin's (a Monte Carlo over directions: the cube of the height)
+            var rng = new Random(3); double sum = 0; int m = 4000, cap = 0;
+            for (int i = 0; i < m; i++)
+            {
+                double z = rng.NextDouble() * 2 - 1, ang = rng.NextDouble() * Math.PI * 2, sr = Math.Sqrt(1 - z * z);
+                var smp = f.At(sr * Math.Cos(ang), sr * Math.Sin(ang), z, 600000);
+                double h = smp.Height / 600000; sum += h * h * h; if (smp.OnCap) cap++;
+                if (double.IsNaN(smp.Height) || smp.Height <= 0) { Check(false, "the fragment's height is a number above zero everywhere"); break; }
+            }
+            double share = sum / m;
+            Check(share > 0.08 && share < 0.16, $"the fragment is about a tenth of Kerbin ({share:P1})");
+            Check(f.At(0.6, 0.48, 0.64, 600000).Height == f.At(0.6, 0.48, 0.64, 600000).Height, "the fragment is the same every time");
+        }
         // random guide coils near the line, far from the origin (as in flight): every trace finishes
         {
             var rng = new Random(7);

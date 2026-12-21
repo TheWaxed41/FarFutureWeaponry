@@ -24,6 +24,7 @@ public static class BuildBundle
         "Assets/Shaders/KrakenGlitch.shader",
         "Assets/Shaders/TargetHighlight.shader",
         "Assets/Shaders/Mirror.shader",
+        "Assets/Shaders/ChunkTerrain.shader",
     };
 
     public static void Build()
