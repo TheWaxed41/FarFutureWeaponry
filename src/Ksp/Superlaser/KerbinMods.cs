@@ -132,7 +132,6 @@ namespace FarFutureWeaponry
             swept.Clear();
             try { ScattererOn(); } catch (Exception e) { Warn("Scatterer (putting back)", e); }
             try { EveOn(); } catch (Exception e) { Warn("EVE (putting back)", e); }
-            try { AuroraOn(); } catch (Exception e) { Warn("the aurorae (putting back)", e); }
             try { ParallaxOn(); } catch (Exception e) { Warn("Parallax (putting back)", e); }
             try { KkOn(); } catch (Exception e) { Warn("Kerbal Konstructs (putting back)", e); }
         }
@@ -279,68 +278,21 @@ namespace FarFutureWeaponry
 
         // ---- Realistic Volumetric Aurorae ----
 
-        static readonly List<Behaviour> auroraOff = new List<Behaviour>();
-
-        // Its components that are Kerbin's: on Kerbin, or that refer to it (its body, its transforms or its name) and to no
-        // other body (the other planets' aurorae know Kerbin only as something in the way), and whatever shares an object
-        // with one of those.
+        // Its objects for Kerbin, by the names it gives them (each does its own drawing, and stops with its object): in
+        // flight, from afar, and in the tracking station. The other planets' aurorae, and the parts that run them all, stay.
         static void AuroraOff(CelestialBody b)
         {
             if (b == null) return;
-            System.Reflection.Assembly rva = null;
-            foreach (AssemblyLoader.LoadedAssembly a in AssemblyLoader.loadedAssemblies)
-                if (a.assembly.GetName().Name == "RealisticVolumetricAurorae") rva = a.assembly;
-            if (rva == null) return;
-            var mine = new HashSet<GameObject>(); var all = new List<MonoBehaviour>();
-            foreach (MonoBehaviour m in Object.FindObjectsOfType<MonoBehaviour>())
-            {
-                if (m == null || m.GetType().Assembly != rva) continue;
-                all.Add(m);
-                if (AuroraIsOn(m, b)) mine.Add(m.gameObject);
-            }
-            foreach (MonoBehaviour m in all)
-            {
-                if (!m.enabled || !mine.Contains(m.gameObject)) continue;
-                // (an addon that starts it all, or the cameras': only its own parts of the drawing)
-                if (m.GetComponent<Camera>() != null && !AuroraIsOn(m, b)) continue;
-                m.enabled = false; auroraOff.Add(m);
-                Log.Info($"superlaser: Kerbin's aurora: {m.GetType().Name} on \"{m.gameObject.name}\" off");
-                foreach (Renderer r in m.GetComponents<Renderer>()) if (r.gameObject != b.scaledBody && r.enabled) { r.enabled = false; auroraRenderers.Add(r); }
-            }
-        }
-        static readonly List<Renderer> auroraRenderers = new List<Renderer>();
-
-        static bool AuroraIsOn(MonoBehaviour m, CelestialBody b)
-        {
-            Transform scaled = b.scaledBody != null ? b.scaledBody.transform : null;
-            if (m.transform.IsChildOf(b.transform) || (scaled != null && m.transform.IsChildOf(scaled))) return true;
-            bool kerbin = false;
-            for (Type k = m.GetType(); k != null && k != typeof(MonoBehaviour); k = k.BaseType)
-                foreach (FieldInfo f in k.GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly))
-                {
-                    if (f.FieldType != typeof(CelestialBody) && f.FieldType != typeof(Transform) && f.FieldType != typeof(GameObject) && f.FieldType != typeof(string)) continue;
-                    object v = f.GetValue(m);
-                    CelestialBody at = null;
-                    if (v is CelestialBody cb) at = cb;
-                    else if (v is string s) at = s.Length > 0 && FlightGlobals.Bodies != null ? FlightGlobals.Bodies.Find(x => x != null && x.bodyName == s) : null;
-                    else
-                    {
-                        Transform tr = v is Transform vt ? vt : v is GameObject vg && vg != null ? vg.transform : null;
-                        if (tr != null && FlightGlobals.Bodies != null)
-                            at = FlightGlobals.Bodies.Find(x => x != null && (tr == x.transform || tr == x.bodyTransform || (x.scaledBody != null && tr == x.scaledBody.transform)));
-                    }
-                    if (at == null || at.isStar) continue;
-                    if (at != b) return false;
-                    kerbin = true;
-                }
-            return kerbin;
+            Aurora(b.transform.Find("RVA_" + b.bodyName));
+            Aurora(b.transform.Find("RVA_distantLocal_" + b.bodyName));
+            if (b.scaledBody != null) Aurora(b.scaledBody.transform.Find("RVA_scaled_" + b.bodyName));
         }
 
-        static void AuroraOn()
+        static void Aurora(Transform t)
         {
-            foreach (Behaviour m in auroraOff) if (m != null) m.enabled = true;
-            foreach (Renderer r in auroraRenderers) if (r != null) r.enabled = true;
-            auroraOff.Clear(); auroraRenderers.Clear();
+            if (t == null || !t.gameObject.activeSelf) return;
+            Log.Info($"superlaser: Kerbin's aurora: \"{t.name}\" off");
+            KerbinChunk.Hide(t.gameObject);
         }
 
         // ---- Parallax ----

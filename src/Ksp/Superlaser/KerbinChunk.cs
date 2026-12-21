@@ -11,8 +11,9 @@ namespace FarFutureWeaponry
     /// What's left of Kerbin after the superlaser: a fragment, about a tenth of it, round the KSC (<see cref="ChunkField"/>).
     /// <para>Its terrain is reshaped by a terrain mod (<see cref="PQSMod_FFWChunk"/>, run last of all of Kerbin's), and
     /// drawn grey and black with glowing cracks (the FFW chunk shader, in place of Kerbin's own, Parallax's included). In
-    /// scaled space (from far off and on the map) it's a mesh of the same shape, with textures made from the same field
-    /// (made once, in the background, and kept in PluginData).</para>
+    /// scaled space (from far off and on the map) it's a mesh of the same shape with the same shader. The look of its KSC
+    /// face is a map of the field's craters and cracks, drawn per pixel by both, so they match (made once, in the
+    /// background, from the moment Kerbin's hit, and kept in PluginData).</para>
     /// <para>Its water, air, clouds and other places to land go: every site but the KSC, stock ones and other mods'.</para>
     /// <para><see cref="Apply"/> on the explosion and on every load of a save where it happened; <see cref="Restore"/>
     /// on reverting to before (or loading another save).</para>
@@ -22,7 +23,7 @@ namespace FarFutureWeaponry
         internal static ChunkField Field;           // (while Kerbin is a chunk)
         static CelestialBody body;
         static PQSMod_FFWChunk mod;
-        static Material terrainMat, ownSurface;
+        static Material terrainMat, looseMat, ownSurface;
 
         // what we change, to put back
         static readonly List<KeyValuePair<GameObject, bool>> hidden = new List<KeyValuePair<GameObject, bool>>();
@@ -63,8 +64,9 @@ namespace FarFutureWeaponry
         {
             if (b == null) return;
             if (Active) { if (body == b) Refresh(); return; }
+            Prepare(b);
             body = b;
-            Field = FieldFor(b);
+            Field = prepared;
             try { Terrain(b); } catch (Exception e) { Log.Warn($"superlaser: Kerbin's terrain: {e}"); }
             try { WaterAndAir(b); } catch (Exception e) { Log.Warn($"superlaser: Kerbin's water and air: {e}"); }
             try { Sites(b); } catch (Exception e) { Log.Warn($"superlaser: Kerbin's sites: {e}"); }
@@ -97,12 +99,15 @@ namespace FarFutureWeaponry
             {
                 terrainMat = new Material(FfwShaders.ChunkTerrain);
                 terrainMat.SetFloat("_PlanetOpacity", 1);
+                Dress(terrainMat, Field, 0);
+                // (rocks: vertex colours alone)
+                looseMat = new Material(terrainMat); looseMat.SetFloat("_HasMap", 0);
                 mod.material = terrainMat;
                 // (new quads get it from the start; and Parallax reads it)
                 ownSurface = pqs.surfaceMaterial; pqs.surfaceMaterial = terrainMat;
             }
             else Log.Warn("superlaser: no chunk terrain shader (the shader bundle): Kerbin's own terrain look, greyed");
-            mod.glowInAlpha = terrainMat != null;
+            mod.ours = terrainMat != null;
             // no trees or rocks
             landControl = pqs.GetComponentInChildren<PQSLandControl>(true);
             if (landControl != null) { landScatter = landControl.createScatter; landControl.createScatter = false; }
@@ -190,17 +195,100 @@ namespace FarFutureWeaponry
             OtherMods.LaunchSitesOff();
         }
 
+        // ---- The map of its KSC face ----
+
+        const string CacheVersion = "3";
+        sealed class MapData { public int N; public byte[] Px; }
+        static ChunkField prepared; static string preparedFor;
+        static volatile MapData mapReady;
+        static Texture2D map;
+
+        /// <summary>Starts making what the fragment needs, in the background: as soon as Kerbin's hit, so it's ready when
+        /// it breaks.</summary>
+        internal static void Prepare(CelestialBody b)
+        {
+            string key = b.bodyName + KscDirection(b).ToString("R");
+            if (prepared != null && preparedFor == key) return;
+            ChunkField f = prepared = FieldFor(b); preparedFor = key;
+            mapReady = null;
+            if (map != null) { UnityEngine.Object.Destroy(map); map = null; }
+            if (FfwShaders.ChunkTerrain == null) return;
+            int n = SystemInfo.graphicsMemorySize >= 5000 && SystemInfo.maxTextureSize >= 4096 ? 4096 : 2048;
+            string dir = Path.Combine(KSPUtil.ApplicationRootPath, "GameData/FarFutureWeaponry/PluginData");
+            string path = Path.Combine(dir, $"KerbinChunk-{CacheVersion}-{Stable(f.Radius.ToString("R") + key):X8}-{n}.bin");
+            new Thread(() =>
+            {
+                try
+                {
+                    byte[] px = null;
+                    try { if (File.Exists(path)) px = File.ReadAllBytes(path); } catch (Exception) { }
+                    if (px == null || px.Length != n * n * 4)
+                    {
+                        px = f.Bake(n, Math.Max(1, Math.Min(6, Environment.ProcessorCount - 2)));
+                        try
+                        {
+                            Directory.CreateDirectory(dir);
+                            foreach (string old in Directory.GetFiles(dir, "KerbinChunk-*.bin")) if (!Path.GetFileName(old).StartsWith($"KerbinChunk-{CacheVersion}-")) File.Delete(old);
+                            File.WriteAllBytes(path, px);
+                        }
+                        catch (Exception e) { Log.Warn($"superlaser: keeping the fragment's map: {e.Message}"); }
+                    }
+                    if (prepared == f) mapReady = new MapData { N = n, Px = px };
+                }
+                catch (Exception e) { Log.Warn($"superlaser: making the fragment's map: {e}"); }
+            }) { IsBackground = true, Priority = System.Threading.ThreadPriority.BelowNormal }.Start();
+        }
+
+        static uint Stable(string s) { unchecked { uint h = 2166136261; foreach (char c in s) h = (h ^ c) * 16777619; return h; } }
+
+        // The shader's settings for this fragment (slope 1: its slopes from the map at any distance, for the scaled body).
+        static void Dress(Material m, ChunkField f, float slope)
+        {
+            var u = new double[3]; var v = new double[3]; var c = new double[3];
+            f.Axes(u, v, c);
+            Vector4 V(double[] a) => new Vector4((float)a[0], (float)a[1], (float)a[2], 0);
+            m.SetVector("_MapU", V(u)); m.SetVector("_MapV", V(v)); m.SetVector("_MapC", V(c));
+            m.SetFloat("_MapScale", (float)(0.5 / ChunkField.MapReach)); m.SetFloat("_Slope", slope);
+            m.SetFloat("_HasMap", map != null ? 1 : 0);
+            if (map != null) m.SetTexture("_Map", map);
+        }
+
+        static void MapIn()
+        {
+            MapData d = mapReady;
+            if (d == null || map != null) return;
+            mapReady = null;
+            map = new Texture2D(d.N, d.N, TextureFormat.RGBA32, true, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, anisoLevel = 8, name = "FFW fragment map" };
+            var all = new byte[MipBytes(d.N)];
+            Buffer.BlockCopy(d.Px, 0, all, 0, d.Px.Length);
+            map.LoadRawTextureData(all);
+            map.Apply(true, true);
+            if (terrainMat != null) Dress(terrainMat, Field, 0);
+            if (scaledMat != null) Dress(scaledMat, Field, 1);
+            Log.Info($"superlaser: the fragment's map is in ({d.N} x {d.N})");
+        }
+        static int MipBytes(int n) { int s = 0; for (; ; n /= 2) { s += n * n * 4; if (n <= 1) return s; } }
+
+        /// <summary>Just before each camera draws: where the planet's own frame is, for the shader.</summary>
+        internal static void BeforeDraw()
+        {
+            if (!Active || body == null || terrainMat == null) return;
+            if (body.pqsController != null) terrainMat.SetMatrix("_ToPlanet", body.pqsController.transform.worldToLocalMatrix);
+            if (scaledMat != null && body.scaledBody != null)
+                scaledMat.SetMatrix("_ToPlanet", Matrix4x4.TRS(Vector3.zero, Quaternion.Inverse(scaledTurn), Vector3.one * (float)(Field.Radius / scaledRadius)) * body.scaledBody.transform.worldToLocalMatrix);
+            if (looseMat != null) looseMat.SetMatrix("_ToPlanet", terrainMat.GetMatrix("_ToPlanet"));
+        }
+
         // ---- Scaled space ----
 
-        const int FaceVerts = 81, FaceTex = 512;
-        const string CacheVersion = "2";
+        const int FaceVerts = 129;
+        static float scaledRadius = 1000; static Quaternion scaledTurn = Quaternion.identity;
         static volatile ScaledData ScaledReady;
         static Thread worker;
 
         sealed class ScaledData
         {
-            public Vector3[] Verts, Normals; public Vector2[] Uv; public int[] Tris;
-            public Color32[] Main, Glow;
+            public Vector3[] Verts, Normals; public Color32[] Cols; public int[] Tris;
         }
 
         static void Scaled(CelestialBody b)
@@ -215,13 +303,13 @@ namespace FarFutureWeaponry
             if (ownMesh != null && ownMesh.vertexCount > 0) { Vector3[] v = ownMesh.vertices; double s = 0; int n = Math.Min(v.Length, 400); for (int i = 0; i < n; i++) s += v[i * v.Length / n].magnitude; meshR = (float)(s / n); }
             // its frame: the body's (ScaledMovement turns it as the body); the terrain's within that
             Quaternion toScaled = Quaternion.Inverse(b.transform.rotation) * b.pqsController.transform.rotation;
+            scaledRadius = meshR; scaledTurn = toScaled;
             try { Rocks(b, meshR, toScaled); } catch (Exception e) { Log.Warn($"superlaser: the rocks round Kerbin's fragment: {e}"); }
             ChunkField f = Field;
-            string cache = CachePath(f);
             ScaledReady = null;
             worker = new Thread(() =>
             {
-                try { ScaledReady = Build(f, meshR, toScaled, cache); }
+                try { ScaledData d = Build(f, meshR, toScaled); if (Field == f) ScaledReady = d; }
                 catch (Exception e) { Log.Warn($"superlaser: making Kerbin's scaled body: {e}"); }
             }) { IsBackground = true, Priority = System.Threading.ThreadPriority.BelowNormal };
             worker.Start();
@@ -242,7 +330,7 @@ namespace FarFutureWeaponry
             var rnd = new System.Random(7351);
             double R = f.Radius;
             Shader sh = FfwShaders.ChunkTerrain ?? Shader.Find("KSP/Diffuse");
-            rockMat = terrainMat != null ? terrainMat : new Material(sh);
+            rockMat = looseMat != null ? looseMat : new Material(sh);
             int made = 0;
             for (int tries = 0; made < RockCount && tries < RockCount * 40; tries++)
             {
@@ -322,7 +410,7 @@ namespace FarFutureWeaponry
                 verts[i] = v * (float)(1 + bump);
                 float g = 0.17f + 0.12f * (float)f.Fbm(v.x * 6 + o, v.y * 6, v.z * 6, 2, 42);
                 float molten = Mathf.Clamp01((Vector3.Dot(v, inw) - 0.35f) / 0.65f) * (float)(0.5 + 0.5 * f.Fbm(v.x * 5 + o, v.y * 5, v.z * 5, 2, 43));
-                cols[i] = new Color(g, g * 0.98f, g * 0.95f, terrainMat != null ? molten : 1);
+                cols[i] = looseMat != null ? new Color(g, 0, 0, molten) : new Color(g, g * 0.98f, g * 0.95f, 1);
             }
             // (unshared corners for a faceted, broken look)
             var fv = new Vector3[tris.Count]; var fc = new Color[tris.Count]; var ft = new int[tris.Count];
@@ -345,16 +433,8 @@ namespace FarFutureWeaponry
             rocks.Clear();
             foreach (Mesh m in rockMeshes) if (m != null) UnityEngine.Object.Destroy(m);
             rockMeshes.Clear();
-            if (rockMat != null && rockMat != terrainMat) UnityEngine.Object.Destroy(rockMat);
+            if (rockMat != null && rockMat != looseMat) UnityEngine.Object.Destroy(rockMat);
             rockMat = null;
-        }
-
-        static string CachePath(ChunkField f)
-        {
-            string dir = Path.Combine(KSPUtil.ApplicationRootPath, "GameData/FarFutureWeaponry/PluginData");
-            Directory.CreateDirectory(dir);
-            int key = (f.Radius.ToString("R") + KscDirection(body).ToString("R")).GetHashCode();
-            return Path.Combine(dir, $"KerbinChunk-{CacheVersion}-{key:X8}.bin");
         }
 
         /// <summary>Every frame while Kerbin's a chunk: puts the scaled body in place when it's made.</summary>
@@ -362,6 +442,7 @@ namespace FarFutureWeaponry
         {
             if (!Active || body == null) return;
             OtherMods.Tick();
+            MapIn();
             if (ScaledReady != null && body.scaledBody != null && (scaledMesh == null || !Swapped())) Swap();
         }
 
@@ -388,17 +469,12 @@ namespace FarFutureWeaponry
             if (scaledMesh == null)
             {
                 scaledMesh = new Mesh { name = "FFW Kerbin chunk" };
-                scaledMesh.vertices = d.Verts; scaledMesh.normals = d.Normals; scaledMesh.uv = d.Uv; scaledMesh.triangles = d.Tris;
-                scaledMesh.RecalculateBounds(); scaledMesh.RecalculateTangents();
-                var main = new Texture2D(FaceTex * 3, FaceTex * 2, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Clamp, name = "FFW Kerbin chunk" };
-                main.SetPixels32(d.Main); main.Apply(true, true);
-                var glow = new Texture2D(FaceTex * 3, FaceTex * 2, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Clamp, name = "FFW Kerbin chunk glow" };
-                glow.SetPixels32(d.Glow); glow.Apply(true, true);
-                Shader sh = Shader.Find("KSP/Emissive/Diffuse") ?? Shader.Find("KSP/Diffuse") ?? Shader.Find("Diffuse");
-                scaledMat = new Material(sh);
-                scaledMat.SetTexture("_MainTex", main);
-                if (scaledMat.HasProperty("_Emissive")) scaledMat.SetTexture("_Emissive", glow);
-                if (scaledMat.HasProperty("_EmissiveColor")) scaledMat.SetColor("_EmissiveColor", Color.white);
+                scaledMesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+                scaledMesh.vertices = d.Verts; scaledMesh.normals = d.Normals; scaledMesh.colors32 = d.Cols; scaledMesh.triangles = d.Tris;
+                scaledMesh.RecalculateBounds();
+                if (FfwShaders.ChunkTerrain != null) { scaledMat = new Material(FfwShaders.ChunkTerrain); Dress(scaledMat, Field, 1); }
+                else scaledMat = new Material(Shader.Find("KSP/Diffuse") ?? Shader.Find("Diffuse")) { color = new Color(0.3f, 0.3f, 0.29f) };
+                BeforeDraw();
             }
             if (mf.sharedMesh != scaledMesh) mf.sharedMesh = scaledMesh;
             // (all of them: Scatterer adds one of its own)
@@ -406,64 +482,29 @@ namespace FarFutureWeaponry
             if (!saidSwapped) { saidSwapped = true; Log.Info("superlaser: Kerbin's scaled body is now the fragment"); }
         }
 
-        // (in the background) the scaled mesh and its textures: a cube-sphere in six faces, each face's texture a tile of a
-        // 3×2 atlas, every vertex and texel from the field; kept on disk (it takes a while to make)
-        static ScaledData Build(ChunkField f, float meshR, Quaternion toScaled, string cache)
+        // (in the background) the scaled mesh: a cube puffed into a sphere, every vertex from the field
+        static ScaledData Build(ChunkField f, float meshR, Quaternion toScaled)
         {
             var d = new ScaledData();
             int vn = FaceVerts * FaceVerts * 6;
-            d.Verts = new Vector3[vn]; d.Normals = new Vector3[vn]; d.Uv = new Vector2[vn];
+            d.Verts = new Vector3[vn]; d.Normals = new Vector3[vn]; d.Cols = new Color32[vn];
             d.Tris = new int[(FaceVerts - 1) * (FaceVerts - 1) * 6 * 6];
-            int W = FaceTex * 3, H = FaceTex * 2;
-            bool cached = LoadCache(cache, W * H, out d.Main, out d.Glow);
-            if (!cached) { d.Main = new Color32[W * H]; d.Glow = new Color32[W * H]; }
-            int threads = Math.Max(1, Math.Min(6, Environment.ProcessorCount - 1));
-            var done = new CountdownEvent(threads);
-            for (int th = 0; th < threads; th++)
+            var how = new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Math.Min(6, Environment.ProcessorCount - 2)) };
+            System.Threading.Tasks.Parallel.For(0, 6 * FaceVerts, how, row =>
             {
-                int me = th;
-                new Thread(() =>
+                int face = row / FaceVerts, j = row % FaceVerts;
+                for (int i = 0; i < FaceVerts; i++)
                 {
-                    try
-                    {
-                        for (int face = 0; face < 6; face++)
-                        {
-                            // vertices
-                            for (int j = me; j < FaceVerts; j += threads)
-                                for (int i = 0; i < FaceVerts; i++)
-                                {
-                                    int k = face * FaceVerts * FaceVerts + j * FaceVerts + i;
-                                    double a = -1 + 2.0 * i / (FaceVerts - 1), c = -1 + 2.0 * j / (FaceVerts - 1);
-                                    Dir(face, a, c, out double x, out double y, out double z);
-                                    double h = f.At(x, y, z, f.Radius).Height / f.Radius;
-                                    Vector3 p = new Vector3((float)(x * h), (float)(y * h), (float)(z * h));
-                                    d.Verts[k] = toScaled * (p * meshR);
-                                    d.Normals[k] = toScaled * Normal(f, x, y, z);
-                                    float tu = (face % 3) * FaceTex + 0.5f + (float)(i / (double)(FaceVerts - 1)) * (FaceTex - 1);
-                                    float tv = (face / 3) * FaceTex + 0.5f + (float)(j / (double)(FaceVerts - 1)) * (FaceTex - 1);
-                                    d.Uv[k] = new Vector2(tu / W, tv / H);
-                                }
-                            if (cached) continue;
-                            // texels
-                            for (int j = me; j < FaceTex; j += threads)
-                                for (int i = 0; i < FaceTex; i++)
-                                {
-                                    double a = -1 + 2.0 * i / (FaceTex - 1), c = -1 + 2.0 * j / (FaceTex - 1);
-                                    Dir(face, a, c, out double x, out double y, out double z);
-                                    ChunkField.Sample s = f.At(x, y, z, f.Radius);
-                                    int px = (face % 3) * FaceTex + i, py = (face / 3) * FaceTex + j;
-                                    byte g = (byte)Math.Max(0, Math.Min(255, s.Grey * 255));
-                                    d.Main[py * W + px] = new Color32(g, (byte)(g * 0.98), (byte)(g * 0.95), 255);
-                                    double gl = s.Glow * s.Glow;
-                                    d.Glow[py * W + px] = new Color32((byte)(255 * Math.Min(1, gl * 1.6)), (byte)(255 * Math.Min(1, gl * 0.65)), (byte)(255 * Math.Min(1, gl * 0.12)), 255);
-                                }
-                        }
-                    }
-                    catch (Exception e) { Log.Warn($"superlaser: making Kerbin's scaled body: {e.Message}"); }
-                    finally { done.Signal(); }
-                }) { IsBackground = true, Priority = System.Threading.ThreadPriority.BelowNormal }.Start();
-            }
-            done.Wait();
+                    int k = row * FaceVerts + i;
+                    double a = -1 + 2.0 * i / (FaceVerts - 1), c = -1 + 2.0 * j / (FaceVerts - 1);
+                    Dir(face, a, c, out double x, out double y, out double z);
+                    ChunkField.Sample s = f.At(x, y, z, f.Radius);
+                    double h = s.Height / f.Radius;
+                    d.Verts[k] = toScaled * (new Vector3((float)(x * h), (float)(y * h), (float)(z * h)) * meshR);
+                    d.Normals[k] = toScaled * Normal(f, x, y, z);
+                    d.Cols[k] = Paint(s);
+                }
+            });
             // the triangles (clockwise seen from outside, Unity's front faces)
             int t = 0;
             for (int face = 0; face < 6; face++)
@@ -478,8 +519,14 @@ namespace FarFutureWeaponry
                         if (!flip) { d.Tris[t++] = a; d.Tris[t++] = b; d.Tris[t++] = c; d.Tris[t++] = b; d.Tris[t++] = e; d.Tris[t++] = c; }
                         else { d.Tris[t++] = a; d.Tris[t++] = c; d.Tris[t++] = b; d.Tris[t++] = b; d.Tris[t++] = c; d.Tris[t++] = e; }
                     }
-            if (!cached) SaveCache(cache, d.Main, d.Glow);
             return d;
+        }
+
+        /// <summary>A vertex's colour for the shader: brightness, on the KSC face, its edge's crumbling, molten.</summary>
+        internal static Color32 Paint(ChunkField.Sample s)
+        {
+            byte B(double v) => (byte)Math.Max(0, Math.Min(255, v * 255 + 0.5));
+            return new Color32(B(s.Grey), (byte)(s.OnCap ? 255 : 0), B(s.Crumble), B(s.Glow));
         }
 
         // A point on a cube face (a, c in -1..1) to a direction on the sphere.
@@ -512,42 +559,6 @@ namespace FarFutureWeaponry
             return (Vector3)n;
         }
 
-        static bool LoadCache(string path, int n, out Color32[] main, out Color32[] glow)
-        {
-            main = glow = null;
-            try
-            {
-                if (!File.Exists(path)) return false;
-                byte[] b = File.ReadAllBytes(path);
-                if (b.Length != n * 8) return false;
-                main = new Color32[n]; glow = new Color32[n];
-                for (int i = 0; i < n; i++)
-                {
-                    main[i] = new Color32(b[i * 4], b[i * 4 + 1], b[i * 4 + 2], b[i * 4 + 3]);
-                    int o = n * 4 + i * 4;
-                    glow[i] = new Color32(b[o], b[o + 1], b[o + 2], b[o + 3]);
-                }
-                return true;
-            }
-            catch { main = glow = null; return false; }
-        }
-
-        static void SaveCache(string path, Color32[] main, Color32[] glow)
-        {
-            try
-            {
-                int n = main.Length; var b = new byte[n * 8];
-                for (int i = 0; i < n; i++)
-                {
-                    b[i * 4] = main[i].r; b[i * 4 + 1] = main[i].g; b[i * 4 + 2] = main[i].b; b[i * 4 + 3] = main[i].a;
-                    int o = n * 4 + i * 4;
-                    b[o] = glow[i].r; b[o + 1] = glow[i].g; b[o + 2] = glow[i].b; b[o + 3] = glow[i].a;
-                }
-                File.WriteAllBytes(path, b);
-            }
-            catch (Exception e) { Log.Warn($"superlaser: keeping Kerbin's scaled textures: {e.Message}"); }
-        }
-
         // ---- Putting it back ----
 
         internal static void Restore(CelestialBody b)
@@ -560,7 +571,8 @@ namespace FarFutureWeaponry
                 if (mod != null) { mod.modEnabled = false; UnityEngine.Object.Destroy(mod.gameObject); }
                 mod = null;
                 if (terrainMat != null) UnityEngine.Object.Destroy(terrainMat);
-                terrainMat = null;
+                if (looseMat != null) UnityEngine.Object.Destroy(looseMat);
+                terrainMat = looseMat = null;
                 if (landControl != null) landControl.createScatter = landScatter;
                 landControl = null;
                 foreach (PQSMod m in modsOff) if (m != null) m.modEnabled = true;
@@ -579,12 +591,7 @@ namespace FarFutureWeaponry
                     if (mr != null && ownScaledMats != null) mr.sharedMaterials = ownScaledMats;
                 }
                 if (scaledMesh != null) UnityEngine.Object.Destroy(scaledMesh);
-                if (scaledMat != null)
-                {
-                    UnityEngine.Object.Destroy(scaledMat.GetTexture("_MainTex"));
-                    if (scaledMat.HasProperty("_Emissive")) UnityEngine.Object.Destroy(scaledMat.GetTexture("_Emissive"));
-                    UnityEngine.Object.Destroy(scaledMat);
-                }
+                if (scaledMat != null) UnityEngine.Object.Destroy(scaledMat);
                 scaledMesh = null; scaledMat = null; ownMesh = null; ownScaledMats = null; ScaledReady = null;
                 Field = null; body = null;
                 if (b.pqsController != null && ownSurface != null) b.pqsController.surfaceMaterial = ownSurface;
@@ -600,7 +607,7 @@ namespace FarFutureWeaponry
     {
         internal ChunkField field;
         internal Material material;
-        internal bool glowInAlpha;
+        internal bool ours;       // (our shader draws it)
         double lx = 2, ly, lz; ChunkField.Sample last;
 
         public override void OnSetup()
@@ -629,10 +636,29 @@ namespace FarFutureWeaponry
             if (field == null) return;
             ChunkField.Sample s = Sample(data);
             float g = (float)s.Grey;
-            data.vertColor = new Color(g, g * 0.98f, g * 0.95f, glowInAlpha ? (float)s.Glow : 1f);
+            data.vertColor = ours ? (Color)KerbinChunk.Paint(s) : new Color(g, g * 0.98f, g * 0.95f, 1f);
         }
 
         public override double GetVertexMinHeight() => field != null ? -(field.Radius - field.CoreRadius * 0.5) : 0;
+
+        // How far KSP looks for the horizon comes from the lowest ground there is: here nearly the planet's middle, so the
+        // whole fragment counted as in view from anywhere, and all of its terrain was drawn all the time. Low over the KSC's
+        // face, its own ground is all that's in view.
+        double deepMin, deepChord; bool narrowed;
+        public override void OnPreUpdate()
+        {
+            if (field == null || sphere == null || sphere.target == null) return;
+            if (!narrowed) { deepMin = sphere.radiusMin; deepChord = sphere.halfChord; }
+            Vector3d at = sphere.transform.InverseTransformPoint(sphere.target.position);
+            double r = at.magnitude;
+            bool over = r > field.Radius - 3000 && r < field.Radius + 80000 && field.Angle(at.x / r, at.y / r, at.z / r) < field.Cap * 0.9;
+            if (over)
+            {
+                double min = field.Radius - 6000, max = Math.Max(sphere.radiusMax, field.Radius + 1000);
+                sphere.radiusMin = min; sphere.halfChord = Math.Sqrt(max * max - min * min); narrowed = true;
+            }
+            else if (narrowed) { sphere.radiusMin = deepMin; sphere.halfChord = deepChord; narrowed = false; }
+        }
 
         public override void OnQuadCreate(PQ quad) { Paint(quad); }
         public override void OnQuadBuilt(PQ quad) { Paint(quad); }

@@ -12,7 +12,7 @@ namespace FarFutureWeaponry
     internal static class FfwShaders
     {
         static bool loaded;
-        public static Shader Rust, Wave, PhaseLens, Shield, Cloak, Hologram, BlackHole, PhaseBlur, Slime, Glitch, Highlight, Mirror, ChunkTerrain;
+        public static Shader Rust, Wave, PhaseLens, Shield, Cloak, Hologram, BlackHole, PhaseBlur, Slime, Glitch, Highlight, Mirror, ChunkTerrain, Strike, AirHole, AirHoleTake;
 
         public static void Load()
         {
@@ -41,11 +41,15 @@ namespace FarFutureWeaponry
                     case "FarFutureWeaponry/TargetHighlight": Highlight = s; break;
                     case "FarFutureWeaponry/Mirror": Mirror = s; break;
                     case "FarFutureWeaponry/ChunkTerrain": ChunkTerrain = s; break;
+                    case "FarFutureWeaponry/PlanetStrike": Strike = s; break;
+                    case "FarFutureWeaponry/AirHole": AirHole = s; break;
+                    case "FarFutureWeaponry/AirHoleTake": AirHoleTake = s; break;
                 }
             }
             Log.Info($"Shaders: rust {(Rust != null ? "ok" : "MISSING")}, contour wave {(Wave != null ? "ok" : "MISSING")}, phase lens {(PhaseLens != null ? "ok" : "MISSING")}, " +
                      $"shield {(Shield != null ? "ok" : "MISSING")}, cloak {(Cloak != null ? "ok" : "MISSING")}, hologram {(Hologram != null ? "ok" : "MISSING")}, black hole {(BlackHole != null ? "ok" : "MISSING")}, phase blur {(PhaseBlur != null ? "ok" : "MISSING")}, " +
-                     $"flesh slime {(Slime != null ? "ok" : "MISSING")}, kraken glitch {(Glitch != null ? "ok" : "MISSING")}, target highlight {(Highlight != null ? "ok" : "MISSING")}, mirror {(Mirror != null ? "ok" : "MISSING")}.");
+                     $"flesh slime {(Slime != null ? "ok" : "MISSING")}, kraken glitch {(Glitch != null ? "ok" : "MISSING")}, target highlight {(Highlight != null ? "ok" : "MISSING")}, mirror {(Mirror != null ? "ok" : "MISSING")}, " +
+                     $"fragment terrain {(ChunkTerrain != null ? "ok" : "MISSING")}, planet strike {(Strike != null ? "ok" : "MISSING")}, air hole {(AirHole != null && AirHoleTake != null ? "ok" : "MISSING")}.");
         }
     }
 

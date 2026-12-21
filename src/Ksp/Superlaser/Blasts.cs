@@ -61,7 +61,7 @@ namespace FarFutureWeaponry
             // (it drifts on as the ship was going: its middle moves with the ship's own velocity at the moment)
             Vector3d vel = v != null ? (FlightGlobals.RefFrameIsRotating ? v.srf_velocity : v.obt_velocity) : Vector3d.zero;
             var b = new Boom(body, tnt, axis) { Rel = (Vector3d)at - body.position, Vel = vel };
-            instance.Add(b, v, at);
+            instance.Add(b, v, at, power);
         }
 
         // ---- The main beam on a body it can't destroy ----
@@ -90,10 +90,11 @@ namespace FarFutureWeaponry
             // the scar, and the glow seen from afar
             scars.Add(new Scar { Body = body.bodyName, Lat = lat, Lon = lon, Radius = R * 8, At = Planetarium.GetUniversalTime() });
             fars.Add(new Far(body, lat, lon, alt, R));
+            AirHoles.Pierce(body, ((Vector3)body.transform.InverseTransformDirection((Vector3)(point - body.position))).normalized, ScreenFx.Intensity(power), 3, false);
             // close enough to see it in the loaded scene: the full blast there too
             if (instance != null && FlightGlobals.ActiveVessel != null && (FlightGlobals.ActiveVessel.CoMD - point).magnitude < 3e5)
-                instance.Add(new Boom(body, tnt, Vector3.zero) { Surface = true, Lat = lat, Lon = lon, Alt = alt }, by, (Vector3)point);
-            else if (Watching((Vector3)point)) Frames(by, null, (Vector3)point, R);
+                instance.Add(new Boom(body, tnt, Vector3.zero) { Surface = true, Lat = lat, Lon = lon, Alt = alt }, by, (Vector3)point, power);
+            else if (Watching((Vector3)point)) Frames(by, null, (Vector3)point, R, power);
         }
 
         // On screen, from the flight camera.
@@ -105,10 +106,10 @@ namespace FarFutureWeaponry
             return p.z > 0 && p.x > -0.05f && p.x < 1.05f && p.y > -0.05f && p.y < 1.05f;
         }
 
-        static void Frames(Vessel v, Renderer core, Vector3 at, float radius)
+        static void Frames(Vessel v, Renderer core, Vector3 at, float radius, double power)
         {
             if (v == null || !v.isActiveVessel) return;
-            ScreenFx.Impact(v, () => core != null ? new[] { core } : new Renderer[0], at, Vector3.up, radius * 2, burst: true);
+            ScreenFx.Impact(v, () => core != null ? new[] { core } : new Renderer[0], at, Vector3.up, radius * 2, power, burst: true);
         }
 
         // Damage waits until the impact frames are over (BDArmory's blast is heavy: the frames would stutter), at most 3 s;
@@ -141,11 +142,11 @@ namespace FarFutureWeaponry
             Bda.CreateExplosion(at, t, "FarFutureWeaponry/FX/Hits/rodBlast", "FarFutureWeaponry/Sounds/superlaserImpact", source, weapon);
         }
 
-        void Add(Boom b, Vessel by, Vector3 at)
+        void Add(Boom b, Vessel by, Vector3 at, double power)
         {
             booms.Add(b);
             b.Build();
-            if (by != null && by.isActiveVessel && (Watching(at) || (by.CoMD - (Vector3d)at).magnitude < b.R * 20)) Frames(by, b.Core, at, b.R);
+            if (by != null && by.isActiveVessel && (Watching(at) || (by.CoMD - (Vector3d)at).magnitude < b.R * 20)) Frames(by, b.Core, at, b.R, power);
             Sound(at, b.R);
         }
 
@@ -178,9 +179,12 @@ namespace FarFutureWeaponry
             public readonly float R, Born; readonly Vector3 axis;
             public Renderer Core => null;
             const float Life = 45;
-            GameObject go; ParticleSystem glows, streaks, ring, haze; Light light;
+            // A surface blast is drawn with the solid scene (blending all the same), before the air is: Scatterer's haze and
+            // sky and EVE's clouds then lie over it.
+            const int UnderAir = 2490;
+            GameObject go; ParticleSystem glows, streaks, ring, haze; Light light; readonly List<Material> mats = new List<Material>();
             Vector3[] sd, rd; float[] ss;
-            const int Layers = 6;            // the glow's nested layers
+            const int Layers = 10, Streaks = 1400, RingN = 900;     // the glow's nested layers; debris; the shock ring
             readonly int seed;
 
             public Boom(CelestialBody body, double tnt, Vector3 axis)
@@ -195,13 +199,15 @@ namespace FarFutureWeaponry
                 var rnd = new Random(seed);
                 go = new GameObject("FFW superlaser blast");
                 glows = Ps(go, "glows", Visuals.Glow, ParticleSystemRenderMode.Billboard, 4, false);
-                streaks = Ps(go, "streaks", Visuals.Glow, ParticleSystemRenderMode.Stretch, 600, false);
-                ring = Ps(go, "ring", Visuals.Glow, ParticleSystemRenderMode.Billboard, 400, false);
+                streaks = Ps(go, "streaks", Visuals.Glow, ParticleSystemRenderMode.Stretch, Streaks, false);
+                ring = Ps(go, "ring", Visuals.Glow, ParticleSystemRenderMode.Billboard, RingN, false);
                 haze = Ps(go, "haze", PlanetKill.Blast.HazeTexture, ParticleSystemRenderMode.Billboard, Layers, false);
                 var lg = new GameObject("light"); lg.transform.SetParent(go.transform, false);
                 light = lg.AddComponent<Light>(); light.type = LightType.Point; light.shadows = LightShadows.None;
+                foreach (ParticleSystemRenderer r in go.GetComponentsInChildren<ParticleSystemRenderer>())
+                { mats.Add(r.sharedMaterial); if (Surface && Body.atmosphere) r.sharedMaterial.renderQueue = UnderAir; }
                 Vector3 up = Up();
-                sd = new Vector3[600]; ss = new float[600];
+                sd = new Vector3[Streaks]; ss = new float[Streaks];
                 for (int i = 0; i < sd.Length; i++)
                 {
                     Vector3 d = Dir(rnd);
@@ -210,7 +216,7 @@ namespace FarFutureWeaponry
                 }
                 Vector3 n = Surface || axis == Vector3.zero ? up : axis.normalized;
                 Vector3 t0 = Vector3.Cross(n, Mathf.Abs(n.y) < 0.9f ? Vector3.up : Vector3.right).normalized;
-                rd = new Vector3[400];
+                rd = new Vector3[RingN];
                 for (int i = 0; i < rd.Length; i++) rd[i] = Quaternion.AngleAxis(360f * i / rd.Length + (float)rnd.NextDouble() * 2, n) * t0;
             }
 
@@ -241,7 +247,7 @@ namespace FarFutureWeaponry
                 position = at, startSize = size, velocity = vel, startColor = new Color(c.r, c.g, c.b, 1), remainingLifetime = 1e6f, startLifetime = 1e6f
             };
 
-            ParticleSystem.Particle[] gp = new ParticleSystem.Particle[4], sp = new ParticleSystem.Particle[600], rp = new ParticleSystem.Particle[400], hp = new ParticleSystem.Particle[Layers];
+            ParticleSystem.Particle[] gp = new ParticleSystem.Particle[4], sp = new ParticleSystem.Particle[Streaks], rp = new ParticleSystem.Particle[RingN], hp = new ParticleSystem.Particle[Layers];
 
             public bool Draw(float dt)
             {
@@ -265,12 +271,12 @@ namespace FarFutureWeaponry
                 float fling = R * 4 * (1 - Mathf.Exp(-t / 2.5f)), sfade = Mathf.Exp(-t / 9);
                 Color sc = PlanetKill.Blast.Blackbody(1300 + 5000 * Mathf.Exp(-t / 2.5f)) * sfade;
                 for (int i = 0; i < sp.Length; i++)
-                    sp[i] = P(c + sd[i] * (fling * ss[i]), R * 0.05f, sc, sd[i] * (R * 0.35f * ss[i] * Mathf.Exp(-t / 4)));
+                    sp[i] = P(c + sd[i] * (fling * ss[i]), R * (0.016f + 0.034f * ((i * 7919) % 101) / 101f), sc * (0.6f + 0.8f * ((i * 6151) % 89) / 89f), sd[i] * (R * 0.35f * ss[i] * Mathf.Exp(-t / 4)));
                 streaks.SetParticles(sp, sp.Length);
                 // the shock ring
                 float rr = R * 8 * (1 - Mathf.Exp(-t / 3)), rfade = Mathf.Exp(-t / 5);
                 Color rc = Color.Lerp(PlanetKill.Blast.Blackbody(2400), new Color(0.85f, 0.9f, 1), Mathf.Exp(-t / 1.5f)) * (0.6f * rfade);
-                for (int i = 0; i < rp.Length; i++) rp[i] = P(c + rd[i] * rr, R * 0.2f * (1 + t * 0.05f), rc);
+                for (int i = 0; i < rp.Length; i++) rp[i] = P(c + rd[i] * (rr * (0.975f + 0.05f * ((i * 5077) % 97) / 97f)), R * (0.12f + 0.12f * ((i * 3571) % 83) / 83f) * (1 + t * 0.05f), rc * 0.6f);
                 ring.SetParticles(rp, rfade > 0.01f ? rp.Length : 0);
                 // then a glow, expanding and slowly fading (as a planet's debris cloud): nested soft layers, the inner ones
                 // hotter, each spreading out at its own pace, cooling from yellow to a dull red
@@ -279,7 +285,7 @@ namespace FarFutureWeaponry
                     float k = (i + 1f) / Layers;                       // (0: innermost)
                     float size = R * (2 + 14 * k) * (1 - Mathf.Exp(-t / (2 + 5 * k))) + 1;
                     float fade = Mathf.Clamp01(t / 0.4f) * Mathf.Exp(-t / (12 + 10 * k)) * (1 - t / Life);
-                    Color hc = PlanetKill.Blast.Blackbody(1100 + 2600 * Mathf.Exp(-t / (4 + 4 * k)) * (1.2f - 0.5f * k)) * (0.32f * fade * (1.15f - 0.6f * k));
+                    Color hc = PlanetKill.Blast.Blackbody(1100 + 2600 * Mathf.Exp(-t / (4 + 4 * k)) * (1.2f - 0.5f * k)) * (0.32f * 6 / Layers * fade * (1.15f - 0.6f * k));
                     hp[i] = P(mid + (Surface ? up * R * 0.04f * t * k : Vector3.zero), size, hc);
                 }
                 haze.SetParticles(hp, Layers);
@@ -294,7 +300,8 @@ namespace FarFutureWeaponry
             public void Kill()
             {
                 if (go != null) UnityEngine.Object.Destroy(go);
-                go = null;
+                foreach (Material m in mats) if (m != null) UnityEngine.Object.Destroy(m);
+                mats.Clear(); go = null;
             }
         }
 
@@ -304,8 +311,23 @@ namespace FarFutureWeaponry
         {
             readonly string body; readonly double lat, lon, alt; readonly float R, born;
             GameObject go; ParticleSystem ps;
-            readonly ParticleSystem.Particle[] p = new ParticleSystem.Particle[3];
-            public Far(CelestialBody b, double lat, double lon, double alt, float R) { body = b.bodyName; this.lat = lat; this.lon = lon; this.alt = alt; this.R = R; born = Time.time; }
+            const int Sparks = 260, Ring = 220, Glows = 6;
+            readonly ParticleSystem.Particle[] p = new ParticleSystem.Particle[Glows + Sparks + Ring];
+            readonly Vector3[] fly = new Vector3[Sparks + Ring]; readonly float[] far = new float[Sparks + Ring], big = new float[Sparks + Ring];
+            Material mat;
+            public Far(CelestialBody b, double lat, double lon, double alt, float R)
+            {
+                body = b.bodyName; this.lat = lat; this.lon = lon; this.alt = alt; this.R = R; born = Time.time;
+                var rnd = new Random((int)(lat * 1000 + lon * 77));
+                float F() => (float)rnd.NextDouble();
+                for (int i = 0; i < fly.Length; i++)
+                {
+                    float a = F() * 6.2831853f, up = i < Sparks ? 0.15f + 0.85f * F() : 0.02f;     // (y: up)
+                    float s = Mathf.Sqrt(Mathf.Max(0, 1 - up * up));
+                    fly[i] = new Vector3(s * Mathf.Cos(a), up, s * Mathf.Sin(a));
+                    far[i] = i < Sparks ? 0.25f + 0.75f * F() : 0.95f + 0.1f * F(); big[i] = 0.5f + F();
+                }
+            }
 
             public bool Draw()
             {
@@ -317,9 +339,10 @@ namespace FarFutureWeaponry
                 {
                     go = new GameObject("FFW blast far") { layer = 10 };
                     ps = go.AddComponent<ParticleSystem>();
-                    var main = ps.main; main.maxParticles = 3; main.simulationSpace = ParticleSystemSimulationSpace.World; main.simulationSpeed = 0; main.playOnAwake = false;
+                    var main = ps.main; main.maxParticles = p.Length; main.simulationSpace = ParticleSystemSimulationSpace.World; main.simulationSpeed = 0; main.playOnAwake = false;
                     var em = ps.emission; em.enabled = false;
-                    var r = go.GetComponent<ParticleSystemRenderer>(); r.sharedMaterial = Visuals.Additive(Visuals.Glow, Color.white); r.maxParticleSize = 50;
+                    var r = go.GetComponent<ParticleSystemRenderer>(); r.sharedMaterial = mat = Visuals.Additive(Visuals.Glow, Color.white); r.maxParticleSize = 50;
+                    mat.renderQueue = PlanetKill.Blast.Under + 6;     // (under the air: see there)
                     ps.Play(); ps.Pause();
                 }
                 float sc = (float)ScaledSpace.InverseScaleFactor;
@@ -327,17 +350,39 @@ namespace FarFutureWeaponry
                 float px = PixelSize(at);
                 float flash = t < 0.3f ? 1 : Mathf.Exp(-(t - 0.3f) / 0.8f), glow = Mathf.Exp(-t / 25);
                 Color hot = PlanetKill.Blast.Blackbody(1400 + 6000 * Mathf.Exp(-t / 4));
-                p[0] = Particle(at, Mathf.Max(R * 10 * sc, px * 30) * flash, Color.white * flash);
-                p[1] = Particle(at, Mathf.Max(R * 3 * sc, px * 10), hot * glow);
-                p[2] = Particle(at, Mathf.Max(R * 9 * sc, px * 18), PlanetKill.Blast.Blackbody(2000) * (0.35f * glow));
-                ps.SetParticles(p, 3);
+                int n = 0;
+                p[n++] = Particle(at, Mathf.Max(R * 10 * sc, px * 30) * flash, Color.white * flash);
+                p[n++] = Particle(at, Mathf.Max(R * 3 * sc, px * 10), hot * glow);
+                for (int i = 0; i < 4; i++)       // (nested, each cooler and slower to spread)
+                    p[n++] = Particle(at, Mathf.Max(R * (4 + 3.5f * i) * (1 - Mathf.Exp(-t / (1 + 1.5f * i))) * sc, px * (12 + 3 * i)), PlanetKill.Blast.Blackbody(2600 - 350 * i) * (0.16f * glow));
+                // debris thrown out and falling back, and the shock running out over the ground; once they're over a pixel or so
+                float wide = R * 7 * sc / Mathf.Max(px, 1e-9f);
+                if (wide > 6 && t < 40)
+                {
+                    Vector3 mid = ScaledSpace.LocalToScaledSpace(b.position), u = (at - mid).normalized;
+                    Quaternion q = Quaternion.FromToRotation(Vector3.up, u);
+                    float fling = 1 - Mathf.Exp(-t / 5), high = Mathf.Exp(-t / 14);
+                    Color ember = PlanetKill.Blast.Blackbody(1300 + 4200 * Mathf.Exp(-t / 5)) * Mathf.Exp(-t / 11);
+                    Color shock = PlanetKill.Blast.Blackbody(2600) * (0.45f * Mathf.Exp(-t / 6)) * Mathf.Clamp01(t / 0.3f);
+                    float ground = Vector3.Distance(at, mid);
+                    for (int i = 0; i < fly.Length; i++)
+                    {
+                        bool ring = i >= Sparks;
+                        Vector3 d = fly[i]; if (!ring) d.y *= high;
+                        Vector3 w = at + q * d * ((ring ? 8 : 6) * R * sc * far[i] * (ring ? 1 - Mathf.Exp(-t / 4) : fling));
+                        // (round the planet's curve, not through it)
+                        Vector3 o = w - mid; if (o.magnitude < ground) w = mid + o.normalized * ground;
+                        p[n++] = Particle(w, Mathf.Max(R * (ring ? 0.45f : 0.22f) * big[i] * sc, px * 1.5f), ring ? shock : ember);
+                    }
+                }
+                ps.SetParticles(p, n);
                 return true;
             }
 
             static ParticleSystem.Particle Particle(Vector3 at, float size, Color c) => new ParticleSystem.Particle
             { position = at, startSize = size, startColor = new Color(c.r, c.g, c.b, 1), remainingLifetime = 1e6f, startLifetime = 1e6f };
 
-            public void Kill() { if (go != null) UnityEngine.Object.Destroy(go); go = null; }
+            public void Kill() { if (go != null) UnityEngine.Object.Destroy(go); if (mat != null) UnityEngine.Object.Destroy(mat); go = null; }
         }
         static readonly List<Far> fars = new List<Far>();
 
@@ -351,7 +396,7 @@ namespace FarFutureWeaponry
             return 2 * d * Mathf.Tan(c.fieldOfView * 0.5f * Mathf.Deg2Rad) / Mathf.Max(Screen.height, 1);
         }
 
-        internal sealed class Scar { public string Body; public double Lat, Lon, At, Ground = double.NaN; public float Radius; public GameObject Go; public Material Mat; }
+        internal sealed class Scar { public string Body; public double Lat, Lon, At; public float Radius; public GameObject Go, Hot; public Material Mat, HotMat; }
         internal static readonly List<Scar> scars = new List<Scar>();
         static Texture2D scarTex;
 
@@ -367,66 +412,117 @@ namespace FarFutureWeaponry
                 if (age > ScarDays * Day) { DropScar(s); scars.RemoveAt(i); continue; }
                 CelestialBody b = FlightGlobals.GetBodyByName(s.Body);
                 if (b == null || PlanetKill.IsDestroyed(b)) { DropScar(s); continue; }
-                if (s.Go == null) MakeScar(s);
-                if (double.IsNaN(s.Ground)) s.Ground = b.pqsController != null ? Math.Max(0, b.TerrainAltitude(s.Lat, s.Lon, true)) : 0;   // (once)
-                Vector3d w = b.GetWorldSurfacePosition(s.Lat, s.Lon, s.Ground + b.Radius * 0.004);
-                Vector3 at = ScaledSpace.LocalToScaledSpace(w), up = (w - b.position).normalized;
-                s.Go.transform.SetPositionAndRotation(at, Quaternion.FromToRotation(Vector3.up, up));
-                s.Go.transform.localScale = Vector3.one * (s.Radius * 2 * (float)ScaledSpace.InverseScaleFactor);
+                if (s.Go == null) MakeScar(s, b);
+                Vector3 up = (Vector3)(b.GetWorldSurfacePosition(s.Lat, s.Lon, 0) - b.position).normalized;
+                Vector3 north = Vector3.ProjectOnPlane(b.transform.up, up); if (north.sqrMagnitude < 1e-4f) north = Vector3.ProjectOnPlane(b.transform.right, up);
+                s.Go.transform.SetPositionAndRotation(ScaledSpace.LocalToScaledSpace(b.position), Quaternion.LookRotation(north, up));
+                s.Go.transform.localScale = Vector3.one * (float)(b.Radius * ScaledSpace.InverseScaleFactor);
+                // (its middle glows for a while: molten rock)
+                float molten = (float)Math.Exp(-age / 900);
+                s.HotMat.SetColor("_TintColor", PlanetKill.Blast.Blackbody(1200 + 1500 * molten) * (0.5f * molten));
+                s.Hot.SetActive(molten > 0.01f);
                 float fade = (float)Math.Pow(1 - age / (ScarDays * Day), 1.3);
                 s.Mat.SetColor("_TintColor", new Color(0.5f, 0.5f, 0.5f, 0.5f * fade));
             }
         }
 
-        static void MakeScar(Scar s)
+        // A round patch lying on the ground, following it (in the body's radii, from its middle; y up at the scar).
+        static void MakeScar(Scar s, CelestialBody b)
         {
             s.Go = new GameObject("FFW scar") { layer = 10 };
+            const int Rings = 20, Round = 48;
+            float across = Mathf.Min((float)(s.Radius / b.Radius), 1.2f);
+            Vector3 up = (Vector3)(b.GetWorldSurfacePosition(s.Lat, s.Lon, 0) - b.position).normalized;
+            Vector3 north = Vector3.ProjectOnPlane(b.transform.up, up); if (north.sqrMagnitude < 1e-4f) north = Vector3.ProjectOnPlane(b.transform.right, up);
+            Quaternion toBody = Quaternion.Inverse(b.transform.rotation) * Quaternion.LookRotation(north, up);
+            var ground = new PlanetKill.Blast.Ground(b);
+            var v = new List<Vector3>(); var uv = new List<Vector2>(); var tri = new List<int>(); var high = new List<float>();
+            for (int i = 0; i <= Rings; i++)
+                for (int j = 0; j <= Round; j++)
+                {
+                    float a = across * i / Rings, f = 2 * Mathf.PI * j / Round, k = 0.5f * i / Rings;
+                    Vector3 d = new Vector3(Mathf.Sin(a) * Mathf.Cos(f), Mathf.Cos(a), Mathf.Sin(a) * Mathf.Sin(f));
+                    v.Add(d); high.Add(ground.Lift(toBody * d)); uv.Add(new Vector2(0.5f + k * Mathf.Cos(f), 0.5f + k * Mathf.Sin(f)));
+                    if (i > 0 && j > 0) { int q = i * (Round + 1) + j, p = q - Round - 1; tri.AddRange(new[] { p - 1, p, q, p - 1, q, q - 1 }); }
+                }
+            // (over the highest ground next to each point, so hills don't come through)
+            var w = new Vector3[v.Count];
+            for (int i = 0; i <= Rings; i++)
+                for (int j = 0; j <= Round; j++)
+                {
+                    float m = 0;
+                    for (int di = -1; di <= 1; di++) for (int dj = -1; dj <= 1; dj++) m = Mathf.Max(m, high[Mathf.Clamp(i + di, 0, Rings) * (Round + 1) + (j + dj + Round) % Round]);
+                    int k = i * (Round + 1) + j; w[k] = v[k] * (m + 0.003f);
+                }
             var mesh = new Mesh { name = "FFW scar" };
-            mesh.vertices = new[] { new Vector3(-0.5f, 0, -0.5f), new Vector3(-0.5f, 0, 0.5f), new Vector3(0.5f, 0, 0.5f), new Vector3(0.5f, 0, -0.5f) };
-            mesh.uv = new[] { new Vector2(0, 0), new Vector2(0, 1), new Vector2(1, 1), new Vector2(1, 0) };
-            mesh.triangles = new[] { 0, 1, 2, 0, 2, 3 };
-            mesh.RecalculateBounds();
+            mesh.vertices = w; mesh.SetUVs(0, uv);
+            // (whichever way round: both sides)
+            int n = tri.Count; for (int i = 0; i < n; i += 3) tri.AddRange(new[] { tri[i], tri[i + 2], tri[i + 1] });
+            mesh.triangles = tri.ToArray(); mesh.RecalculateBounds();
+            s.Mat = Visuals.AlphaBlended(ScarTex, new Color(0.5f, 0.5f, 0.5f, 0.5f)); s.Mat.renderQueue = PlanetKill.Blast.Under + 4;
+            s.HotMat = Visuals.Additive(ScarHotTex, Color.black); s.HotMat.renderQueue = PlanetKill.Blast.Under + 5;
             s.Go.AddComponent<MeshFilter>().sharedMesh = mesh;
-            var r = s.Go.AddComponent<MeshRenderer>();
-            s.Mat = Visuals.AlphaBlended(ScarTex, new Color(0.5f, 0.5f, 0.5f, 0.5f));
-            r.sharedMaterial = s.Mat;
-            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false;
+            s.Hot = new GameObject("FFW scar glow") { layer = 10 }; s.Hot.transform.SetParent(s.Go.transform, false);
+            s.Hot.AddComponent<MeshFilter>().sharedMesh = mesh;
+            foreach (var e in new[] { (s.Go, s.Mat), (s.Hot, s.HotMat) })
+            {
+                var r = e.Item1.AddComponent<MeshRenderer>(); r.sharedMaterial = e.Item2;
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false;
+            }
         }
 
         static void DropScar(Scar s)
         {
             if (s.Go != null) { UnityEngine.Object.Destroy(s.Go.GetComponent<MeshFilter>().sharedMesh); UnityEngine.Object.Destroy(s.Go); }
             if (s.Mat != null) UnityEngine.Object.Destroy(s.Mat);
-            s.Go = null; s.Mat = null;
+            if (s.HotMat != null) UnityEngine.Object.Destroy(s.HotMat);
+            s.Go = s.Hot = null; s.Mat = s.HotMat = null;
         }
 
         internal static void ClearScars() { foreach (Scar s in scars) DropScar(s); scars.Clear(); }
 
-        // A ragged dark blot: black in the middle, browner and patchy towards its edge, with rays.
-        static Texture2D ScarTex
+        // The scar: a pit of black glass with a paler rim, scorched ground breaking up outwards into rays of thrown-out rock
+        //; and its glow: molten cracks and pools in the pit.
+        static Texture2D ScarTex { get { if (scarTex == null) ScarTextures(); return scarTex; } }
+        static Texture2D ScarHotTex { get { if (scarHotTex == null) ScarTextures(); return scarHotTex; } }
+        static Texture2D scarHotTex;
+
+        static void ScarTextures()
         {
-            get
+            const int N = 1024;
+            var px = new Color32[N * N]; var hot = new Color32[N * N];
+            var f = new Core.ChunkField(600000, 0, 0, 1);      // (for its noise)
+            System.Threading.Tasks.Parallel.For(0, N, y =>
             {
-                if (scarTex != null) return scarTex;
-                const int N = 256;
-                var rnd = new Random(77);
-                var ph = new float[6]; for (int i = 0; i < 6; i++) ph[i] = (float)rnd.NextDouble() * 6.283f;
-                var px = new Color32[N * N];
-                for (int y = 0; y < N; y++)
-                    for (int x = 0; x < N; x++)
-                    {
-                        float dx = (x + 0.5f) / N * 2 - 1, dy = (y + 0.5f) / N * 2 - 1, r = Mathf.Sqrt(dx * dx + dy * dy), a = Mathf.Atan2(dy, dx);
-                        float edge = 0.62f + 0.08f * Mathf.Sin(a * 5 + ph[0]) + 0.05f * Mathf.Sin(a * 11 + ph[1]) + 0.03f * Mathf.Sin(a * 23 + ph[2]);
-                        float rays = Mathf.Pow(Mathf.Abs(Mathf.Sin(a * 9 + ph[3]) * Mathf.Sin(a * 4 + ph[4])), 6) * 0.35f;
-                        float k = Mathf.Clamp01((edge + rays - r) / 0.25f);
-                        float dark = Mathf.Lerp(0.16f, 0.02f, Mathf.Clamp01(1 - r / edge));
-                        px[y * N + x] = new Color32((byte)(dark * 255 * 1.2f), (byte)(dark * 255), (byte)(dark * 255 * 0.85f), (byte)(k * k * 235));
-                    }
-                scarTex = new Texture2D(N, N, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Clamp, name = "FFW scar", hideFlags = HideFlags.HideAndDontSave };
-                scarTex.SetPixels32(px); scarTex.Apply(true, true);
-                return scarTex;
+                for (int x = 0; x < N; x++)
+                {
+                    double dx = (x + 0.5) / N * 2 - 1, dy = (y + 0.5) / N * 2 - 1, r = Math.Sqrt(dx * dx + dy * dy);
+                    if (r >= 1) { px[y * N + x] = default; hot[y * N + x] = default; continue; }
+                    double ux = dx / Math.Max(r, 1e-4), uy = dy / Math.Max(r, 1e-4);
+                    double lump = f.Fbm(dx * 5, dy * 5, 3.1, 5, 71) - 0.5, grain = f.Fbm(dx * 34, dy * 34, 1.7, 3, 72) - 0.5;
+                    // rays: noise round the circle, stretched outwards
+                    double ray = f.Fbm(ux * 6, uy * 6, r * 0.7, 3, 73) * 0.6 + f.Fbm(ux * 19, uy * 19, r * 1.2, 2, 74) * 0.4;
+                    double rays = Math.Max(0, (ray - 0.50) * 4) * Math.Max(0, 1 - r) * 1.5;
+                    double edge = 0.42 + 0.30 * lump, burnt = Step(edge + 0.26, edge - 0.06, r + 0.10 * grain);
+                    double a = Math.Min(1, burnt + rays * (0.8 + grain)) * Step(1, 0.75, r) * 0.93;
+                    double pit = Step(0.16, 0.12, r + 0.06 * lump), rim = Step(0.10, 0.15, r + 0.06 * lump) * Step(0.21, 0.16, r + 0.06 * lump);
+                    double g = 0.055 + 0.05 * (1 - burnt) + 0.05 * (lump + grain) + 0.10 * rim * (0.7 + grain * 2) - 0.03 * pit;
+                    byte B(double v) => (byte)Math.Max(0, Math.Min(255, v * 255));
+                    px[y * N + x] = new Color32(B(g * 1.15), B(g), B(g * 0.86), B(a));
+                    double crack = 1 - Math.Abs(2 * f.Fbm(dx * 16, dy * 16, 7.7, 4, 75) - 1), c = Math.Max(0, (crack - 0.90) * 10) * Step(0.40, 0.10, r);
+                    double h = Math.Min(1, c + pit * (0.55 + 0.9 * grain));
+                    hot[y * N + x] = new Color32(B(h), B(h), B(h), B(h));
+                }
+            });
+            Texture2D Make(Color32[] c, string name)
+            {
+                var t = new Texture2D(N, N, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Clamp, name = name, hideFlags = HideFlags.HideAndDontSave, anisoLevel = 8 };
+                t.SetPixels32(c); t.Apply(true, true); return t;
             }
+            scarTex = Make(px, "FFW scar"); scarHotTex = Make(hot, "FFW scar glow");
         }
+
+        static double Step(double from, double to, double v) { double k = Math.Max(0, Math.Min(1, (v - from) / (to - from))); return k * k * (3 - 2 * k); }
 
         internal static void Save(ConfigNode node)
         {

@@ -1,5 +1,34 @@
 # Changelog
 
+## 3.20.0
+
+- **Planet strikes:**
+  - The big cracks spread evenly all round. Each keeps to its own bearing; before, they could wander together.
+  - They're shorter, and spread with the glow instead of racing ahead of it.
+  - The cracks, glow and darkness are drawn under the atmosphere and clouds, and are sharper (worked out per pixel).
+- **New effect: the beam pushes the air aside.** On a planet with an atmosphere it opens a hole in the haze and clouds,
+  with the air heaped up in a ring round it, hot at its edge. It spreads while the beam's on, then closes. It works with
+  KSP's own atmosphere, Scatterer's and EVE's.
+- **Blasts that don't destroy the planet:**
+  - The explosion and scorch marks are under the atmosphere too.
+  - The explosion has more and finer debris and a finer shock ring, and shows both from orbit.
+  - The scorch mark follows the ground and has more detail: a glassy pit, rays of thrown-out rock, molten cracks that
+    cool over about an hour.
+- **Impact frames scale with power.** At a million or more they're as before. Below that there's less shake, fewer
+  inverted frames, and some of the scene's own colours in the black and white frames. The flash and colour fringes are
+  weaker too.
+- **Kerbin's fragment, its ground:**
+  - Smoother: Kerbin's own ground without the added waves.
+  - Craters like the Mun's, up to about 65 km across, and jagged, forking cracks.
+  - Its look comes from one detailed map at every distance, so near, far and map views match.
+- **Kerbin's fragment, its launch:** it leaves at 30 km/s, then slows from 100 s to 300 s after, ending on the orbit a
+  3 km/s kick gives.
+  - Craft within 600 km of the ground go with it. Craft further out stay behind.
+- **Less stutter near the fragment:** its ground takes far less work to make, only the part in view is drawn, the check
+  for other mods is far lighter, and thousands of needless log lines are gone.
+- Fixed: breaking Kerbin switched off the aurorae on other planets too (Realistic Volumetric Aurorae).
+- Three new shaders, and a new version of the fragment's: rebuild the shader bundle.
+
 ## 3.19.0
 
 - **New part: the TB-C Superlaser Firing Computer**, a small radial console that opens the firing console, dish or not.

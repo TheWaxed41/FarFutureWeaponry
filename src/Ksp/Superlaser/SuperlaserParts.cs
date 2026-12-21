@@ -50,7 +50,8 @@ namespace FarFutureWeaponry
 
         void OnJointBreak(PartJoint j, float force)
         {
-            if (j == null || (j.Host != part && j.Target != part)) return;
+            // (force 0: KSP undoing the ship's joints as it's put on rails, thousands at a time)
+            if (force <= 0 || j == null || (j.Host != part && j.Target != part)) return;
             Log.Info($"superlaser: {part.partInfo?.name} joint broke ({j.Host?.partInfo?.name} to {j.Target?.partInfo?.name}, force {force:0})");
         }
         void Parse() { if (Enum.TryParse(kind, true, out BeamPartKind k)) Kind = k; }

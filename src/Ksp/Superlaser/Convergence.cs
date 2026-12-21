@@ -366,7 +366,7 @@ namespace FarFutureWeaponry
                 AirFx.Fired(at, axis, (float)Superlaser.MainRange, width, total);
                 var gens = new List<ModuleFFWBeamGenerator>();
                 foreach (Rep r in live) if (r.Gen != null && !gens.Contains(r.Gen)) gens.Add(r.Gen);
-                ScreenFx.Impact(v, () => BeamRenderers(m, gens), at, axis, width);
+                ScreenFx.Impact(v, () => BeamRenderers(m, gens), at, axis, width, total);
                 if (v.isActiveVessel) ScreenMessages.PostScreenMessage($"The superlaser fires: {total:N0} power", 3, ScreenMessageStyle.UPPER_CENTER);
             }
             m.RoarAt = Time.time;

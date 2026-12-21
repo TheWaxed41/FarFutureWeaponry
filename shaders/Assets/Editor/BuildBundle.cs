@@ -25,6 +25,9 @@ public static class BuildBundle
         "Assets/Shaders/TargetHighlight.shader",
         "Assets/Shaders/Mirror.shader",
         "Assets/Shaders/ChunkTerrain.shader",
+        "Assets/Shaders/PlanetStrike.shader",
+        "Assets/Shaders/AirHole.shader",
+        "Assets/Shaders/AirHoleTake.shader",
     };
 
     public static void Build()

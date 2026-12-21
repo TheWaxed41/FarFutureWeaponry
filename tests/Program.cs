@@ -885,6 +885,40 @@ static class Program
             Check(share > 0.08 && share < 0.16, $"the fragment is about a tenth of Kerbin ({share:P1})");
             Check(f.At(0.6, 0.48, 0.64, 600000).Height == f.At(0.6, 0.48, 0.64, 600000).Height, "the fragment is the same every time");
         }
+        // the fragment's map: what the shader draws matches the ground it's drawn on
+        {
+            var f = new ChunkField(600000, 0.3, -0.2, 0.93);
+            const int N = 256; byte[] px = f.Bake(N, 4);
+            Check(px.Length == N * N * 4, "the fragment's map has 4 bytes a texel");
+            int mid = (N / 2 * N + N / 2) * 4;
+            Check(px[mid + 1] == 0 && Math.Abs(px[mid + 2] - 128) <= 2 && Math.Abs(px[mid + 3] - 128) <= 2, "at the KSC the map is flat, with no crack");
+            int hot = 0; for (int i = 0; i < N * N; i++) if (px[i * 4 + 1] > 60) hot++;
+            Check(hot > 200 && hot < N * N / 5, $"the map has cracks, not too many ({100.0 * hot / N / N:0.0}% molten)");
+            f.FromMap(0.21, -0.34, out double x, out double y, out double z);
+            Check(f.ToMap(x, y, z, out double ma, out double mb) && Math.Abs(ma - 0.21) < 1e-9 && Math.Abs(mb + 0.34) < 1e-9, "map to direction and back");
+        }
+        // a strike's cracks: evenly all round, whatever the planet
+        {
+            double worst = 0; float longest = 0, shortest = 99; int most = 0;
+            for (int seed = 0; seed < 300; seed++)
+            {
+                var lines = new List<List<double[]>>(); var froms = new List<List<float>>();
+                CrackLines.Lay(seed, (r, q) => new double[] { r, q }, lines, froms);
+                most = Math.Max(most, lines.Count);
+                var ends = new List<double>();
+                for (int i = 0; i < lines.Count; i++)
+                    if (froms[i][0] == 0)
+                    {
+                        double[] e = lines[i][lines[i].Count - 1]; longest = Math.Max(longest, (float)e[0]); shortest = Math.Min(shortest, (float)e[0]);
+                        ends.Add((e[1] % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI));
+                    }
+                ends.Sort();
+                Check(ends.Count == CrackLines.Main || seed > 0, "a strike has 12 main cracks");
+                for (int i = 0; i < ends.Count; i++) worst = Math.Max(worst, i > 0 ? ends[i] - ends[i - 1] : ends[0] + 2 * Math.PI - ends[ends.Count - 1]);
+            }
+            Check(worst * 180 / Math.PI < 60, $"no wide gap between a strike's main cracks (worst {worst * 180 / Math.PI:0} degrees over 300 strikes)");
+            Check(shortest > 1.2 && longest < 2.2, $"its main cracks reach {shortest * 57.3:0}-{longest * 57.3:0} degrees round, most {most} lines with forks");
+        }
         // random guide coils near the line, far from the origin (as in flight): every trace finishes
         {
             var rng = new Random(7);

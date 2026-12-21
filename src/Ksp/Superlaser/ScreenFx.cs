@@ -16,12 +16,20 @@ namespace FarFutureWeaponry
     ///    aberration (the screen's red and blue drawn apart) fading over 20 frames. An overlay camera draws it over the
     ///    flight cameras, under KSP's UI. No shader of FFW's own: the inversion is a blend, the aberration the screen
     ///    copied and redrawn a channel at a time (the UI shader's colour mask).
+    ///    Full from <see cref="FullPower"/> up; below it, weaker with the power: less shake, fewer inverted frames, some
+    ///    of the scene's own colours showing through the black and white, a fainter flash and aberration.
     /// </summary>
     public class ScreenFx : MonoBehaviour
     {
         public const float MaxShakeDeg = 1.6f;      // the view's shake with all of its dampeners missing
         public const float NearShakeDeg = 0.35f;     // a very slight tremble with the camera close to the main beam
         public const float ImpactShakeDeg = 8f;     // and through the impact frames (more for a moment at each change)
+
+        public const double FullPower = 1e6;
+        /// <summary>How strong the impact frames are for this much power (0-1): with its square root, full at a million.</summary>
+        public static float Intensity(double power) => Mathf.Clamp(Mathf.Sqrt((float)Math.Max(0, power / FullPower)), 0.1f, 1);
+        float intensity = 1;
+        float Through => (1 - intensity) * 0.75f;     // the scene's own colours' share of the black and white frames
 
         static ScreenFx instance;
         static ScreenFx Get()
@@ -276,7 +284,8 @@ namespace FarFutureWeaponry
         Func<IEnumerable<Renderer>> beam;
         Vector3 root, rootDir; float beamWidth;      // where the main beam fires from, which way, how wide (world)
         bool burst;                                  // a blast, not a beam: an ink disc there, spikes bursting out of it
-        Mesh art, quadR, quadB, quadS, auraR, auraB, bendMesh;
+        Material mix;         // the UI shader: the scene's own picture over the ink
+        Mesh art, quadM, quadR, quadB, quadS, auraR, auraB, bendMesh;
         Material bendMat;     // the UI shader, every channel: the picture bent round a beam
         readonly Ink pen = new Ink();
 
@@ -309,8 +318,8 @@ namespace FarFutureWeaponry
             switch (stage)
             {
                 case Stage.None: return 0;
-                case Stage.Aberration: float k = step / (float)AberrationFrames; return (1 - k) * (1 - k) * 0.8f;
-                default: return Time.frameCount - kickFrame < 2 ? 1.6f : 1;     // (a jolt at each change)
+                case Stage.Aberration: float k = step / (float)AberrationFrames; return (1 - k) * (1 - k) * 0.8f * intensity;
+                default: return (Time.frameCount - kickFrame < 2 ? 1.6f : 1) * intensity;     // (a jolt at each change)
             }
         }
 
@@ -318,16 +327,19 @@ namespace FarFutureWeaponry
         /// (asked again each frame, as its lines may be made after this) in ink, and the main beam from
         /// <paramref name="from"/> along <paramref name="dir"/> (<paramref name="width"/> m) as a bold band with shards
         /// along it.</summary>
-        public static void Impact(Vessel v, Func<IEnumerable<Renderer>> beamRenderers, Vector3 from, Vector3 dir, float width, bool burst = false)
+        public static void Impact(Vessel v, Func<IEnumerable<Renderer>> beamRenderers, Vector3 from, Vector3 dir, float width, double power, bool burst = false)
         {
             if (v == null || !v.isActiveVessel) return;
             ScreenFx s = Get(); if (s == null) return;
             s.ship = v; s.beam = beamRenderers; s.root = from; s.rootDir = dir.normalized; s.beamWidth = Mathf.Max(width, 0.5f); s.burst = burst;
-            s.stage = Frames[0]; s.step = 0; s.lastFrame = -1;
+            s.intensity = Intensity(power);
+            // (less power: the first inverted frames left out)
+            s.step = 3 - Mathf.Clamp(Mathf.RoundToInt(3 * s.intensity), 0, 3);
+            s.stage = Frames[s.step]; s.lastFrame = -1;
+            if (s.stage != Stage.Invert) s.Sound(ref s.bang, "superlaserFire");
             s.Changed(Stage.None, s.stage);
         }
 
-        /// <summary>The impact frames will play (and their sounds) for this ship: the camera is on it.</summary>
         /// <summary>Impact frames are playing (or their flash and aberration).</summary>
         public static bool Busy { get { ScreenFx s = instance; return s != null && s.Playing; } }
 
@@ -374,7 +386,8 @@ namespace FarFutureWeaponry
             quadR = new Mesh { name = "FFW impact red" }; quadB = new Mesh { name = "FFW impact blue" }; quadS = new Mesh { name = "FFW shake" };
             auraR = new Mesh { name = "FFW aura red" }; auraB = new Mesh { name = "FFW aura blue" }; auraR.MarkDynamic(); auraB.MarkDynamic();
             bendMesh = new Mesh { name = "FFW beam bend" }; bendMesh.MarkDynamic();
-            if (ui != null) bendMat = Ui(ui, (int)ColorWriteMask.All);
+            if (ui != null) { bendMat = Ui(ui, (int)ColorWriteMask.All); mix = Ui(ui, (int)ColorWriteMask.All); }
+            quadM = new Mesh { name = "FFW impact scene" };
             return true;
         }
 
@@ -437,7 +450,8 @@ namespace FarFutureWeaponry
             if (stage == Stage.Ink || stage == Stage.Swap)
             {
                 Collect();
-                overlay.clearFlags = CameraClearFlags.SolidColor;
+                // (with some of the scene to show through, it's kept first and the paper laid down after: Stages)
+                overlay.clearFlags = Through > 0.01f && mix != null ? CameraClearFlags.Depth : CameraClearFlags.SolidColor;
                 overlay.backgroundColor = stage == Stage.Ink ? Color.white : Color.black;
             }
             else overlay.clearFlags = CameraClearFlags.Depth;     // (over the scene, not instead of it)
@@ -497,7 +511,7 @@ namespace FarFutureWeaponry
                     return;
                 case Stage.Flash:
                     if (ink == null) return;
-                    float k = Mathf.Clamp01((Time.unscaledTime - flashAt) / FlashSeconds), a = (1 - k) * (1 - k);
+                    float k = Mathf.Clamp01((Time.unscaledTime - flashAt) / FlashSeconds), a = (1 - k) * (1 - k) * Mathf.Lerp(0.25f, 1, intensity);
                     pen.Begin(); pen.Quad(new Vector2(-10, -10), new Vector2(w + 10, -10), new Vector2(w + 10, h + 10), new Vector2(-10, h + 10), new Color(1, 1, 1, a)); pen.To(art);
                     cmd.SetViewProjectionMatrices(Matrix4x4.identity, screen);
                     cmd.DrawMesh(art, Matrix4x4.identity, ink);
@@ -509,11 +523,19 @@ namespace FarFutureWeaponry
             // Ink or Swap: the ship and beams in one ink over the paper, sharp spikes in from the screen's edges, shards
             // along the beam
             Color inkC = stage == Stage.Ink ? Color.black : Color.white;
+            bool through = Through > 0.01f && mix != null;
+            if (through)
+            {
+                Grab(w, h);
+                cmd.Blit(BuiltinRenderTextureType.CurrentActive, grab);
+                cmd.SetRenderTarget(BuiltinRenderTextureType.CameraTarget);
+                cmd.ClearRenderTarget(true, true, stage == Stage.Ink ? Color.white : Color.black);
+            }
             cmd.SetViewProjectionMatrices(c.worldToCameraMatrix, c.projectionMatrix);
             fill.color = inkC;
             foreach (Renderer r in shipShapes) Draw(r, fill);
             foreach (Renderer r in beamShapes) Draw(r, fill);
-            if (ink == null) return;
+            if (ink == null) { if (through) Mix(w, h, screen); return; }
             var rnd = new System.Random(step * 7919 + Time.frameCount * 31);
             float diag = Mathf.Sqrt(w * w + h * h);
             Vector3 sp = c.WorldToScreenPoint(root);
@@ -554,6 +576,17 @@ namespace FarFutureWeaponry
             pen.To(art);
             cmd.SetViewProjectionMatrices(Matrix4x4.identity, screen);
             cmd.DrawMesh(art, Matrix4x4.identity, ink);
+            if (through) Mix(w, h, screen);
+        }
+
+        // The scene as it was, laid faintly over the ink.
+        void Mix(float w, float h, Matrix4x4 screen)
+        {
+            mix.mainTexture = grab;
+            mix.SetColor("_Color", new Color(1, 1, 1, Through));
+            Screen(quadM, w, h, 1);
+            cmd.SetViewProjectionMatrices(Matrix4x4.identity, screen);
+            cmd.DrawMesh(quadM, Matrix4x4.identity, mix);
         }
 
         // The screen copied, and its red drawn a little bigger and its blue a little smaller (about the middle): the colours
@@ -567,7 +600,7 @@ namespace FarFutureWeaponry
                 if (grab != null) { grab.Release(); Destroy(grab); }
                 grab = new RenderTexture(iw, ih, 0, RenderTextureFormat.ARGB32) { name = "FFW impact aberration" };
             }
-            float k = step / (float)AberrationFrames, s = AberrationShare * (1 - k) * (1 - k);
+            float k = step / (float)AberrationFrames, s = AberrationShare * intensity * (1 - k) * (1 - k);
             if (s < 0.0005f) return;
             cmd.Blit(BuiltinRenderTextureType.CurrentActive, grab);
             cmd.SetRenderTarget(BuiltinRenderTextureType.CameraTarget);
@@ -702,7 +735,7 @@ namespace FarFutureWeaponry
             cmd?.Release();
             if (grab != null) { grab.Release(); Destroy(grab); }
             if (grabShake != null) { grabShake.Release(); Destroy(grabShake); }
-            foreach (UnityEngine.Object o in new UnityEngine.Object[] { fill, whole, ink, invert, red, blue, art, quadR, quadB, quadS, auraR, auraB, bendMesh, bendMat }) if (o != null) Destroy(o);
+            foreach (UnityEngine.Object o in new UnityEngine.Object[] { fill, whole, ink, invert, red, blue, art, quadR, quadB, quadS, auraR, auraB, bendMesh, bendMat, mix, quadM }) if (o != null) Destroy(o);
             if (instance == this) instance = null;
         }
 
