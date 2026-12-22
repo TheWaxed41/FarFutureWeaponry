@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.26.1
+
+- Fixed: black blots, the shape of the clouds, on a planet whose air the beam had pushed away. They were the shadows of EVE's
+  clouds, left behind without the clouds over them. The shadows now fade out in the first second of the strike, all over the
+  planet, and come back as the hole closes if the planet survives.
+
 ## 3.26.0
 
 - The hole in a planet's air has a slight white edge again, on the sunlit side only, and spreads more slowly (about a third

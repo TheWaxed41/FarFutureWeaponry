@@ -111,6 +111,7 @@ namespace FarFutureWeaponry
                 // (its white edge drawn once: over the clouds, where they have their own hole)
                 bool clouds = h.Clouds != null && !near && !MapView.MapIsEnabled && HighLogic.LoadedSceneIsFlight;
                 Vector3 sun = PlanetKill.SunFrom(b.position);
+                Shadows(b, 1 - Mathf.Clamp01(t) * (1 - shut));
                 foreach (Pair p in new[] { h.Main, h.Clouds })
                 {
                     if (p == null) continue;
@@ -120,6 +121,40 @@ namespace FarFutureWeaponry
                     p.Mat.SetFloat("_Open", Mathf.Clamp01(t / 0.2f) * (1 - shut));
                     p.Mat.SetFloat("_Life", t);
                 }
+            }
+        }
+
+        // EVE's flat clouds (all there are, from far off) throw their shadows on the planet by projectors, drawn after FFW's
+        // cracks and before the picture without the air is kept: the hole put them back, black, with no clouds over them.
+        // They can't be cut to the hole: they fade out all over the planet while there's one (mostly hidden under their clouds).
+        sealed class Shade { public string Body; public Projector By; public Material Mat; public float Was; }
+        static readonly List<Shade> shades = new List<Shade>();
+        static void Shadows(CelestialBody b, float left)
+        {
+            if (b.scaledBody == null) return;
+            foreach (Projector p in b.scaledBody.GetComponentsInChildren<Projector>(true))
+            {
+                if (p.name != "EVE ShadowProjector" || p.material == null) continue;
+                Shade s = shades.Find(x => x.By == p && x.Mat == p.material);
+                if (s == null)
+                {
+                    shades.Add(s = new Shade { Body = b.bodyName, By = p, Mat = p.material, Was = p.material.HasProperty("_ShadowFactor") ? p.material.GetFloat("_ShadowFactor") : -1 });
+                    Log.Info($"superlaser: EVE's cloud shadows on {b.bodyName} fade ({(s.Was < 0 ? "switched off" : $"strength {s.Was:0.##}")})");
+                }
+                if (s.Was >= 0) s.Mat.SetFloat("_ShadowFactor", s.Was * left);
+                else p.enabled = left > 0.5f;
+            }
+        }
+
+        static void ShadowsBack(string body)
+        {
+            for (int i = shades.Count - 1; i >= 0; i--)
+            {
+                Shade s = shades[i];
+                if (s.Body != body) continue;
+                if (s.Mat != null && s.Was >= 0) s.Mat.SetFloat("_ShadowFactor", s.Was);
+                else if (s.By != null) s.By.enabled = true;
+                shades.RemoveAt(i);
             }
         }
 
@@ -171,6 +206,7 @@ namespace FarFutureWeaponry
                 p.Go = null;
             }
             if (h.Mesh != null) UnityEngine.Object.Destroy(h.Mesh);
+            ShadowsBack(h.Body);      // (another hole there takes them away again as it's drawn)
         }
 
         public static void Clear() { foreach (Hole h in holes) Kill(h); holes.Clear(); }
