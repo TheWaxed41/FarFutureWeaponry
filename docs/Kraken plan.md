@@ -40,7 +40,13 @@ whose files are open to all. So it's made here.
 4. Into the game: out of the bursting gas, round the core, behind and in front of it, in the nebula.
 5. The leaving: lens, aberration, stretch, trail, a last roar.
 
-## To decide first
-- How big? (An arm span of about 2 Jool radii fills the sky from the usual distance and dwarfs the core.)
-- How long does it stay? (3 turns round the core in about 30 seconds would let it be seen without waiting.)
-- Is it only a sight, or does it do something to a ship close by? And does it come back?
+## Decided (2026-12-21)
+- About 6,000 km long. A sleek squid's body with ragged fins, two red eyes (one a side), 8 thick arms with glowing suckers, 2 long
+  clubbed tentacles, dozens of fine tendrils. Clear and smooth like Maris (Elden Ring Nightreign), emerald to mint, with
+  filaments, sparks, a glowing heart and vessels that pulse as it swims. (Not the rough skin first asked for.)
+- It swims in bursts: arms spread, then close and drive it on, everything trailing after.
+- Its outline and red eyes show in the gas, curled round the core; it opens out; 3 weaving loops in about 40 s; roars again; off
+  straight away from Kerbol; gathers, space bends, it stretches and snaps away (about 3 s).
+- It watches the ship, and shakes and pushes it if close. It never destroys it.
+- Its trail is like its body and fades over about 10 minutes, on the map too.
+- Pictures approved first, then a clip, then the game. The model: `models/Kraken/build.py`.
