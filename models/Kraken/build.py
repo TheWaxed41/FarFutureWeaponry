@@ -63,11 +63,11 @@ class Limb:
     """One limb: where it's rooted, and the shape its muscles hold it to (pose), which the water and its own weight then bend."""
     def __init__(s, kind, base, out, length, spread, waves, m, curl=0.0, hug=0.0):
         s.kind, s.base, s.out, s.length, s.spread, s.waves, s.m, s.curl, s.hug = kind, base, unit(out), length, spread, waves, m, curl, hug
-        s.side = np.cross([0, 0, 1.0], s.out); s.opens = {'arm': 1.05, 'tentacle': 0.35, 'tendril': 0.30}[kind]; s.stir = 0.22 if kind == 'arm' else 1.0; s.i = len(LIMBS); LIMBS.append(s)
+        s.side = np.cross([0, 0, 1.0], s.out); s.opens = {'arm': 1.05, 'tentacle': 0.35, 'tendril': 0.30}[kind]; s.stir = 0.45 if kind == 'arm' else 1.0; s.i = len(LIMBS); LIMBS.append(s)
     def pose(s, open_=None, t=0.0):
         """Leaves outwards, falls in behind, and waves; its tip curls. open_(u): how far spread (1) or drawn in (-1). All its length is kept."""
         n = (NODES - 1) * 8 + 1; u = np.linspace(0, 1, n)
-        lean = s.spread * np.exp(-u / 0.16) - s.hug * np.exp(-((u - 0.42) / 0.22) ** 2) + s.curl * (1 if open_ is None else 1 + 0.06 * float(open_(0.7))) * np.clip((u - 0.72) / 0.28, 0, 1) ** 2; turn = np.zeros(n)
+        lean = s.spread * np.exp(-u / 0.16) - s.hug * np.exp(-((u - 0.42) / 0.22) ** 2) + (s.curl if open_ is None else s.curl + math.copysign(0.36, s.curl) * float(open_(0.9))) * np.clip((u - 0.72) / 0.28, 0, 1) ** 2; turn = np.zeros(n)
         for amp, k, ph, way in s.waves:
             w = amp * u ** 0.7 * np.sin(k * u * TAU + ph - t * (0.7 + 0.35 * k) * s.stir); lean = lean + w * math.cos(way); turn = turn + w * math.sin(way)
         if open_ is not None: o = open_(u); lean = lean + s.opens * (0.775 * o + 0.225 * o * o) * np.exp(-(u / 0.52) ** 2)

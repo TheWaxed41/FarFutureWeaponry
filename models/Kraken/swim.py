@@ -29,8 +29,9 @@ hold = np.stack([tip[k] + (root[k] - tip[k]) * np.exp(-U / (0.26 if k == 'arm' e
 # Its arms are thick and all muscle: no ropes. Each stretch of one turns towards the way its muscles would have it, the slower
 # the nearer its end, and the water going by bends it back. That can't swing past, so an arm's end only curls as the arm moves.
 ARMS = kind == 'arm'
-quick = (4.5 + 24 * np.exp(-U[1:] / 0.28))[None, :, None]; swept = (0.55 * sm(U[1:] / 0.9))[None, :, None]
+quick = (6 + 23 * np.exp(-U[1:] / 0.28) + 10 * sm((U[1:] - 0.5) / 0.3))[None, :, None]; swept = (0.55 * sm(U[1:] / 0.9))[None, :, None]
 MID = 15; end = sm((U[1:] - 0.52) / 0.26)[None, :, None]     # (past here it goes by where the arm is, not where it should be)
+PASS = 17.0         # (how fast its movement runs on down it, stretch to stretch: its end comes along about 0.6 s behind)
 def turned(v, a, b):    # v, turned as a would be to point along b
     w = np.cross(a, b); return v + np.cross(w, v) + np.cross(w, np.cross(w, v)) / np.maximum(1 + (a * b).sum(-1, keepdims=True), 0.05)
 BASES = np.stack([l.base for l in LIMBS])
@@ -44,7 +45,7 @@ class Swim:
         dt = 1 / FPS / s.SUB
         for f in range(max(n, 1)):
             s.p, s.B = frame(s.s); mine = s.pose()
-            if s.x is None: s.x = mine @ s.B.T + s.p; s.old = s.x.copy(); s.d = unit(np.diff(s.x[ARMS], axis=1)); return
+            if s.x is None: s.x = mine @ s.B.T + s.p; s.old = s.x.copy(); s.d = unit(np.diff(s.x[ARMS], axis=1)); s.go = np.repeat(s.d[:, MID:MID+1], NODES - 1 - MID, 1); return
             for k in range(s.SUB):
                 s.t += dt; s.s += speed(s.t) * dt; s.p, s.B = frame(s.s); s.bend += (turning(s.s) - s.bend) * min(1, dt * 3)
                 want = mine @ s.B.T + s.p
@@ -53,7 +54,9 @@ class Swim:
                 x[:, 1:-1] += 0.10 * ((x[:, :-2] + x[:, 2:]) / 2 - x[:, 1:-1])         # (stiff enough not to kink)
                 x[:, 0] = want[:, 0]
                 for i in range(1, NODES): d = x[:, i] - x[:, i - 1]; x[:, i] = x[:, i - 1] + d * (seg[:, i - 1] / (np.linalg.norm(d, axis=1) + 1e-12))[:, None]
-                m = unit(np.diff(want[ARMS], axis=1)); to = unit(m - s.B[:, 2] * speed(s.t) * swept); to = unit(to + (turned(m, m[:, MID:MID+1], s.d[:, MID:MID+1]) - to) * end); s.d = unit(s.d + (to - s.d) * (1 - np.exp(-quick * dt)))
+                m = unit(np.diff(want[ARMS], axis=1)); to = unit(m - s.B[:, 2] * speed(s.t) * swept); s.go[:, 0] = s.d[:, MID]
+                for i in range(1, s.go.shape[1]): s.go[:, i] = unit(s.go[:, i] + (s.go[:, i - 1] - s.go[:, i]) * (1 - math.exp(-PASS * dt)))
+                lead = np.concatenate([np.repeat(s.go[:, :1], MID, 1), s.go], 1); to = unit(to + (turned(m, m[:, MID:MID+1], lead) - to) * end); s.d = unit(s.d + (to - s.d) * (1 - np.exp(-quick * dt)))
                 x[ARMS, 1:] = x[ARMS, :1] + np.cumsum(s.d * seg[ARMS][..., None], axis=1)
                 s.x = x
     def state(s):
