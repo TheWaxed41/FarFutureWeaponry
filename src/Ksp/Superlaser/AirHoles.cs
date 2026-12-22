@@ -89,8 +89,10 @@ namespace FarFutureWeaponry
                 float shut = Mathf.SmoothStep(0, 1, (t - h.Hold) / CloseSeconds);
                 h.Mat.SetFloat("_Hole", h.Widest / h.Patch * open * (1 - 0.55f * shut));
                 h.Mat.SetFloat("_Open", Mathf.Clamp01(t / 0.2f) * (1 - shut));
-                h.Mat.SetFloat("_Rim", 0.4f * Mathf.Clamp01(t / 0.6f) * Mathf.Pow(1 - shut, 1.5f) * Day(b, h, turn));
-                h.Mat.SetFloat("_HotPower", 0.9f * (t < h.Hold ? 1 : Mathf.Exp(-(t - h.Hold) / 4)) * Mathf.Lerp(1, 0.35f, Mathf.Clamp01(t / 6)));
+                // (the heaped-up air stays a narrow, thin band however wide the hole gets)
+                h.Mat.SetFloat("_Band", Mathf.Min(h.Widest / h.Patch * open, 0.10f / h.Patch));
+                h.Mat.SetFloat("_Rim", 0.4f * Mathf.Lerp(1, 0.3f, open) * Mathf.Clamp01(t / 0.6f) * Mathf.Pow(1 - shut, 1.5f) * Day(b, h, turn));
+                h.Mat.SetFloat("_HotPower", 0.5f * (t < h.Hold ? 1 : Mathf.Exp(-(t - h.Hold) / 4)) * Mathf.Lerp(1, 0.35f, Mathf.Clamp01(t / 6)));
                 h.Mat.SetFloat("_Life", t);
             }
         }
@@ -105,7 +107,7 @@ namespace FarFutureWeaponry
 
         static void Kill(Hole h)
         {
-            if (h.Go != null) UnityEngine.Object.Destroy(h.Go);
+            if (h.Go != null) { h.Go.SetActive(false); UnityEngine.Object.Destroy(h.Go); }
             foreach (UnityEngine.Object o in new UnityEngine.Object[] { h.Mat, h.TakeMat, h.Mesh }) if (o != null) UnityEngine.Object.Destroy(o);
             h.Go = null;
         }

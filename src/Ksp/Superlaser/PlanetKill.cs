@@ -388,6 +388,7 @@ namespace FarFutureWeaponry
         void PreCull(Camera cam)
         {
             if (cam == null) return;
+            KerbinChunk.Strays();
             KerbinChunk.BeforeDraw();
             ChunkBodies.BeforeDraw();
             if (drewFrame == Time.frameCount) return;
@@ -486,10 +487,11 @@ namespace FarFutureWeaponry
             if (w.Asteroids > 0) Log.Info($"superlaser: {w.Asteroids} asteroids to be left round {b.bodyName}");
             if (w.Fragment)
             {
+                string name = b.displayName.LocalizeRemoveGender();      // (before it's called its piece's)
                 Break(b, w);
                 wrecks.Add(w);
                 Blast.Boom(b);
-                ScreenMessages.PostScreenMessage($"{b.displayName.LocalizeRemoveGender()} has been broken apart.", 8, ScreenMessageStyle.UPPER_CENTER);
+                ScreenMessages.PostScreenMessage($"{name} has been broken apart.", 8, ScreenMessageStyle.UPPER_CENTER);
                 return;
             }
             // what's on it or right by it goes with it
@@ -1426,7 +1428,8 @@ namespace FarFutureWeaponry
             {
                 foreach (Mesh m in new[] { s.Dark, s.Hot, s.Molten, s.Skin }) if (m != null) UnityEngine.Object.Destroy(m);
                 if (s.SkinMat != null) UnityEngine.Object.Destroy(s.SkinMat);
-                if (s.Go != null) UnityEngine.Object.Destroy(s.Go);
+                // (Unity takes it away at the end of the frame: it'd be drawn once more, over the pieces)
+                if (s.Go != null) { s.Go.SetActive(false); UnityEngine.Object.Destroy(s.Go); }
             }
 
             public static void EndGlows()

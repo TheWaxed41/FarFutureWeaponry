@@ -387,6 +387,12 @@ namespace FarFutureWeaponry
             else if (have.Length > 1) foreach (OrbitRenderer r in have) if (r != d.Renderer) UnityEngine.Object.Destroy(r);
         }
 
+        /// <summary>The meshes that are the pieces' own.</summary>
+        internal static void Meshes(HashSet<Mesh> into)
+        {
+            foreach (Piece x in all) { if (x.FarMesh != null) into.Add(x.FarMesh); foreach (Mesh m in x.RockMeshes) into.Add(m); }
+        }
+
         internal static void HideAllBut(ICollection<string> keep)
         {
             foreach (Piece x in all) if (x.Shown && (keep == null || !keep.Contains(x.P.Name))) Hide(x);

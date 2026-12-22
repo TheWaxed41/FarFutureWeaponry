@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.23.1
+
+- Fixed: the Island Airfield's marker (and other lost launch sites') stayed on the map after Kerbin broke, floating in
+  space. The airfield itself was already gone.
+- Fixed: for a frame as a planet exploded, the glowing cracks were still drawn over the pieces, and Kerbin's old smooth
+  ball showed with the fragment's look on it.
+- The hole in the air: the white, heaped-up air round it stays a narrow, faint band, instead of growing with the hole.
+- The message as Kerbin breaks says "Kerbin", not "Kerbin-01".
+- Changed shader: rebuild the shader bundle.
+
 ## 3.23.0
 
 - **Fixed: when Kerbin broke, the solar system swung round, leaving your ship on the wrong side of it.** Two of Kerbin's

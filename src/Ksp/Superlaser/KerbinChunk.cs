@@ -91,6 +91,7 @@ namespace FarFutureWeaponry
             ownName = b.bodyDisplayName; ownAdjective = b.bodyAdjectiveDisplayName;
             b.bodyDisplayName = Name + "^N"; b.bodyAdjectiveDisplayName = Name;
             Update();       // (its scaled body at once, if it's ready)
+            strayUntil = Time.frameCount + 4; nextMarkers = 0;
             Log.Info($"superlaser: Kerbin is now a fragment round the KSC, its centre {Field.Base / 1000:0} km under it");
         }
 
@@ -509,7 +510,26 @@ namespace FarFutureWeaponry
                 sitesOff.Add(s); list.RemoveAt(i);
             }
             OtherMods.LaunchSitesOff();
+            MarkersOff();
         }
+
+        /// <summary>The launch sites' marks on the map, made as the map was: KSP leaves them there when a site goes.</summary>
+        static void MarkersOff()
+        {
+            if (MapView.fetch == null || MapView.fetch.siteNodes == null) return;
+            List<SiteNode> nodes = MapView.fetch.siteNodes;
+            for (int i = nodes.Count - 1; i >= 0; i--)
+            {
+                if (nodes[i] == null || !(nodes[i].siteObject is LaunchSite s) || s.name == "LaunchPad" || s.name == "Runway") continue;
+                if (s.Body != body && !sitesOff.Contains(s)) continue;
+                Log.Info($"superlaser: {s.name}'s mark on the map is gone");
+                SiteNode n = nodes[i]; nodes.RemoveAt(i);
+                // (its waypoint and that one's mark go with it)
+                n.enabled = false;
+                UnityEngine.Object.Destroy(n.gameObject);
+            }
+        }
+        static float nextMarkers;
 
         // ---- The map of its KSC face ----
 
@@ -601,6 +621,39 @@ namespace FarFutureWeaponry
         static int MipBytes(int n) { int s = 0; for (; ; n /= 2) { s += n * n * 4; if (n <= 1) return s; } }
 
         /// <summary>Just before each camera draws: where the planet's own frame is, for the shader.</summary>
+        // For the first few frames, anything else drawn with the fragment's material isn't: Kerbin's old smooth ball was, once,
+        // as it broke. Whatever it was is said in the log.
+        static int strayUntil, strayFrame = -1; static readonly List<MeshRenderer> strays = new List<MeshRenderer>();
+        internal static void Strays()
+        {
+            if (strayUntil == 0 || strayFrame == Time.frameCount) return;
+            strayFrame = Time.frameCount;
+            if (Time.frameCount >= strayUntil || !Active)
+            {
+                strayUntil = 0;
+                foreach (MeshRenderer r in strays) if (r != null) r.forceRenderingOff = false;
+                Log.Info($"superlaser: {strays.Count} thing(s) kept from being drawn as Kerbin broke");
+                strays.Clear();
+                return;
+            }
+            if (FfwShaders.ChunkTerrain == null) return;
+            var own = new HashSet<Mesh>(rockMeshes); if (scaledMesh != null) own.Add(scaledMesh);
+            ChunkBodies.Meshes(own);
+            // (near enough for its terrain to be drawn: that's meant to be there)
+            bool near = FlightGlobals.currentMainBody == body && FlightGlobals.ship_altitude < TerrainFrom;
+            foreach (MeshRenderer r in UnityEngine.Object.FindObjectsOfType<MeshRenderer>())
+            {
+                if (r.forceRenderingOff || !r.enabled) continue;
+                Material m = r.sharedMaterial;
+                if (m == null || m.shader != FfwShaders.ChunkTerrain) continue;
+                MeshFilter mf = r.GetComponent<MeshFilter>();
+                if (mf == null || mf.sharedMesh == null || own.Contains(mf.sharedMesh)) continue;
+                if (near && r.GetComponentInParent<PQS>() != null) continue;
+                r.forceRenderingOff = true; strays.Add(r);
+                if (strays.Count <= 6) Log.Info($"superlaser: not drawn as Kerbin breaks: {r.name} (mesh {mf.sharedMesh.name}, under {(r.transform.parent != null ? r.transform.parent.name : "nothing")}, layer {r.gameObject.layer})");
+            }
+        }
+
         internal static void BeforeDraw()
         {
             if (!Active || body == null || terrainMat == null) return;
@@ -796,6 +849,8 @@ namespace FarFutureWeaponry
         {
             if (!Active || body == null) return;
             OtherMods.Tick();
+            // (KSP and Kerbal Konstructs make them again now and then)
+            if (Time.time >= nextMarkers) { nextMarkers = Time.time + 2; try { MarkersOff(); } catch (Exception e) { nextMarkers = float.MaxValue; Log.Warn($"superlaser: marks on the map: {e.Message}"); } }
             MapIn();
             if (ScaledReady != null && body.scaledBody != null && (scaledMesh == null || !Swapped())) Swap();
         }

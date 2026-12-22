@@ -7,6 +7,7 @@ Shader "FarFutureWeaponry/AirHole"
     Properties
     {
         _Hole ("Hole's radius (share of the patch)", Float) = 0
+        _Band ("Heaped-up air's width (share of the patch)", Float) = 0.1
         _Open ("How clear it is", Float) = 1
         _Rim ("Heaped-up air", Float) = 1
         _RimColor ("Its colour", Color) = (0.75, 0.86, 1, 1)
@@ -35,7 +36,7 @@ Shader "FarFutureWeaponry/AirHole"
             #pragma fragment frag
             #pragma target 3.0
             sampler2D _FFWBareGround;
-            float _Hole, _Open, _Rim, _HotPower, _Seed, _Life;
+            float _Hole, _Band, _Open, _Rim, _HotPower, _Seed, _Life;
             float4 _RimColor, _Hot;
             float hash(float2 p) { p = frac(p * float2(0.1031, 0.1130)); p += dot(p, p.yx + 33.33); return frac((p.x + p.y) * p.x); }
             float noise(float2 x)
@@ -52,10 +53,10 @@ Shader "FarFutureWeaponry/AirHole"
                 // billows round its edge, and streaks thrown outwards
                 float billow = fbm(i.uv * 9 + _Seed - u * _Life * 0.12) - 0.5;
                 float streak = fbm(u * 7 + _Seed) * 0.6 + fbm(u * 19 + _Seed * 2) * 0.4;
-                float edge = _Hole * (1 + 0.22 * billow);
-                float width = max(_Hole * 0.16, 0.002);
+                float edge = _Hole + 0.4 * _Band * billow;
+                float width = max(_Band * 0.16, 0.002);
                 float inside = smoothstep(edge, edge - width, r) * _Open;
-                float out1 = max(r - edge, 0) / max(_Hole * (0.25 + 0.55 * streak), 0.002);
+                float out1 = max(r - edge, 0) / max(_Band * (0.25 + 0.55 * streak), 0.002);
                 float rim = smoothstep(edge - width, edge, r) * exp(-out1 * out1 * 1.6) * saturate((1 - r) * 6) * _Rim;
                 rim *= 0.55 + 0.9 * saturate(billow + 0.5);
                 float3 bare = tex2Dproj(_FFWBareGround, i.grab).rgb;
