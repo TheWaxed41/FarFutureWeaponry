@@ -28,7 +28,7 @@ public static class BuildBundle
         "Assets/Shaders/PlanetStrike.shader",
         "Assets/Shaders/AirHole.shader",
         "Assets/Shaders/AirHoleTake.shader",
-        "Assets/Shaders/AirShell.shader",
+        "Assets/Shaders/AirHoleTakeNear.shader",
     };
 
     public static void Build()

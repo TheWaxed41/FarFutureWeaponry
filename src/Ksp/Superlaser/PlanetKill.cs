@@ -278,6 +278,7 @@ namespace FarFutureWeaponry
             if (by != null && by.isActiveVessel)
                 ScreenMessages.PostScreenMessage($"{b.displayName.LocalizeRemoveGender()} is breaking apart!", 3, ScreenMessageStyle.UPPER_CENTER);
         }
+        static float splitting;      // (real s: how long Kerbin has been splitting)
         static float lastWhy = -10;
 
         void Update()
@@ -293,11 +294,20 @@ namespace FarFutureWeaponry
                 {
                     CelestialBody b = FlightGlobals.GetBodyByName(n);
                     Vector3 hit = pendingHit.TryGetValue(n, out Vector3 h) ? h : Vector3.up;
-                    double at = pending[n];
+                    // Kerbin splits first; it blows as soon as its gaps have been drawn full of light
+                    if (n == Home && b != null && BreakLook.Ready && splitting < BreakLook.SplitSeconds)
+                    {
+                        if (Time.timeScale > 0) splitting = Mathf.Min(splitting + Mathf.Min(Time.unscaledDeltaTime, 0.1f), BreakLook.SplitSeconds);
+                        continue;
+                    }
+                    splitting = 0;
                     pending.Remove(n); pendingHit.Remove(n);
-                    if (b != null) Explode(b, hit, at);
+                    if (b != null) Explode(b, hit, now);
                 }
             }
+            // (its air all pushed off it: nothing need draw it any more)
+            foreach (string n in pending.Keys) if (!OtherMods.Airless(n) && AirHoles.Covered(n)) OtherMods.AirOff(FlightGlobals.GetBodyByName(n));
+            OtherMods.AirTick();
             foreach (var kv in pending) Blast.LocalGlow(FlightGlobals.GetBodyByName(kv.Key), pendingHit[kv.Key], 1 - (float)((kv.Value - now) / GlowSeconds));
             KerbinChunk.Update();
             ChunkBodies.Update();
@@ -390,15 +400,16 @@ namespace FarFutureWeaponry
         // What's drawn in scaled space is placed just before the scaled-space camera draws: placed in Update, it lagged a
         // frame behind the map camera and jittered as the view moved.
         int drewFrame = -1;
+        void LateUpdate() { KerbinChunk.Keep(); }      // (before other mods look at it, and again before it's drawn)
         void OnEnable() { Camera.onPreCull += PreCull; }
         void OnDisable() { Camera.onPreCull -= PreCull; }
 
         void PreCull(Camera cam)
         {
             if (cam == null) return;
-            KerbinChunk.Strays();
             KerbinChunk.BeforeDraw();
             ChunkBodies.BeforeDraw();
+            if (FlightCamera.fetch != null && cam == FlightCamera.fetch.mainCamera) AirHoles.DrawNear(cam);
             if (drewFrame == Time.frameCount) return;
             Camera scaled = ScaledCamera.Instance != null ? ScaledCamera.Instance.cam : null;
             if (cam != scaled && (PlanetariumCamera.Camera == null || cam != PlanetariumCamera.Camera)) return;
@@ -580,7 +591,7 @@ namespace FarFutureWeaponry
             if (originals.ContainsKey(b.bodyName)) return;
             if (w.Fragment) { Fragment(b, w, fresh); return; }
             CelestialBody parent = b.referenceBody;
-            var o = new Original { Soi = b.sphereOfInfluence, Hill = b.hillSphere, Mu = b.gravParameter, Mass = b.Mass, Radius = b.Radius, Atmosphere = b.atmosphere, Ocean = b.ocean, AirDepth = b.atmosphere ? b.atmosphereDepth : 0 };
+            var o = new Original { Soi = b.sphereOfInfluence, Hill = b.hillSphere, Mu = b.gravParameter, Mass = b.Mass, Radius = b.Radius, Atmosphere = b.atmosphere, Ocean = b.ocean };
             originals[b.bodyName] = o;
             double now = UT;
             try
@@ -606,6 +617,7 @@ namespace FarFutureWeaponry
                 b.sphereOfInfluence = 1; b.hillSphere = 1;
                 b.gravParameter = 1e-3; b.Mass = 1e-3 / 6.67430e-11;
                 b.atmosphere = false; b.ocean = false;
+                if (o.Atmosphere) OtherMods.AirOff(b);
                 // its look
                 if (b.pqsController != null) { o.PqsOn = b.pqsController.gameObject.activeSelf; b.pqsController.gameObject.SetActive(false); }
                 if (b.scaledBody != null) { o.ScaledOn = b.scaledBody.activeSelf; b.scaledBody.SetActive(false); }
@@ -753,7 +765,8 @@ namespace FarFutureWeaponry
                 wrecks.RemoveAt(i);
                 if (blasts.TryGetValue(w.Name, out Blast bl)) { bl.Kill(); blasts.Remove(w.Name); }
             }
-            pending.Clear(); pendingHit.Clear();
+            pending.Clear(); pendingHit.Clear(); splitting = 0;
+            OtherMods.AirOnUnlessGone();
             if (!wrecks.Exists(x => x.Fragment)) BreakLook.Clear();
         }
 
@@ -777,6 +790,7 @@ namespace FarFutureWeaponry
                 {
                     if (b.pqsController != null) b.pqsController.gameObject.SetActive(o.PqsOn);
                     if (b.scaledBody != null) b.scaledBody.SetActive(o.ScaledOn);
+                    OtherMods.AirOn(b.bodyName);
                     OrbitRendererBase r = b.orbitDriver != null ? b.orbitDriver.Renderer : null;
                     if (r != null) { r.drawMode = o.Draw; r.drawIcons = o.Icons; }
                 }
@@ -836,13 +850,13 @@ namespace FarFutureWeaponry
             readonly Material streakMat, glowMat, puffMat;
             Light light;
             readonly Quaternion frame;
-            BreakLook.Shell air;
+            BreakLook.Core core;
 
             public Blast(CelestialBody b, Wreck w)
             {
                 body = b; wreck = w; originals.TryGetValue(b.bodyName, out orig);
                 frame = Quaternion.Inverse(Planetarium.Rotation) * b.transform.rotation;      // (against the stars)
-                if (orig != null) air = BreakLook.Shell.Of(b.bodyName, orig.Radius, orig.Atmosphere ? orig.AirDepth : 0, w.HitLocal, UT - w.At);
+                if (w.Fragment && UT - w.At < 1) core = new BreakLook.Core();
                 var rnd = new Random(b.bodyName.GetHashCode() ^ (int)w.At);
                 go = new GameObject("FFW destroyed " + b.bodyName);
                 streakMat = Visuals.Additive(Visuals.Glow, Color.white);
@@ -923,7 +937,7 @@ namespace FarFutureWeaponry
                 Vector3 sun = Planetarium.fetch != null && Planetarium.fetch.Sun != null ? ((Vector3)(Planetarium.fetch.Sun.position - mid)).normalized : Vector3.up;
                 float tf = (float)t;
                 float Rs = Rw * sc;
-                if (air != null && !air.Draw(c, rot, Rs, sun, tf)) { air.Kill(); air = null; }
+                if (core != null && !core.Draw(c, Rs, tf)) { core.Kill(); core = null; }
                 // (it starts as the last moment before looked, no bigger and no brighter, and grows from that)
                 float grown = Mathf.SmoothStep(0, 1, tf / 1.5f);
 
@@ -1084,7 +1098,7 @@ namespace FarFutureWeaponry
 
             public void Kill()
             {
-                air?.Kill(); air = null;
+                core?.Kill(); core = null;
                 if (go != null) UnityEngine.Object.Destroy(go);
                 foreach (Material m in new[] { streakMat, glowMat, puffMat }) if (m != null) UnityEngine.Object.Destroy(m);
             }
@@ -1300,7 +1314,7 @@ namespace FarFutureWeaponry
                 float rise = 0.55f + 0.45f * k;
                 if (s.SkinMat != null)
                 {
-                    BreakLook.Split(b, s.SkinMat, (1 - k) * GlowSeconds);
+                    BreakLook.Split(b, s.SkinMat, splitting / BreakLook.SplitSeconds);
                     s.SkinMat.SetFloat("_Dark", dark); s.SkinMat.SetFloat("_Glow", glow); s.SkinMat.SetFloat("_Bright", rise * flick);
                 }
                 else for (int i = 0; i < s.V.Length; i++)
@@ -1494,6 +1508,7 @@ namespace FarFutureWeaponry
                 float g = 1;
                 if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel != null)
                 {
+                    ScreenFx.Blaze(CloudCentre(b), originals.TryGetValue(b.bodyName, out Original was) ? was.Radius : b.Radius);
                     double d = (FlightGlobals.ActiveVessel.CoMD - b.position).magnitude;
                     g = Mathf.Clamp(1.3f - 0.25f * (float)Math.Log10(Math.Max(1, d / b.Radius)), 0.35f, 1.4f);
                 }

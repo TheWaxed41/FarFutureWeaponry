@@ -212,15 +212,17 @@ from a distance, not on the terrain close up).
 combined beam strikes a body it has the power for, for 10 seconds: darkness sweeps over the whole surface from the strike
 (the crust scorched and fracturing), then an orange glow spreads after it, a mesh of fine molten cracks, hottest round
 the strike, until the whole body glows; at its front, big jagged cracks split outwards evenly all round, molten orange. All of it is seen through the planet's atmosphere and clouds. Where the beam goes through the air it pushes it
-aside: a hole in the haze and clouds, the air heaped up round it, spreading while the beam's on (for blasts that don't
-destroy the planet too). In the last 2 seconds Kerbin splits along the edges of its pieces, white light in the gaps. Then the body explodes, even if the shot has ended. (Close enough that its terrain is drawn in full, these
+aside: a hole in the haze and clouds, spreading while the beam's on. On a planet it can't destroy, the hole closes again
+afterwards; on one it can, it spreads over the whole planet until there's no air left. Once the 10 seconds are up, Kerbin
+splits along the edges of its pieces, white light filling the gaps in 0.3 seconds, and as soon as they're full it
+explodes. (Other bodies explode at 10 seconds.) That happens even if the shot has ended. (Close enough that its terrain is drawn in full, these
 surface effects are hidden by it.) The look is meant to be closer to what a planet really torn apart would look
 like than a film explosion:
-- a blinding flash (it lights your ship, like a second sun, if you're near);
+- a blinding flash (it lights your ship, like a second sun, if you're near) that whites out the view for a moment, and a
+  screen shake dying away over 3 seconds, both weaker further off;
 - a sphere of white-hot rock vapour and molten streaks flung out, cooling through yellow and orange to red;
   All of it flies straight out and never slows, each bit at its own speed: about 9 times the speed it takes to escape the
   body (31 km/s for Kerbin, which is one Kerbin radius every 19 s);
-- its atmosphere, if it had one, blown off as a glowing shell over 5 seconds, with the hole the beam made still in it;
 - a thin, bright ring racing out ahead in the body's equatorial plane, flung outwards by its spin;
 - a jet out of the far side, where the beam's energy blows through;
 - then a glowing cloud of dust and gas: a smooth haze, brightest in the middle and on the Sun's side. It spreads to fill where the body's sphere of
@@ -261,7 +263,7 @@ face):
 - Its other sides are where it broke: split rock in flat faces and layers, tapering in to a blunt end where
   the core was, still molten between darker plates. Its outline is jagged, with
   46 loose rocks (1 to 21 km) round it (part of the fragment for now: no gravity, nothing to land on). It's the same shape from far off and on the map.
-- It starts with the glowing cracks and scorched ground Kerbin had, and cools to grey over 15 seconds.
+- It starts with the glowing cracks and scorched ground Kerbin had, and cools to grey over a minute.
 - The blast flings it out of its old orbit, towards the KSC side, at 30 km/s. Once it's clear of the debris it slows
   (100 to 300 s after), and ends on the orbit a 3 km/s kick gives. The debris cloud carries on along the old orbit.
   Craft within 1,200 km of its centre go with it; those further out stay behind, round the Sun.

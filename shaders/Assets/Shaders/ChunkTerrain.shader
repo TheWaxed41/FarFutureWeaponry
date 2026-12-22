@@ -126,7 +126,7 @@ Shader "FarFutureWeaponry/ChunkTerrain"
                 float core = smoothstep(3.0e5, 0.75e5, from) * (1 - _Loose);
                 float plates = abs(noise(p / 14000 + 5) + 0.45 * noise(p / 5200) - 0.72) * 3.2 + 0.35 * abs(b3.w);
                 float molten = saturate(core * 1.7 - plates * (1.25 - 0.8 * core));
-                molten = max(molten, _Heat * saturate(0.80 + 0.9 * hollow + 0.5 * b3.w));        // (all of it, just torn open)
+                molten = max(molten, _Heat * saturate(0.46 + 1.1 * hollow + 0.7 * b3.w + 0.5 * b4.w));        // (all of it, just torn open)
                 glow = lerp(glow, lerp(molten, IN.col.a, _Loose), side);
             }
 
@@ -145,7 +145,7 @@ Shader "FarFutureWeaponry/ChunkTerrain"
             o.Albedo = max(grey, 0.02) * rock * lerp(_LandTint.rgb, _SeaTint.rgb, IN.col.b * face) * (1 - 0.7 * saturate(glow));
             float flicker = 0.88 + 0.12 * sin(_Time.y * 0.9 + noise(p * 0.0004) * 12.0);
             float crust = saturate(1 + 1.2 * (mid + small + fine));       // (cooler, darker skin on the molten rock)
-            o.Emission = _Glow.rgb * glow * glow * _GlowPower * flicker * crust + float3(1, 0.72, 0.40) * side * (1 - _Loose) * _Heat * _Heat * _Heat * 0.9;
+            o.Emission = _Glow.rgb * glow * glow * _GlowPower * flicker * crust + float3(1, 0.72, 0.40) * side * (1 - _Loose) * _Heat * _Heat * glow * glow * 0.35;
         }
         ENDCG
     }

@@ -14,13 +14,13 @@ namespace FarFutureWeaponry
     /// <see cref="SplitSeconds"/> s the strike's skin splits open along them;</item>
     /// <item>the strike's skin and big cracks go on on the pieces (<see cref="Carry"/>), in the same places, and cool over
     /// <see cref="CoolSeconds"/> s; the pieces' broken sides cool with them, and their own craters and cracks come through;</item>
-    /// <item>the air is blown off as a glowing shell (<see cref="Shell"/>), from where the atmosphere was, with the hole the
-    /// beam had made in it.</item>
+    /// <item>the light in the gaps goes on between the pieces (<see cref="Core"/>), then sinks and dims.</item>
     /// </list>
     /// </summary>
     internal static class BreakLook
     {
-        public const float CoolSeconds = 15, SplitSeconds = 2, ShellSeconds = 5, RockSeconds = 12;
+        public const float CoolSeconds = 60, RockSeconds = 12;
+        public const float SplitSeconds = 0.3f;     // (real seconds: a superlaser's physics can run the game at a third of its speed)
 
         // ---- The edges of the pieces ----
 
@@ -58,16 +58,19 @@ namespace FarFutureWeaponry
             return true;
         }
 
+        /// <summary>Kerbin can split along its pieces' edges: they're known.</summary>
+        internal static bool Ready => edges != null && FfwShaders.Strike != null;
+
         // The body's own frame from its terrain's (the pieces' shapes are in that one).
         static Quaternion FromField(CelestialBody b) => Quaternion.Inverse(b.transform.rotation) * b.pqsController.transform.rotation;
 
-        /// <summary>The strike's skin, each frame till Kerbin blows (<paramref name="left"/> s from now).</summary>
-        internal static void Split(CelestialBody b, Material skin, float left)
+        /// <summary>The strike's skin, each frame till Kerbin blows (<paramref name="split"/>: how far its gaps are open, 0-1).</summary>
+        internal static void Split(CelestialBody b, Material skin, float split)
         {
             if (skin == null || edges == null || b.bodyName != PlanetKill.Home || b.pqsController == null) return;
             skin.SetTexture("_Edges", edges); skin.SetFloat("_HasEdges", 1);
             skin.SetMatrix("_ToField", Matrix4x4.Rotate(Quaternion.Inverse(FromField(b))));
-            skin.SetFloat("_Split", Mathf.Clamp01(1 - left / SplitSeconds));
+            skin.SetFloat("_Split", Mathf.Clamp01(split));
         }
 
         // How far inside a piece's face a direction (its terrain's frame) is.
@@ -171,51 +174,30 @@ namespace FarFutureWeaponry
 
         internal static void Clear() { DropBurns(); Update(-1); }
 
-        // ---- The air, blown off ----
+        // ---- The light between the pieces ----
 
-        // (as each one's looks from space)
-        static readonly Dictionary<string, Color> airs = new Dictionary<string, Color>
+        /// <summary>A ball of light just under Kerbin's old surface: what's seen in the gaps the moment it blows, as bright as
+        /// they were just before; then sinking and dimming, the pieces' broken sides coming out of it.</summary>
+        internal sealed class Core
         {
-            { "Kerbin", new Color(0.45f, 0.65f, 1f) }, { "Laythe", new Color(0.48f, 0.68f, 1f) }, { "Eve", new Color(0.62f, 0.45f, 0.86f) },
-            { "Duna", new Color(0.95f, 0.62f, 0.42f) }, { "Jool", new Color(0.52f, 0.78f, 0.36f) }
-        };
+            const float Seconds = 1.6f;
+            readonly GameObject go; readonly Material mat; readonly Mesh mesh;
 
-        internal sealed class Shell
-        {
-            readonly GameObject go; readonly Material mat; readonly Mesh mesh; readonly float deep, hole; readonly Vector3 hit;
-
-            /// <summary>Null if it had no air, or it's long gone.</summary>
-            public static Shell Of(string body, double radius, double airDepth, Vector3 hitLocal, double t) =>
-                airDepth > 0 && t < ShellSeconds && FfwShaders.AirShell != null ? new Shell(body, (float)(airDepth / radius), hitLocal) : null;
-
-            Shell(string body, float depth, Vector3 hitLocal)
+            public Core()
             {
-                // (as far up as it's seen)
-                deep = Mathf.Clamp(0.6f * depth, 0.03f, 0.12f); hit = hitLocal.normalized;
-                hole = AirHoles.RadiusOn(body);
-                go = new GameObject("FFW air blown off " + body) { layer = 10 };
-                mesh = Ball();
-                mat = new Material(FfwShaders.AirShell) { renderQueue = 3055 };
-                mat.SetColor("_Air", airs.TryGetValue(body, out Color c) ? c : new Color(0.6f, 0.7f, 1f));
-                Part(go, "air", mesh, mat);
+                go = new GameObject("FFW light between the pieces") { layer = 10 };
+                mesh = Ball(); mat = Visuals.Additive(Texture2D.whiteTexture, Color.white);
+                Part(go, "light", mesh, mat);
             }
 
-            /// <summary>At its body's old middle (scaled space); false once it's gone.</summary>
-            public bool Draw(Vector3 centre, Quaternion turn, float radius, Vector3 sun, float t)
+            /// <summary>At Kerbin's old middle (scaled space); false once it's gone.</summary>
+            public bool Draw(Vector3 centre, float radius, float t)
             {
-                float u = t / ShellSeconds;
+                float u = t / Seconds;
                 if (u >= 1 || go == null) return false;
-                go.transform.position = centre; go.transform.localScale = Vector3.one * radius;
-                // the same air spread over more and more room: thinner as it swells
-                float inner = 1.002f + 0.5f * u, thick = deep + 0.35f * u;
-                mat.SetFloat("_Inner", inner); mat.SetFloat("_Top", inner + thick);
-                mat.SetFloat("_Dense", 2.6f * Mathf.Pow(deep / thick, 0.6f) / (inner * inner));
-                mat.SetFloat("_Fade", Mathf.Pow(1 - u, 1.4f));
-                mat.SetFloat("_Hot", 0.8f * Mathf.SmoothStep(0, 1, t / 0.4f) * Mathf.Exp(-t / 3));
-                mat.SetFloat("_Solid", 1 - Mathf.SmoothStep(0, 1, t / 3));
-                mat.SetFloat("_Hole", hole > 0 ? hole + 0.35f * u : 0);
-                mat.SetFloat("_Life", t);
-                mat.SetVector("_Hit", turn * hit); mat.SetVector("_Sun", sun);
+                go.transform.position = centre; go.transform.localScale = Vector3.one * (radius * Mathf.Lerp(0.985f, 0.72f, u));
+                float k = (1 - u) * (1 - u);
+                mat.SetColor("_TintColor", new Color(0.75f * k, 0.66f * k, 0.52f * k * k, 0.5f));
                 return true;
             }
 
@@ -245,7 +227,7 @@ namespace FarFutureWeaponry
                     Vector3 a = v[tri[i]], b = v[tri[i + 1]], c = v[tri[i + 2]];
                     if (Vector3.Dot(Vector3.Cross(b - a, c - a), a + b + c) < 0) { int s = tri[i + 1]; tri[i + 1] = tri[i + 2]; tri[i + 2] = s; }
                 }
-                var m = new Mesh { name = "FFW air shell" };
+                var m = new Mesh { name = "FFW ball of light" };
                 m.SetVertices(v); m.SetTriangles(tri, 0); m.bounds = new Bounds(Vector3.zero, Vector3.one * 5);
                 return m;
             }

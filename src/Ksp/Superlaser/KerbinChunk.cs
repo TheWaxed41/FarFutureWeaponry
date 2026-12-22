@@ -91,7 +91,7 @@ namespace FarFutureWeaponry
             ownName = b.bodyDisplayName; ownAdjective = b.bodyAdjectiveDisplayName;
             b.bodyDisplayName = Name + "^N"; b.bodyAdjectiveDisplayName = Name;
             Update();       // (its scaled body at once, if it's ready)
-            strayUntil = Time.frameCount + 4; nextMarkers = 0;
+            nextMarkers = 0; saidKept = 0;
             Log.Info($"superlaser: Kerbin is now a fragment round the KSC, its centre {Field.Base / 1000:0} km under it");
         }
 
@@ -633,40 +633,23 @@ namespace FarFutureWeaponry
         static int MipBytes(int n) { int s = 0; for (; ; n /= 2) { s += n * n * 4; if (n <= 1) return s; } }
 
         /// <summary>Just before each camera draws: where the planet's own frame is, for the shader.</summary>
-        // For the first few frames, anything else drawn with the fragment's material isn't: Kerbin's old smooth ball was, once,
-        // as it broke. Whatever it was is said in the log.
-        static int strayUntil, strayFrame = -1; static readonly List<MeshRenderer> strays = new List<MeshRenderer>();
-        internal static void Strays()
+        internal static void Keep()
         {
-            if (strayUntil == 0 || strayFrame == Time.frameCount) return;
-            strayFrame = Time.frameCount;
-            if (Time.frameCount >= strayUntil || !Active)
-            {
-                strayUntil = 0;
-                foreach (MeshRenderer r in strays) if (r != null) r.forceRenderingOff = false;
-                Log.Info($"superlaser: {strays.Count} thing(s) kept from being drawn as Kerbin broke");
-                strays.Clear();
-                return;
-            }
-            if (FfwShaders.ChunkTerrain == null) return;
-            var own = new HashSet<Mesh>(rockMeshes); if (scaledMesh != null) own.Add(scaledMesh);
-            ChunkBodies.Meshes(own);
-            // (near enough for its terrain to be drawn: that's meant to be there)
-            bool near = FlightGlobals.currentMainBody == body && FlightGlobals.ship_altitude < TerrainFrom;
-            foreach (MeshRenderer r in UnityEngine.Object.FindObjectsOfType<MeshRenderer>())
-            {
-                if (r.forceRenderingOff || !r.enabled) continue;
-                Material m = r.sharedMaterial;
-                if (m == null || m.shader != FfwShaders.ChunkTerrain) continue;
-                MeshFilter mf = r.GetComponent<MeshFilter>();
-                if (mf == null || mf.sharedMesh == null || own.Contains(mf.sharedMesh)) continue;
-                if (near && r.GetComponentInParent<PQS>() != null) continue;
-                r.forceRenderingOff = true; strays.Add(r);
-                if (strays.Count <= 6) Log.Info($"superlaser: not drawn as Kerbin breaks: {r.name} (mesh {mf.sharedMesh.name}, under {(r.transform.parent != null ? r.transform.parent.name : "nothing")}, layer {r.gameObject.layer})");
-            }
+            // Its look put back at once if another mod has put Kerbin's own mesh back (as they let go of it, they do: with the
+            // fragment's material on, that was a smooth grey ball for a frame).
+            if (!Active || body == null || body.scaledBody == null || ScaledReady == null || scaledMat == null || Swapped()) return;
+            if (saidKept++ < 5) Log.Info("superlaser: something else had changed the fragment's look: put back before it was drawn");
+            Swap();
         }
+        static int saidKept;
 
         internal static void BeforeDraw()
+        {
+            Keep();
+            Frames();
+        }
+
+        static void Frames()
         {
             if (!Active || body == null || terrainMat == null) return;
             if (body.pqsController != null) terrainMat.SetMatrix("_ToPlanet", FromOldCentre(Field) * body.pqsController.transform.worldToLocalMatrix);
@@ -928,9 +911,15 @@ namespace FarFutureWeaponry
                 if (FfwShaders.ChunkTerrain != null) { scaledMat = new Material(FfwShaders.ChunkTerrain); Dress(scaledMat, Field, 1); }
                 else scaledMat = new Material(Shader.Find("KSP/Diffuse") ?? Shader.Find("Diffuse")) { color = new Color(0.3f, 0.3f, 0.29f) };
                 scaledMat = Own(mr, scaledMat);
-                BeforeDraw();
+                Frames();
             }
-            if (mf.sharedMesh != scaledMesh) mf.sharedMesh = scaledMesh;
+            if (mf.sharedMesh != scaledMesh)
+            {
+                // (what's there is Kerbin's own, or was put back as that: the one first kept may have been another mod's, gone now)
+                // (a copy another mod made of the fragment's isn't)
+                if (mf.sharedMesh != null && mf.sharedMesh.vertexCount != scaledMesh.vertexCount) ownMesh = mf.sharedMesh;
+                mf.sharedMesh = scaledMesh;
+            }
             // (all of them: Scatterer adds one of its own)
             mr.sharedMaterials = new[] { scaledMat };
             if (!saidSwapped) { saidSwapped = true; Log.Info("superlaser: Kerbin's scaled body is now the fragment"); }

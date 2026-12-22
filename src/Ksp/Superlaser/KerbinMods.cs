@@ -83,9 +83,9 @@ namespace FarFutureWeaponry
 
         internal static void Off(CelestialBody b)
         {
-            try { Scatterer(); } catch (Exception e) { Warn("Scatterer", e); }
-            try { EveOff(); } catch (Exception e) { Warn("EVE", e); }
-            try { AuroraOff(b); } catch (Exception e) { Warn("the aurorae", e); }
+            AirOff(b);
+            sweepUntil = Time.time + 5;
+            try { Sweep(b); } catch (Exception e) { Warn("other mods' objects", e); }
             try { ParallaxOff(b); } catch (Exception e) { Warn("Parallax", e); }
             try { KkStaticsOff(b); } catch (Exception e) { Warn("Kerbal Konstructs statics", e); }
         }
@@ -93,14 +93,95 @@ namespace FarFutureWeaponry
         /// <summary>Every frame while Kerbin's a fragment (does its work a few times a second).</summary>
         internal static void Tick()
         {
+            // (as the ship's body changes, some make theirs again: at first, each frame)
+            if (Time.time < sweepUntil) try { Sweep(FlightGlobals.GetBodyByName(Kerbin)); } catch (Exception e) { Warn("other mods' objects", e); }
             if (Time.realtimeSinceStartup < nextTick) return;
             nextTick = Time.realtimeSinceStartup + 0.25f;
-            try { Scatterer(); } catch (Exception e) { Warn("Scatterer", e); }
-            try { EveOff(); } catch (Exception e) { Warn("EVE", e); }
             try { CloudSearchOff(); } catch (Exception e) { Warn("the explosion mods' search for clouds", e); }
             if (++ticks % 4 != 0) return;
-            try { AuroraOff(FlightGlobals.GetBodyByName(Kerbin)); } catch (Exception e) { Warn("the aurorae", e); }
             try { Sweep(FlightGlobals.GetBodyByName(Kerbin)); } catch (Exception e) { Warn("other mods' objects", e); }
+        }
+
+        static float sweepUntil;
+
+        // ---- A body's air: Scatterer's sky and sea, EVE's clouds, its aurora, KSP's own ----
+
+        static readonly HashSet<string> airless = new HashSet<string>();
+        sealed class HiddenAir { public string Body; public GameObject Go; }
+        static readonly List<HiddenAir> airHidden = new List<HiddenAir>();
+        static float nextAir;
+
+        internal static bool Airless(string body) => airless.Contains(body);
+
+        // The blue rim KSP's own planet shader draws round a body (Scatterer leaves it on as it goes): off, and back.
+        sealed class Rim { public string Body; public Material Mat; public float Was; }
+        static readonly List<Rim> rims = new List<Rim>();
+        static readonly List<Material> rimMats = new List<Material>();
+        static void RimOff(CelestialBody b)
+        {
+            Renderer r = b.scaledBody != null ? b.scaledBody.GetComponent<Renderer>() : null;
+            if (r == null) return;
+            r.GetSharedMaterials(rimMats);
+            foreach (Material m in rimMats)
+            {
+                if (m == null || !m.HasProperty("_rimBlend") || m.GetFloat("_rimBlend") == 0) continue;
+                if (!rims.Exists(x => x.Mat == m)) rims.Add(new Rim { Body = b.bodyName, Mat = m, Was = m.GetFloat("_rimBlend") });
+                m.SetFloat("_rimBlend", 0);
+            }
+        }
+
+        /// <summary>Nothing draws this body's air any more (until <see cref="AirOn"/>).</summary>
+        internal static void AirOff(CelestialBody b)
+        {
+            if (b == null) return;
+            if (airless.Add(b.bodyName)) Log.Info($"superlaser: {b.bodyName}'s air is switched off");
+            nextAir = 0; AirTick();
+        }
+
+        /// <summary>Every frame: kept off (other mods make theirs again as the scene or the ship's body changes).</summary>
+        internal static void AirTick()
+        {
+            if (airless.Count == 0) return;
+            foreach (string n in airless)
+                try
+                {
+                    CelestialBody b = FlightGlobals.GetBodyByName(n);
+                    if (b == null) continue;
+                    AuroraOff(b);
+                    if (b.afg != null) HideAir(b, b.afg.gameObject, null);
+                    RimOff(b);
+                }
+                catch (Exception e) { Warn("the aurorae", e); }
+            if (Time.realtimeSinceStartup < nextAir) return;
+            nextAir = Time.realtimeSinceStartup + 0.25f;
+            try { Scatterer(); } catch (Exception e) { Warn("Scatterer", e); }
+            try { EveOff(); } catch (Exception e) { Warn("EVE", e); }
+        }
+
+        internal static void AirOn(string body)
+        {
+            if (!airless.Remove(body)) return;
+            Log.Info($"superlaser: {body}'s air is back");
+            for (int i = airHidden.Count - 1; i >= 0; i--)
+                if (airHidden[i].Body == body) { if (airHidden[i].Go != null) airHidden[i].Go.SetActive(true); airHidden.RemoveAt(i); }
+            for (int i = rims.Count - 1; i >= 0; i--)
+                if (rims[i].Body == body) { if (rims[i].Mat != null) rims[i].Mat.SetFloat("_rimBlend", rims[i].Was); rims.RemoveAt(i); }
+            try { ScattererOn(body); } catch (Exception e) { Warn("Scatterer (putting back)", e); }
+            try { EveOn(body); } catch (Exception e) { Warn("EVE (putting back)", e); }
+        }
+
+        /// <summary>The air of any that weren't destroyed after all (a flight reverted just before).</summary>
+        internal static void AirOnUnlessGone()
+        {
+            foreach (string n in new List<string>(airless)) if (!PlanetKill.IsDestroyed(FlightGlobals.GetBodyByName(n))) AirOn(n);
+        }
+
+        static void HideAir(CelestialBody b, GameObject g, string what)
+        {
+            if (g == null || !g.activeSelf) return;
+            if (what != null) Log.Info($"superlaser: {b.bodyName}'s aurora: \"{what}\" off");
+            if (!airHidden.Exists(h => h.Go == g)) airHidden.Add(new HiddenAir { Body = b.bodyName, Go = g });
+            g.SetActive(false);
         }
 
         // Volumetric Explosion FX and VFX Reconfigured look through every object in the scene for EVE's clouds every 5 s: with a
@@ -162,8 +243,7 @@ namespace FarFutureWeaponry
         {
             swept.Clear();
             try { CloudSearchOn(); } catch (Exception e) { Warn("the explosion mods' search for clouds", e); }
-            try { ScattererOn(); } catch (Exception e) { Warn("Scatterer (putting back)", e); }
-            try { EveOn(); } catch (Exception e) { Warn("EVE (putting back)", e); }
+            AirOn(Kerbin);
             try { ParallaxOn(); } catch (Exception e) { Warn("Parallax (putting back)", e); }
             try { KkOn(); } catch (Exception e) { Warn("Kerbal Konstructs (putting back)", e); }
         }
@@ -186,7 +266,7 @@ namespace FarFutureWeaponry
             if (list == null) return;
             foreach (object sb in list)
             {
-                if (sb == null || (Get(sb, "celestialBodyName") as string) != Kerbin) continue;
+                if (sb == null || !(Get(sb, "celestialBodyName") is string name) || !airless.Contains(name)) continue;
                 if (Get(sb, "isFound") is bool found && found) Set(sb, "isFound", false);
                 if (Get(sb, "active") is bool on && on)
                 {
@@ -197,17 +277,17 @@ namespace FarFutureWeaponry
                         if (pm is Object po && po != null) { Call(pm, "OnDestroy", null); Object.DestroyImmediate(po); }
                         Set(sb, "prolandManager", null); Set(sb, "active", false);
                     }
-                    Log.Info("superlaser: Scatterer's Kerbin (sky and ocean) unloaded");
+                    Log.Info($"superlaser: Scatterer's {name} (sky and ocean) unloaded");
                 }
             }
         }
 
-        static void ScattererOn()
+        static void ScattererOn(string body)
         {
             IEnumerable list = ScattererBodies(out _);
             if (list == null) return;
             foreach (object sb in list)
-                if (sb != null && (Get(sb, "celestialBodyName") as string) == Kerbin && Get(sb, "transform") != null) Set(sb, "isFound", true);
+                if (sb != null && (Get(sb, "celestialBodyName") as string) == body && Get(sb, "transform") != null) Set(sb, "isFound", true);
         }
 
         static void ScattererCloudsChanged()
@@ -224,7 +304,7 @@ namespace FarFutureWeaponry
 
         // The volumetric EVE's per-body cloud handlers: Kerbin's unloaded and off the list (else it loads its clouds again,
         // and trips over the ones taken from it).
-        static object eveHandler;
+        static readonly List<object> eveHandlersOff = new List<object>();
 
         static IList EveHandlers(out object manager)
         {
@@ -233,7 +313,7 @@ namespace FarFutureWeaponry
             return manager != null ? Get(manager, "celestialBodyCloudsHandlers") as IList : null;
         }
 
-        static bool KerbinHandler(object h) => h != null && Get(h, "celestialBody") is CelestialBody b && b != null && b.bodyName == Kerbin;
+        static string HandlerOf(object h) => h != null && Get(h, "celestialBody") is CelestialBody b && b != null ? b.bodyName : "";
 
         static void EveHandlerOff()
         {
@@ -242,11 +322,12 @@ namespace FarFutureWeaponry
             for (int i = handlers.Count - 1; i >= 0; i--)
             {
                 object h = handlers[i];
-                if (!KerbinHandler(h)) continue;
-                handlers.RemoveAt(i); eveHandler = h;
+                string of = HandlerOf(h);
+                if (!airless.Contains(of)) continue;
+                handlers.RemoveAt(i); eveHandlersOff.Add(h);
                 if (!(Get(h, "isLoaded") is bool loaded) || !loaded) continue;
                 Call(h, "UnloadBody", null, EveList("Atmosphere.CloudsManager"));
-                Log.Info("superlaser: EVE's Kerbin clouds unloaded");
+                Log.Info($"superlaser: EVE's {of} clouds unloaded");
                 try { Call(manager, "PostApplyConfigNodes", null); } catch (Exception e) { Warn("EVE (after its clouds)", e); }    // (tells Scatterer)
             }
         }
@@ -263,7 +344,7 @@ namespace FarFutureWeaponry
             return null;
         }
 
-        static bool OnKerbin(object o) => (Get(o, "body") as string) == Kerbin;
+        static string BodyOf(object o) => Get(o, "body") as string ?? "";
 
         static void EveOff()
         {
@@ -276,37 +357,46 @@ namespace FarFutureWeaponry
                 for (int i = list.Count - 1; i >= 0; i--)
                 {
                     object o = list[i];
-                    if (o == null || !OnKerbin(o)) continue;
+                    if (o == null || !airless.Contains(BodyOf(o))) continue;
                     list.RemoveAt(i);      // (first: EVE's own clean-up mustn't remove it a second time)
                     try { Call(o, "Remove", null); } catch (Exception e) { Warn("EVE (" + m + ")", e); }
                     eveOff.Add(new KeyValuePair<IList, object>(list, o));
                     any = true;
                 }
             }
-            if (any) { Log.Info("superlaser: EVE's Kerbin clouds and city lights removed"); ScattererCloudsChanged(); }
+            if (any) { Log.Info("superlaser: EVE's clouds and city lights removed there"); ScattererCloudsChanged(); }
         }
 
-        static void EveOn()
+        static void EveOn(string body)
         {
-            foreach (var kv in eveOff)
+            bool any = false;
+            for (int i = eveOff.Count - 1; i >= 0; i--)
             {
-                IList list = kv.Key; object o = kv.Value;
+                IList list = eveOff[i].Key; object o = eveOff[i].Value;
+                bool dead = o is Object uo && uo == null;
+                if (!dead && BodyOf(o) != body) continue;
+                eveOff.RemoveAt(i); any = true;
                 bool there = false;
-                foreach (object x in list) if (x != null && OnKerbin(x)) { there = true; break; }    // (EVE made them again: back in the main menu)
-                if (there || (o is Object uo && uo == null)) { if (o is Component c && c != null) Object.Destroy(c.gameObject); continue; }
-                try { Call(o, "Apply", null); list.Add(o); } catch (Exception e) { Warn("EVE (putting back)", e); }
+                foreach (object x in list) if (x != null && BodyOf(x) == body) { there = true; break; }    // (EVE made them again: back in the main menu)
+                if (dead || there) { if (o is Component c && c != null) Object.Destroy(c.gameObject); continue; }
+                try { Call(o, "Apply", null); } catch (Exception e) { Warn("EVE (putting back)", e); continue; }
+                back.Add(new KeyValuePair<IList, object>(list, o));      // (listed after: the others of this body aren't "there" yet)
             }
-            if (eveOff.Count > 0) ScattererCloudsChanged();
-            eveOff.Clear();
-            if (eveHandler != null)
+            foreach (var kv in back) kv.Key.Add(kv.Value);
+            back.Clear();
+            if (any) ScattererCloudsChanged();
+            IList handlers = EveHandlers(out _);
+            for (int i = eveHandlersOff.Count - 1; i >= 0; i--)
             {
-                IList handlers = EveHandlers(out _);
+                object mine = eveHandlersOff[i];
+                if (HandlerOf(mine) != body) continue;
+                eveHandlersOff.RemoveAt(i);
                 bool there = false;
-                if (handlers != null) foreach (object h in handlers) there |= KerbinHandler(h);
-                if (handlers != null && !there) handlers.Add(eveHandler);    // (it loads its clouds itself, next time round)
-                eveHandler = null;
+                if (handlers != null) foreach (object h in handlers) there |= HandlerOf(h) == body;
+                if (handlers != null && !there) handlers.Add(mine);    // (it loads its clouds itself, next time round)
             }
         }
+        static readonly List<KeyValuePair<IList, object>> back = new List<KeyValuePair<IList, object>>();
 
         // ---- Realistic Volumetric Aurorae ----
 
@@ -314,17 +404,8 @@ namespace FarFutureWeaponry
         // flight, from afar, and in the tracking station. The other planets' aurorae, and the parts that run them all, stay.
         static void AuroraOff(CelestialBody b)
         {
-            if (b == null) return;
-            Aurora(b.transform.Find("RVA_" + b.bodyName));
-            Aurora(b.transform.Find("RVA_distantLocal_" + b.bodyName));
-            if (b.scaledBody != null) Aurora(b.scaledBody.transform.Find("RVA_scaled_" + b.bodyName));
-        }
-
-        static void Aurora(Transform t)
-        {
-            if (t == null || !t.gameObject.activeSelf) return;
-            Log.Info($"superlaser: Kerbin's aurora: \"{t.name}\" off");
-            KerbinChunk.Hide(t.gameObject);
+            foreach (Transform t in new[] { b.transform.Find("RVA_" + b.bodyName), b.transform.Find("RVA_distantLocal_" + b.bodyName), b.scaledBody != null ? b.scaledBody.transform.Find("RVA_scaled_" + b.bodyName) : null })
+                if (t != null) HideAir(b, t.gameObject, t.name);
         }
 
         // ---- Parallax ----

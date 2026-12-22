@@ -1,5 +1,22 @@
 # Changelog
 
+## 3.25.0
+
+- **The hole in a doomed planet's air now spreads over the whole planet** until there's no air left, before it explodes. The
+  air and clouds are then switched off for good. Gone: the glowing shell of air thrown off by the explosion, and the white
+  and glowing edge round the hole.
+- **The hole now goes through EVE's volumetric clouds** seen from space. They're drawn later than the rest of the planet, over
+  the old hole.
+- Fixed: a frame as Kerbin exploded with a piece missing, black gaps and the air still there. Another mod letting go of
+  Kerbin put its old mesh back on the KSC's piece, and FFW then hid the piece. Its own mesh is now put back before every
+  frame is drawn, on all three pieces, and nothing is hidden.
+- The light in the gaps carries on between the pieces as they part, then sinks and dims.
+- Kerbin's gaps fill with light in 0.3 seconds (was 2), and it explodes as soon as they're full.
+- The explosion has a white flash and a screen shake, weaker further off.
+- The glow and scorching on the pieces take a minute to fade (was 15 seconds).
+- The pieces' hot broken sides show their rock, instead of flat yellow.
+- New and changed shaders: rebuild the shader bundle.
+
 ## 3.24.0
 
 - **Kerbin's explosion now carries on from the moment before it.**

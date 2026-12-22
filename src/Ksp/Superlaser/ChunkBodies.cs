@@ -425,12 +425,6 @@ namespace FarFutureWeaponry
             else if (have.Length > 1) foreach (OrbitRenderer r in have) if (r != d.Renderer) UnityEngine.Object.Destroy(r);
         }
 
-        /// <summary>The meshes that are the pieces' own.</summary>
-        internal static void Meshes(HashSet<Mesh> into)
-        {
-            foreach (Piece x in all) { if (x.FarMesh != null) into.Add(x.FarMesh); foreach (Mesh m in x.RockMeshes) into.Add(m); }
-        }
-
         internal static void HideAllBut(ICollection<string> keep)
         {
             foreach (Piece x in all) if (x.Shown && (keep == null || !keep.Contains(x.P.Name))) Hide(x);
@@ -532,6 +526,7 @@ namespace FarFutureWeaponry
             foreach (Piece x in all)
             {
                 if (!x.Shown || x.Near == null) continue;
+                if (x.FarMesh != null) { MeshFilter mf = x.Far.GetComponent<MeshFilter>(); if (mf.sharedMesh != x.FarMesh) mf.sharedMesh = x.FarMesh; }
                 Matrix4x4 near = KerbinChunk.FromOldCentre(x.Field) * x.Pqs.transform.worldToLocalMatrix;
                 x.Near.SetMatrix("_ToPlanet", near); x.Loose.SetMatrix("_ToPlanet", near);
                 if (x.FarMat != null)

@@ -64,15 +64,51 @@ namespace FarFutureWeaponry
         {
             shakeLevel = Mathf.MoveTowards(shakeLevel, Time.time < shakeUntil ? shakeWant : 0, Time.deltaTime * 4);
             float hit = ImpactShake();
-            if (shakeLevel <= 0 && hit <= 0 && !(nearFrame >= Time.frameCount - 1 && nearLevel > 0)) return Vector3.zero;
+            float shock = quake * quake * quakeMost;
+            if (shakeLevel <= 0 && hit <= 0 && shock <= 0.01f && !(nearFrame >= Time.frameCount - 1 && nearLevel > 0)) return Vector3.zero;
             shakeTime += Time.deltaTime;
             float near = nearFrame >= Time.frameCount - 1 ? nearLevel : 0;
-            float e = Mathf.Max(Mathf.Max(shakeLevel * MaxShakeDeg, hit * ImpactShakeDeg), near * NearShakeDeg), u = shakeTime;
+            float e = Mathf.Max(Mathf.Max(shakeLevel * MaxShakeDeg, Mathf.Max(hit * ImpactShakeDeg, shock * QuakeDeg)), near * NearShakeDeg), u = shakeTime;
             // a rumble of a few unrelated sines per axis (no repeating pattern), mostly pitch and yaw
             float pitch = e * (0.6f * Mathf.Sin(u * 67.3f) + 0.4f * Mathf.Sin(u * 109.7f + 1.3f));
             float yaw = e * (0.6f * Mathf.Sin(u * 79.9f + 0.4f) + 0.4f * Mathf.Sin(u * 127.1f + 2.2f));
             float roll = e * 0.3f * Mathf.Sin(u * 93.1f + 0.9f);
             return new Vector3(pitch, yaw, roll);
+        }
+
+        // ---- A planet blowing up: a white flash, and a long shake dying away ----
+
+        const float BlazeSeconds = 0.8f, QuakeSeconds = 3, QuakeDeg = 5;
+        float blaze, quake, blazeMost, quakeMost; int blazeFrame;
+
+        /// <summary>A planet of this radius (m) blows up here (world): bright and hard near it, less further off, and a fainter
+        /// flash looking away from it.</summary>
+        public static void Blaze(Vector3d at, double radius)
+        {
+            ScreenFx s = Get(); Camera c = FlightCamera.fetch != null ? FlightCamera.fetch.mainCamera : null;
+            if (s == null || c == null) return;
+            Vector3 to = (Vector3)(at - (Vector3d)c.transform.position);
+            float near = Mathf.Clamp01((float)(8 * radius) / Mathf.Max(to.magnitude, 1));       // (full within 8 radii)
+            float facing = MapView.MapIsEnabled ? 0 : Mathf.Clamp01(Vector3.Dot(to.normalized, c.transform.forward) * 1.5f);
+            s.blazeMost = Mathf.Sqrt(near) * Mathf.Lerp(0.35f, 0.95f, facing); s.quakeMost = MapView.MapIsEnabled ? 0 : Mathf.Sqrt(near);
+            s.blaze = s.quake = 1; s.blazeFrame = Time.frameCount;
+        }
+
+        // (real time, but a slow frame counts for little: the frames just after it blows are the slowest there are)
+        void Fade()
+        {
+            if (Time.timeScale <= 0 || Time.frameCount <= blazeFrame + 1) return;
+            float dt = Mathf.Min(Time.unscaledDeltaTime, 0.06f);
+            blaze = Mathf.Max(0, blaze - dt / BlazeSeconds); quake = Mathf.Max(0, quake - dt / QuakeSeconds);
+        }
+        bool Blazing => blaze > 0 && blazeMost > 0.01f;
+
+        void DrawBlaze(float w, float h, Matrix4x4 screen)
+        {
+            if (ink == null || flashMesh == null) return;
+            pen.Begin(); pen.Quad(new Vector2(-10, -10), new Vector2(w + 10, -10), new Vector2(w + 10, h + 10), new Vector2(-10, h + 10), new Color(1, 0.97f, 0.92f, blazeMost * blaze * blaze)); pen.To(flashMesh);
+            cmd.SetViewProjectionMatrices(Matrix4x4.identity, screen);
+            cmd.DrawMesh(flashMesh, Matrix4x4.identity, ink);
         }
 
         bool Shaking => shake.sqrMagnitude > 1e-4f;
@@ -84,7 +120,7 @@ namespace FarFutureWeaponry
         {
             if (c == null || overlay == null || c != overlay) return;
             Follow();
-            if (Playing || Shaking) Build(c);
+            if (Playing || Shaking || Blazing) Build(c);
         }
 
         // ---- Round the beams: a little chromatic aberration, and a tremble close by ----
@@ -285,7 +321,7 @@ namespace FarFutureWeaponry
         Vector3 root, rootDir; float beamWidth;      // where the main beam fires from, which way, how wide (world)
         bool burst;                                  // a blast, not a beam: an ink disc there, spikes bursting out of it
         Material mix;         // the UI shader: the scene's own picture over the ink
-        Mesh art, quadM, quadR, quadB, quadS, auraR, auraB, bendMesh;
+        Mesh art, flashMesh, quadM, quadR, quadB, quadS, auraR, auraB, bendMesh;
         Material bendMat;     // the UI shader, every channel: the picture bent round a beam
         readonly Ink pen = new Ink();
 
@@ -382,7 +418,7 @@ namespace FarFutureWeaponry
             overlay.enabled = false;
             cmd = new CommandBuffer { name = "FFW impact frame" };
             overlay.AddCommandBuffer(CameraEvent.AfterForwardAlpha, cmd);
-            art = new Mesh { name = "FFW impact art" }; art.MarkDynamic();
+            art = new Mesh { name = "FFW impact art" }; art.MarkDynamic(); flashMesh = new Mesh { name = "FFW flash" }; flashMesh.MarkDynamic();
             quadR = new Mesh { name = "FFW impact red" }; quadB = new Mesh { name = "FFW impact blue" }; quadS = new Mesh { name = "FFW shake" };
             auraR = new Mesh { name = "FFW aura red" }; auraB = new Mesh { name = "FFW aura blue" }; auraR.MarkDynamic(); auraB.MarkDynamic();
             bendMesh = new Mesh { name = "FFW beam bend" }; bendMesh.MarkDynamic();
@@ -423,11 +459,12 @@ namespace FarFutureWeaponry
 
         void LateUpdate()
         {
+            Fade();
             shake = Time.timeScale > 0 ? Compute() : Vector3.zero;
             if (!Playing)
             {
                 // shaking alone (too few dampeners): the overlay draws only the shake, over the scene
-                if ((Shaking || (Auras && Outside)) && Ready()) { Follow(); overlay.clearFlags = CameraClearFlags.Depth; overlay.enabled = true; }
+                if ((Shaking || Blazing || (Auras && Outside)) && Ready()) { Follow(); overlay.clearFlags = CameraClearFlags.Depth; overlay.enabled = true; }
                 else if (overlay != null && overlay.enabled) overlay.enabled = false;
                 return;
             }
@@ -466,6 +503,7 @@ namespace FarFutureWeaponry
             Matrix4x4 screen = Matrix4x4.Ortho(0, w, 0, h, 0, 1);
             if (Playing) Stages(c, w, h, screen);
             else if (Auras) DrawAuras(c, w, h, screen);
+            if (Blazing) DrawBlaze(w, h, screen);
             if (Shaking) Shake(c, w, h, screen);
         }
 
@@ -735,7 +773,7 @@ namespace FarFutureWeaponry
             cmd?.Release();
             if (grab != null) { grab.Release(); Destroy(grab); }
             if (grabShake != null) { grabShake.Release(); Destroy(grabShake); }
-            foreach (UnityEngine.Object o in new UnityEngine.Object[] { fill, whole, ink, invert, red, blue, art, quadR, quadB, quadS, auraR, auraB, bendMesh, bendMat, mix, quadM }) if (o != null) Destroy(o);
+            foreach (UnityEngine.Object o in new UnityEngine.Object[] { fill, whole, ink, invert, red, blue, art, flashMesh, quadR, quadB, quadS, auraR, auraB, bendMesh, bendMat, mix, quadM }) if (o != null) Destroy(o);
             if (instance == this) instance = null;
         }
 
