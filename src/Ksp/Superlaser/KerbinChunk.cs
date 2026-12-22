@@ -86,7 +86,7 @@ namespace FarFutureWeaponry
             try { WaterAndAir(b); } catch (Exception e) { Log.Warn($"superlaser: Kerbin's water and air: {e}"); }
             try { OtherMods.Off(b); } catch (Exception e) { Log.Warn($"superlaser: other mods on Kerbin: {e}"); }
             try { Scaled(b); } catch (Exception e) { Log.Warn($"superlaser: Kerbin's scaled body: {e}"); }
-            Rebuild(b.pqsController);
+            Rebuild(b.pqsController, true);
             SpawnPoints(b);
             ownName = b.bodyDisplayName; ownAdjective = b.bodyAdjectiveDisplayName;
             b.bodyDisplayName = Name + "^N"; b.bodyAdjectiveDisplayName = Name;
@@ -99,6 +99,7 @@ namespace FarFutureWeaponry
         internal static void Refresh()
         {
             if (!Active || body == null) return;
+            if (asleep) Rebuild(body.pqsController);
             try { WaterAndAir(body); } catch (Exception e) { Log.Warn($"superlaser: Kerbin's water and air: {e}"); }
             try { OtherMods.Off(body); } catch (Exception e) { Log.Warn($"superlaser: other mods on Kerbin: {e}"); }
             try { LaunchSitesOff(); } catch (Exception e) { Log.Warn($"superlaser: Kerbin's launch sites: {e}"); }
@@ -425,12 +426,23 @@ namespace FarFutureWeaponry
         }
 
         // The terrain made again (with its mods as they are now); if it isn't running, it'll pick them up when it starts.
-        static void Rebuild(PQS pqs)
+        // (later: with no ship near enough to see it, only once one is. It takes a tenth of a second or more, just as Kerbin blows)
+        static bool asleep;
+        static bool NearTerrain(PQS pqs)
+        {
+            if (!HighLogic.LoadedSceneIsFlight || FlightGlobals.ActiveVessel == null) return true;
+            return (FlightGlobals.ActiveVessel.GetWorldPos3D() - (Vector3d)pqs.transform.position).magnitude < pqs.radius + 3.0 * TerrainFrom;
+        }
+
+        static void Rebuild(PQS pqs, bool later = false)
         {
             if (pqs == null) return;
             try
             {
-                if (pqs.gameObject.activeInHierarchy) pqs.RebuildSphere();
+                asleep = pqs.gameObject.activeInHierarchy && Active && later && !NearTerrain(pqs);
+                if (asleep) Log.Info("superlaser: the fragment's terrain is made when a ship comes near");
+                if (asleep && pqs.isActive) pqs.DeactivateSphere();
+                if (pqs.gameObject.activeInHierarchy && !asleep) pqs.RebuildSphere();
                 else
                 {
                     // (asleep: its list of terrain mods made again too, else KSP goes on asking Kerbin's old ones how high the ground is)
@@ -685,6 +697,27 @@ namespace FarFutureWeaponry
         static ChunkField scaledFor;
 
         // The mesh, made in the background: as soon as its ground's known once Kerbin's hit, so it's there when it breaks.
+        /// <summary>The next thing it can have ready before it breaks (each takes a while, so one at a time): true if it did
+        /// one, false if there's none to do now.</summary>
+        internal static bool Ahead()
+        {
+            if (Active) return false;
+            if (mapReady != null && map == null) { MapIn(); return true; }
+            if (ScaledReady != null && scaledMesh == null && scaledFor == prepared) { scaledMesh = MeshOf(ScaledReady, Name); return true; }
+            return false;
+        }
+
+        /// <summary>Its scaled body: the transform, its shape, and how that's turned and how big Kerbin's radius is in it.</summary>
+        internal static bool FarFrame(out Transform far, out ChunkField f, out Quaternion turn, out float unit)
+        {
+            f = Field; turn = scaledTurn; unit = scaledRadius;
+            far = Active && scaledMesh != null && scaledMat != null && body.scaledBody != null ? body.scaledBody.transform : null;
+            return far != null;
+        }
+
+        /// <summary>How hot its broken sides still are (0-1), seen from afar.</summary>
+        internal static void Heat(float h) { if (scaledMat != null) scaledMat.SetFloat("_Heat", h); }
+
         internal static void PreScale(CelestialBody b)
         {
             if (Active || prepared == null || !GroundReady || scaledFor == prepared || b.scaledBody == null || b.pqsController == null) return;
@@ -697,6 +730,7 @@ namespace FarFutureWeaponry
             MeshFilter mf = b.scaledBody.GetComponent<MeshFilter>();
             if (mf == null) return;
             scaledFor = f; ScaledReady = null;
+            if (scaledMesh != null) { UnityEngine.Object.Destroy(scaledMesh); scaledMesh = null; }
             // the mesh's radius in its own units (stock: 1000)
             float meshR = 1000;
             if (ownMesh == null) ownMesh = mf.sharedMesh;
@@ -706,7 +740,7 @@ namespace FarFutureWeaponry
             scaledRadius = meshR; scaledTurn = toScaled;
             worker = new Thread(() =>
             {
-                try { ScaledData d = Build(f, meshR, toScaled); if (scaledFor == f) ScaledReady = d; }
+                try { f.Extent(out _, out _); ScaledData d = Build(f, meshR, toScaled); if (scaledFor == f) ScaledReady = d; }
                 catch (Exception e) { Log.Warn($"superlaser: making Kerbin's scaled body: {e}"); }
             }) { IsBackground = true, Priority = System.Threading.ThreadPriority.BelowNormal };
             worker.Start();
@@ -751,6 +785,7 @@ namespace FarFutureWeaponry
                 Mesh m = RockMesh(f, rnd, new Vector3d(-x, -y, -z), ours);
                 rockMeshes.Add(m);
                 Vector3 at = new Vector3((float)(x * r), (float)(y * r), (float)(z * r));
+                void Out(GameObject g) { rocksAt[g.transform] = g.transform.localPosition; }
                 Quaternion turn = Quaternion.Euler((float)(rnd.NextDouble() * 360), (float)(rnd.NextDouble() * 360), (float)(rnd.NextDouble() * 360));
                 Vector3 shape = new Vector3(1, (float)(0.55 + 0.45 * rnd.NextDouble()), (float)(0.45 + 0.4 * rnd.NextDouble())) * (float)size;
                 // close up
@@ -761,7 +796,7 @@ namespace FarFutureWeaponry
                     g.transform.localPosition = at; g.transform.localRotation = turn; g.transform.localScale = shape;
                     g.AddComponent<MeshFilter>().sharedMesh = m;
                     var mr = g.AddComponent<MeshRenderer>(); mr.sharedMaterial = rockMat;
-                    rocks.Add(g);
+                    rocks.Add(g); Out(g);
                 }
                 // far off
                 if (b.scaledBody != null)
@@ -773,11 +808,22 @@ namespace FarFutureWeaponry
                     g.AddComponent<MeshFilter>().sharedMesh = m;
                     var mr = g.AddComponent<MeshRenderer>(); mr.sharedMaterial = rockMat;
                     mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                    rocks.Add(g);
+                    rocks.Add(g); Out(g);
                 }
                 made++;
             }
             Log.Info($"superlaser: {made} rocks round {b.bodyDisplayName.Replace("^N", "")}");
+        }
+
+        // Where each rock is in the end: as a planet breaks they come out from behind its pieces.
+        static readonly Dictionary<Transform, Vector3> rocksAt = new Dictionary<Transform, Vector3>();
+        internal static void RocksOut(float share)
+        {
+            List<Transform> gone = null;
+            foreach (var kv in rocksAt)
+                if (kv.Key != null) kv.Key.localPosition = kv.Value * share;
+                else (gone ?? (gone = new List<Transform>())).Add(kv.Key);
+            if (gone != null) foreach (Transform g in gone) rocksAt.Remove(g);
         }
 
         // A lumpy, broken rock (unit size): an icosphere pushed in and out, in blocks; grey, glowing molten on the side
@@ -849,6 +895,7 @@ namespace FarFutureWeaponry
         {
             if (!Active || body == null) return;
             OtherMods.Tick();
+            if (asleep && body.pqsController != null && NearTerrain(body.pqsController)) Rebuild(body.pqsController);
             // (KSP and Kerbal Konstructs make them again now and then)
             if (Time.time >= nextMarkers) { nextMarkers = Time.time + 2; try { MarkersOff(); } catch (Exception e) { nextMarkers = float.MaxValue; Log.Warn($"superlaser: marks on the map: {e.Message}"); } }
             MapIn();
@@ -875,9 +922,9 @@ namespace FarFutureWeaponry
             MeshFilter mf = body.scaledBody.GetComponent<MeshFilter>();
             MeshRenderer mr = body.scaledBody.GetComponent<MeshRenderer>();
             if (mf == null || mr == null) return;
-            if (scaledMesh == null)
+            if (scaledMesh == null) scaledMesh = MeshOf(d, Name);
+            if (scaledMat == null)
             {
-                scaledMesh = MeshOf(d, Name);
                 if (FfwShaders.ChunkTerrain != null) { scaledMat = new Material(FfwShaders.ChunkTerrain); Dress(scaledMat, Field, 1); }
                 else scaledMat = new Material(Shader.Find("KSP/Diffuse") ?? Shader.Find("Diffuse")) { color = new Color(0.3f, 0.3f, 0.29f) };
                 scaledMat = Own(mr, scaledMat);

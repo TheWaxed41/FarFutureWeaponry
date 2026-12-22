@@ -94,7 +94,6 @@ namespace FarFutureWeaponry
             // close enough to see it in the loaded scene: the full blast there too
             if (instance != null && FlightGlobals.ActiveVessel != null && (FlightGlobals.ActiveVessel.CoMD - point).magnitude < 3e5)
                 instance.Add(new Boom(body, tnt, Vector3.zero) { Surface = true, Lat = lat, Lon = lon, Alt = alt }, by, (Vector3)point, power);
-            else if (Watching((Vector3)point)) Frames(by, null, (Vector3)point, R, power);
         }
 
         // On screen, from the flight camera.
@@ -105,6 +104,8 @@ namespace FarFutureWeaponry
             Vector3 p = c.WorldToViewportPoint(at);
             return p.z > 0 && p.x > -0.05f && p.x < 1.05f && p.y > -0.05f && p.y < 1.05f;
         }
+
+        const double SurfaceFramesWithin = 100000;      // m from where the beam hits a body it can't destroy: impact frames
 
         static void Frames(Vessel v, Renderer core, Vector3 at, float radius, double power)
         {
@@ -146,7 +147,9 @@ namespace FarFutureWeaponry
         {
             booms.Add(b);
             b.Build();
-            if (by != null && by.isActiveVessel && (Watching(at) || (by.CoMD - (Vector3d)at).magnitude < b.R * 20)) Frames(by, b.Core, at, b.R, power);
+            // (on the ground: only for those near where it hit)
+            double far = by != null ? (by.CoMD - (Vector3d)at).magnitude : 0;
+            if (by != null && by.isActiveVessel && (b.Surface ? far < SurfaceFramesWithin : Watching(at) || far < b.R * 20)) Frames(by, b.Core, at, b.R, power);
             Sound(at, b.R);
         }
 

@@ -1,5 +1,21 @@
 # Changelog
 
+## 3.24.0
+
+- **Kerbin's explosion now carries on from the moment before it.**
+  - In the last 2 seconds, Kerbin splits along the real edges of its three pieces, with white light in the gaps.
+  - The pieces keep the glowing cracks and scorched ground they had, in the same places. They cool to grey over 15
+    seconds as their craters and own cracks show through. Their broken sides start glowing hot and cool with them.
+  - The atmosphere is blown off as a glowing shell that swells and fades over 5 seconds. The hole the beam made in it is
+    still there. Other planets with air lose theirs the same way.
+  - The glow round the explosion starts at Kerbin's size and grows from there, instead of being bigger at once.
+  - The pieces take 3 seconds to get up to full speed. The rocks round them come out from behind them.
+- **A much shorter freeze as Kerbin breaks:** the pieces' maps, meshes and rocks are made while the beam is still on it, and
+  terrain nobody is near enough to see is made later.
+- Impact frames for the beam hitting a body it can't destroy only show within 100 km of where it hit.
+- Impact frames: far fewer, smaller spikes round the ball of light, where the beam fires and where it hits.
+- New and changed shaders: rebuild the shader bundle.
+
 ## 3.23.1
 
 - Fixed: the Island Airfield's marker (and other lost launch sites') stayed on the map after Kerbin broke, floating in

@@ -548,7 +548,7 @@ namespace FarFutureWeaponry
             pen.Begin();
             if (burst)
             {
-                // a blast: a disc where it is (off screen: in the middle), long spikes bursting out of it every way
+                // a blast: a disc where it is (off screen: in the middle), a few thin spikes out of it
                 float rad = Mathf.Clamp(px * 0.5f, 10, diag * 0.15f);
                 const int Sides = 28;
                 for (int i = 0; i < Sides; i++)
@@ -556,11 +556,11 @@ namespace FarFutureWeaponry
                     float a0 = 2 * Mathf.PI * i / Sides, a1 = 2 * Mathf.PI * (i + 1) / Sides;
                     pen.Quad(p, p, p + new Vector2(Mathf.Cos(a1), Mathf.Sin(a1)) * rad, p + new Vector2(Mathf.Cos(a0), Mathf.Sin(a0)) * rad, inkC);
                 }
-                for (int i = 0; i < 18; i++)
+                for (int i = 0; i < 6; i++)
                 {
                     float a = (float)rnd.NextDouble() * 2 * Mathf.PI;
-                    Vector2 dd = new Vector2(Mathf.Cos(a), Mathf.Sin(a)), tip = p + dd * (rad + diag * (0.15f + 0.6f * (float)rnd.NextDouble()));
-                    float wid = rad * (0.12f + 0.2f * (float)rnd.NextDouble());
+                    Vector2 dd = new Vector2(Mathf.Cos(a), Mathf.Sin(a)), tip = p + dd * (rad + diag * (0.05f + 0.15f * (float)rnd.NextDouble()));
+                    float wid = rad * (0.05f + 0.09f * (float)rnd.NextDouble());
                     pen.Quad(p - Side(dd) * wid, p + Side(dd) * wid, tip, tip, inkC);
                 }
                 EdgeSpikes(pen, rnd, p, w, h, diag, inkC);
@@ -649,15 +649,15 @@ namespace FarFutureWeaponry
             }
         }
 
-        // Dark shards streaming along both edges of the beam, thin and pointed, longest near where it leaves, and a
-        // spray of short spikes there.
+        // Dark shards streaming along both edges of the beam, thin and pointed, longest near where it leaves (but none
+        // over the ball of light there), and a few short spikes round that.
         static void Shards(Ink pen, System.Random rnd, Vector2 p, Vector2 d, float px, float diag, Color inkC)
         {
             Vector2 side = Side(d);
             for (int i = 0; i < 26; i++)
             {
                 float sgn = i % 2 == 0 ? 1 : -1;
-                float start = R(rnd, -px * 0.5f, diag * 0.5f), len = R(rnd, diag * 0.06f, diag * 0.3f) * (1 - 0.5f * Mathf.Clamp01(start / (diag * 0.5f)));
+                float start = R(rnd, px * 1.5f, px * 1.5f + diag * 0.5f), len = R(rnd, diag * 0.06f, diag * 0.3f) * (1 - 0.5f * Mathf.Clamp01(start / (diag * 0.5f)));
                 float taper = 1 - 0.6f * Mathf.Clamp01(start / diag);    // (the beam narrows away)
                 float off = (px * 0.5f * taper + R(rnd, 1, 10)) * sgn, wid = R(rnd, 2, 7);
                 Vector2 a = p + d * start + side * off, b = a + d * len + side * sgn * R(rnd, -3, 8);
@@ -665,12 +665,12 @@ namespace FarFutureWeaponry
                 pen.Tri(a, m, b, new Color(inkC.r, inkC.g, inkC.b, 0.95f));
                 pen.Tri(a, b, m - side * sgn * wid * 0.6f, new Color(inkC.r, inkC.g, inkC.b, 0.95f));
             }
-            for (int i = 0; i < 18; i++)
+            for (int i = 0; i < 5; i++)
             {
                 float sgn = i % 2 == 0 ? 1 : -1;
                 Vector2 u = (side * sgn * R(rnd, 0.4f, 1) - d * R(rnd, 0.1f, 0.9f)).normalized;
-                Vector2 a = p + side * sgn * px * 0.6f, b = a + u * R(rnd, px * 1.2f, px * 4 + 40);
-                pen.Tri(a - d * 3, a + d * 3, b, new Color(inkC.r, inkC.g, inkC.b, 0.9f));
+                Vector2 a = p + side * sgn * px * 0.6f, b = a + u * R(rnd, px * 0.6f, px * 1.5f + 14);
+                pen.Tri(a - d * 2, a + d * 2, b, new Color(inkC.r, inkC.g, inkC.b, 0.9f));
             }
         }
 

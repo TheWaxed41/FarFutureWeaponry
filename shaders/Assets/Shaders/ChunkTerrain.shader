@@ -22,6 +22,7 @@ Shader "FarFutureWeaponry/ChunkTerrain"
         _LandTint ("The rock's tint", Color) = (1, 0.98, 0.95, 1)
         _SeaTint ("Its old sea beds'", Color) = (0.70, 0.80, 0.90, 1)
         _Loose ("A loose rock (no layers, nor core)", Float) = 0
+        _Heat ("Just broken off: its sides glowing, its face not yet weathered", Float) = 0
         _PlanetOpacity ("Opacity (KSP sets it; unused)", Float) = 1
     }
     SubShader
@@ -34,7 +35,7 @@ Shader "FarFutureWeaponry/ChunkTerrain"
         float4x4 _ToPlanet;     // world to the planet's own frame (m from its centre)
         float4 _MapU, _MapV, _MapC;
         float4 _Glow;
-        float _GlowPower, _Detail, _HasMap, _MapScale, _Slope, _CrackSpan, _Loose, _MapWide;
+        float _GlowPower, _Detail, _HasMap, _MapScale, _Slope, _CrackSpan, _Loose, _MapWide, _Heat;
         float4 _LandTint, _SeaTint;
         struct Input { float4 col; float3 worldPos; float3 worldNormal; INTERNAL_DATA };
 
@@ -106,7 +107,8 @@ Shader "FarFutureWeaponry/ChunkTerrain"
             float mapGrey = m.r * 0.6;
             float hasMap = _HasMap * face;
             float grey = lerp(IN.col.r, mapGrey, hasMap);
-            float glow = lerp(IN.col.a, crack, hasMap);
+            float glow = lerp(IN.col.a, crack, hasMap) * (1 - _Heat * face);     // (its own cracks come as the strike's cool)
+            grey = lerp(grey, 0.29, 0.8 * _Heat * face);
 
             // ---- the broken sides ----
             float3 bumps = 0; float hollow = 0;
@@ -124,11 +126,12 @@ Shader "FarFutureWeaponry/ChunkTerrain"
                 float core = smoothstep(3.0e5, 0.75e5, from) * (1 - _Loose);
                 float plates = abs(noise(p / 14000 + 5) + 0.45 * noise(p / 5200) - 0.72) * 3.2 + 0.35 * abs(b3.w);
                 float molten = saturate(core * 1.7 - plates * (1.25 - 0.8 * core));
+                molten = max(molten, _Heat * saturate(0.80 + 0.9 * hollow + 0.5 * b3.w));        // (all of it, just torn open)
                 glow = lerp(glow, lerp(molten, IN.col.a, _Loose), side);
             }
 
             // the slopes of craters and cracks the mesh is too coarse for, coming in with distance
-            float far = max(_Slope, saturate((pixel - 6) / 60)) * hasMap;
+            float far = max(_Slope, saturate((pixel - 6) / 60)) * hasMap * (1 - 0.85 * _Heat);
             float2 s = (m.ba - 0.5) * 2 * 1.4 * far;
             // (a wide face curves away: the map's axes carried round with it)
             float3 turn = (d + _MapC.xyz) * (_MapWide / max(1 + cosine, 0.3));
@@ -142,7 +145,7 @@ Shader "FarFutureWeaponry/ChunkTerrain"
             o.Albedo = max(grey, 0.02) * rock * lerp(_LandTint.rgb, _SeaTint.rgb, IN.col.b * face) * (1 - 0.7 * saturate(glow));
             float flicker = 0.88 + 0.12 * sin(_Time.y * 0.9 + noise(p * 0.0004) * 12.0);
             float crust = saturate(1 + 1.2 * (mid + small + fine));       // (cooler, darker skin on the molten rock)
-            o.Emission = _Glow.rgb * glow * glow * _GlowPower * flicker * crust;
+            o.Emission = _Glow.rgb * glow * glow * _GlowPower * flicker * crust + float3(1, 0.72, 0.40) * side * (1 - _Loose) * _Heat * _Heat * _Heat * 0.9;
         }
         ENDCG
     }

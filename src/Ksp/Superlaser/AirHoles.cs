@@ -85,7 +85,7 @@ namespace FarFutureWeaponry
                 h.Go.transform.SetPositionAndRotation(near ? (Vector3)b.position : ScaledSpace.LocalToScaledSpace(b.position), turn);
                 h.Go.transform.localScale = Vector3.one * (float)(near ? b.Radius : b.Radius * ScaledSpace.InverseScaleFactor);
                 // from almost nothing as the beam hits, spreading while it's on, slower and slower; then the air falls back in
-                float open = Mathf.Max(0.01f, (1 - Mathf.Exp(-t / (h.Hold * 0.4f))) / (1 - Mathf.Exp(-2.5f)));
+                float open = Spread(h, t);
                 float shut = Mathf.SmoothStep(0, 1, (t - h.Hold) / CloseSeconds);
                 h.Mat.SetFloat("_Hole", h.Widest / h.Patch * open * (1 - 0.55f * shut));
                 h.Mat.SetFloat("_Open", Mathf.Clamp01(t / 0.2f) * (1 - shut));
@@ -95,6 +95,16 @@ namespace FarFutureWeaponry
                 h.Mat.SetFloat("_HotPower", 0.5f * (t < h.Hold ? 1 : Mathf.Exp(-(t - h.Hold) / 4)) * Mathf.Lerp(1, 0.35f, Mathf.Clamp01(t / 6)));
                 h.Mat.SetFloat("_Life", t);
             }
+        }
+
+        static float Spread(Hole h, float t) => Mathf.Max(0.01f, (1 - Mathf.Exp(-t / (h.Hold * 0.4f))) / (1 - Mathf.Exp(-2.5f)));
+
+        /// <summary>The widest hole there is in this body's air now: its radius (rad; 0: none).</summary>
+        internal static float RadiusOn(string body)
+        {
+            float widest = 0;
+            foreach (Hole h in holes) if (h.Body == body) { float t = Time.time - h.Born; widest = Mathf.Max(widest, h.Widest * Spread(h, t) * (1 - 0.55f * Mathf.SmoothStep(0, 1, (t - h.Hold) / CloseSeconds))); }
+            return widest;
         }
 
         // The heaped-up air is lit by the Sun: faint on the night side.

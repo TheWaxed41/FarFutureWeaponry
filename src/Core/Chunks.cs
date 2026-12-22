@@ -37,19 +37,21 @@ namespace FarFutureWeaponry.Core
         }
     }
 
-    /// <summary>How a piece is flung out: at full speed until it's clear of the debris, then slowing to its kick.</summary>
+    /// <summary>How a piece is flung out: from its kick up to full speed in <see cref="Ease"/> seconds, at that until it's clear of the debris, then slowing to its kick.</summary>
     public static class ChunkLaunch
     {
-        public const double Fast = 100, Slow = 200;      // s at full speed, then slowing
+        public const double Fast = 100, Slow = 200, Ease = 3;      // s till it starts slowing, then slowing; and getting going, at first
 
         /// <summary>How far ahead (m) of the orbit its kick gives it from where the planet blew it is, this long (s) after.</summary>
         public static double Lead(double t, double leaves, double kick)
         {
             if (t <= 0) return 0;
             double extra = leaves - kick;
-            if (t < Fast) return extra * t;
+            // (speed: 3u² - 2u³ of it)
+            if (t < Ease) { double e = t / Ease; return extra * Ease * (e * e * e - e * e * e * e / 2); }
+            if (t < Fast) return extra * (t - Ease / 2);
             double u = Math.Min(1, (t - Fast) / Slow);
-            return extra * (Fast + Slow * (u - u * u * u + u * u * u * u / 2));     // (speed: 1 - 3u² + 2u³)
+            return extra * (Fast - Ease / 2 + Slow * (u - u * u * u + u * u * u * u / 2));     // (speed: 1 - 3u² + 2u³)
         }
     }
 
@@ -75,7 +77,7 @@ namespace FarFutureWeaponry.Core
         public static double Haze(double mu, double radius, double soi, double t, double whole)
         {
             double u = Math.Max(0, Math.Min(1, t / whole));
-            return Math.Min(radius * 1.1 + Of(mu, radius) * Math.Max(0, t), radius * 3.5 + Math.Max(0, soi - radius * 3.5) * Math.Sqrt(u));
+            return Math.Min(radius + Of(mu, radius) * Math.Max(0, t), radius * 3.5 + Math.Max(0, soi - radius * 3.5) * Math.Sqrt(u));
         }
     }
 

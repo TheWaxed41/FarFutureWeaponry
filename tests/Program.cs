@@ -949,6 +949,30 @@ static class Program
                 byte[] px = f.Bake(256, 4); int hot = 0; for (int i = 0; i < 65536; i++) if (px[i * 4 + 1] > 128) hot++;
                 Check(hot > 300 && hot < 6500, $"{p.Name}'s map has cracks, not too many ({hot / 655.36:0.0}% molten)");
             }
+            // the edges of their faces, for the lines Kerbin splits along just before
+            {
+                var three = new[] { ksc, fields[0], fields[1] };
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                float[] e = ChunkField.Edges(three, 1024, 512, 4); sw.Stop();
+                int wrong = 0, open_ = 0, all = 0, onTwo = 0; double deepest = 0, whole = 0, gaps = 0;
+                for (int j = 4; j < 512; j += 9)
+                    for (int i = 3; i < 1024; i += 11)
+                    {
+                        double lat = ((j + 0.5) / 512 - 0.5) * Math.PI, lon = ((i + 0.5) / 1024 - 0.5) * 2 * Math.PI, x = Math.Cos(lat) * Math.Cos(lon), y = Math.Sin(lat), z = Math.Cos(lat) * Math.Sin(lon);
+                        double most = -1; int on = 0;
+                        for (int k = 0; k < 3; k++)
+                        {
+                            var c = new double[3]; three[k].Axes(new double[3], new double[3], c); double sh = three[k].Shift;
+                            double px = x * 600000 - c[0] * sh, py = y * 600000 - c[1] * sh, pz = z * 600000 - c[2] * sh, l = Math.Sqrt(px * px + py * py + pz * pz);
+                            float m = e[(j * 1024 + i) * 4 + k]; if (m > 0) on++; most = Math.Max(most, m);
+                            if (Math.Abs(m) > 0.005 && (m > 0) != three[k].At(px / l, py / l, pz / l).OnCap) wrong++;
+                        }
+                        all++; if (on > 1) onTwo++; whole += Math.Cos(lat); if (on == 0) { open_++; gaps += Math.Cos(lat); deepest = Math.Max(deepest, -most); }
+                    }
+                Console.WriteLine($"  (edges: {sw.ElapsedMilliseconds} ms; {gaps / whole:P0} of Kerbin's surface is between the pieces, up to {deepest:0.00} radii from one)");
+                Check(wrong == 0 && onTwo < all * 0.02, $"the lines Kerbin splits along are the edges its pieces have ({wrong} wrong, {onTwo} on onTwo)");
+                Check(deepest < 0.64 * 0.75, "the gaps are all light by the time it blows");
+            }
             // none where another is
             {
                 fields.Add(ksc); var rng = new Random(9); int inside = 0, twice = 0;
@@ -970,7 +994,7 @@ static class Program
             foreach (ChunkPiece p in ChunkPiece.Kerbin)
             {
                 double Speed(double t) => p.Kick + (ChunkLaunch.Lead(t + 0.01, p.Leaves, p.Kick) - ChunkLaunch.Lead(t, p.Leaves, p.Kick)) / 0.01;
-                Check(Math.Abs(Speed(0) - p.Leaves) < 1 && Math.Abs(Speed(99) - p.Leaves) < 1 && Math.Abs(Speed(301) - p.Kick) < 1 && Speed(200) < p.Leaves && Speed(200) > p.Kick, $"{p.Name} moves at {p.Leaves:N0} m/s from the first moment, and ends at {p.Kick:N0}");
+                Check(Math.Abs(Speed(0) - p.Kick) < 5 && Speed(1.5) > 15000 && Speed(1.5) < 18000 && Math.Abs(Speed(3) - p.Leaves) < 1 && Math.Abs(Speed(99) - p.Leaves) < 1 && Math.Abs(Speed(301) - p.Kick) < 1 && Speed(200) < p.Leaves && Speed(200) > p.Kick, $"{p.Name} moves at {p.Leaves:N0} m/s 3 s after it breaks off, and ends at {p.Kick:N0}");
             }
         }
         // the three flung out: evenly round where Kerbin was
@@ -1005,7 +1029,7 @@ static class Program
             Check(DebrisSpeed.Of(6.5138398e10, 200000) < 8000, "the Mun's slower: it's easier to pull apart");
             double last = 0; bool grows = true;
             for (double t = 0; t < 216000; t += 5) { double h = DebrisSpeed.Haze(mu, R, 84159286, t, 216000); grows &= h > last; last = h; }
-            Check(grows && DebrisSpeed.Haze(mu, R, 84159286, 0, 216000) == 1.1 * R && Math.Abs(last - 84159286) < 5000, "its haze starts at its surface and only ever spreads, to where its gravity reached");
+            Check(grows && DebrisSpeed.Haze(mu, R, 84159286, 0, 216000) == R && Math.Abs(last - 84159286) < 5000, "its haze starts at its surface and only ever spreads, to where its gravity reached");
             Check(Math.Abs(LooseReach.Share(4, 1, 1e7) + LooseReach.Share(1, 4, 1e7) - 9.8e6) < 1 && LooseReach.Share(4, 1, 1e7) > LooseReach.Share(1, 4, 1e7), "gravity of loose bodies never overlaps, and the heavier's reaches further");
         }
         // asteroids left round a destroyed body, and the power it takes as set

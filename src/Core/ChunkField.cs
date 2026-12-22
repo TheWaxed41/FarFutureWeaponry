@@ -164,7 +164,9 @@ namespace FarFutureWeaponry.Core
         /// <summary>Its lowest and highest ground (m from the new centre), near enough.</summary>
         public void Extent(out double low, out double high)
         {
-            low = double.MaxValue; high = 0;
+            Bounds k = bounds;
+            if (k != null && k.Of == Ground) { low = k.Low; high = k.High; return; }
+            low = double.MaxValue; high = 0; GroundMap of = Ground;
             const int N = 8000;
             for (int i = 0; i < N; i++)
             {
@@ -173,10 +175,43 @@ namespace FarFutureWeaponry.Core
                 low = Math.Min(low, h); high = Math.Max(high, h);
             }
             low *= 0.97; high *= 1.03;
+            bounds = new Bounds { Of = of, Low = low, High = high };
+        }
+        sealed class Bounds { public GroundMap Of; public double Low, High; }
+        volatile Bounds bounds;      // (slow to find: kept, for the ground it was found with)
+
+        /// <summary>How far (radii, on the ground, near enough) this direction (unit) from Kerbin's centre is inside the edge
+        /// of this piece's face; below 0: outside it.</summary>
+        public double Inside(double x, double y, double z)
+        {
+            double px = x * Radius - cx * Shift, py = y * Radius - cy * Shift, pz = z * Radius - cz * Shift, l = Math.Sqrt(px * px + py * py + pz * pz);
+            if (l < 1) return -1;
+            At(px / l, py / l, pz / l, out double inside);
+            return Math.Max(-1, Math.Min(1, inside));
+        }
+
+        /// <summary>That for up to 3 pieces, laid out by longitude and latitude (<paramref name="w"/> x <paramref name="h"/>,
+        /// RGBA floats, from the south pole up): u = atan2(z, x) / 2pi + 0.5.</summary>
+        public static float[] Edges(ChunkField[] of, int w, int h, int threads)
+        {
+            var o = new float[w * h * 4];
+            var how = new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, threads) };
+            System.Threading.Tasks.Parallel.For(0, h, how, j =>
+            {
+                double lat = ((j + 0.5) / h - 0.5) * Math.PI, y = Math.Sin(lat), r = Math.Cos(lat);
+                for (int i = 0; i < w; i++)
+                {
+                    double lon = ((i + 0.5) / w - 0.5) * 2 * Math.PI, x = r * Math.Cos(lon), z = r * Math.Sin(lon);
+                    for (int k = 0; k < 4; k++) o[(j * w + i) * 4 + k] = k < 3 && k < of.Length ? (float)of[k].Inside(x, y, z) : -1;
+                }
+            });
+            return o;
         }
 
         /// <summary>The surface in this direction (unit) from the new centre.</summary>
-        public Sample At(double x, double y, double z)
+        public Sample At(double x, double y, double z) => At(x, y, z, out _);
+
+        Sample At(double x, double y, double z, out double inside)
         {
             var s = new Sample();
             // Kerbin's own ground that way
@@ -209,6 +244,9 @@ namespace FarFutureWeaponry.Core
                            + 0.012 * (Fbm(px * 20, py * 20, pz * 20, 4, 58) - 0.5);
                 wall += cut * Radius / Math.Max(facing, 0.45);
             }
+            // (square to the plane, not along the way out)
+            inside = wall == double.MaxValue ? 1 : (wall - cap) * facing / Radius;
+            if (!face) inside = Math.Min(inside, -0.05);
             if (face && cap <= wall)
             {
                 s.OnCap = true;

@@ -61,7 +61,7 @@ namespace FarFutureWeaponry
         sealed class Piece
         {
             public ChunkPiece P; public CelestialBody Body; public PQS Pqs; public GameObject Far; public PQSMod_CelestialBodyTransform Link; public ScaledSpaceFader Fader;
-            public bool Shown, Built; public State Now;
+            public bool Shown, Built; public State Now; public float WakeAt;       // (WakeAt: when its terrain is switched on; 0: it is)
             public ChunkField Field; public GroundMap Ground; public string Key;      // (Key: what its files were made from)
             public Quaternion Turn = Quaternion.identity;
             public Material Near, Loose, FarMat; public Texture2D Map; public Mesh FarMesh;
@@ -232,6 +232,41 @@ namespace FarFutureWeaponry
             }
         }
 
+        /// <summary>The next thing one of them can have ready before Kerbin breaks (one at a time: each takes a while): true if
+        /// it did one.</summary>
+        internal static bool Ahead()
+        {
+            if (!FfwOptions.Pieces) return false;
+            foreach (Piece x in all)
+            {
+                if (x.Shown || x.Field == null || x.Ground == null || !x.Ground.Ready) continue;
+                if (!x.Built) { Dress(x); return true; }
+                if (Arrive(x)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>Their shapes, as far as they're known.</summary>
+        internal static List<ChunkField> Fields()
+        {
+            var f = new List<ChunkField>();
+            if (FfwOptions.Pieces) foreach (Piece x in all) if (x.Field != null) f.Add(x.Field);
+            return f;
+        }
+
+        /// <summary>One's look from afar, as <see cref="KerbinChunk.FarFrame"/>.</summary>
+        internal static bool FarFrame(int i, out Transform far, out ChunkField f, out Quaternion turn, out float unit)
+        {
+            Piece x = i < all.Count ? all[i] : null;
+            f = x?.Field; turn = x != null ? x.Turn : Quaternion.identity; unit = MeshRadius;
+            far = x != null && x.Shown && x.FarMesh != null && x.FarMat != null ? x.Far.transform : null;
+            return far != null;
+        }
+
+        internal static void Heat(float h) { foreach (Piece x in all) if (x.FarMat != null) x.FarMat.SetFloat("_Heat", h); }
+
+        static void Wake(Piece x) { if (x.WakeAt <= 0) return; x.WakeAt = 0; x.Pqs.gameObject.SetActive(true); }
+
         // ---- Kerbin breaks ----
 
         /// <summary>Where each piece goes: from where Kerbin's centre was (relative to its parent) and how fast it was going.</summary>
@@ -289,6 +324,9 @@ namespace FarFutureWeaponry
                     GroundFor(x, home);
                     Bake(x);
                     Dress(x);
+                    while (Arrive(x)) { }
+                    // (as Kerbin blows, its terrain's started a little later: that takes a moment, and nobody's near it)
+                    if (HighLogic.LoadedSceneIsFlight && Math.Abs(Planetarium.GetUniversalTime() - s.At) < 1) { x.WakeAt = Time.time + 6 + 2 * all.IndexOf(x); x.Pqs.gameObject.SetActive(false); }
                     x.Shown = true;
                     if (!parent.orbitingBodies.Contains(b)) parent.orbitingBodies.Add(b);
                     if (!FlightGlobals.Bodies.Contains(b)) FlightGlobals.Bodies.Add(b);
@@ -417,6 +455,7 @@ namespace FarFutureWeaponry
                 if (x.Pqs.isStarted) x.Pqs.ResetSphere();
             }
             catch (Exception e) { Log.Warn($"superlaser: putting {x.P.Name} away: {e}"); }
+            Wake(x);
             b.gameObject.SetActive(false); x.Far.SetActive(false);
             Log.Info($"superlaser: {x.P.Name} put away");
         }
@@ -457,27 +496,34 @@ namespace FarFutureWeaponry
             {
                 if (!x.Shown) continue;
                 Line(x);
-                if (x.MapReady != null && x.Map == null)
-                {
-                    x.Map = KerbinChunk.Upload(x.MapReady, x.P.Name + " map"); x.MapReady = null;
-                    if (x.Near != null) KerbinChunk.Dress(x.Near, x.Field, 0, x.Map);
-                    if (x.FarMat != null) KerbinChunk.Dress(x.FarMat, x.Field, 1, x.Map);
-                    Log.Info($"superlaser: {x.P.Name}'s map is in");
-                }
-                if (x.MeshReady != null)
-                {
-                    KerbinChunk.ScaledData d = x.MeshReady; x.MeshReady = null;
-                    if (x.FarMesh != null) UnityEngine.Object.Destroy(x.FarMesh);
-                    x.FarMesh = KerbinChunk.MeshOf(d, x.P.Name);
-                    x.Far.GetComponent<MeshFilter>().sharedMesh = x.FarMesh;
-                    if (FfwShaders.ChunkTerrain != null)
-                    {
-                        var m = new Material(FfwShaders.ChunkTerrain); KerbinChunk.Dress(m, x.Field, 1, x.Map);
-                        x.FarMat = KerbinChunk.Own(x.Far.GetComponent<MeshRenderer>(), m);
-                    }
-                    Log.Info($"superlaser: {x.P.Name} seen from afar");
-                }
+                if (x.WakeAt > 0 && Time.time >= x.WakeAt) Wake(x);
+                while (Arrive(x)) { }
             }
+        }
+
+        // Its map or its mesh, made in the background, put on it: true if it did one of them.
+        static bool Arrive(Piece x)
+        {
+            if (x.MapReady != null && x.Map == null)
+            {
+                x.Map = KerbinChunk.Upload(x.MapReady, x.P.Name + " map"); x.MapReady = null;
+                if (x.Near != null) KerbinChunk.Dress(x.Near, x.Field, 0, x.Map);
+                if (x.FarMat != null) KerbinChunk.Dress(x.FarMat, x.Field, 1, x.Map);
+                Log.Info($"superlaser: {x.P.Name}'s map is in");
+                return true;
+            }
+            if (x.MeshReady == null) return false;
+            KerbinChunk.ScaledData d = x.MeshReady; x.MeshReady = null;
+            if (x.FarMesh != null) UnityEngine.Object.Destroy(x.FarMesh);
+            x.FarMesh = KerbinChunk.MeshOf(d, x.P.Name);
+            x.Far.GetComponent<MeshFilter>().sharedMesh = x.FarMesh;
+            if (FfwShaders.ChunkTerrain != null)
+            {
+                var m = new Material(FfwShaders.ChunkTerrain); KerbinChunk.Dress(m, x.Field, 1, x.Map);
+                x.FarMat = KerbinChunk.Own(x.Far.GetComponent<MeshRenderer>(), m);
+            }
+            Log.Info($"superlaser: {x.P.Name} seen from afar");
+            return true;
         }
 
         /// <summary>Just before each camera draws: where each piece's own frame is, for the shader.</summary>

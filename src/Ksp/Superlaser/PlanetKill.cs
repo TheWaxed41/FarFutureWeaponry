@@ -10,7 +10,8 @@ namespace FarFutureWeaponry
     /// Planets and moons destroyed by the superlaser (stock ones, Kerbin too, not the Sun).
     /// <para>The main beam reaches a body it has the power to destroy (<see cref="Hit"/>): for <see cref="GlowSeconds"/>
     /// darkness sweeps over its surface from the strike, then an orange glow full of fine cracks spreads after it, with big
-    /// jagged trenches splitting outwards evenly all round at its front, molten in their depths; then the body explodes, even if the shot has ended.</para>
+    /// jagged trenches splitting outwards evenly all round at its front, molten in their depths; then the body explodes, even if the shot has ended.
+    /// What carries that look over into the explosion: <see cref="BreakLook"/>.</para>
     /// <para>What's left of it: nothing. Its gravity goes (its sphere of influence shrinks to nothing, so craft round it
     /// fall into orbit round its parent, the way KSP changes spheres of influence; its moons are put into orbit round its
     /// parent, where they were and as fast as they were going); craft on it or within half a radius of its surface are
@@ -306,6 +307,7 @@ namespace FarFutureWeaponry
         }
 
         // Kerbin's ground mapped for the fragment, a little each frame while there's a superlaser that could need it.
+        float nextAhead;
         Vessel groundFor; int groundParts; bool groundWanted;
         void Ground()
         {
@@ -324,7 +326,13 @@ namespace FarFutureWeaponry
                     double ms = hit ? 15 : 2;
                     if (!KerbinChunk.GroundReady) KerbinChunk.Gather(home, ms);
                     else if (ChunkBodies.Gather(home, ms, hit) && !hit) groundWanted = false;
-                    if (hit) KerbinChunk.PreScale(home);
+                    if (hit)
+                    {
+                        KerbinChunk.PreScale(home);
+                        if (KerbinChunk.GroundReady && ChunkBodies.Gather(home, 0, true)) BreakLook.Prepare(KerbinChunk.FieldFor(home), ChunkBodies.Fields());
+                        // everything that can be ready is, before it blows: a piece of it at a time
+                        if (Time.time >= nextAhead && !ScreenFx.Busy && (BreakLook.Ahead() || KerbinChunk.Ahead() || ChunkBodies.Ahead())) nextAhead = Time.time + 0.2f;
+                    }
                 }
                 catch (Exception e) { groundWanted = false; Log.Warn($"superlaser: mapping Kerbin's ground: {e}"); }
         }
@@ -413,6 +421,8 @@ namespace FarFutureWeaponry
                 if (!blasts.TryGetValue(w.Name, out Blast bl)) blasts[w.Name] = bl = new Blast(b, w);
                 bl.Draw(t);
             }
+            Wreck home = wrecks.Find(w => w.Fragment);
+            BreakLook.Update(home != null ? Math.Max(0, now - home.At) : -1);
             Blast.EndGlows();
             Blasts.DrawFar();
             AirHoles.Draw();
@@ -488,7 +498,10 @@ namespace FarFutureWeaponry
             if (w.Fragment)
             {
                 string name = b.displayName.LocalizeRemoveGender();      // (before it's called its piece's)
+                var took = System.Diagnostics.Stopwatch.StartNew();
                 Break(b, w);
+                Blast.Carry(b);
+                Log.Info($"superlaser: breaking Kerbin took {took.ElapsedMilliseconds} ms");
                 wrecks.Add(w);
                 Blast.Boom(b);
                 ScreenMessages.PostScreenMessage($"{name} has been broken apart.", 8, ScreenMessageStyle.UPPER_CENTER);
@@ -567,7 +580,7 @@ namespace FarFutureWeaponry
             if (originals.ContainsKey(b.bodyName)) return;
             if (w.Fragment) { Fragment(b, w, fresh); return; }
             CelestialBody parent = b.referenceBody;
-            var o = new Original { Soi = b.sphereOfInfluence, Hill = b.hillSphere, Mu = b.gravParameter, Mass = b.Mass, Radius = b.Radius, Atmosphere = b.atmosphere, Ocean = b.ocean };
+            var o = new Original { Soi = b.sphereOfInfluence, Hill = b.hillSphere, Mu = b.gravParameter, Mass = b.Mass, Radius = b.Radius, Atmosphere = b.atmosphere, Ocean = b.ocean, AirDepth = b.atmosphere ? b.atmosphereDepth : 0 };
             originals[b.bodyName] = o;
             double now = UT;
             try
@@ -741,6 +754,7 @@ namespace FarFutureWeaponry
                 if (blasts.TryGetValue(w.Name, out Blast bl)) { bl.Kill(); blasts.Remove(w.Name); }
             }
             pending.Clear(); pendingHit.Clear();
+            if (!wrecks.Exists(x => x.Fragment)) BreakLook.Clear();
         }
 
         static void Restore(CelestialBody b)
@@ -805,6 +819,7 @@ namespace FarFutureWeaponry
             foreach (Blast b in blasts.Values) b.Kill();
             blasts.Clear();
             Blast.KillGlows();
+            BreakLook.Clear();
             AirHoles.Clear();
         }
 
@@ -821,11 +836,13 @@ namespace FarFutureWeaponry
             readonly Material streakMat, glowMat, puffMat;
             Light light;
             readonly Quaternion frame;
+            BreakLook.Shell air;
 
             public Blast(CelestialBody b, Wreck w)
             {
                 body = b; wreck = w; originals.TryGetValue(b.bodyName, out orig);
                 frame = Quaternion.Inverse(Planetarium.Rotation) * b.transform.rotation;      // (against the stars)
+                if (orig != null) air = BreakLook.Shell.Of(b.bodyName, orig.Radius, orig.Atmosphere ? orig.AirDepth : 0, w.HitLocal, UT - w.At);
                 var rnd = new Random(b.bodyName.GetHashCode() ^ (int)w.At);
                 go = new GameObject("FFW destroyed " + b.bodyName);
                 streakMat = Visuals.Additive(Visuals.Glow, Color.white);
@@ -906,6 +923,9 @@ namespace FarFutureWeaponry
                 Vector3 sun = Planetarium.fetch != null && Planetarium.fetch.Sun != null ? ((Vector3)(Planetarium.fetch.Sun.position - mid)).normalized : Vector3.up;
                 float tf = (float)t;
                 float Rs = Rw * sc;
+                if (air != null && !air.Draw(c, rot, Rs, sun, tf)) { air.Kill(); air = null; }
+                // (it starts as the last moment before looked, no bigger and no brighter, and grows from that)
+                float grown = Mathf.SmoothStep(0, 1, tf / 1.5f);
 
                 // the explosion: the debris and its streaks, the jets, the ring (minutes). Each bit goes straight out at its own
                 // speed and never slows. (E: how far, in the body's radii, one at the usual speed is: Kerbin's do one in 19 s)
@@ -920,13 +940,13 @@ namespace FarFutureWeaponry
                         Vector3 d = rot * dir[i];
                         // white-hot rock vapour cooling to a dull red; the ring hotter and shorter-lived
                         float temp = Mathf.Lerp(1300, ring ? 9000 : 6500, Mathf.Exp(-E / ((ring ? 1.2f : 2.5f) * heat[i])));
-                        float bright = (ring ? ringLife * 1.3f : streakLife) * Mathf.Clamp01(0.2f + tf / 0.15f);
+                        float bright = (ring ? ringLife * 1.3f : streakLife) * Mathf.Clamp01(0.1f + tf / 0.6f);
                         if (bright < 0.01f) continue;
                         Color col = Blackbody(temp) * bright;
                         var p = new ParticleSystem.Particle
                         {
                             position = c + d * (r * Rs),
-                            velocity = d * (Rs * (ring ? 0.25f : 0.3f) * k * (0.3f + 0.7f * Mathf.Exp(-E / 3))),   // (stretched along it: a streak)
+                            velocity = d * (Rs * (ring ? 0.25f : 0.3f) * k * (0.3f + 0.7f * Mathf.Exp(-E / 3)) * (0.25f + 0.75f * grown)),   // (stretched along it: a streak)
                             startSize = Rs * (ring ? 0.035f : 0.05f) * size[i] * (1 + Mathf.Min(E, 8) * 0.1f),
                             startColor = new Color(col.r, col.g, col.b, Mathf.Clamp01(bright)),
                             remainingLifetime = 1e6f, startLifetime = 1e6f
@@ -937,17 +957,27 @@ namespace FarFutureWeaponry
 
                 // the flash and the fireball's glow
                 int g = 0;
-                float flash = tf < 0.15f ? 0.6f + 0.4f * tf / 0.15f : Mathf.Exp(-(tf - 0.15f) / 1.3f);   // (at once: the body is gone under it)
+                // (a body with pieces left shows them through it; one with none is gone under it, so it's bright at once)
+                float first = wreck.Fragment ? 0.2f : 0.6f, peak = wreck.Fragment ? 0.6f : 0.15f;
+                float flash = tf < peak ? Mathf.Lerp(first, 1, tf / peak) : Mathf.Exp(-(tf - peak) / 1.3f);
                 if (flash > 0.01f)
                 {
-                    gp[g++] = Glow(c, Rs * (2.4f + 1.2f * (1 - Mathf.Exp(-tf / 0.8f))), new Color(1, 0.97f, 0.92f, 1) * flash);
-                    gp[g++] = Glow(c, Rs * 9, new Color(1, 0.9f, 0.8f, 1) * flash * 0.4f);
+                    gp[g++] = Glow(c, Rs * (2 + 1.6f * (1 - Mathf.Exp(-tf / 1.2f))), new Color(1, 0.97f, 0.92f, 1) * flash);
+                    gp[g++] = Glow(c, Rs * Mathf.Lerp(2, 9, grown), new Color(1, 0.9f, 0.8f, 1) * flash * (0.1f + 0.3f * grown));
                 }
-                float fire = Mathf.Exp(-E / 6) * Mathf.Clamp01(tf / 0.3f);
+                float fire = Mathf.Exp(-E / 6) * Mathf.Clamp01(0.1f + tf / 0.8f);
                 if (fire > 0.01f)
                 {
                     Color fc = Blackbody(Mathf.Lerp(1500, 5500, Mathf.Exp(-E / 1.8f))) * fire;
-                    gp[g++] = Glow(c, Rs * (2.6f + 1.1f * Mathf.Min(E, 6)), fc * 0.9f);
+                    gp[g++] = Glow(c, Rs * (2 + 0.6f * grown + 1.1f * Mathf.Min(E, 6)), fc * 0.9f);
+                }
+                // the glare where the beam struck, as it was, dying away
+                float glare = Mathf.Exp(-tf / 0.5f);
+                if (glare > 0.01f)
+                {
+                    Vector3 at = c + rot * wreck.HitLocal.normalized * (Rs * 1.012f);
+                    gp[g++] = Glow(at, Rs * 0.3f, Blackbody(4200) * (0.8f * glare));
+                    gp[g++] = Glow(at, Rs * 0.9f, Blackbody(2200) * (0.3f * glare));
                 }
                 glows.SetParticles(gp, g);
 
@@ -1054,6 +1084,7 @@ namespace FarFutureWeaponry
 
             public void Kill()
             {
+                air?.Kill(); air = null;
                 if (go != null) UnityEngine.Object.Destroy(go);
                 foreach (Material m in new[] { streakMat, glowMat, puffMat }) if (m != null) UnityEngine.Object.Destroy(m);
             }
@@ -1269,6 +1300,7 @@ namespace FarFutureWeaponry
                 float rise = 0.55f + 0.45f * k;
                 if (s.SkinMat != null)
                 {
+                    BreakLook.Split(b, s.SkinMat, (1 - k) * GlowSeconds);
                     s.SkinMat.SetFloat("_Dark", dark); s.SkinMat.SetFloat("_Glow", glow); s.SkinMat.SetFloat("_Bright", rise * flick);
                 }
                 else for (int i = 0; i < s.V.Length; i++)
@@ -1430,6 +1462,14 @@ namespace FarFutureWeaponry
                 if (s.SkinMat != null) UnityEngine.Object.Destroy(s.SkinMat);
                 // (Unity takes it away at the end of the frame: it'd be drawn once more, over the pieces)
                 if (s.Go != null) { s.Go.SetActive(false); UnityEngine.Object.Destroy(s.Go); }
+            }
+
+            /// <summary>Kerbin has broken: its strike's skin and cracks go on on its pieces.</summary>
+            public static void Carry(CelestialBody b)
+            {
+                if (!strikes.TryGetValue(b.bodyName, out Strike s)) return;
+                try { BreakLook.Carry(b, s.Skin, s.SkinMat, s.Molten, s.MoltenC, moltenMat); }
+                catch (Exception e) { Log.Warn($"superlaser: the strike's glow on the pieces: {e}"); }
             }
 
             public static void EndGlows()
