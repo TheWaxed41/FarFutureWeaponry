@@ -50,3 +50,11 @@ whose files are open to all. So it's made here.
 - It watches the ship, and shakes and pushes it if close. It never destroys it.
 - Its trail is like its body and fades over about 10 minutes, on the map too.
 - Pictures approved first, then a clip, then the game. The model: `models/Kraken/build.py`.
+
+## In the game (3.29.0)
+- `assets/Kraken/kraken.bin`: the mesh, from `build.py -- <file> --game` (`game.py`). Limb corners are kept as places along a limb.
+- `src/Core/KrakenSwim.cs`: `swim.py` again in C#. The tests compare the two: change both together. `KrakenShow`: what it does, when.
+- `src/Ksp/Superlaser/Kraken.cs`: swims on another thread, a few steps ahead; draws it into its own picture before scaled space.
+- `Kraken.shader` (the flesh, moved on the graphics card), `KrakenGas.shader` (puts it in the nebula at its depth), `GasBody.cginc`
+  (the gas itself, shared with `GasCloud.shader`).
+- Still to do: second roar, leaving away from Kerbol, the jump, the trail (map too).

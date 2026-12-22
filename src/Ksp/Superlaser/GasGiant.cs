@@ -31,7 +31,7 @@ namespace FarFutureWeaponry
         static Texture3D noise; static Task<byte[]> making; const int N = 64;
         /// <summary>Starts making what's slow to make, out of the way.</summary>
         internal static void Ahead() { if (noise == null && making == null) making = Task.Run(() => GasNoise.Make(N)); }
-        static Texture3D Noise
+        internal static Texture3D Noise
         {
             get
             {
@@ -84,7 +84,7 @@ namespace FarFutureWeaponry
             }
         }
 
-        static GameObject Sphere(string name, int layer, Material m, Mesh mesh = null)
+        internal static GameObject Sphere(string name, int layer, Material m, Mesh mesh = null)
         {
             var g = new GameObject(name) { layer = layer };
             g.AddComponent<MeshFilter>().sharedMesh = mesh ?? Ball;
@@ -94,15 +94,15 @@ namespace FarFutureWeaponry
         }
 
         // How big a pixel is, this far off (as a share of the distance).
-        static float PixelOf(Camera c) => 2 * Mathf.Tan(c.fieldOfView * 0.5f * Mathf.Deg2Rad) / Mathf.Max(c.pixelHeight, 1);
+        internal static float PixelOf(Camera c) => 2 * Mathf.Tan(c.fieldOfView * 0.5f * Mathf.Deg2Rad) / Mathf.Max(c.pixelHeight, 1);
 
         // The other bodies that may be in front, for shaders that can't tell by depth: in the frame of what's drawn.
         static readonly Vector4[] balls = new Vector4[8];
-        static void Balls(Material m, CelestialBody self, bool selfToo, Vector3d centre, Quaternion rot, double radius, Vector3d eye)
+        internal static void Balls(Material m, CelestialBody self, bool selfToo, Vector3d centre, Quaternion rot, double radius, Vector3d eye)
         {
             int n = 0;
             Quaternion back = Quaternion.Inverse(rot);
-            if (selfToo) balls[n++] = new Vector4(0, 0, 0, (float)(self.Radius / radius));
+            if (selfToo) { Vector3 q = back * (Vector3)((self.position - centre) / radius); balls[n++] = new Vector4(q.x, q.y, q.z, (float)(self.Radius / radius)); }
             Vector3d to = centre - eye; double far = to.magnitude;
             foreach (CelestialBody b in FlightGlobals.Bodies)
             {
@@ -128,7 +128,7 @@ namespace FarFutureWeaponry
         static readonly Vector4[] waves = new Vector4[GasBurst.Waves];
         static SuperlaserVoice roar; static readonly HashSet<string> roared = new HashSet<string>();
         /// <summary>It's no longer struck (it has burst, or the game went back).</summary>
-        internal static void Quiet() { roared.Clear(); }
+        internal static void Quiet() { roared.Clear(); Kraken.Quiet(); }
 
         /// <summary>How far past its cloud tops (m) the beam goes, down its hole.</summary>
         internal static double Deep(CelestialBody b) => Is(b) && strikes.TryGetValue(b.bodyName, out Strike s) ? GasBurst.Depth(s.K) * b.Radius : 0;
@@ -137,7 +137,9 @@ namespace FarFutureWeaponry
         /// <summary>Every frame while it's struck: something in there is woken.</summary>
         internal static void Roar(CelestialBody b, double life)
         {
-            if (!Is(b) || life < RoarAt || !roared.Add(b.bodyName)) return;
+            if (!Is(b)) return;
+            Kraken.Ahead();
+            if (life < RoarAt || !roared.Add(b.bodyName)) return;
             if (roar == null || !roar.Alive) roar = new SuperlaserVoice("FFW roar in Jool");
             float near = 1;
             if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel != null)
@@ -234,7 +236,7 @@ namespace FarFutureWeaponry
         {
             readonly CelestialBody body; readonly PlanetKill.Wreck wreck; readonly double radius;
             readonly Quaternion frame; readonly GameObject core, cloud; readonly Material coreMat, cloudMat;
-            float nextHide;
+            float nextHide; readonly Kraken kraken;
 
             public Left(CelestialBody b, PlanetKill.Wreck w, double was)
             {
@@ -247,6 +249,7 @@ namespace FarFutureWeaponry
                 cloudMat = new Material(FfwShaders.GasCloud) { renderQueue = 2995 }; cloudMat.SetTexture("_Noise", Noise);
                 cloudMat.SetVector("_Axis", w.HitLocal.normalized);
                 cloud = Sphere("FFW nebula of " + b.bodyName, 10, cloudMat);
+                if (Kraken.Ready) { kraken = new Kraken(b, frame, w.HitLocal); kraken.Gas.SetTexture("_Noise", Noise); kraken.Gas.SetVector("_Axis", w.HitLocal.normalized); }
             }
 
             /// <summary>It draws the gas (else the particles must).</summary>
@@ -263,21 +266,33 @@ namespace FarFutureWeaponry
                 coreMat.SetFloat("_Pixel", PixelOf(cam) * Mathf.Max(away - r, r * 0.01f) / r);
                 if (cloud == null) return;
                 float bright = (float)GasBurst.Nebula(t);
-                cloud.SetActive(bright > 0.003f);
-                if (!cloud.activeSelf) return;
                 double big = GasBurst.CloudRadius(radius, t); Quaternion rot = (Quaternion)Planetarium.Rotation * frame;
-                cloud.transform.SetPositionAndRotation(at, rot); cloud.transform.localScale = Vector3.one * (float)(big * sc);
-                cloudMat.SetVector("_Sun", Quaternion.Inverse(rot) * sun);
-                cloudMat.SetFloat("_Burst", (float)GasBurst.Burst(t)); cloudMat.SetFloat("_Heat", heat);
-                cloudMat.SetFloat("_Flash", (float)GasBurst.Flash(t)); cloudMat.SetFloat("_Hollow", (float)GasBurst.Hollow(t));
-                cloudMat.SetFloat("_Thick", 2.2f + 1.6f * Mathf.Exp(-(float)Math.Min(t, 1e6) / 200)); cloudMat.SetFloat("_Bright", bright * (0.7f + 0.3f * heat));
-                cloudMat.SetFloat("_Life", (float)Math.Min(t / 60, 1e4));      // (it drifts too slowly to see, but not on fast time)
-                cloudMat.SetFloat("_Pixel", PixelOf(cam) * Mathf.Max(away / (float)(big * sc), 0.2f));
-                Balls(cloudMat, body, true, body.position, rot, big, ScaledSpace.ScaledToLocalSpace(cam.transform.position));
+                cloud.SetActive(bright > 0.003f);
+                if (cloud.activeSelf)
+                {
+                    cloud.transform.SetPositionAndRotation(at, rot); cloud.transform.localScale = Vector3.one * (float)(big * sc);
+                    Gas(cloudMat); if (kraken != null) Gas(kraken.Gas);
+                    Balls(cloudMat, body, true, body.position, rot, big, ScaledSpace.ScaledToLocalSpace(cam.transform.position));
+                }
+                kraken?.Draw(t, cam, rot, big, cloud.activeSelf);
+
+                void Gas(Material m)
+                {
+                    m.SetVector("_Sun", Quaternion.Inverse(rot) * sun);
+                    m.SetFloat("_Burst", (float)GasBurst.Burst(t)); m.SetFloat("_Heat", heat);
+                    m.SetFloat("_Flash", (float)GasBurst.Flash(t)); m.SetFloat("_Hollow", (float)GasBurst.Hollow(t));
+                    m.SetFloat("_Thick", 2.2f + 1.6f * Mathf.Exp(-(float)Math.Min(t, 1e6) / 200)); m.SetFloat("_Bright", bright * (0.7f + 0.3f * heat));
+                    m.SetFloat("_Life", (float)Math.Min(t / 60, 1e4));      // (it drifts too slowly to see, but not on fast time)
+                    m.SetFloat("_Pixel", PixelOf(cam) * Mathf.Max(away / (float)(big * sc), 0.2f));
+                }
             }
+
+            /// <summary>Each physics step in flight: what swims in it may come close to a ship.</summary>
+            public void Feel() { kraken?.Feel(); }
 
             public void Kill()
             {
+                kraken?.Kill();
                 foreach (GameObject g in new[] { core, cloud }) if (g != null) { g.SetActive(false); UnityEngine.Object.Destroy(g); }
                 foreach (Material m in new[] { coreMat, cloudMat }) if (m != null) UnityEngine.Object.Destroy(m);
             }

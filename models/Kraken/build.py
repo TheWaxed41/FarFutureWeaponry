@@ -1,4 +1,5 @@
 # The Kraken: blender -b --factory-startup --python models/Kraken/build.py -- <out folder> [view ...] [--draft]
+#   or the mesh the game draws (assets/Kraken/kraken.bin: fewer triangles, see game.py): ... -- <out file> --game
 #   or the swimming clip's frames: ... -- <out folder> --clip <first> <last> [step] [--draft]     (how it moves: swim.py)
 # Part giant squid (a spear of a body, fins, two eyes, eight arms and two clubbed tentacles), part Maris (clear, lit along its
 # edges, full of filaments and sparks), trailing tendrils. 1 unit = 6,000 km, tip of the body to the ends of the arms.
@@ -6,7 +7,8 @@
 import bpy, sys, math, numpy as np
 from mathutils import Vector
 A = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else ['/tmp']
-DRAFT = '--draft' in A; CLIP = '--clip' in A; A = [a for a in A if a not in ('--draft', '--clip')]
+DRAFT = '--draft' in A; CLIP = '--clip' in A; GAME = '--game' in A; A = [a for a in A if a not in ('--draft', '--clip', '--game')]
+few = lambda n, g: g if GAME else n          # (how finely it's made: for pictures, for the game)
 OUT, VIEWS = A[0], A[1:]
 rnd = np.random.default_rng(7)
 TAU = 2 * np.pi
@@ -23,8 +25,9 @@ def girth(z): return np.maximum(spline(np.asarray(z, float), _z, _r), 0)
 
 # Each piece is made in the body's own frame. fn(state) gives its points again for another moment (None: only warped with the body).
 meshes = []
-def add(name, v, f, rest, u=None, edge=None, fn=None):
-    n = len(v); meshes.append((name, np.asarray(v, float), np.asarray(f, int), np.asarray(rest, float), np.zeros(n) if u is None else np.asarray(u, float), np.ones(n) if edge is None else np.asarray(edge, float), fn))
+hows = []           # (for the game: how each piece is moved, in its own numbers)
+def add(name, v, f, rest, u=None, edge=None, fn=None, how=None):
+    n = len(v); hows.append(how); meshes.append((name, np.asarray(v, float), np.asarray(f, int), np.asarray(rest, float), np.zeros(n) if u is None else np.asarray(u, float), np.ones(n) if edge is None else np.asarray(edge, float), fn))
 def grid(nu, nv, wrap):
     i, j = np.meshgrid(np.arange(nu - 1), np.arange(nv if wrap else nv - 1), indexing='ij'); k = (j + 1) % nv
     return np.stack([i * nv + j, i * nv + k, (i + 1) * nv + k, (i + 1) * nv + j], -1).reshape(-1, 4)
@@ -37,7 +40,7 @@ def warp(v, st):
     return np.stack([v[..., 0] * k + st.bend[0] * far, v[..., 1] * k + st.bend[1] * far, z], -1)
 
 def body():
-    nz, na = 300, 224
+    nz, na = few(300, 150), few(224, 96)
     t = np.linspace(0, 1, nz); z = MOUTH + (TIP - MOUTH) * (1 - (1 - t) ** 1.25)
     a = np.arange(na) / na * TAU
     Z, An = np.meshgrid(z, a, indexing='ij'); R = girth(Z)
@@ -87,15 +90,15 @@ def curves(x):
         W, D = _through[l.m]; p = W @ x[l.i]; dd = unit(D @ x[l.i]); aa = W @ a[l.i]; aa = unit(aa - dd * (aa * dd).sum(-1, keepdims=True)); out.append((p, dd, aa, np.cross(dd, aa)))
     return out
 
-def ringed(name, n, radius, na, oval, tag, inner, fade, first, length, on):
+def ringed(name, n, radius, na, oval, tag, inner, fade, first, length, on, l=None):
     """A tube: rings of na points round a curve. on(state): the curve then (points, directions, sides)."""
     th = np.arange(na) / na * TAU; c, s = np.cos(th), np.sin(th); r = np.asarray(radius); ov = np.broadcast_to(np.asarray(oval), (n,)); R = np.repeat(r[:, None], na, 1)
     if inner is not None: R = R * inner(np.linspace(0, 1, n)[:, None], th[None, :])
     X, Y = R * c, R * s * ov[:, None]; L = np.linspace(0, length, n)
     fn = lambda st: (lambda q: (q[0][:, None] + X[..., None] * q[2][:, None] + Y[..., None] * q[3][:, None]).reshape(-1, 3))(on(st))
     rest = np.stack([X + tag * 3.1, R * s, np.repeat(L[:, None], na, 1) * 0.55], -1)
-    add(name, fn(first), grid(n, na, True), rest.reshape(-1, 3), np.repeat(np.linspace(0, 1, n), na), None if fade is None else np.repeat(fade, na), fn)
-def limb_tube(name, l, radius, na, oval=1.0, tag=0.0, inner=None, fade=None): ringed(name, l.m, radius, na, oval, tag, inner, fade, STILL, l.length, lambda st: st.limbs[l.i])
+    add(name, fn(first), grid(n, na, True), rest.reshape(-1, 3), np.repeat(np.linspace(0, 1, n), na), None if fade is None else np.repeat(fade, na), fn, None if l is None else ('limb', l.i, np.repeat(np.linspace(0, 1, n), na), np.stack([X, Y, 0 * X], -1).reshape(-1, 3), l.length))
+def limb_tube(name, l, radius, na, oval=1.0, tag=0.0, inner=None, fade=None): ringed(name, l.m, radius, na, oval, tag, inner, fade, STILL, l.length, lambda st: st.limbs[l.i], l)
 def tube(name, p, d, first, radius, na=20, tag=0.0):      # (one that's part of the body)
     n = len(p); a = np.zeros((n, 3)); a[0] = unit(first - d[0] * np.dot(first, d[0]))
     for i in range(1, n): a[i] = unit(a[i - 1] - d[i] * np.dot(a[i - 1], d[i]))
@@ -103,20 +106,20 @@ def tube(name, p, d, first, radius, na=20, tag=0.0):      # (one that's part of 
     meshes[k] = meshes[k][:6] + (None,)
 def suckers(l, r, every, span, size, rows=2):
     p, d, a, b = STILL.limbs[l.i]; L = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]); at = span[0] * L[-1]
-    J, Q, F, U = [], [], [], []
+    J, Q, F, U = [], [], [], []; S = few(12, 7)
     while at < span[1] * L[-1]:
         i = min(np.searchsorted(L, at), len(p) - 1); rr = r[i]
         for row in range(rows):
             off = (row - (rows - 1) / 2) * 0.95; j = min(np.searchsorted(L, at + 0.5 * every * rr * (row % 2)), len(p) - 1); q = r[j] * size; m = len(J)
             co, si = -math.cos(off), math.sin(off)                      # (which way it faces, in the limb's two sides)
             for ring, (w, h) in enumerate(((1.0, 0.0), (0.92, 0.38), (0.62, 0.42), (0.42, 0.10), (0.0, 0.05))):
-                for g in range(12):
-                    t = g / 12 * TAU; o = r[j] * 0.97 + q * h; y = q * w * math.sin(t); J.append(j); Q.append((o * co + y * si, o * si - y * co, q * w * math.cos(t))); U.append((ring >= 1) * (1.0 - 0.6 * (ring == 4)))
+                for g in range(S):
+                    t = g / S * TAU; o = r[j] * 0.97 + q * h; y = q * w * math.sin(t); J.append(j); Q.append((o * co + y * si, o * si - y * co, q * w * math.cos(t))); U.append((ring >= 1) * (1.0 - 0.6 * (ring == 4)))
             for ring in range(4):
-                for g in range(12): F.append((m + ring*12 + g, m + ring*12 + (g+1) % 12, m + ring*12 + 12 + (g+1) % 12, m + ring*12 + 12 + g))
+                for g in range(S): F.append((m + ring*S + g, m + ring*S + (g+1) % S, m + ring*S + S + (g+1) % S, m + ring*S + S + g))
         at += every * max(rr, 0.0035)
     J, Q = np.array(J), np.array(Q)
-    fn = lambda st: (lambda c: c[0][J] + Q[:, :1] * c[2][J] + Q[:, 1:2] * c[3][J] + Q[:, 2:] * c[1][J])(st.limbs[l.i]); v = fn(STILL); add('suckers', v, F, v, U, None, fn)
+    fn = lambda st: (lambda c: c[0][J] + Q[:, :1] * c[2][J] + Q[:, 1:2] * c[3][J] + Q[:, 2:] * c[1][J])(st.limbs[l.i]); v = fn(STILL); add('suckers', v, F, v, U, None, fn, ('limb', l.i, J / (l.m - 1), Q, l.length))
 
 STILL = State()
 def limbs():
@@ -127,14 +130,14 @@ def limbs():
     for i in range(8):
         a = (i + 0.5) / 8 * TAU; out = np.array([math.cos(a), math.sin(a), 0]); base = out * 0.031 + np.array([0, 0, MOUTH + 0.010]); L = 0.60 * rnd.uniform(0.88, 1.16)
         waves = [(rnd.uniform(0.45, 0.75), rnd.uniform(0.75, 1.1), any_(), any_()), (rnd.uniform(0.35, 0.60), rnd.uniform(1.6, 2.3), any_(), any_())]
-        l = Limb('arm', base, out, L, 1.15, waves, 220, curl=rnd.uniform(1.8, 4.6) * rnd.choice([-1, 1]), hug=-0.22); u = np.linspace(0, 1, 220); r = 0.0275 * (0.95 * (1 - u) ** 0.95 + 0.05 * (1 - u) ** 0.3) + 0.0004
-        arms.append(l); todo.append(lambda l=l, r=r, i=i: (limb_tube(f'arm{i}', l, r, 24, 1.0, i, rib), suckers(l, r, 0.92, (0.05, 0.93), 0.36)))
+        l = Limb('arm', base, out, L, 1.15, waves, few(220, 110), curl=rnd.uniform(1.8, 4.6) * rnd.choice([-1, 1]), hug=-0.22); u = np.linspace(0, 1, l.m); r = 0.0275 * (0.95 * (1 - u) ** 0.95 + 0.05 * (1 - u) ** 0.3) + 0.0004
+        arms.append(l); todo.append(lambda l=l, r=r, i=i: (limb_tube(f'arm{i}', l, r, few(24, 16), 1.0, i, rib), suckers(l, r, 0.92, (0.05, 0.93), 0.36)))
         l.vein = r
     for i, s in enumerate((-1, 1)):             # the two long ones, with clubs
         out = np.array([0.62 * s, -0.78, 0]); out /= np.linalg.norm(out); base = out * 0.018 + np.array([0, 0, MOUTH + 0.004])
-        l = Limb('tentacle', base, out, 1.05, 0.75, [(0.62, 0.95, 0.6 + 2.4 * i, 0.5 + i), (0.42, 2.1, 2.0 + i, 2.1 + i)], 300, curl=0.9 * s); u = np.linspace(0, 1, 300)
+        l = Limb('tentacle', base, out, 1.05, 0.75, [(0.62, 0.95, 0.6 + 2.4 * i, 0.5 + i), (0.42, 2.1, 2.0 + i, 2.1 + i)], few(300, 150), curl=0.9 * s); u = np.linspace(0, 1, l.m)
         club = sm((u - 0.80) / 0.07) * sm((1.0 - u) / 0.10); r = 0.0088 * (1 - 0.45 * u) * sm((1.004 - u) / 0.02) + 0.0185 * club + 0.0003; l.vein = r
-        todo.append(lambda l=l, r=r, i=i, club=club: (limb_tube(f'tentacle{i}', l, r, 20, 1 - 0.35 * club, 10 + i), suckers(l, r, 0.62, (0.81, 0.975), 0.30, 3)))
+        todo.append(lambda l=l, r=r, i=i, club=club: (limb_tube(f'tentacle{i}', l, r, few(20, 12), 1 - 0.35 * club, 10 + i), suckers(l, r, 0.62, (0.81, 0.975), 0.30, 3)))
     # tendrils: long threads and ribbons from under the mantle's lip, the fins and between the arms
     for i in range(64):
         a = rnd.uniform(0, TAU); out = np.array([math.cos(a), math.sin(a), 0]); kind = i % 4
@@ -143,38 +146,38 @@ def limbs():
         else: z = rnd.uniform(0.20, 0.36); base = out * girth(z) + np.array([0, 0, z]); sp = rnd.uniform(0.35, 0.6)
         L = rnd.uniform(0.75, 1.55) if kind else rnd.uniform(0.45, 0.9)
         waves = [(rnd.uniform(0.25, 0.60), rnd.uniform(0.6, 1.3), any_(), any_()), (rnd.uniform(0.25, 0.55), rnd.uniform(1.8, 3.8), any_(), any_())]
-        l = Limb('tendril', base, out, L, sp, waves, 200, curl=rnd.uniform(-0.8, 0.8)); u = np.linspace(0, 1, 200); r = 0.0007 + 0.0022 * rnd.random() ** 2.5; r = r * (1 - u) ** 0.7 + 0.00012
-        todo.append(lambda l=l, r=r, i=i, u=u: limb_tube(f'tendril{i}', l, r, 8, 1.0, 20 + i, None, 1 - 0.92 * u ** 1.5))
+        l = Limb('tendril', base, out, L, sp, waves, few(200, 84), curl=rnd.uniform(-0.8, 0.8)); u = np.linspace(0, 1, l.m); r = 0.0007 + 0.0022 * rnd.random() ** 2.5; r = r * (1 - u) ** 0.7 + 0.00012
+        todo.append(lambda l=l, r=r, i=i, u=u: limb_tube(f'tendril{i}', l, r, few(8, 5), 1.0, 20 + i, None, 1 - 0.92 * u ** 1.5))
     STILL.limbs = curves(np.stack([l.pose() for l in LIMBS]))
     for f in todo: f()
     # the web between the arms: a short veil, its edge hanging in curves
-    nu, nw = 60, 22; w = np.linspace(0, 1, nw); u = np.linspace(0, 1, nu); far = 0.30 * (1 - 0.62 * np.sin(math.pi * w) ** 0.6); q = u[:, None] * far * 219; lo = np.clip(q.astype(int), 0, 218); f = (q - lo)[..., None]
+    nu, nw = few(60, 26), few(22, 14); last = arms[0].m - 1; w = np.linspace(0, 1, nw); u = np.linspace(0, 1, nu); far = 0.30 * (1 - 0.62 * np.sin(math.pi * w) ** 0.6); q = u[:, None] * far * last; lo = np.clip(q.astype(int), 0, last - 1); f = (q - lo)[..., None]
     for i in range(8):
         def fn(st, l0=arms[i], l1=arms[(i + 1) % 8]):
             p0, p1 = st.limbs[l0.i][0], st.limbs[l1.i][0]; m = (p0[lo] * (1 - f) + p0[lo + 1] * f) * (1 - w[:, None]) + (p1[lo] * (1 - f) + p1[lo + 1] * f) * w[:, None]
             return (m + unit(m * np.array([1, 1, 0])) * (0.010 * np.sin(math.pi * w) * np.sin(u * math.pi * 0.9)[:, None])[..., None]).reshape(-1, 3)
-        v = fn(STILL); add(f'web{i}', v, grid(nu, nw, False), v, np.repeat(u, nw), np.repeat(1 - 0.55 * u, nw), fn)
+        v = fn(STILL); add(f'web{i}', v, grid(nu, nw, False), v, np.repeat(u, nw), np.repeat(1 - 0.55 * u, nw), fn, ('web', arms[i].i, arms[(i + 1) % 8].i, (q / last).ravel(), np.tile(w, nu), np.repeat(u, nw)))
 
 def fins():
     for s in (-1, 1):
-        nu, nw = 150, 110; u = np.linspace(0, 1, nu); w = np.linspace(0, 1, nw); z = 0.225 + (TIP - 0.004 - 0.225) * u; r = girth(z)
+        nu, nw = few(150, 90), few(110, 56); u = np.linspace(0, 1, nu); w = np.linspace(0, 1, nw); z = 0.225 + (TIP - 0.004 - 0.225) * u; r = girth(z)
         ragged = 0.5 + 0.5 * np.sin(u * 23 + 2.2 * np.sin(u * 9)) * np.cos(u * 41 + s); wide = 0.225 * np.sin(math.pi * np.clip(u, 0, 1) ** 0.72) ** 0.75 * (1 - 0.35 * u) * (0.80 + 0.20 * ragged)
         q, U = w[None, :], u[:, None]; back = 0.24 * q ** 1.8 * (0.55 + 0.75 * ragged[:, None])              # (swept back, in streamers)
         def fn(st, s=s, r=r, wide=wide, back=back, z=z, q=q, U=U):
             b = st.beat; x = r[:, None] * 0.90 + wide[:, None] * q * (1 - 0.10 * np.sin(b))
             y = (0.030 * q + 0.030 * q ** 2) * np.sin(U * 13 - q * 3.2 + s * 0.7 + b) + 0.022 * q ** 2 * np.sin(U * 29 + q * 5 + 1.7 * b) + 0.030 * q ** 1.5 * np.sin(b)
             return warp(np.stack([s * x, y, z[:, None] - back], -1).reshape(-1, 3), st)
-        v = fn(STILL); add(f'fin{s}', v, grid(nu, nw, False), v, np.repeat(u, nw), np.tile(1 - w ** 2.2, nu), fn)
+        v = fn(STILL); add(f'fin{s}', v, grid(nu, nw, False), v, np.repeat(u, nw), np.tile(1 - w ** 2.2, nu), fn, ('fin', s, np.tile(w, nu), np.repeat(u, nw), np.stack([np.broadcast_to(r[:, None] * 0.90, back.shape), wide[:, None] * q, z[:, None] - back], -1).reshape(-1, 3)))
 
 def inside():
     # its heart: a knot of three lobes in the mantle, and vessels from it to the tip, the eyes and down every limb
-    n, m = 60, 60; th = np.linspace(0, math.pi, n); ph = np.arange(m) / m * TAU; T, P = np.meshgrid(th, ph, indexing='ij')
+    n, m = few(60, 36), few(60, 36); th = np.linspace(0, math.pi, n); ph = np.arange(m) / m * TAU; T, P = np.meshgrid(th, ph, indexing='ij')
     lump = 1 + 0.22 * np.sin(3 * P + 4 * T) * np.sin(T) + 0.12 * np.sin(5 * T - 2 * P)
     v = np.stack([0.017 * lump * np.sin(T) * np.cos(P), 0.017 * lump * np.sin(T) * np.sin(P), 0.155 + 0.034 * lump * np.cos(T)], -1).reshape(-1, 3)
-    add('heart', v, grid(n, m, True), v, None, None, lambda st: warp((v - [0, 0, 0.155]) * (1 + st.beatHeart) + [0, 0, 0.155], st))
+    add('heart', v, grid(n, m, True), v, None, None, lambda st: warp((v - [0, 0, 0.155]) * (1 + st.beatHeart) + [0, 0, 0.155], st), ('heart',))
     def run(pts, r0, r1, k, name='vein'):
-        pts = np.asarray(pts, float); t = np.linspace(0, 1, len(pts)); u = np.linspace(0, 1, 120)
-        p = np.stack([spline(u, t, pts[:, c]) for c in range(3)], -1); tube(f'{name}{k}', p, unit(np.gradient(p, axis=0)), np.array([0.3, 1, 0.2]), r0 + (r1 - r0) * u, 8, k)
+        pts = np.asarray(pts, float); t = np.linspace(0, 1, len(pts)); u = np.linspace(0, 1, few(120, 60))
+        p = np.stack([spline(u, t, pts[:, c]) for c in range(3)], -1); tube(f'{name}{k}', p, unit(np.gradient(p, axis=0)), np.array([0.3, 1, 0.2]), r0 + (r1 - r0) * u, few(8, 5), k)
     k = 0
     for j in range(9):                          # winding up to the tip and along the mantle
         a = j / 9 * TAU; pts = [(0, 0, 0.16)]
@@ -184,7 +187,7 @@ def inside():
         run(pts, 0.0013, 0.0002, k); k += 1
     for l in LIMBS[:10]:                        # down through the head into each limb
         b = l.base; run([(0, 0, 0.14), (b[0] * 0.5, b[1] * 0.5, 0.08), (b[0] * 0.55, b[1] * 0.55, 0.02), tuple(b)], 0.0017, 0.0015, k); k += 1
-        u = np.linspace(0, 1, l.m); limb_tube(f'pulse{k}', l, np.minimum(0.0015 * (1 - u) ** 0.7 + 0.0001, l.vein * 0.3), 8, 1.0, k, None, 1 - 0.85 * u); k += 1
+        u = np.linspace(0, 1, l.m); limb_tube(f'pulse{k}', l, np.minimum(0.0015 * (1 - u) ** 0.7 + 0.0001, l.vein * 0.3), few(8, 5), 1.0, k, None, 1 - 0.85 * u); k += 1
 
 def eyes():
     for s in (-1, 1):
@@ -193,7 +196,7 @@ def eyes():
         look = np.array([s * 0.95, -0.12, 0.10]); look /= np.linalg.norm(look); x = np.cross([0, 0, 1.0], look); x /= np.linalg.norm(x); y = np.cross(look, x)
         d = (np.sin(T) * np.cos(P))[..., None] * x + (np.sin(T) * np.sin(P))[..., None] * y + np.cos(T)[..., None] * look
         c = np.array([s * 0.0475, -0.004, EYES]); v = (c + d * R).reshape(-1, 3)
-        rest = np.stack([np.sin(T) * np.cos(P), np.sin(T) * np.sin(P), np.cos(T)], -1).reshape(-1, 3); add(f'eye{s}', v, grid(n, m, True), rest)
+        rest = np.stack([np.sin(T) * np.cos(P), np.sin(T) * np.sin(P), np.cos(T)], -1).reshape(-1, 3); add(f'eye{s}', v, grid(n, m, True), rest, how=('eye', s, look, x, y))
         # its lids: a thick ring round it
         q = np.arange(97) / 96 * TAU; ring = c + look * R * 0.50 + (np.cos(q)[:, None] * x * 1.02 + np.sin(q)[:, None] * y * 0.86) * R * 0.98
         tube(f'lid{s}', ring, unit(np.gradient(ring, axis=0)), look, np.full(97, 0.0052) * (1 + 0.25 * np.sin(q * 2 + 0.6)), 14, 90 + s)
@@ -206,6 +209,7 @@ def glows():
         n, m = 24, 48; th = np.linspace(0, math.pi, n); ph = np.arange(m) / m * TAU; T, P = np.meshgrid(th, ph, indexing='ij')
         v = np.stack([np.sin(T) * np.cos(P), np.sin(T) * np.sin(P), np.cos(T)], -1).reshape(-1, 3); add(f'halo{s}', v * 0.055 + np.array([s * 0.0475, -0.004, EYES]), grid(n, m, True), v)
 glows()
+if GAME: exec(compile(open(__file__.replace('build.py', 'game.py')).read(), 'game.py', 'exec')); sys.exit(0)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene
 def nodes(mat):

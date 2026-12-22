@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.29.0
+
+The Kraken in Jool (its first half: it doesn't leave yet):
+- As the gas thins, a dark shape and two red eyes show beside the core. It lights up, opens out, and swims off round the core in
+  wide, weaving loops, about three in 40 seconds. It's 6,000 km long: clear green flesh full of glowing threads, a beating heart,
+  eight arms, two long clubbed tentacles and 64 trailing tendrils.
+- It swims in bursts, like an octopus: its arms spread, snap shut and drive it on, and everything trails after it.
+- It swims in the nebula, not over it: gas in front of it veils it. It shows on the map too.
+- Its eyes follow your ship. Within about 2,000 km of it, your ship is shaken and pushed. It doesn't break anything.
+- For now it goes on circling for a Kerbin day. Its second roar, its jump out of the system and its trail are still to come.
+- New shaders: rebuild the shader bundle.
+
 ## 3.28.0
 
 Jool, after its first test:

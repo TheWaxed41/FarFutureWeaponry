@@ -258,6 +258,10 @@ heat up a little in it for the first 10 days, up to 25 kW/m²). In the middle is
 Jool's mass (4 times Kerbin's), so 4 g at its surface, on Jool's old orbit, and you can orbit it. Anything that touches it
 is destroyed. It's too light to hold the moons, which go into orbit round the Sun.
 
+**The Kraken** comes out of it: a dark shape and two red eyes beside the core as the gas thins, then 6,000 km of clear, glowing
+green squid that opens out and swims round the core in wide loops. It watches your ship. Within about 2,000 km it shakes the ship
+and pushes it, but never breaks it. (It circles for a Kerbin day for now; how it leaves is still to come.)
+
 **Kerbin** breaks the same way as the rest, but into pieces that are left:
 
 | Piece | Of Kerbin | Pull on its face | Flung out at |

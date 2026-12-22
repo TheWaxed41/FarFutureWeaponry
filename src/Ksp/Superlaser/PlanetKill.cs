@@ -521,7 +521,7 @@ namespace FarFutureWeaponry
             {
                 double t = now - w.At;
                 CelestialBody b = FlightGlobals.GetBodyByName(w.Name);
-                if (w.Core && b != null && originals.ContainsKey(w.Name)) GasGiant.Touch(b);
+                if (w.Core && b != null && originals.ContainsKey(w.Name)) { GasGiant.Touch(b); w.Look?.Feel(); }
                 if (t < 0 || t > CloudDays * Day) continue;
                 if (b == null || !originals.TryGetValue(w.Name, out Original o)) continue;
                 double cloud = CloudRadius(o, t), fade = Math.Pow(1 - t / (CloudDays * Day), 2);

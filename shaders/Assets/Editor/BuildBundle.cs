@@ -32,6 +32,8 @@ public static class BuildBundle
         "Assets/Shaders/GasStrike.shader",
         "Assets/Shaders/GasCloud.shader",
         "Assets/Shaders/MoltenCore.shader",
+        "Assets/Shaders/Kraken.shader",
+        "Assets/Shaders/KrakenGas.shader",
     };
 
     public static void Build()

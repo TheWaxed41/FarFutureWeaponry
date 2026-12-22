@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Collections.Generic;
 using FarFutureWeaponry.Core;
 
@@ -1026,6 +1027,7 @@ static class Program
         {
             const double mu = 3.5316e12, R = 600000;
             GasGiant();
+        Kraken();
             Frames();
             Check(Math.Abs(DebrisSpeed.Of(mu, R) - 30880) < 100 && DebrisSpeed.Time(mu, R) > 19 && DebrisSpeed.Time(mu, R) < 20, "Kerbin's debris flies at 31 km/s: its own radius in 19 s");
             Check(DebrisSpeed.Of(6.5138398e10, 200000) < 8000, "the Mun's slower: it's easier to pull apart");
@@ -1196,5 +1198,51 @@ static class Program
         double seam = 0, step = 0;
         for (int y = 0; y < 32; y++) for (int z = 0; z < 32; z++) { int q = (z * 32 + y) * 32; seam += Math.Abs(n[q * 4] - n[(q + 31) * 4]); step += Math.Abs(n[(q + 15) * 4] - n[(q + 16) * 4]); }
         Check(seam < step * 1.6, "and tiles: no seam (" + seam / step + ")");
+    }
+
+    static void Kraken()
+    {
+        string file = null; for (string d = Directory.GetCurrentDirectory(); d != null && file == null; d = Path.GetDirectoryName(d)) if (File.Exists(Path.Combine(d, "assets", "Kraken", "kraken.bin"))) file = Path.Combine(d, "assets", "Kraken", "kraken.bin");
+        Check(file != null, "the Kraken's model is there"); if (file == null) return;
+        KrakenModel m = KrakenModel.Read(File.ReadAllBytes(file));
+        Check(m.Limbs.Length == 74 && Array.FindAll(m.Limbs, l => l.Kind == KrakenModel.Arm).Length == 8 && Array.FindAll(m.Limbs, l => l.Kind == KrakenModel.Tentacle).Length == 2, "eight arms, two long tentacles, 64 tendrils");
+        int corners = 0; bool within = true, sound = true; foreach (int[] q in m.Parts) { corners += q.Length; foreach (int i in q) within &= i >= 0 && i < m.Corners; } foreach (float f in m.Data) sound &= !float.IsNaN(f) && !float.IsInfinity(f);
+        Check(within && sound && corners / 3 < 260000 && corners / 3 > 100000, "a sound mesh of " + corners / 3 + " triangles");
+        bool threw = false; try { KrakenModel.Read(new byte[64]); } catch (InvalidDataException) { threw = true; } Check(threw, "another file isn't taken for it");
+        // as in the clip the user approved (models/Kraken/swim.py)
+        var k = new KrakenSwim(m, KrakenShow.ClipWay, -6, 0);
+        var at = new[] { (0, 27), (5, 20), (8, 27), (9, 14), (30, 27), (60, 10) };
+        void Same(string when, double along, double breath, params double[] want)
+        {
+            KrakenSwim.Shape h = k.Now(); double worst = 0;
+            for (int i = 0; i < at.Length; i++) for (int c = 0; c < 3; c++) worst = Math.Max(worst, Math.Abs(h.Points[(at[i].Item1 * m.Nodes + at[i].Item2) * 3 + c] - want[i * 3 + c]));
+            Check(worst < 2e-5 && Near(k.Along, along, 1e-6) && Near(h.Breath, breath, 1e-5), "it swims as in the clip, " + when + " (out by " + worst.ToString("0.0e0") + ")");
+        }
+        k.Step(); Same("at first", 0.0136019, 0.093762, 0.356909, 0.246428, -0.349644, -0.175444, -0.314395, -0.258120, -0.093694, -0.023218, -0.931812, 0.084635, -0.243484, -0.516745, -0.067520, 0.088709, -0.406196, 0.039206, -0.193528, -0.550376);
+        for (int i = 0; i < 40; i++) k.Step();
+        Same("a stroke later", 1.1095002, -0.051413, -0.008084, 0.213040, -0.519427, -0.101404, -0.076509, -0.431212, -0.093579, 0.002360, -1.037536, -0.008428, -0.053464, -0.565538, -0.106805, 0.054206, -0.429554, -0.049116, 0.016065, -0.575948);
+        for (int i = 0; i < 199; i++) k.Step();
+        Same("after 8 seconds", 5.5546772, 0.060350, 0.125205, 0.120942, -0.522851, -0.090949, -0.210770, -0.360827, -0.132985, -0.121647, -1.013030, 0.094254, -0.132533, -0.549571, -0.112076, 0.052065, -0.427246, -0.007455, -0.097313, -0.573911);
+        // round the core
+        double least = 9, most = 0, fastest = 0; V3 was = KrakenShow.Way(6);
+        for (double s = 6; s < 400; s += 0.05) { V3 w = KrakenShow.Way(s); double r = w.Length; least = Math.Min(least, r); most = Math.Max(most, r); fastest = Math.Max(fastest, (w - was).Length / 0.05); was = w; }
+        Check(least > 1.1 && most < 1.9 && fastest < 1.7, "its loops keep clear of the core and never jump (" + least.ToString("0.00") + "-" + most.ToString("0.00") + ")");
+        double turns = KrakenSwim.Drift * 40 / 1.42 / (2 * Math.PI); Check(turns > 2.2 && turns < 3.5, "about three loops in 40 s (" + turns.ToString("0.0") + ")");
+        Check(KrakenShow.Way(-2).Length > 0.35, "it starts close round the core, not in it");
+        // from the burst: no jump anywhere, and picked up later on it's in the same place
+        KrakenSwim g = KrakenShow.Start(m, 0); KrakenSwim.Shape a0 = null; double jump = 0, leap = 0;
+        var watch = System.Diagnostics.Stopwatch.StartNew(); int steps = 0;
+        while (g.Time < KrakenShow.Own(20))
+        {
+            g.Step(); steps++; KrakenSwim.Shape b = g.Now();
+            if (a0 != null) { leap = Math.Max(leap, (b.At - a0.At).Length); for (int i = 0; i < b.Points.Length; i++) jump = Math.Max(jump, Math.Abs(b.Points[i] - a0.Points[i])); }
+            a0 = b;
+        }
+        Check(leap < 0.09 && jump < 0.12, "from the burst on it never jumps (" + leap.ToString("0.000") + ", " + jump.ToString("0.000") + ")");
+        Check(Math.Abs(g.Opened(KrakenShow.Own(1)) + 1) < 1e-9 && g.Opened(KrakenShow.Own(4.15)) > 0.7, "folded up at first; it opens out just before its first stroke");
+        Console.WriteLine($"  (a step takes {watch.Elapsed.TotalMilliseconds / steps:0.00} ms)");
+        KrakenSwim late = KrakenShow.Start(m, 20); Check((late.Now().At - g.Now().At).Length < 0.25, "loading a game a while after puts it about where it would be (" + (late.Now().At - g.Now().At).Length.ToString("0.00") + ")");
+        Check(KrakenShow.Eyes(1.8) > KrakenShow.Light(1.8) + 0.5 && KrakenShow.Light(5) == 1, "its eyes show first, then all of it");
+        Check(KrakenShow.Felt(0.4) == 0 && KrakenShow.Felt(0) == 1 && KrakenShow.Felt(0.1) > KrakenShow.Felt(0.2), "it's felt only close by");
     }
 }
