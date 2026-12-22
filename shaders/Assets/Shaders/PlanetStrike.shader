@@ -17,10 +17,35 @@ Shader "FarFutureWeaponry/PlanetStrike"
         _Split ("The gaps open", Float) = 0
         _Piece ("Only this piece's (rgb: which; a: 1)", Vector) = (0, 0, 0, 0)
         _Cool ("Cooled", Float) = 0
+        _Sun ("Sunlight (body's frame)", Vector) = (0, 1, 0, 0)
+        _Bare ("No air over it, this far round (rad)", Float) = 0
     }
     SubShader
     {
         Tags { "RenderType"="Transparent" "Queue"="Transparent" "IgnoreProjector"="True" }
+        // With its air gone, the ground's in plain sunlight: brighter (times what's there; the haze did that before).
+        Pass
+        {
+            Blend DstColor One
+            ZWrite Off
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma target 3.0
+            #include "UnityCG.cginc"
+            float4 _Hit, _Sun;
+            float _Bare;
+            struct v2f { float4 pos : SV_POSITION; float3 dir : TEXCOORD0; };
+            v2f vert(float4 vertex : POSITION) { v2f o; o.pos = UnityObjectToClipPos(vertex); o.dir = vertex.xyz; return o; }
+            float4 frag(v2f i) : SV_Target
+            {
+                float3 d = normalize(i.dir);
+                float a = acos(clamp(dot(d, _Hit.xyz), -1, 1));
+                float gain = 0.7 * smoothstep(0, 0.25, _Bare - a) * smoothstep(0, 0.35, dot(d, _Sun.xyz));
+                return float4(gain, gain, gain, 0);
+            }
+            ENDCG
+        }
         Pass
         {
             Blend One OneMinusSrcAlpha
@@ -31,7 +56,7 @@ Shader "FarFutureWeaponry/PlanetStrike"
             #pragma target 3.0
             #include "UnityCG.cginc"
             sampler2D _Cracks, _Edges;
-            float4 _Hit, _Piece;
+            float4 _Hit, _Piece, _Sun;
             float4x4 _ToField;      // the body's frame to its terrain's (the edges')
             float _Dark, _Glow, _Bright, _HasEdges, _Split, _Cool;
             struct v2f { float4 pos : SV_POSITION; float3 dir : TEXCOORD0; };
@@ -58,7 +83,10 @@ Shader "FarFutureWeaponry/PlanetStrike"
                 float heat = web * (0.75 + 0.9 * close + 0.9 * front) + 0.10 * lit * (0.6 + c.b) + 0.35 * close * close;
                 heat *= pow(saturate(1 - _Cool), 1.3);
                 float3 col = float3(1.0, 0.36, 0.06) * heat + float3(1.0, 0.75, 0.35) * pow(saturate(heat), 3) * 0.8;
-                float4 skin = float4(col * lit * _Bright, dark * (0.68 + 0.14 * c.b) * (1 - _Cool));
+                float4 skin = float4(col * lit * _Bright, dark * (0.64 + 0.14 * c.b) * (1 - _Cool));
+                // the scorched crust is grey ash and rock in the sunlight, not black
+                float sun = pow(saturate(dot(d, _Sun.xyz)), 0.75);
+                skin.rgb += float3(0.46, 0.41, 0.36) * (0.62 + 0.45 * c.b + 0.25 * (f.b - 0.5)) * sun * skin.a;
 
                 float3 q = mul((float3x3)_ToField, d);
                 float3 e = tex2Dlod(_Edges, float4(atan2(q.z, q.x) * 0.15915494 + 0.5, asin(clamp(q.y, -1, 1)) * 0.31830989 + 0.5, 0, 0)).rgb;
@@ -68,6 +96,10 @@ Shader "FarFutureWeaponry/PlanetStrike"
                 float on = saturate(one / pixel + 0.5);         // (on a piece's face)
                 float rim = exp(-max(one, 0) / 0.016) * (_Piece.w > 0.5 ? 1 - _Cool : _Split);
                 skin.rgb += float3(1, 0.60, 0.22) * rim * rim * 0.9;
+                // their light on the ground beside them: white close by, warmer and fainter further off
+                float glow = _Piece.w > 0.5 ? pow(saturate(1 - _Cool), 20) : _Split;
+                float beside = max(one, 0);
+                skin.rgb += (float3(1, 0.86, 0.62) * exp(-beside / 0.03) * 0.75 + float3(1, 0.52, 0.20) * exp(-beside / 0.11) * 0.5) * glow;
                 if (_Piece.w > 0.5) return skin * on;
                 // the gaps: from their edges in, till all that isn't a piece's face is light
                 float reach = _Split * (0.25 + 0.75 * _Split) * 0.64;

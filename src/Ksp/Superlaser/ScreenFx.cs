@@ -85,12 +85,15 @@ namespace FarFutureWeaponry
         /// flash looking away from it.</summary>
         public static void Blaze(Vector3d at, double radius)
         {
-            ScreenFx s = Get(); Camera c = FlightCamera.fetch != null ? FlightCamera.fetch.mainCamera : null;
+            bool map = MapView.MapIsEnabled;
+            ScreenFx s = Get(); Camera c = map ? PlanetariumCamera.Camera : FlightCamera.fetch != null ? FlightCamera.fetch.mainCamera : null;
             if (s == null || c == null) return;
-            Vector3 to = (Vector3)(at - (Vector3d)c.transform.position);
+            if (s.blaze > 0 && Time.frameCount <= s.blazeFrame + 2) return;      // (it has just started)
+            Vector3 to = (Vector3)((map ? (Vector3d)ScaledSpace.LocalToScaledSpace(at) : at) - (Vector3d)c.transform.position);
+            if (map) radius *= ScaledSpace.InverseScaleFactor;
             float near = Mathf.Clamp01((float)(8 * radius) / Mathf.Max(to.magnitude, 1));       // (full within 8 radii)
-            float facing = MapView.MapIsEnabled ? 0 : Mathf.Clamp01(Vector3.Dot(to.normalized, c.transform.forward) * 1.5f);
-            s.blazeMost = Mathf.Sqrt(near) * Mathf.Lerp(0.35f, 0.95f, facing); s.quakeMost = MapView.MapIsEnabled ? 0 : Mathf.Sqrt(near);
+            float facing = Mathf.Clamp01(Vector3.Dot(to.normalized, c.transform.forward) * 1.5f);
+            s.blazeMost = Mathf.Sqrt(near) * Mathf.Lerp(0.35f, 0.95f, facing); s.quakeMost = map ? 0 : Mathf.Sqrt(near);
             s.blaze = s.quake = 1; s.blazeFrame = Time.frameCount;
         }
 

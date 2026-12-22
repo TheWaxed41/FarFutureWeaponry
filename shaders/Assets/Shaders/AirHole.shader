@@ -9,6 +9,8 @@ Shader "FarFutureWeaponry/AirHole"
         _Hole ("Hole's radius (rad)", Float) = 0
         _Open ("How clear it is", Float) = 1
         _Near ("In the ship's own camera", Float) = 0
+        _Rim ("White at its edge", Float) = 0
+        _Sun ("Sunlight (its frame)", Vector) = (0, 1, 0, 0)
         _Seed ("Seed", Float) = 0
         _Life ("Seconds", Float) = 0
     }
@@ -27,7 +29,8 @@ Shader "FarFutureWeaponry/AirHole"
             #pragma target 3.0
             #include "UnityCG.cginc"
             sampler2D _FFWBareGround, _FFWBareNear;
-            float _Hole, _Open, _Near, _Seed, _Life;
+            float _Hole, _Open, _Near, _Seed, _Life, _Rim;
+            float4 _Sun;
             struct v2f { float4 pos : SV_POSITION; float3 dir : TEXCOORD0; float4 grab : TEXCOORD1; };
             v2f vert(float4 vertex : POSITION)
             { v2f o; o.pos = UnityObjectToClipPos(vertex); o.dir = vertex.xyz; o.grab = ComputeGrabScreenPos(o.pos); return o; }
@@ -41,6 +44,13 @@ Shader "FarFutureWeaponry/AirHole"
 
             float4 frag(v2f i) : SV_Target
             {
+                // (the ship's own camera has no planet to hide what's behind it: nothing there on the far side)
+                if (_Near > 0.5)
+                {
+                    float3 eye = mul(unity_WorldToObject, float4(_WorldSpaceCameraPos, 1)).xyz, to = i.dir - eye;
+                    float along = -dot(eye, to) / dot(to, to);
+                    if (along > 0 && along < 1 && length(eye + to * along) < 0.998) discard;
+                }
                 float3 d = normalize(i.dir);
                 float a = acos(clamp(d.y, -1, 1));
                 // billows round its edge, soft: the air thins away into it
@@ -50,7 +60,11 @@ Shader "FarFutureWeaponry/AirHole"
                 float edge = _Hole + 0.30 * size * billow;
                 float inside = smoothstep(edge, edge - 0.22 * size - 1e-4, a) * _Open;
                 float3 bare = _Near > 0.5 ? tex2Dproj(_FFWBareNear, i.grab).rgb : tex2Dproj(_FFWBareGround, i.grab).rgb;
-                return float4(bare, inside);
+                // the air pushed up at its edge: a slight white band, sunlit
+                float off = (a - edge) / (0.13 * size + 1e-4);
+                float white = _Rim * _Open * exp(-off * off) * (0.7 + 0.6 * billow) * saturate(dot(d, _Sun.xyz) * 1.5 + 0.15);
+                float all = 1 - (1 - inside) * (1 - white);
+                return float4((bare * inside * (1 - white) + float3(0.95, 0.98, 1.0) * white) / max(all, 1e-4), all);
             }
             ENDCG
         }

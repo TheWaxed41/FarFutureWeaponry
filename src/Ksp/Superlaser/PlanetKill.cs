@@ -278,6 +278,11 @@ namespace FarFutureWeaponry
             if (by != null && by.isActiveVessel)
                 ScreenMessages.PostScreenMessage($"{b.displayName.LocalizeRemoveGender()} is breaking apart!", 3, ScreenMessageStyle.UPPER_CENTER);
         }
+        /// <summary>Which way the Sun is from here (world).</summary>
+        internal static Vector3 SunFrom(Vector3d at) =>
+            Planetarium.fetch != null && Planetarium.fetch.Sun != null ? (Vector3)(Planetarium.fetch.Sun.position - at).normalized : Vector3.up;
+
+        static readonly HashSet<string> flashed = new HashSet<string>();
         static float splitting;      // (real s: how long Kerbin has been splitting)
         static float lastWhy = -10;
 
@@ -300,6 +305,10 @@ namespace FarFutureWeaponry
                         if (Time.timeScale > 0) splitting = Mathf.Min(splitting + Mathf.Min(Time.unscaledDeltaTime, 0.1f), BreakLook.SplitSeconds);
                         continue;
                     }
+                    // the flash first, a frame before: taking a planet away stops the game for a moment, and that's what stays on
+                    // the screen meanwhile (not the gaps)
+                    if (b != null && flashed.Add(n)) { ScreenFx.Blaze(b.position, b.Radius); continue; }
+                    flashed.Remove(n);
                     splitting = 0;
                     pending.Remove(n); pendingHit.Remove(n);
                     if (b != null) Explode(b, hit, now);
@@ -765,7 +774,7 @@ namespace FarFutureWeaponry
                 wrecks.RemoveAt(i);
                 if (blasts.TryGetValue(w.Name, out Blast bl)) { bl.Kill(); blasts.Remove(w.Name); }
             }
-            pending.Clear(); pendingHit.Clear(); splitting = 0;
+            pending.Clear(); pendingHit.Clear(); splitting = 0; flashed.Clear();
             OtherMods.AirOnUnlessGone();
             if (!wrecks.Exists(x => x.Fragment)) BreakLook.Clear();
         }
@@ -934,7 +943,7 @@ namespace FarFutureWeaponry
                 Vector3d mid = CloudCentre(body);
                 Vector3 c = ScaledSpace.LocalToScaledSpace(mid);
                 Quaternion rot = (Quaternion)Planetarium.Rotation * frame;     // (as it was when it blew: the debris doesn't turn with where the body was)
-                Vector3 sun = Planetarium.fetch != null && Planetarium.fetch.Sun != null ? ((Vector3)(Planetarium.fetch.Sun.position - mid)).normalized : Vector3.up;
+                Vector3 sun = SunFrom(mid);
                 float tf = (float)t;
                 float Rs = Rw * sc;
                 if (core != null && !core.Draw(c, Rs, tf)) { core.Kill(); core = null; }
@@ -1315,6 +1324,8 @@ namespace FarFutureWeaponry
                 if (s.SkinMat != null)
                 {
                     BreakLook.Split(b, s.SkinMat, splitting / BreakLook.SplitSeconds);
+                    s.SkinMat.SetVector("_Sun", s.Shell.transform.InverseTransformDirection(SunFrom(b.position)));
+                    s.SkinMat.SetFloat("_Bare", AirHoles.Bare(b.bodyName));
                     s.SkinMat.SetFloat("_Dark", dark); s.SkinMat.SetFloat("_Glow", glow); s.SkinMat.SetFloat("_Bright", rise * flick);
                 }
                 else for (int i = 0; i < s.V.Length; i++)

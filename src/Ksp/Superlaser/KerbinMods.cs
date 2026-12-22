@@ -565,9 +565,9 @@ namespace FarFutureWeaponry
                     if (name == "Runway" || name == "LaunchPad") continue;
                     sites.RemoveAt(i); gone.Add(s); kkSites.Add(s);
                     if (names != null && name != null) names.Remove(name);
-                    Log.Info($"superlaser: Kerbal Konstructs' {name} launch site is gone");
                 }
                 if (gone.Count == 0) return;
+                Log.Info($"superlaser: {gone.Count} of Kerbal Konstructs' launch sites are gone");
                 RebuildKkArray(lsm, sites);
                 // its facilities, out of KSP's list
                 if (PSystemSetup.Instance != null)

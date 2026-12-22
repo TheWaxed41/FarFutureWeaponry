@@ -210,9 +210,9 @@ from a distance, not on the terrain close up).
 
 **Destroying planets.** The stock planets and moons can be destroyed (Kerbin breaks, leaving a fragment: see below; not the Sun). Where the
 combined beam strikes a body it has the power for, for 10 seconds: darkness sweeps over the whole surface from the strike
-(the crust scorched and fracturing), then an orange glow spreads after it, a mesh of fine molten cracks, hottest round
+(the crust scorched to grey ash and fracturing), then an orange glow spreads after it, a mesh of fine molten cracks, hottest round
 the strike, until the whole body glows; at its front, big jagged cracks split outwards evenly all round, molten orange. All of it is seen through the planet's atmosphere and clouds. Where the beam goes through the air it pushes it
-aside: a hole in the haze and clouds, spreading while the beam's on. On a planet it can't destroy, the hole closes again
+aside: a hole in the haze and clouds with a faint white edge, spreading while the beam's on. On a planet it can't destroy, the hole closes again
 afterwards; on one it can, it spreads over the whole planet until there's no air left. Once the 10 seconds are up, Kerbin
 splits along the edges of its pieces, white light filling the gaps in 0.3 seconds, and as soon as they're full it
 explodes. (Other bodies explode at 10 seconds.) That happens even if the shot has ended. (Close enough that its terrain is drawn in full, these

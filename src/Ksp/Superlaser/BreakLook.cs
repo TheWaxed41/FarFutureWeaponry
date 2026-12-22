@@ -109,7 +109,7 @@ namespace FarFutureWeaponry
                 x.Skin = new Material(skinMat);
                 x.Skin.SetVector("_Piece", new Vector4(k == 0 ? 1 : 0, k == 1 ? 1 : 0, k == 2 ? 1 : 0, 1));
                 x.Skin.SetTexture("_Edges", edges); x.Skin.SetFloat("_HasEdges", 1); x.Skin.SetMatrix("_ToField", Matrix4x4.Rotate(toField));
-                x.Skin.SetFloat("_Split", 1); x.Skin.SetFloat("_Cool", 0);
+                x.Skin.SetFloat("_Split", 1); x.Skin.SetFloat("_Cool", 0); x.Skin.SetFloat("_Bare", 0);
                 var parts = new List<MeshRenderer> { Part(x.Go, "skin", skinMesh, x.Skin) };
                 if (mv.Length > 0 && moltenCols != null && moltenCols.Length == mv.Length)
                 {
@@ -154,6 +154,7 @@ namespace FarFutureWeaponry
             {
                 if (x.Go == null) continue;
                 x.Skin.SetFloat("_Cool", cool);
+                x.Skin.SetVector("_Sun", x.Go.transform.InverseTransformDirection(PlanetKill.SunFrom(ScaledSpace.ScaledToLocalSpace(x.Go.transform.position))));
                 if (x.Molten != null) x.Molten.SetColor("_TintColor", Color.white * Mathf.Pow(1 - cool, 1.5f));
                 // (only while the piece itself is what's drawn, not its terrain close up)
                 bool seen = x.Over != null && x.Over.enabled;

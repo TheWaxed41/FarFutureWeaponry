@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.26.0
+
+- The hole in a planet's air has a slight white edge again, on the sunlit side only, and spreads more slowly (about a third
+  slower at first).
+- **A struck planet no longer looks unlit.** Its ground is brighter in sunlight once the air over it is gone, and the scorched
+  crust is sunlit grey ash and rock instead of black. The night side stays dark.
+- The gaps between Kerbin's pieces glow: their light spreads over the ground on both sides, and dies away on the pieces.
+- **The explosion's flash now comes a frame before the planet is taken away.** The game stops for about a quarter of a second
+  while Kerbin breaks, and the full gaps stayed on the screen for that long. Now the flash does. It shows properly on the map too.
+- Fixed: seen from space, the hole on the planet's far side could clear the clouds on the near side.
+- Changed shaders: rebuild the shader bundle.
+
 ## 3.25.0
 
 - **The hole in a doomed planet's air now spreads over the whole planet** until there's no air left, before it explodes. The

@@ -23,7 +23,7 @@ namespace FarFutureWeaponry
         // Scatterer's haze and EVE's volumetric clouds are laid on once everything up to 2500 is drawn, the sky and the clouds
         // at 2998. (Far off, put back at once after those: the beam, plumes and glows come later.)
         const int BeforeFar = 2890, BeforeNear = 2500, After = 3060, AfterClouds = 2999;
-        const float CloseSeconds = 25, CoverSeconds = 8.5f;      // (CoverSeconds: a doomed planet's air is all gone by then)
+        const float CloseSeconds = 25, CoverSeconds = 9.5f, Rim = 0.32f;      // (CoverSeconds: a doomed planet's air is all gone by then)
 
         sealed class Pair { public GameObject Go; public MeshRenderer Take, Put; public Material TakeMat, Mat; }
         sealed class Hole
@@ -108,9 +108,14 @@ namespace FarFutureWeaponry
                 m.Go.transform.SetPositionAndRotation(near ? (Vector3)b.position : ScaledSpace.LocalToScaledSpace(b.position), Turn(h, b));
                 m.Go.transform.localScale = Vector3.one * (float)(near ? b.Radius : b.Radius * ScaledSpace.InverseScaleFactor);
                 float shut = h.Doomed ? 0 : Mathf.SmoothStep(0, 1, (t - h.Hold) / CloseSeconds);
+                // (its white edge drawn once: over the clouds, where they have their own hole)
+                bool clouds = h.Clouds != null && !near && !MapView.MapIsEnabled && HighLogic.LoadedSceneIsFlight;
+                Vector3 sun = PlanetKill.SunFrom(b.position);
                 foreach (Pair p in new[] { h.Main, h.Clouds })
                 {
                     if (p == null) continue;
+                    p.Mat.SetFloat("_Rim", (p == h.Clouds) == clouds ? Rim : 0);
+                    p.Mat.SetVector("_Sun", h.Main.Go.transform.InverseTransformDirection(sun));
                     p.Mat.SetFloat("_Hole", h.Widest * Spread(h, t) * (1 - 0.55f * shut));
                     p.Mat.SetFloat("_Open", Mathf.Clamp01(t / 0.2f) * (1 - shut));
                     p.Mat.SetFloat("_Life", t);
@@ -141,8 +146,16 @@ namespace FarFutureWeaponry
         // How much of its widest it is: from almost nothing as the beam hits, slower and slower.
         static float Spread(Hole h, float t)
         {
-            if (h.Doomed) return Mathf.Max(0.004f, (1 - Mathf.Exp(-1.5f * Mathf.Clamp01(t / CoverSeconds))) / (1 - Mathf.Exp(-1.5f)));
-            return Mathf.Max(0.01f, (1 - Mathf.Exp(-t / (h.Hold * 0.4f))) / (1 - Mathf.Exp(-2.5f)));
+            if (h.Doomed) return Mathf.Max(0.004f, (1 - Mathf.Exp(-0.8f * Mathf.Clamp01(t / CoverSeconds))) / (1 - Mathf.Exp(-0.8f)));
+            return Mathf.Max(0.01f, (1 - Mathf.Exp(-t / (h.Hold * 0.55f))) / (1 - Mathf.Exp(-1 / 0.55f)));
+        }
+
+        /// <summary>How far round from the strike (rad) this body has no air over it any more: 0 if it never had any.</summary>
+        internal static float Bare(string body)
+        {
+            if (OtherMods.Airless(body)) return 10;
+            Hole h = holes.Find(x => x.Doomed && x.Body == body);
+            return h != null ? h.Widest * Spread(h, Time.time - h.Born) : 0;
         }
 
         /// <summary>None of this doomed body's air can be seen any more.</summary>
