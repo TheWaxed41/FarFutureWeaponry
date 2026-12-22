@@ -63,21 +63,24 @@ class Limb:
     """One limb: where it's rooted, and the shape its muscles hold it to (pose), which the water and its own weight then bend."""
     def __init__(s, kind, base, out, length, spread, waves, m, curl=0.0, hug=0.0):
         s.kind, s.base, s.out, s.length, s.spread, s.waves, s.m, s.curl, s.hug = kind, base, unit(out), length, spread, waves, m, curl, hug
-        s.side = np.cross([0, 0, 1.0], s.out); s.opens = {'arm': 1.05, 'tentacle': 0.35, 'tendril': 0.30}[kind]; s.i = len(LIMBS); LIMBS.append(s)
+        s.side = np.cross([0, 0, 1.0], s.out); s.opens = {'arm': 1.05, 'tentacle': 0.35, 'tendril': 0.30}[kind]; s.stir = 0.22 if kind == 'arm' else 1.0; s.i = len(LIMBS); LIMBS.append(s)
     def pose(s, open_=None, t=0.0):
         """Leaves outwards, falls in behind, and waves; its tip curls. open_(u): how far spread (1) or drawn in (-1). All its length is kept."""
         n = (NODES - 1) * 8 + 1; u = np.linspace(0, 1, n)
-        lean = s.spread * np.exp(-u / 0.16) - s.hug * np.exp(-((u - 0.42) / 0.22) ** 2) + s.curl * np.clip((u - 0.72) / 0.28, 0, 1) ** 2; turn = np.zeros(n)
+        lean = s.spread * np.exp(-u / 0.16) - s.hug * np.exp(-((u - 0.42) / 0.22) ** 2) + s.curl * (1 if open_ is None else 1 + 0.06 * float(open_(0.7))) * np.clip((u - 0.72) / 0.28, 0, 1) ** 2; turn = np.zeros(n)
         for amp, k, ph, way in s.waves:
-            w = amp * u ** 0.7 * np.sin(k * u * TAU + ph - t * (0.7 + 0.35 * k)); lean = lean + w * math.cos(way); turn = turn + w * math.sin(way)
-        if open_ is not None: o = open_(u); lean = lean + s.opens * np.where(o > 0, o, 0.55 * o) * np.exp(-(u / 0.52) ** 2)
+            w = amp * u ** 0.7 * np.sin(k * u * TAU + ph - t * (0.7 + 0.35 * k) * s.stir); lean = lean + w * math.cos(way); turn = turn + w * math.sin(way)
+        if open_ is not None: o = open_(u); lean = lean + s.opens * (0.775 * o + 0.225 * o * o) * np.exp(-(u / 0.52) ** 2)
         d = (np.cos(lean) * np.cos(turn))[:, None] * np.array([0, 0, -1.0]) + np.sin(lean)[:, None] * s.out + (np.cos(lean) * np.sin(turn))[:, None] * s.side
         return (np.vstack([np.zeros(3), np.cumsum((d[1:] + d[:-1]) / 2, 0) * s.length / (n - 1)]) + s.base)[::8]
 LIMBS = []
 def curves(x):
     """Every limb's drawn curve from its nodes (limb, node, 3): points, directions, and two sides carried along it without twist."""
-    d = unit(np.gradient(x, axis=1)); a = np.zeros_like(x); o = np.stack([l.out for l in LIMBS]); a[:, 0] = unit(o - d[:, 0] * (o * d[:, 0]).sum(-1, keepdims=True))
-    for i in range(1, NODES): a[:, i] = unit(a[:, i - 1] - d[:, i] * (a[:, i - 1] * d[:, i]).sum(-1, keepdims=True))
+    d = unit(np.gradient(x, axis=1)); a = np.zeros_like(x)
+    # (from the way across it, which it never points along: from the way out, it turned right over as an arm opened past that)
+    o = -np.stack([l.side for l in LIMBS]); a[:, 0] = unit(np.cross(unit(o - d[:, 0] * (o * d[:, 0]).sum(-1, keepdims=True)), d[:, 0]))
+    for i in range(1, NODES):      # (turned with it, however sharply it bends)
+        w = np.cross(d[:, i - 1], d[:, i]); q = np.cross(w, a[:, i - 1]); q = a[:, i - 1] + q + np.cross(w, q) / np.maximum(1 + (d[:, i - 1] * d[:, i]).sum(-1, keepdims=True), 0.05); a[:, i] = unit(q - d[:, i] * (q * d[:, i]).sum(-1, keepdims=True))
     out = []
     for l in LIMBS:
         if l.m not in _through: _through[l.m] = through(l.m)
