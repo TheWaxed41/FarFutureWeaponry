@@ -112,7 +112,7 @@ namespace FarFutureWeaponry
                     // (back on its way, if a save from then was loaded)
                     if (b == null || w.KickAt <= 0 || now >= w.KickAt + LaunchFast + LaunchSlow || w.End == null) continue;
                     w.Landed = false;
-                    b.sphereOfInfluence = b.Radius * CarryRadii;
+                    b.sphereOfInfluence = (originals.TryGetValue(w.Name, out Original was) ? was.Radius : b.Radius) * CarryRadii;
                     Orbit e = w.End;
                     b.orbitDriver.orbit = new Orbit(e.inclination, e.eccentricity, e.semiMajorAxis, e.LAN, e.argumentOfPeriapsis, e.meanAnomalyAtEpoch, e.epoch, b.referenceBody);
                 }
@@ -198,7 +198,24 @@ namespace FarFutureWeaponry
             }
             foreach (var kv in pending) Blast.LocalGlow(FlightGlobals.GetBodyByName(kv.Key), pendingHit[kv.Key], 1 - (float)((kv.Value - now) / GlowSeconds));
             KerbinChunk.Update();
+            Ground();
             drewFrame = -1;
+        }
+
+        // Kerbin's ground mapped for the fragment, a little each frame while there's a superlaser that could need it.
+        Vessel groundFor; int groundParts; bool groundWanted;
+        void Ground()
+        {
+            if (!HighLogic.LoadedSceneIsFlight || KerbinChunk.Active) return;
+            Vessel v = FlightGlobals.ActiveVessel;
+            if (v != null && v.loaded && (v != groundFor || v.parts.Count != groundParts))
+            {
+                groundFor = v; groundParts = v.parts.Count;
+                groundWanted = v.FindPartModuleImplementing<ModuleFFWBeamGenerator>() != null;
+            }
+            bool hit = pending.ContainsKey(Home);
+            if (hit || groundWanted) try { KerbinChunk.Gather(FlightGlobals.GetBodyByName(Home), hit ? 15 : 2); }
+                catch (Exception e) { groundWanted = false; Log.Warn($"superlaser: mapping Kerbin's ground: {e}"); }
         }
 
         // What's drawn in scaled space is placed just before the scaled-space camera draws: placed in Update, it lagged a
@@ -293,7 +310,7 @@ namespace FarFutureWeaponry
 
         internal sealed class Original
         {
-            public double Soi, Hill, Mu, Mass, Radius, Gee, GMag, HeatShare = 1; public bool Atmosphere, Ocean, Fragment;
+            public double Soi, Hill, Mu, Mass, Radius, Gee, GMag, HeatShare = 1; public bool Atmosphere, Ocean, Fragment; public double AirDepth;
             public Orbit OwnOrbit;
             public bool PqsOn, ScaledOn; public OrbitRendererBase.DrawMode Draw; public OrbitRendererBase.DrawIcons Icons;
             public readonly Dictionary<string, KeyValuePair<Orbit, CelestialBody>> MoonOrbits = new Dictionary<string, KeyValuePair<Orbit, CelestialBody>>();
@@ -336,22 +353,29 @@ namespace FarFutureWeaponry
         static void Break(CelestialBody b, Wreck w)
         {
             ChunkField f = KerbinChunk.FieldFor(b);
-            var settle = new List<KeyValuePair<Vessel, double>>();      // landed on the fragment, unloaded: (its height above the ground)
+            var settle = new List<KeyValuePair<Vessel, double>>();      // landed on the fragment, on rails: (its height above the ground)
+            var where = new Dictionary<Vessel, Vector3d>();             // (and where from Kerbin's centre)
             foreach (Vessel v in new List<Vessel>(FlightGlobals.Vessels))
             {
                 if (v == null || v.mainBody != b) continue;
                 bool down = v.LandedOrSplashed || v.situation == Vessel.Situations.PRELAUNCH;
                 bool low = down || v.situation == Vessel.Situations.FLYING || (v.situation == Vessel.Situations.SUB_ORBITAL && v.altitude < b.atmosphereDepth);
                 if (!low) continue;
-                Vector3d pos = down && !v.loaded ? b.GetWorldSurfacePosition(v.latitude, v.longitude, v.altitude) : v.GetWorldPos3D();
+                bool held = !v.loaded || v.packed;
+                Vector3d pos = down && held ? b.GetWorldSurfacePosition(v.latitude, v.longitude, v.altitude) : v.GetWorldPos3D();
                 if (KerbinChunk.OverCap(b, f, pos))
                 {
-                    if (down && !v.loaded) settle.Add(new KeyValuePair<Vessel, double>(v, v.Splashed ? 2 : Math.Max(0.5, v.altitude - b.TerrainAltitude(v.latitude, v.longitude, true))));
+                    if (down && held)
+                    {
+                        settle.Add(new KeyValuePair<Vessel, double>(v, v.Splashed ? 2 : Math.Max(0.5, v.altitude - b.TerrainAltitude(v.latitude, v.longitude, true))));
+                        where[v] = pos - b.position;
+                    }
                     continue;
                 }
                 Log.Info($"superlaser: {v.vesselName} destroyed with Kerbin");
                 try { v.Die(); } catch (Exception e) { Log.Warn($"superlaser: couldn't destroy {v.vesselName}: {e.Message}"); }
             }
+            Vector3d shift = KerbinChunk.ShiftOf(b);
             Remove(b, w, true);
             foreach (var kv in settle)
             {
@@ -359,9 +383,12 @@ namespace FarFutureWeaponry
                 if (v == null) continue;
                 try
                 {
-                    double alt = b.TerrainAltitude(v.latitude, v.longitude, true) + kv.Value;
+                    // (the same place, as KSP reckons it from the new centre)
+                    Vector3d at = b.position + where[v] - shift;
+                    v.latitude = b.GetLatitude(at); v.longitude = b.GetLongitude(at);
+                    double alt = KerbinChunk.GroundAltitude(b, v.latitude, v.longitude) + kv.Value;
                     v.altitude = alt;
-                    if (v.protoVessel != null) { v.protoVessel.altitude = alt; v.protoVessel.splashed = false; v.protoVessel.landed = true; }
+                    if (v.protoVessel != null) { v.protoVessel.latitude = v.latitude; v.protoVessel.longitude = v.longitude; v.protoVessel.altitude = alt; v.protoVessel.splashed = false; v.protoVessel.landed = true; }
                     if (v.Splashed) { v.Splashed = false; v.Landed = true; v.situation = Vessel.Situations.LANDED; }
                 }
                 catch (Exception e) { Log.Warn($"superlaser: setting {v.vesselName} down on the fragment: {e.Message}"); }
@@ -437,17 +464,19 @@ namespace FarFutureWeaponry
             var o = new Original
             {
                 Soi = b.sphereOfInfluence, Hill = b.hillSphere, Mu = b.gravParameter, Mass = b.Mass, Radius = b.Radius, Gee = b.GeeASL,
-                GMag = b.gMagnitudeAtCenter, Atmosphere = b.atmosphere, Ocean = b.ocean, Fragment = true, HeatShare = KerbinHeat / HeatAtSurface
+                GMag = b.gMagnitudeAtCenter, Atmosphere = b.atmosphere, Ocean = b.ocean, AirDepth = b.atmosphereDepth, Fragment = true, HeatShare = KerbinHeat / HeatAtSurface
             };
             originals[b.bodyName] = o;
             double now = UT;
+            // its centre moves out to the fragment's own middle, going round with the ground there as Kerbin turned
+            Vector3d shift = KerbinChunk.ShiftOf(b), going = fresh ? b.getRFrmVel(b.position + shift) : Vector3d.zero;
             // craft round it on rails: where and how fast they are now (its pull changes under them)
             var states = new List<KeyValuePair<Vessel, Vector3d[]>>();
             if (fresh)
                 foreach (Vessel v in FlightGlobals.Vessels)
                 {
                     if (v == null || v.orbitDriver == null || v.orbit == null || v.orbit.referenceBody != b || (v.loaded && !v.packed) || v.LandedOrSplashed || v.situation == Vessel.Situations.PRELAUNCH) continue;
-                    states.Add(new KeyValuePair<Vessel, Vector3d[]>(v, new[] { v.orbit.getRelativePositionAtUT(now), v.orbit.getOrbitalVelocityAtUT(now) }));
+                    states.Add(new KeyValuePair<Vessel, Vector3d[]>(v, new[] { v.orbit.getRelativePositionAtUT(now) - shift.xzy, v.orbit.getOrbitalVelocityAtUT(now) - going.xzy }));
                 }
             try
             {
@@ -469,8 +498,11 @@ namespace FarFutureWeaponry
                     Reparent(m, b, parent, no);
                     Log.Info($"superlaser: {m.bodyName} now orbits {parent.bodyName} (a {no.semiMajorAxis:N0} m, e {no.eccentricity:0.###})");
                 }
+                // (KSP works its mass out from its pull at its radius, the KSC's level from the new centre: stronger, that near it)
+                double near = Math.Pow(o.Radius / KerbinChunk.FieldFor(b).Base, 2);
                 b.Mass = o.Mass * FragmentMass; b.gravParameter = o.Mu * FragmentMass;
-                b.gMagnitudeAtCenter = o.GMag * FragmentMass; b.GeeASL = o.Gee * FragmentMass;
+                b.gMagnitudeAtCenter = o.GMag * FragmentMass; b.GeeASL = o.Gee * FragmentMass * near;
+                Log.Info($"superlaser: Kerbin's fragment: {FragmentMass * 100:0}% of its mass, {b.GeeASL:0.00} g at the KSC");
                 // flung out by the blast, its debris carrying on where it was
                 if (b.orbit != null && b.orbitDriver != null)
                 {
@@ -484,9 +516,15 @@ namespace FarFutureWeaponry
                         // (flung a moment later: Launch)
                         Vector3d out_ = b.pqsController != null ? (Vector3d)(b.pqsController.transform.rotation * (Vector3)KerbinChunk.KscDirection(b)) : (Vector3d)b.transform.up;
                         w.Kick = out_.normalized.xzy;
+                        // its centre, there: KSP keeps whichever body a ship's round still, and moves the rest
+                        Vector3d pos = o.OwnOrbit.getRelativePositionAtUT(now) + shift.xzy, vel = o.OwnOrbit.getOrbitalVelocityAtUT(now) + going.xzy;
+                        var own = new Orbit(); own.UpdateFromStateVectors(pos, vel, parent, now);
+                        b.position += shift;
+                        b.orbitDriver.orbit = own; b.orbitDriver.updateFromParameters();
                     }
                     w.OldOrbit = OrbitNode(b.bodyName, old); w.OldOrbit.name = "OLD_ORBIT";
                     cloudOrbits[b.bodyName] = old;
+                    if (!fresh) b.position += shift;      // (the KSC stays where it is)
                     if (flung != null)
                     {
                         b.orbitDriver.orbit = flung; b.orbitDriver.updateFromParameters();
@@ -501,6 +539,10 @@ namespace FarFutureWeaponry
                 KerbinChunk.Apply(b);
             }
             catch (Exception e) { Log.Warn($"superlaser: breaking {b.bodyName}: {e}"); }
+            // (flying ones: KSP has their speed over the ground low down, but from the centre higher up)
+            if (fresh && !b.inverseRotation)
+                foreach (Vessel v in FlightGlobals.VesselsLoaded)
+                    if (v != null && !v.packed && v.mainBody == b) try { v.ChangeWorldVelocity(-going); } catch (Exception e) { Log.Warn($"superlaser: {v.vesselName}'s speed: {e.Message}"); }
             foreach (var kv in states)
             {
                 Vessel v = kv.Key;
@@ -545,10 +587,12 @@ namespace FarFutureWeaponry
                 b.sphereOfInfluence = o.Soi; b.hillSphere = o.Hill; b.gravParameter = o.Mu; b.Mass = o.Mass; b.atmosphere = o.Atmosphere; b.ocean = o.Ocean;
                 if (o.Fragment)
                 {
-                    b.GeeASL = o.Gee; b.gMagnitudeAtCenter = o.GMag;
+                    b.GeeASL = o.Gee; b.gMagnitudeAtCenter = o.GMag; b.atmosphereDepth = o.AirDepth;
+                    Vector3d shift = KerbinChunk.ShiftOf(b);
+                    KerbinChunk.Restore(b);
+                    b.position -= shift;
                     if (o.OwnOrbit != null && b.orbitDriver != null) { b.orbitDriver.orbit = o.OwnOrbit; b.orbitDriver.updateFromParameters(); }
                     cloudOrbits.Remove(b.bodyName);
-                    KerbinChunk.Restore(b);
                 }
                 else
                 {
@@ -874,8 +918,9 @@ namespace FarFutureWeaponry
             static Texture2D crackTex, trenchTex, moltenTex;
             const int Face = 40;               // the shells' grid: Face x Face quads on each face of a cube, puffed into a sphere
             const float DarkBy = 0.4f, Lead = 0.10f;   // darkness covers it all by 40% of the way; trenches split this far (rad) ahead of the glow
-            // All of it is drawn before atmospheres and clouds (Scatterer's and EVE's start at 2899), so it's seen through them.
-            internal const int Under = 2800;
+            // All of it is drawn with the ground, before 2500: Scatterer keeps a copy of the picture then, and later draws its air
+            // over that copy, so anything drawn in between is lost (but where the beam has pushed the air aside).
+            internal const int Under = 2480;
 
             static ParticleSystem Small(GameObject g, string name, ParticleSystemRenderMode mode, int max)
             {

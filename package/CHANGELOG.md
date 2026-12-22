@@ -1,5 +1,27 @@
 # Changelog
 
+## 3.21.0
+
+- Fixed: with Scatterer, the cracks and magma spreading over a planet (and blasts and scorch marks) only showed where the
+  beam had pushed the air aside. They show through the air now, all over the planet.
+- The ring of heaped-up air round the beam is much fainter.
+- **Kerbin's fragment, its centre:** gravity, orbits and its spin are about the middle of the fragment, about 230 km under
+  the KSC, instead of Kerbin's old centre. The ground and the KSC stay where they were.
+  - Same mass (a tenth of Kerbin's), but the KSC is nearer the centre, so the pull there is 0.7 g.
+  - Its corners stand up to about 190 km above the KSC's level: orbit higher than that.
+- **Kerbin's fragment, its look:**
+  - The thin cracks are gone. The big ones join up in a network, with a few more in the open ground, and their edges
+    are sharp at any distance.
+  - New broken sides: split rock in flat faces, with layers and fine detail, and a molten core between darker plates.
+- **Less stutter near the fragment:**
+  - None of Kerbin's own terrain code runs on it any more: its ground is a map, made the first time a superlaser ship is
+    flown, and kept.
+  - Volumetric Explosion FX and VFX Reconfigured no longer search the whole scene for clouds every 5 s there.
+  - Firefly no longer tries to start its effects every frame there.
+- The warning about a glow with no state to follow is logged once, not once per part.
+- Changed shader: rebuild the shader bundle.
+- Saves where Kerbin was already broken by an older version: craft standing away from the KSC's middle may be out of place.
+
 ## 3.20.0
 
 - **Planet strikes:**

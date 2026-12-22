@@ -87,8 +87,10 @@ namespace FarFutureWeaponry
                 foreach (Animation an in part.FindModelComponents<Animation>()) { an.playAutomatically = false; an.Stop(); an.enabled = false; }
             if (!string.IsNullOrEmpty(spinTransform)) spin = part.FindModelTransform(spinTransform);
             if (!string.IsNullOrEmpty(swingTransform)) { swing = part.FindModelTransform(swingTransform); if (swing != null) swingRest = swing.localRotation; }
-            if (followed == null) Log.Warn($"{part.partInfo?.title}: ModuleFFWStateGlow found no module with a state to show{(string.IsNullOrEmpty(source) ? "" : $" ({source})")}.");
+            if (followed == null && warned.Add(part.partInfo?.name + source)) Log.Warn($"{part.partInfo?.title}: ModuleFFWStateGlow found no module with a state to show{(string.IsNullOrEmpty(source) ? "" : $" ({source})")}.");
         }
+
+        static readonly HashSet<string> warned = new HashSet<string>();      // (once a kind of part)
 
         void Update()
         {

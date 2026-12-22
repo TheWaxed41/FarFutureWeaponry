@@ -14,6 +14,9 @@ namespace FarFutureWeaponry
     /// scaled space (from far off and on the map) it's a mesh of the same shape with the same shader. The look of its KSC
     /// face is a map of the field's craters and cracks, drawn per pixel by both, so they match (made once, in the
     /// background, from the moment Kerbin's hit, and kept in PluginData).</para>
+    /// <para>Its centre, for KSP (gravity, orbits, spin, latitude and altitude), is its own middle, not Kerbin's
+    /// (<see cref="Recentre"/>); its ground and the KSC don't move. Its KSC face is Kerbin's ground, kept as a map of heights
+    /// (<see cref="Gather"/>), so none of Kerbin's own terrain mods run while it's a fragment.</para>
     /// <para>Its water, air, clouds and other places to land go: every site but the KSC, stock ones and other mods'.</para>
     /// <para><see cref="Apply"/> on the explosion and on every load of a save where it happened; <see cref="Restore"/>
     /// on reverting to before (or loading another save).</para>
@@ -38,6 +41,7 @@ namespace FarFutureWeaponry
         /// <summary>The KSC's direction from Kerbin's centre in its terrain's frame.</summary>
         internal static Vector3d KscDirection(CelestialBody b)
         {
+            if (Active && b == body) return axis;
             if (b.pqsController != null)
                 foreach (PQSCity c in b.pqsController.GetComponentsInChildren<PQSCity>(true))
                     if (c != null && c.name == "KSC" && c.repositionRadial.sqrMagnitude > 1e-6) return ((Vector3d)c.repositionRadial).normalized;
@@ -46,6 +50,8 @@ namespace FarFutureWeaponry
 
         internal static ChunkField FieldFor(CelestialBody b)
         {
+            if (Active && b == body) return Field;
+            if (prepared != null && preparedFor == KeyOf(b)) return prepared;
             Vector3d d = KscDirection(b);
             double r = b.pqsController != null ? b.pqsController.radius : b.Radius;
             return new ChunkField(r, d.x, d.y, d.z);
@@ -65,15 +71,22 @@ namespace FarFutureWeaponry
             if (b == null) return;
             if (Active) { if (body == b) Refresh(); return; }
             Prepare(b);
-            body = b;
+            // (while its terrain and sites are still Kerbin's)
+            Vector3d ksc = KscDirection(b);
+            GatherRest(b);
+            axis = ksc; body = b;
             Field = prepared;
+            Field.Ground = ground;
+            try { Sites(b); } catch (Exception e) { Log.Warn($"superlaser: Kerbin's sites: {e}"); }
+            OtherMods.SitesOff(b);      // (by where they are from Kerbin's centre)
+            try { Recentre(b); } catch (Exception e) { Log.Warn($"superlaser: moving Kerbin's centre: {e}"); }
             try { Terrain(b); } catch (Exception e) { Log.Warn($"superlaser: Kerbin's terrain: {e}"); }
             try { WaterAndAir(b); } catch (Exception e) { Log.Warn($"superlaser: Kerbin's water and air: {e}"); }
-            try { Sites(b); } catch (Exception e) { Log.Warn($"superlaser: Kerbin's sites: {e}"); }
             try { OtherMods.Off(b); } catch (Exception e) { Log.Warn($"superlaser: other mods on Kerbin: {e}"); }
             try { Scaled(b); } catch (Exception e) { Log.Warn($"superlaser: Kerbin's scaled body: {e}"); }
             Rebuild(b.pqsController);
-            Log.Info("superlaser: Kerbin is now a fragment round the KSC");
+            SpawnPoints(b);
+            Log.Info($"superlaser: Kerbin is now a fragment round the KSC, its centre {Field.Base / 1000:0} km under it");
         }
 
         /// <summary>After a scene change: what other mods (and KSP) set up again.</summary>
@@ -84,6 +97,265 @@ namespace FarFutureWeaponry
             try { OtherMods.Off(body); } catch (Exception e) { Log.Warn($"superlaser: other mods on Kerbin: {e}"); }
             try { LaunchSitesOff(); } catch (Exception e) { Log.Warn($"superlaser: Kerbin's launch sites: {e}"); }
             if (ScaledReady != null) Swap();
+        }
+
+        // ---- Kerbin's own ground ----
+        // Its heights round the KSC, asked of its terrain a few at a time (it's slow, and only KSP's main thread can):
+        // before the shot, while a superlaser's about; the rest when it breaks. Kept in PluginData for the next time.
+
+        static GroundMap ground; static string groundPath; static Func<Vector3d, bool, double> groundAt; static int groundBad;
+
+        static void StartGround(CelestialBody b)
+        {
+            if (ground != null || b.pqsController == null || Active) return;
+            // (KSP's own way of asking that counts flattened ground)
+            var how = typeof(PQS).GetMethod("GetSurfaceHeight", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic, null, new[] { typeof(Vector3d), typeof(bool) }, null);
+            PQS pqs = b.pqsController;
+            groundAt = how != null ? (Func<Vector3d, bool, double>)Delegate.CreateDelegate(typeof(Func<Vector3d, bool, double>), pqs, how) : (d, _) => pqs.GetSurfaceHeight(d);
+            ground = new GroundMap(); groundBad = 0;
+            // (its name: the shape of the ground at a few places, so another terrain isn't taken for this one)
+            ChunkField f = FieldFor(b);
+            var key = new System.Text.StringBuilder(f.Radius.ToString("R"));
+            for (int i = 0; i < 24; i++)
+            {
+                double r = 0.02 + 0.02 * i, a = i * 2.4;
+                f.FromMap(r * Math.Cos(a), r * Math.Sin(a), out double x, out double y, out double z);
+                key.Append(' ').Append(groundAt(new Vector3d(x, y, z), true).ToString("0"));
+            }
+            groundPath = Path.Combine(KSPUtil.ApplicationRootPath, $"GameData/FarFutureWeaponry/PluginData/KerbinGround-1-{Stable(key.ToString()):X8}.bin");
+            try
+            {
+                if (!File.Exists(groundPath)) return;
+                byte[] raw = File.ReadAllBytes(groundPath);
+                if (raw.Length != GroundMap.Count * 4) return;
+                var h = new float[GroundMap.Count]; Buffer.BlockCopy(raw, 0, h, 0, raw.Length);
+                ground.Fill(h);
+            }
+            catch (Exception e) { Log.Warn($"superlaser: Kerbin's ground, kept: {e.Message}"); }
+        }
+
+        /// <summary>Goes on with the map of Kerbin's ground for this long (ms).</summary>
+        internal static void Gather(CelestialBody b, double ms)
+        {
+            if (Active || b == null || b.pqsController == null || !HasMods(b.pqsController)) return;
+            if (ground == null) StartGround(b);
+            if (ground == null || ground.Ready) return;
+            ChunkField f = prepared ?? (gatherField ?? (gatherField = FieldFor(b)));
+            double r = b.pqsController.radius;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            while (!ground.Ready && sw.Elapsed.TotalMilliseconds < ms)
+                for (int i = 0; i < 40 && !ground.Ready; i++)
+                {
+                    if (!ground.Next(out double a, out double c)) continue;
+                    f.FromMap(a, c, out double x, out double y, out double z);
+                    double h = groundAt(new Vector3d(x, y, z), true) - r;
+                    if (double.IsNaN(h) || Math.Abs(h) > 20000) { h = 0; groundBad++; }
+                    ground.Put(h);
+                }
+            if (!ground.Ready) return;
+            Log.Info($"superlaser: Kerbin's ground round the KSC mapped ({GroundMap.Count} points{(groundBad > 0 ? $", {groundBad} unreadable" : "")})");
+            if (groundBad > 0) return;
+            float[] all = ground.H; string path = groundPath;
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                try
+                {
+                    var raw = new byte[all.Length * 4]; Buffer.BlockCopy(all, 0, raw, 0, raw.Length);
+                    Directory.CreateDirectory(Path.GetDirectoryName(path)); File.WriteAllBytes(path, raw);
+                }
+                catch (Exception e) { Log.Warn($"superlaser: keeping Kerbin's ground: {e.Message}"); }
+            });
+        }
+        static ChunkField gatherField;
+        // (its terrain mods found: else it'd answer with a bare sphere)
+        static readonly System.Reflection.FieldInfo pqsMods = typeof(PQS).GetField("mods", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
+        static bool HasMods(PQS pqs) => pqsMods == null ? pqs.isStarted : pqsMods.GetValue(pqs) is Array a && a.Length > 0;
+
+        static void GatherRest(CelestialBody b)
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            try { Gather(b, 60000); } catch (Exception e) { Log.Warn($"superlaser: Kerbin's ground: {e}"); }
+            if (sw.ElapsedMilliseconds > 100) Log.Info($"superlaser: the rest of Kerbin's ground took {sw.ElapsedMilliseconds} ms");
+            if (ground != null && ground.Ready) return;
+            ground = null;
+            // (its terrain never started this session: the one kept from when it broke)
+            try
+            {
+                string dir = Path.Combine(KSPUtil.ApplicationRootPath, "GameData/FarFutureWeaponry/PluginData");
+                string kept = null;
+                if (Directory.Exists(dir)) foreach (string f in Directory.GetFiles(dir, "KerbinGround-1-*.bin")) if (kept == null || File.GetLastWriteTimeUtc(f) > File.GetLastWriteTimeUtc(kept)) kept = f;
+                byte[] raw = kept != null ? File.ReadAllBytes(kept) : null;
+                if (raw != null && raw.Length == GroundMap.Count * 4)
+                {
+                    var h = new float[GroundMap.Count]; Buffer.BlockCopy(raw, 0, h, 0, raw.Length);
+                    ground = new GroundMap(); ground.Fill(h);
+                    Log.Info($"superlaser: Kerbin's ground from {Path.GetFileName(kept)}");
+                    return;
+                }
+            }
+            catch (Exception e) { Log.Warn($"superlaser: Kerbin's ground, kept: {e.Message}"); }
+            Log.Warn("superlaser: Kerbin's ground couldn't be read: the fragment is at sea level");
+        }
+
+        // ---- Its centre ----
+
+        static Vector3d axis = Vector3d.up;     // the KSC's direction (the terrain's frame), the same from either centre
+
+        /// <summary>From Kerbin's old centre to the fragment's (world axes, m).</summary>
+        internal static Vector3d ShiftOf(CelestialBody b)
+        {
+            Vector3d d = KscDirection(b) * FieldFor(b).Shift;
+            return b.pqsController != null ? (QuaternionD)b.pqsController.transform.rotation * d : (QuaternionD)b.transform.rotation * d;
+        }
+
+        /// <summary>How high (m) the fragment's ground is here, over the KSC's sea level.</summary>
+        internal static double GroundAltitude(CelestialBody b, double lat, double lon)
+        {
+            if (!Active || b != body) return b.TerrainAltitude(lat, lon, true);
+            Vector3d d = b.GetRelSurfaceNVector(lat, lon);
+            return Field.At(d.x, d.y, d.z).Height - Field.Base;
+        }
+
+        /// <summary>The direction (the terrain's frame) from Kerbin's old centre to this place (world).</summary>
+        internal static Vector3d OldDirection(CelestialBody b, Vector3d world)
+        {
+            Vector3d d = b.GetRelSurfaceNVector(b.GetLatitude(world), b.GetLongitude(world));
+            if (!Active || b != body || sizes == null) return d;
+            return (d * (world - b.position).magnitude + axis * Field.Shift).normalized;
+        }
+
+        sealed class Placed
+        {
+            public PQSCity City; public PQSCity2 City2; public Vector3 At, Radial; public Quaternion Turn;
+            public double Offset, Lat, Lon, Alt; public bool ToSphere, ToGround, Upright, Snap;
+        }
+        static readonly List<Placed> placed = new List<Placed>();
+
+        sealed class Sizes
+        {
+            public double Radius, PqsRadius, MapMax, Off, OffHigh; public float Rotating; public PQSMod_CelestialBodyTransform Link;
+            public ScaledSpaceFader Fader; public float Start, End, StartHigh, EndHigh;
+        }
+        static Sizes sizes;
+        const float TerrainFrom = 250000, ScaledFrom = 240000;      // m over the KSC's level (its corners rise to about 190 km)
+
+        // KSP takes a body for a sphere round its centre: made smaller, down to the KSC's level from the new centre. What's
+        // on the ground is put back where it was. (PlanetKill moves the body itself, and sets its pull.)
+        static void Recentre(CelestialBody b)
+        {
+            PQS pqs = b.pqsController;
+            var s = sizes = new Sizes { Radius = b.Radius, Rotating = b.inverseRotThresholdAltitude };
+            Vector3d shift = axis * Field.Shift;
+            if (pqs != null)
+            {
+                double High(Vector3d d) => groundAt != null ? groundAt(d, true) : pqs.GetSurfaceHeight(d);
+                s.PqsRadius = pqs.radius; s.MapMax = pqs.mapMaxHeight;
+                // the KSC and what's by it: where each was, from the new centre
+                foreach (PQSCity c in pqs.GetComponentsInChildren<PQSCity>(true))
+                {
+                    if (c == null || !c.modEnabled || c.transform.parent != pqs.transform) continue;
+                    Vector3d dir = ((Vector3d)c.repositionRadial).normalized, was = c.transform.localPosition;
+                    if (dir.sqrMagnitude > 0.5)
+                    {
+                        if (c.repositionToSphereSurface) was = dir * (High(dir) + (c.repositionToSphereSurfaceAddHeight ? c.repositionRadiusOffset : 0));
+                        else if (c.repositionToSphere) was = dir * (pqs.radius + c.repositionRadiusOffset);
+                    }
+                    if (was.magnitude < pqs.radius * 0.5) continue;
+                    placed.Add(new Placed { City = c, At = c.transform.localPosition, Turn = c.transform.localRotation, Radial = c.repositionRadial, Offset = c.repositionRadiusOffset, ToSphere = c.repositionToSphere, ToGround = c.repositionToSphereSurface, Upright = c.reorientToSphere });
+                    if (c.reorientToSphere) c.transform.localRotation = Quaternion.FromToRotation(c.reorientInitialUp, (Vector3)was.normalized) * Quaternion.AngleAxis(c.reorientFinalAngle, Vector3.up);
+                    Vector3d now = was - shift;
+                    c.transform.localPosition = now;
+                    c.repositionRadial = (Vector3)now; c.repositionRadiusOffset = now.magnitude - Field.Base;
+                    c.repositionToSphere = true; c.repositionToSphereSurface = false; c.reorientToSphere = false;
+                }
+                foreach (PQSCity2 c in pqs.GetComponentsInChildren<PQSCity2>(true))
+                {
+                    if (c == null || !c.modEnabled || c.transform.parent != pqs.transform) continue;
+                    Vector3d dir = b.GetRelSurfaceNVector(c.lat, c.lon);
+                    Vector3d now = dir * (c.snapToSurface ? High(dir) + c.snapHeightOffset : pqs.radius + c.alt) - shift;
+                    placed.Add(new Placed { City2 = c, At = c.transform.localPosition, Turn = c.transform.localRotation, Lat = c.lat, Lon = c.lon, Alt = c.alt, Snap = c.snapToSurface });
+                    Vector3d n = now.normalized;
+                    c.lat = Math.Asin(n.y) * 180 / Math.PI; c.lon = Math.Atan2(n.z, n.x) * 180 / Math.PI; c.alt = now.magnitude - Field.Base; c.snapToSurface = false;
+                    c.transform.localPosition = now;
+                }
+                Field.Extent(out double low, out double high);
+                pqs.radius = Field.Base; pqs.mapMaxHeight = high - Field.Base;
+                // its terrain is drawn from further up: its corners are high
+                s.Link = pqs.GetComponentInChildren<PQSMod_CelestialBodyTransform>(true);
+                if (s.Link != null)
+                {
+                    s.Off = s.Link.deactivateAltitude; s.OffHigh = s.Link.highQualityShaderDeactivateAltitude;
+                    s.Link.deactivateAltitude = TerrainFrom; if (s.OffHigh > 0) s.Link.highQualityShaderDeactivateAltitude = TerrainFrom;
+                }
+            }
+            s.Fader = b.scaledBody != null ? b.scaledBody.GetComponent<ScaledSpaceFader>() : null;
+            if (s.Fader != null)
+            {
+                s.Start = s.Fader.fadeStart; s.End = s.Fader.fadeEnd; s.StartHigh = s.Fader.highQualityShaderFadeStart; s.EndHigh = s.Fader.highQualityShaderFadeEnd;
+                s.Fader.fadeStart = ScaledFrom; s.Fader.fadeEnd = TerrainFrom;
+                if (s.StartHigh > 0) s.Fader.highQualityShaderFadeStart = ScaledFrom;
+                if (s.EndHigh > 0) s.Fader.highQualityShaderFadeEnd = TerrainFrom;
+            }
+            b.Radius = Field.Base;
+            b.inverseRotThresholdAltitude = TerrainFrom;     // (it stands still under a ship low over any of it)
+        }
+
+        static void CentreBack(CelestialBody b)
+        {
+            Sizes s = sizes; sizes = null;
+            if (s == null) return;
+            b.Radius = s.Radius; b.inverseRotThresholdAltitude = s.Rotating;
+            if (b.pqsController != null) { b.pqsController.radius = s.PqsRadius; b.pqsController.mapMaxHeight = s.MapMax; }
+            if (s.Link != null) { s.Link.deactivateAltitude = s.Off; s.Link.highQualityShaderDeactivateAltitude = s.OffHigh; }
+            if (s.Fader != null) { s.Fader.fadeStart = s.Start; s.Fader.fadeEnd = s.End; s.Fader.highQualityShaderFadeStart = s.StartHigh; s.Fader.highQualityShaderFadeEnd = s.EndHigh; }
+            foreach (Placed p in placed)
+            {
+                if (p.City != null)
+                {
+                    PQSCity c = p.City;
+                    c.repositionRadial = p.Radial; c.repositionRadiusOffset = p.Offset; c.repositionToSphere = p.ToSphere; c.repositionToSphereSurface = p.ToGround; c.reorientToSphere = p.Upright;
+                    c.transform.localPosition = p.At; c.transform.localRotation = p.Turn;
+                }
+                else if (p.City2 != null)
+                {
+                    PQSCity2 c = p.City2;
+                    c.lat = p.Lat; c.lon = p.Lon; c.alt = p.Alt; c.snapToSurface = p.Snap;
+                    c.transform.localPosition = p.At; c.transform.localRotation = p.Turn;
+                }
+            }
+            placed.Clear();
+        }
+
+        /// <summary>KSP's notes of where craft are launched from, and where the KSC is, made again (as latitudes and so on).</summary>
+        static void SpawnPoints(CelestialBody b)
+        {
+            try
+            {
+                PSystemSetup ps = PSystemSetup.Instance;
+                if (ps != null)
+                {
+                    if (ps.SpaceCenterFacilities != null) foreach (PSystemSetup.SpaceCenterFacility f in ps.SpaceCenterFacilities) if (f != null && f.facilityTransform != null) f.SetSpawnPointsLatLonAlt();
+                    if (ps.LaunchSites != null) foreach (LaunchSite l in ps.LaunchSites) if (l != null && l.Body == b && l.launchSiteTransform != null) l.SetSpawnPointsLatLonAlt();
+                }
+                if (SpaceCenter.Instance != null && SpaceCenter.Instance.cb == b) SpaceCenter.Instance.Start();
+            }
+            catch (Exception e) { Log.Warn($"superlaser: the KSC's launch points: {e.Message}"); }
+        }
+
+        // Kerbin's own terrain mods that shape or colour its ground: not needed (the fragment's sets both), and slow.
+        static void GroundModsOff(PQS pqs)
+        {
+            int n = 0;
+            foreach (PQSMod m in pqs.GetComponentsInChildren<PQSMod>(true))
+            {
+                if (m == null || !m.modEnabled || m is PQSMod_FFWChunk || m is PQSSurfaceObject || m is PQSMod_CelestialBodyTransform) continue;
+                if (m.GetComponentInParent<PQS>() != pqs) continue;      // (the sea's)
+                string name = m.GetType().Name;
+                bool shapes = m.GetType().GetMethod("OnVertexBuildHeight", new[] { typeof(PQS.VertexBuildData) })?.DeclaringType != typeof(PQSMod);
+                if (!shapes && name.IndexOf("Color", StringComparison.OrdinalIgnoreCase) < 0 && name.IndexOf("LandControl", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                m.modEnabled = false; modsOff.Add(m); n++;
+            }
+            Log.Info($"superlaser: {n} of Kerbin's terrain mods off (its ground is a map now)");
         }
 
         static void Terrain(CelestialBody b)
@@ -101,7 +373,7 @@ namespace FarFutureWeaponry
                 terrainMat.SetFloat("_PlanetOpacity", 1);
                 Dress(terrainMat, Field, 0);
                 // (rocks: vertex colours alone)
-                looseMat = new Material(terrainMat); looseMat.SetFloat("_HasMap", 0);
+                looseMat = new Material(terrainMat); looseMat.SetFloat("_HasMap", 0); looseMat.SetFloat("_Loose", 1);
                 mod.material = terrainMat;
                 // (new quads get it from the start; and Parallax reads it)
                 ownSurface = pqs.surfaceMaterial; pqs.surfaceMaterial = terrainMat;
@@ -111,6 +383,7 @@ namespace FarFutureWeaponry
             // no trees or rocks
             landControl = pqs.GetComponentInChildren<PQSLandControl>(true);
             if (landControl != null) { landScatter = landControl.createScatter; landControl.createScatter = false; }
+            GroundModsOff(pqs);
         }
 
         // The terrain made again (with its mods as they are now); if it isn't running, it'll pick them up when it starts.
@@ -120,7 +393,12 @@ namespace FarFutureWeaponry
             try
             {
                 if (pqs.gameObject.activeInHierarchy) pqs.RebuildSphere();
-                else pqs.ResetSphere();
+                else
+                {
+                    // (asleep: its list of terrain mods made again too, else KSP goes on asking Kerbin's old ones how high the ground is)
+                    pqs.ResetSphere();
+                    typeof(PQS).GetMethod("SetupMods", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic, null, Type.EmptyTypes, null)?.Invoke(pqs, null);
+                }
             }
             catch (Exception e) { Log.Warn($"superlaser: rebuilding Kerbin's terrain: {e}"); }
         }
@@ -128,6 +406,7 @@ namespace FarFutureWeaponry
         static void WaterAndAir(CelestialBody b)
         {
             b.atmosphere = false; b.ocean = false;
+            b.atmosphereDepth = 0;      // (Firefly tries to start its effects every frame below it)
             if (b.afg != null) Hide(b.afg.gameObject);
             if (b.pqsController != null)
                 foreach (PQS child in b.pqsController.ChildSpheres)
@@ -197,17 +476,20 @@ namespace FarFutureWeaponry
 
         // ---- The map of its KSC face ----
 
-        const string CacheVersion = "3";
+        const string CacheVersion = "4";
         sealed class MapData { public int N; public byte[] Px; }
         static ChunkField prepared; static string preparedFor;
         static volatile MapData mapReady;
         static Texture2D map;
 
+        static string KeyOf(CelestialBody b) => b.bodyName + KscDirection(b).ToString("R");
+
         /// <summary>Starts making what the fragment needs, in the background: as soon as Kerbin's hit, so it's ready when
         /// it breaks.</summary>
         internal static void Prepare(CelestialBody b)
         {
-            string key = b.bodyName + KscDirection(b).ToString("R");
+            if (Active) return;
+            string key = KeyOf(b);
             if (prepared != null && preparedFor == key) return;
             ChunkField f = prepared = FieldFor(b); preparedFor = key;
             mapReady = null;
@@ -248,7 +530,7 @@ namespace FarFutureWeaponry
             f.Axes(u, v, c);
             Vector4 V(double[] a) => new Vector4((float)a[0], (float)a[1], (float)a[2], 0);
             m.SetVector("_MapU", V(u)); m.SetVector("_MapV", V(v)); m.SetVector("_MapC", V(c));
-            m.SetFloat("_MapScale", (float)(0.5 / ChunkField.MapReach)); m.SetFloat("_Slope", slope);
+            m.SetFloat("_MapScale", (float)(0.5 / ChunkField.MapReach)); m.SetFloat("_Slope", slope); m.SetFloat("_CrackSpan", (float)ChunkField.CrackSpan);
             m.SetFloat("_HasMap", map != null ? 1 : 0);
             if (map != null) m.SetTexture("_Map", map);
         }
@@ -273,15 +555,18 @@ namespace FarFutureWeaponry
         internal static void BeforeDraw()
         {
             if (!Active || body == null || terrainMat == null) return;
-            if (body.pqsController != null) terrainMat.SetMatrix("_ToPlanet", body.pqsController.transform.worldToLocalMatrix);
+            if (body.pqsController != null) terrainMat.SetMatrix("_ToPlanet", FromOldCentre() * body.pqsController.transform.worldToLocalMatrix);
             if (scaledMat != null && body.scaledBody != null)
-                scaledMat.SetMatrix("_ToPlanet", Matrix4x4.TRS(Vector3.zero, Quaternion.Inverse(scaledTurn), Vector3.one * (float)(Field.Radius / scaledRadius)) * body.scaledBody.transform.worldToLocalMatrix);
+                scaledMat.SetMatrix("_ToPlanet", FromOldCentre() * Matrix4x4.TRS(Vector3.zero, Quaternion.Inverse(scaledTurn), Vector3.one * (float)(Field.Radius / scaledRadius)) * body.scaledBody.transform.worldToLocalMatrix);
             if (looseMat != null) looseMat.SetMatrix("_ToPlanet", terrainMat.GetMatrix("_ToPlanet"));
         }
 
+        // (the shader works from Kerbin's old centre: its map does, and its rock lies in layers round it)
+        static Matrix4x4 FromOldCentre() => Matrix4x4.Translate((Vector3)(axis * Field.Shift));
+
         // ---- Scaled space ----
 
-        const int FaceVerts = 129;
+        const int FaceVerts = 257;
         static float scaledRadius = 1000; static Quaternion scaledTurn = Quaternion.identity;
         static volatile ScaledData ScaledReady;
         static Thread worker;
@@ -337,10 +622,10 @@ namespace FarFutureWeaponry
                 // a direction away from the KSC's face (round the broken sides and the end), a distance off the rock
                 double z = rnd.NextDouble() * 2 - 1, a = rnd.NextDouble() * Math.PI * 2, s = Math.Sqrt(1 - z * z);
                 double x = s * Math.Cos(a), y = s * Math.Sin(a);
-                if (f.Angle(x, y, z) < f.Cap * 0.75) continue;
+                if (f.Angle(x, y, z) < 1.35) continue;
                 double size = R * Math.Exp(Math.Log(0.002) + (Math.Log(0.035) - Math.Log(0.002)) * Math.Pow(rnd.NextDouble(), 2.2));
-                double r = R * (0.25 + 1.0 * rnd.NextDouble());
-                if (r < f.At(x, y, z, R).Height + size * 2.5) continue;
+                double r = R * (0.4 + 0.9 * rnd.NextDouble());
+                if (r < f.At(x, y, z).Height + size * 2.5) continue;
                 Mesh m = RockMesh(f, rnd, new Vector3d(-x, -y, -z));
                 rockMeshes.Add(m);
                 Vector3 at = new Vector3((float)(x * r), (float)(y * r), (float)(z * r));
@@ -498,7 +783,7 @@ namespace FarFutureWeaponry
                     int k = row * FaceVerts + i;
                     double a = -1 + 2.0 * i / (FaceVerts - 1), c = -1 + 2.0 * j / (FaceVerts - 1);
                     Dir(face, a, c, out double x, out double y, out double z);
-                    ChunkField.Sample s = f.At(x, y, z, f.Radius);
+                    ChunkField.Sample s = f.At(x, y, z);
                     double h = s.Height / f.Radius;
                     d.Verts[k] = toScaled * (new Vector3((float)(x * h), (float)(y * h), (float)(z * h)) * meshR);
                     d.Normals[k] = toScaled * Normal(f, x, y, z);
@@ -522,11 +807,11 @@ namespace FarFutureWeaponry
             return d;
         }
 
-        /// <summary>A vertex's colour for the shader: brightness, on the KSC face, its edge's crumbling, molten.</summary>
+        /// <summary>A vertex's colour for the shader: brightness, on the KSC face, molten.</summary>
         internal static Color32 Paint(ChunkField.Sample s)
         {
             byte B(double v) => (byte)Math.Max(0, Math.Min(255, v * 255 + 0.5));
-            return new Color32(B(s.Grey), (byte)(s.OnCap ? 255 : 0), B(s.Crumble), B(s.Glow));
+            return new Color32(B(s.Grey), (byte)(s.OnCap ? 255 : 0), 0, B(s.Glow));
         }
 
         // A point on a cube face (a, c in -1..1) to a direction on the sphere.
@@ -551,7 +836,7 @@ namespace FarFutureWeaponry
             double l = Math.Sqrt(t1x * t1x + t1y * t1y + t1z * t1z); t1x /= l; t1y /= l; t1z /= l;
             double t2x = y * t1z - z * t1y, t2y = z * t1x - x * t1z, t2z = x * t1y - y * t1x;
             const double e = 0.004;
-            Vector3d P(double px, double py, double pz) { double q = Math.Sqrt(px * px + py * py + pz * pz); px /= q; py /= q; pz /= q; double h = f.At(px, py, pz, f.Radius).Height; return new Vector3d(px * h, py * h, pz * h); }
+            Vector3d P(double px, double py, double pz) { double q = Math.Sqrt(px * px + py * py + pz * pz); px /= q; py /= q; pz /= q; double h = f.At(px, py, pz).Height; return new Vector3d(px * h, py * h, pz * h); }
             Vector3d p1 = P(x + t1x * e, y + t1y * e, z + t1z * e) - P(x - t1x * e, y - t1y * e, z - t1z * e);
             Vector3d p2 = P(x + t2x * e, y + t2y * e, z + t2z * e) - P(x - t2x * e, y - t2y * e, z - t2z * e);
             Vector3d n = Vector3d.Cross(p1, p2).normalized;
@@ -575,6 +860,7 @@ namespace FarFutureWeaponry
                 terrainMat = looseMat = null;
                 if (landControl != null) landControl.createScatter = landScatter;
                 landControl = null;
+                CentreBack(b);
                 foreach (PQSMod m in modsOff) if (m != null) m.modEnabled = true;
                 modsOff.Clear();
                 foreach (var kv in hidden) if (kv.Key != null) kv.Key.SetActive(kv.Value);
@@ -597,6 +883,7 @@ namespace FarFutureWeaponry
                 if (b.pqsController != null && ownSurface != null) b.pqsController.surfaceMaterial = ownSurface;
                 ownSurface = null;
                 Rebuild(b.pqsController);
+                SpawnPoints(b);
             }
             catch (Exception e) { Log.Warn($"superlaser: restoring Kerbin: {e}"); Field = null; body = null; }
         }
@@ -619,7 +906,7 @@ namespace FarFutureWeaponry
         {
             Vector3d d = data.directionFromCenter;
             if (d.x == lx && d.y == ly && d.z == lz) return last;
-            last = field.At(d.x, d.y, d.z, data.vertHeight);
+            last = field.At(d.x, d.y, d.z);
             lx = d.x; ly = d.y; lz = d.z;
             return last;
         }
@@ -639,25 +926,37 @@ namespace FarFutureWeaponry
             data.vertColor = ours ? (Color)KerbinChunk.Paint(s) : new Color(g, g * 0.98f, g * 0.95f, 1f);
         }
 
-        public override double GetVertexMinHeight() => field != null ? -(field.Radius - field.CoreRadius * 0.5) : 0;
+        double low, high;
+        void Extent() { if (high == 0 && field != null) field.Extent(out low, out high); }
+        public override double GetVertexMinHeight() { Extent(); return field != null ? low - field.Base : 0; }
+        public override double GetVertexMaxHeight() { Extent(); return field != null ? high - field.Base : 0; }
 
-        // How far KSP looks for the horizon comes from the lowest ground there is: here nearly the planet's middle, so the
-        // whole fragment counted as in view from anywhere, and all of its terrain was drawn all the time. Low over the KSC's
-        // face, its own ground is all that's in view.
-        double deepMin, deepChord; bool narrowed;
+        // KSP works out how far it is to the horizon as if the lowest ground there is could be anywhere: here that's far
+        // down the broken sides, so all of the fragment counted as in view from anywhere, and all of its terrain was drawn
+        // all the time. Over the KSC's face the sides can't be seen, and the horizon is as far as it was on Kerbin.
+        double deepChord; bool narrowed;
         public override void OnPreUpdate()
         {
             if (field == null || sphere == null || sphere.target == null) return;
-            if (!narrowed) { deepMin = sphere.radiusMin; deepChord = sphere.halfChord; }
-            Vector3d at = sphere.transform.InverseTransformPoint(sphere.target.position);
-            double r = at.magnitude;
-            bool over = r > field.Radius - 3000 && r < field.Radius + 80000 && field.Angle(at.x / r, at.y / r, at.z / r) < field.Cap * 0.9;
-            if (over)
+            if (!narrowed) deepChord = sphere.halfChord;
+            bool over = true; double up = 0, far = 0;
+            for (int i = 0; i < 2 && over; i++)
             {
-                double min = field.Radius - 6000, max = Math.Max(sphere.radiusMax, field.Radius + 1000);
-                sphere.radiusMin = min; sphere.halfChord = Math.Sqrt(max * max - min * min); narrowed = true;
+                Transform eye = i == 0 ? sphere.target : sphere.secondaryTarget;
+                if (eye == null) continue;
+                Vector3d at = sphere.transform.InverseTransformPoint(eye.position);
+                over = field.OverFace(at.x, at.y, at.z);
+                far = Math.Max(far, at.magnitude);
+                up = Math.Max(up, field.FromKerbin(at.x, at.y, at.z, 1, out _, out _, out _) - field.Radius);
             }
-            else if (narrowed) { sphere.radiusMin = deepMin; sphere.halfChord = deepChord; narrowed = false; }
+            if (over && up > -4000)
+            {
+                double low0 = field.Radius - 6000, top = field.Radius + 7000, r = field.Radius + Math.Max(up, 0);
+                double see = 1.3 * (Math.Sqrt(r * r - low0 * low0) + Math.Sqrt(top * top - low0 * low0));
+                // (KSP adds its own share for the height: made up to this in all)
+                sphere.halfChord = see - Math.Sqrt(Math.Max(0, far * far - sphere.radiusMin * sphere.radiusMin)); narrowed = true;
+            }
+            else if (narrowed) { sphere.halfChord = deepChord; narrowed = false; }
         }
 
         public override void OnQuadCreate(PQ quad) { Paint(quad); }

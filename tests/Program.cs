@@ -869,21 +869,56 @@ static class Program
         {
             var f = new ChunkField(600000, 0.3, -0.2, 0.93);
             double n = Math.Sqrt(0.3 * 0.3 + 0.2 * 0.2 + 0.93 * 0.93), kx = 0.3 / n, ky = -0.2 / n, kz = 0.93 / n;
-            var at = f.At(kx, ky, kz, 600120);
-            Check(at.OnCap && Math.Abs(at.Height - 600120) < 1e-6 && at.Glow == 0, "the KSC's ground is Kerbin's own, untouched");
-            Check(f.At(-kx, -ky, -kz, 600000).Height < 600000 * 0.1, "the far side is gone, down to where the core was");
+            // (a made-up Kerbin: 120 m at the KSC, hills further out)
+            double Hill(double a, double b) => 120 + 900 * Math.Sin(a * 14) * Math.Sin(b * 11) * Math.Min(1, (a * a + b * b) * 40);
+            var ground = new GroundMap();
+            while (!ground.Ready) if (ground.Next(out double ga, out double gb)) ground.Put(Hill(ga, gb));
+            f.Ground = ground;
+            var at = f.At(kx, ky, kz);
+            Check(at.OnCap && Math.Abs(at.Height - f.Base - 120) < 0.01 && at.Glow == 0, "the KSC's ground is Kerbin's own, untouched");
+            // the ground stays where it was: points over the KSC face, seen from the new centre, are Kerbin's surface
+            {
+                double worst = 0; int seen = 0;
+                foreach (double r in new[] { 0.005, 0.02, 0.03 })
+                    for (int i = 0; i < 12; i++)
+                    {
+                        f.FromMap(r * Math.Cos(i), r * Math.Sin(i), out double qx, out double qy, out double qz);
+                        double h = 600000 + Hill(r * Math.Cos(i), r * Math.Sin(i));
+                        double px = qx * h - kx * f.Shift, py = qy * h - ky * f.Shift, pz = qz * h - kz * f.Shift, pl = Math.Sqrt(px * px + py * py + pz * pz);
+                        worst = Math.Max(worst, Math.Abs(f.At(px / pl, py / pl, pz / pl).Height - pl)); seen++;
+                    }
+                Check(worst < 0.5 && seen == 36, $"round the KSC the ground hasn't moved (at most {worst:0.00} m)");
+            }
+            Check(f.At(-kx, -ky, -kz).Height < 600000 * 0.68, "the far side is gone, down to where the core was");
+            {
+                // over the KSC's face none of the sides show; off to the side they do
+                Check(f.OverFace(kx * 260000, ky * 260000, kz * 260000) && !f.OverFace(-kx * 400000, -ky * 400000, -kz * 400000), "over the KSC's face, and not");
+                f.Extent(out double low, out double high);
+                Check(low > 150000 && low < f.Base && high > f.Base && high < 460000, $"the fragment reaches {low / 1000:0} to {high / 1000:0} km from its centre");
+            }
+            {
+                // its centre is its centre of mass
+                var r2 = new Random(5); double mx = 0, my = 0, mz = 0, mv = 0;
+                for (int i = 0; i < 20000; i++)
+                {
+                    double z = r2.NextDouble() * 2 - 1, g = r2.NextDouble() * Math.PI * 2, sr = Math.Sqrt(1 - z * z), x = sr * Math.Cos(g), y = sr * Math.Sin(g);
+                    double h = f.At(x, y, z).Height / 600000, h3 = h * h * h; mv += h3; mx += x * h3 * h * 0.75; my += y * h3 * h * 0.75; mz += z * h3 * h * 0.75;
+                }
+                double off = Math.Sqrt(mx * mx + my * my + mz * mz) / mv;
+                Check(off < 0.04, $"the fragment's centre is its centre of mass (within {off * 600:0} km)");
+            }
             // its volume: about a tenth of Kerbin's (a Monte Carlo over directions: the cube of the height)
             var rng = new Random(3); double sum = 0; int m = 4000, cap = 0;
             for (int i = 0; i < m; i++)
             {
                 double z = rng.NextDouble() * 2 - 1, ang = rng.NextDouble() * Math.PI * 2, sr = Math.Sqrt(1 - z * z);
-                var smp = f.At(sr * Math.Cos(ang), sr * Math.Sin(ang), z, 600000);
+                var smp = f.At(sr * Math.Cos(ang), sr * Math.Sin(ang), z);
                 double h = smp.Height / 600000; sum += h * h * h; if (smp.OnCap) cap++;
                 if (double.IsNaN(smp.Height) || smp.Height <= 0) { Check(false, "the fragment's height is a number above zero everywhere"); break; }
             }
             double share = sum / m;
             Check(share > 0.08 && share < 0.16, $"the fragment is about a tenth of Kerbin ({share:P1})");
-            Check(f.At(0.6, 0.48, 0.64, 600000).Height == f.At(0.6, 0.48, 0.64, 600000).Height, "the fragment is the same every time");
+            Check(f.At(0.6, 0.48, 0.64).Height == f.At(0.6, 0.48, 0.64).Height, "the fragment is the same every time");
         }
         // the fragment's map: what the shader draws matches the ground it's drawn on
         {
@@ -892,7 +927,7 @@ static class Program
             Check(px.Length == N * N * 4, "the fragment's map has 4 bytes a texel");
             int mid = (N / 2 * N + N / 2) * 4;
             Check(px[mid + 1] == 0 && Math.Abs(px[mid + 2] - 128) <= 2 && Math.Abs(px[mid + 3] - 128) <= 2, "at the KSC the map is flat, with no crack");
-            int hot = 0; for (int i = 0; i < N * N; i++) if (px[i * 4 + 1] > 60) hot++;
+            int hot = 0; for (int i = 0; i < N * N; i++) if (px[i * 4 + 1] > 128) hot++;
             Check(hot > 200 && hot < N * N / 5, $"the map has cracks, not too many ({100.0 * hot / N / N:0.0}% molten)");
             f.FromMap(0.21, -0.34, out double x, out double y, out double z);
             Check(f.ToMap(x, y, z, out double ma, out double mb) && Math.Abs(ma - 0.21) < 1e-9 && Math.Abs(mb + 0.34) < 1e-9, "map to direction and back");

@@ -89,7 +89,7 @@ namespace FarFutureWeaponry
                 float shut = Mathf.SmoothStep(0, 1, (t - h.Hold) / CloseSeconds);
                 h.Mat.SetFloat("_Hole", h.Widest / h.Patch * open * (1 - 0.55f * shut));
                 h.Mat.SetFloat("_Open", Mathf.Clamp01(t / 0.2f) * (1 - shut));
-                h.Mat.SetFloat("_Rim", 0.85f * Mathf.Clamp01(t / 0.6f) * Mathf.Pow(1 - shut, 1.5f) * Day(b, h, turn));
+                h.Mat.SetFloat("_Rim", 0.4f * Mathf.Clamp01(t / 0.6f) * Mathf.Pow(1 - shut, 1.5f) * Day(b, h, turn));
                 h.Mat.SetFloat("_HotPower", 0.9f * (t < h.Hold ? 1 : Mathf.Exp(-(t - h.Hold) / 4)) * Mathf.Lerp(1, 0.35f, Mathf.Clamp01(t / 6)));
                 h.Mat.SetFloat("_Life", t);
             }

@@ -75,6 +75,12 @@ namespace FarFutureWeaponry
             throw new MissingMethodException(t.Name, name);
         }
 
+        /// <summary>Kerbal Konstructs' places but the KSC's (before Kerbin's centre moves: they're told by where they are).</summary>
+        internal static void SitesOff(CelestialBody b)
+        {
+            try { KkStaticsOff(b); } catch (Exception e) { Warn("Kerbal Konstructs statics", e); }
+        }
+
         internal static void Off(CelestialBody b)
         {
             try { Scatterer(); } catch (Exception e) { Warn("Scatterer", e); }
@@ -91,9 +97,34 @@ namespace FarFutureWeaponry
             nextTick = Time.realtimeSinceStartup + 0.25f;
             try { Scatterer(); } catch (Exception e) { Warn("Scatterer", e); }
             try { EveOff(); } catch (Exception e) { Warn("EVE", e); }
+            try { CloudSearchOff(); } catch (Exception e) { Warn("the explosion mods' search for clouds", e); }
             if (++ticks % 4 != 0) return;
             try { AuroraOff(FlightGlobals.GetBodyByName(Kerbin)); } catch (Exception e) { Warn("the aurorae", e); }
             try { Sweep(FlightGlobals.GetBodyByName(Kerbin)); } catch (Exception e) { Warn("other mods' objects", e); }
+        }
+
+        // Volumetric Explosion FX and VFX Reconfigured look through every object in the scene for EVE's clouds every 5 s: with a
+        // big ship about, a stutter each time. There are none here: once they've looked, they needn't again.
+        static readonly string[] CloudSearches = { "VolumetricExplosionFX.Ksp.CloudLayers", "VFXReconfigured.Ksp.CloudLayers" };
+        static FieldInfo[] searchNext, searchBody;
+        static void CloudSearchOff()
+        {
+            if (searchNext == null)
+            {
+                searchNext = new FieldInfo[CloudSearches.Length]; searchBody = new FieldInfo[CloudSearches.Length];
+                for (int i = 0; i < CloudSearches.Length; i++)
+                {
+                    Type t = T(CloudSearches[i]);
+                    FieldInfo next = t?.GetField("nextScan", Any), on = t?.GetField("scannedBody", Any);
+                    if (next != null && next.FieldType == typeof(float) && on != null && on.FieldType == typeof(string)) { searchNext[i] = next; searchBody[i] = on; }
+                }
+            }
+            for (int i = 0; i < searchNext.Length; i++)
+                if (searchNext[i] != null && (string)searchBody[i].GetValue(null) == Kerbin && (float)searchNext[i].GetValue(null) < 1e9f) searchNext[i].SetValue(null, 1e9f);
+        }
+        static void CloudSearchOn()
+        {
+            if (searchNext != null) foreach (FieldInfo f in searchNext) if (f != null) f.SetValue(null, 0f);
         }
 
         /// <summary>Whatever other mods hang on Kerbin, whatever their version: anything drawn that's on its scaled body
@@ -130,6 +161,7 @@ namespace FarFutureWeaponry
         internal static void On()
         {
             swept.Clear();
+            try { CloudSearchOn(); } catch (Exception e) { Warn("the explosion mods' search for clouds", e); }
             try { ScattererOn(); } catch (Exception e) { Warn("Scatterer (putting back)", e); }
             try { EveOn(); } catch (Exception e) { Warn("EVE (putting back)", e); }
             try { ParallaxOn(); } catch (Exception e) { Warn("Parallax (putting back)", e); }
@@ -404,8 +436,7 @@ namespace FarFutureWeaponry
         static bool NearKsc(CelestialBody b, Vector3d world)
         {
             if (b.pqsController == null) return false;
-            Vector3d d = b.GetRelSurfaceNVector(b.GetLatitude(world), b.GetLongitude(world));
-            return Vector3d.Angle(d, KerbinChunk.KscDirection(b)) * Math.PI / 180 < KerbinChunk.ClearRadians;
+            return Vector3d.Angle(KerbinChunk.OldDirection(b, world), KerbinChunk.KscDirection(b)) * Math.PI / 180 < KerbinChunk.ClearRadians;
         }
 
         static void KkStaticsOff(CelestialBody b)

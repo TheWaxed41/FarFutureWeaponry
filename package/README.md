@@ -239,18 +239,20 @@ Nothing is left of the body:
 **Kerbin** breaks the same way, but a fragment is left: about a tenth of it, round the KSC (about 600 km across its
 KSC face).
 - The KSC's face is Kerbin's own ground, dry, grey and black, with craters like the Mun's (up to about 65 km across), split by
-  long jagged, forking cracks glowing molten orange (by night too, for ever). None come within about 20 km of the KSC.
-- Its other sides are where it broke: rough, ridged faces, cracked and glowing, tapering in to a blunt end where the
-  core was, molten orange round that end and fading outwards. Its outline and edges are jagged and crumbling, with
+  a network of big jagged cracks glowing molten orange (by night too, for ever). None come within about 20 km of the KSC.
+- Its other sides are where it broke: split rock in flat faces and layers, tapering in to a blunt end where
+  the core was, still molten between darker plates. Its outline is jagged, with
   46 loose rocks (1 to 21 km) round it (part of the fragment for now: no gravity, nothing to land on). It's the same shape from far off and on the map.
 - The blast flings it out of its old orbit, towards the KSC side, at 30 km/s. Once it's clear of the debris it slows
   (100 to 300 s after), and ends on the orbit a 3 km/s kick gives. The debris cloud carries on along the old orbit.
-  Craft within 600 km of the ground go with it; those further out stay behind, round the Sun.
+  Craft within 1,200 km of its centre go with it; those further out stay behind, round the Sun.
 - No water and no air. Scatterer's sky and ocean, EVE's clouds and city lights, Realistic Volumetric Aurorae's aurora, Parallax's terrain and scatters (the
   fragment's own terrain is drawn instead) and Kerbal Konstructs' statics are switched off on it.
 - Every site but the KSC is gone: the Island Airfield, the old KSC, the monuments, Making History's launch sites,
   Kerbal Konstructs' launch sites.
-- Its pull drops to a tenth (the fragment's). The Mun and Minmus are flung into orbit round the Sun.
+- It has a tenth of Kerbin's mass. Its gravity, orbits and spin are about its own middle, about 230 km under the KSC
+  (the ground hasn't moved), so the pull at the KSC is 0.7 g. Its corners stand up to about 190 km above the KSC's level:
+  orbit higher than that. The Mun and Minmus are flung into orbit round the Sun.
 - Craft on it or flying low over it die, unless they're over the fragment's KSC face (those landed there are set down on
   its new ground). Craft in low orbit stay round it, on new orbits (many escape: it pulls a tenth as hard).
 - Its debris cloud is hot too, but much less: about 25 kW/m² where its surface was, so a quick launch through it can be
