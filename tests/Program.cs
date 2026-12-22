@@ -1182,6 +1182,8 @@ static class Program
         Check(last < 41 * R && last > 38 * R, "its nebula ends up 40 times its radius");
         Check(GasBurst.Nebula(GasBurst.NebulaSeconds / 2) == 1 && GasBurst.Nebula(GasBurst.NebulaSeconds) == 0, "it's there in full for half a year, and gone after one");
         Check(GasBurst.Burst(60) == 1 && GasBurst.Burst(3600) == 0, "streamers at first, a nebula within the hour");
+        Check(GasBurst.Flash(1) < 0.12 && GasBurst.Hollow(0) == 0, "its flash is over in a second");
+        Check(GasBurst.Hollow(3) * GasBurst.CloudRadius(R, 3) > 1.4 * R, "and in 3 s there's room to see round the core");
         // the core
         double pull = GasBurst.CorePull(mu, R);
         Check(pull > 35 && pull < 45, "4 g at the core's surface (" + pull / 9.80665 + ")");

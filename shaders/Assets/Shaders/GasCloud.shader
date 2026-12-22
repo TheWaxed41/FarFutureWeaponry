@@ -13,6 +13,8 @@ Shader "FarFutureWeaponry/GasCloud"
         _Thick ("How much gas", Float) = 1
         _Bright ("Brightness", Float) = 1
         _Life ("Drift", Float) = 0
+        _Flash ("Just burst", Float) = 0
+        _Hollow ("Blown clear round the core, to here", Float) = 0
     }
     SubShader
     {
@@ -30,7 +32,7 @@ Shader "FarFutureWeaponry/GasCloud"
             #include "UnityCG.cginc"
             #include "Gas.cginc"
             float4 _Axis, _Sun;
-            float _Burst, _Heat, _Thick, _Bright, _Life;
+            float _Burst, _Heat, _Thick, _Bright, _Life, _Flash, _Hollow;
             struct v2f { float4 pos : SV_POSITION; float3 dir : TEXCOORD0; };
             v2f vert(float4 vertex : POSITION) { v2f o; o.pos = UnityObjectToClipPos(vertex); o.dir = vertex.xyz; return o; }
 
@@ -50,6 +52,7 @@ Shader "FarFutureWeaponry/GasCloud"
                     float uneven = 0.10 * (far_.g - 0.5) + 0.05 * (ray.b - 0.5);
                     float e1 = (p.y + 0.035 * (far_.r - 0.5)) / 0.022, w1 = (r - 0.86 - uneven) / 0.045, e2 = (dot(p, _Axis.xyz) + 0.05 * (far_.b - 0.5)) / 0.028, w2 = (r - 0.64 - 1.3 * uneven) / 0.045;
                     float rough = 0.1 + 2.6 * pow(ray.r, 2) + 0.8 * ray.a, one = exp(-e1 * e1 - w1 * w1), two = exp(-e2 * e2 - w2 * w2);
+                    body *= lerp(0.06, 1, smoothstep(_Hollow * 0.75, _Hollow * 1.15 + 1e-3, r + 0.25 * (far_.b - 0.5) * _Hollow));
                     gas += _Burst * (body + (one * 4.5 + two * 4.0) * rough);
                     hot = saturate(1.6 * far_.b - 0.45 + 0.5 * (1 - r) + two * 0.8 - one * 0.5);
                 }
@@ -88,10 +91,10 @@ Shader "FarFutureWeaponry/GasCloud"
                     float some = 1 - exp(-gas * _Thick * ds * 3.2), r = length(p);
                     // green, yellower where it's thick; orange where it's hot; lit by the core within and the sun outside
                     float3 green = lerp(float3(0.07, 0.62, 0.26), float3(0.48, 1.0, 0.30), saturate(gas * 0.9));
-                    float3 fire = lerp(float3(0.95, 0.30, 0.05), float3(1.0, 0.72, 0.30), saturate(gas * 0.6 * (0.4 + _Heat)));
-                    float3 c = lerp(green, fire, saturate(hot * (0.55 + 0.75 * _Heat)));
-                    float light = 0.50 + 0.9 * _Heat * exp(-r * 1.5) + 0.35 * exp(-r * 5) + 0.22 * dot(p, _Sun.xyz);
-                    c = c * light + float3(1, 0.93, 0.78) * pow(_Heat, 6) * exp(-r * 2.5);
+                    float3 fire = lerp(float3(0.95, 0.30, 0.05), float3(1.0, 0.58, 0.18), saturate(gas * 0.5 * (0.4 + _Heat)));
+                    float3 c = lerp(green, fire, saturate(hot * (0.55 + 0.20 * _Heat)));
+                    float light = 0.50 + 0.45 * _Heat * exp(-r * 1.5) + 0.35 * exp(-r * 5) + 0.22 * dot(p, _Sun.xyz);
+                    c = c * light + float3(0.80, 1, 0.78) * _Flash * exp(-r * 2.5);
                     sum += left * some * c; left *= 1 - some;
                     if (left < 0.02) break;
                 }

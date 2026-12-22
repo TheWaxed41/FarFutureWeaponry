@@ -104,19 +104,22 @@ Shader "FarFutureWeaponry/GasStrike"
                 float reach = 0.10 + 0.55 * edge, x = (a - edge) / reach;
                 if (x < -0.12 || x > 1) return 0;
                 float line_ = 0, sheet = 0;
-                for (int k = 0; k < 3; k++)
+                // (each bolt has its own slice of the way round, but its light reaches well into the next ones': those looked at
+                // too, and all of it gone before it could be cut off)
+                for (int j = 0; j < 9; j++)
                 {
-                    float N = 7 + 4 * k, c = round_ * 0.15915494 * N + k * 0.37, cell = floor(c);
+                    float k = floor(j / 3.0), beside = j - 3 * k - 1;
+                    float N = 7 + 4 * k, c = round_ * 0.15915494 * N + k * 0.37, cell = floor(c) + beside, over = frac(c) - beside - 0.5;
                     cell -= N * floor(cell / N);
                     float beat = _Life * (3.5 + 1.5 * k) + hash(float2(cell, k + 3)) * 9, tick = floor(beat), id = tick * 7.13 + cell * 3.7 + k;
                     if (hash(float2(id, 1.7)) < 0.62) continue;
                     float fade = exp(-(beat - tick) * 3.5) * (0.7 + 0.3 * sin(beat * 60)), length_ = 0.35 + 0.65 * hash(float2(id, 5.1));
                     float bend = 0.55 * jag(x * 4 + 9, id) + 0.28 * jag(x * 11, id + 2) + 0.12 * jag(x * 27, id + 4);
-                    float off = abs(frac(c) - 0.5 - bend * 0.7) / N * 6.2831853 * sin(max(a, 0.01));
-                    float fork = abs(frac(c) - 0.5 - bend * 0.7 - (0.5 * jag(x * 9, id + 6) + 0.6 * (hash(float2(id, 8)) - 0.5)) * saturate((x - 0.3) * 1.5)) / N * 6.2831853 * sin(max(a, 0.01));
-                    float on = fade * smoothstep(length_, length_ * 0.8, x), thin = 0.0022 + _Pixel * 0.7;
+                    float off = abs(over - bend * 0.7) / N * 6.2831853 * sin(max(a, 0.01));
+                    float fork = abs(over - bend * 0.7 - (0.5 * jag(x * 9, id + 6) + 0.6 * (hash(float2(id, 8)) - 0.5)) * saturate((x - 0.3) * 1.5)) / N * 6.2831853 * sin(max(a, 0.01));
+                    float on = fade * smoothstep(length_, length_ * 0.55, x) * smoothstep(1.45, 0.75, abs(over)) * smoothstep(-0.12, 0.03, x), thin = 0.0022 + _Pixel * 0.7;
                     line_ += on * (exp(-off / thin) + 0.6 * exp(-fork / thin) * step(0.3, x));
-                    sheet += on * (exp(-off / 0.035) + 0.5 * exp(-off / 0.10)) * 0.45;
+                    sheet += on * (exp(-off / 0.035) + 0.4 * exp(-off / 0.08)) * 0.45;
                 }
                 return float3(0.92, 0.97, 1.0) * line_ * 1.6 + float3(0.50, 0.80, 0.85) * sheet;
             }
@@ -136,26 +139,30 @@ Shader "FarFutureWeaponry/GasStrike"
                     float halo = _Flare * (0.85 * exp(-off / 0.025) + 0.40 * exp(-off / 0.10));
                     float some = saturate(_Swell * 200) * (1 - smoothstep(0.18, 0.28, off));
                     if (some <= 0) discard;
-                    return float4(Seen(q / (1 + _Swell), q) + GasHot(halo) + halo * halo * 0.4, some);
+                    return float4(Seen(q / (1 + _Swell), q) + float3(0.35, 0.95, 0.42) * halo + halo * halo * 0.15, some);
                 }
                 float t = max(0, mid - sqrt(S * S - b * b));
                 if (first < t) discard;
                 float3 p = eye + ray * t, d = normalize(p);
                 float c = clamp(dot(d, _Hit.xyz), -1, 1), a = acos(c);
                 float3 away = (d * c - _Hit.xyz) / max(sqrt(1 - c * c), 1e-3);      // (round, away from the strike)
-                float4 n = GasNoise(d + float3(0, _Life * 0.004, 0), 3), m = GasNoise(d * float3(1, 2.6, 1), 6);
+                // the hole drags the clouds round with it: as fast as itself at its edge, less and less further out
+                float drag = exp(-max(a - _Hole, 0) / (0.05 + 0.30 * _Hole)), turned = (_Life * 0.25 + 0.6) * drag;
+                float3 e = d * cos(turned) + cross(_Hit.xyz, d) * sin(turned) + _Hit.xyz * c * (1 - cos(turned));
+                float4 n = GasNoise(e + float3(0, _Life * 0.004, 0), 3), m = GasNoise(e * float3(1, 2.6, 1), 6);
 
                 // the bands: moved by each ring as it passes, pushed aside by the hole, and stirred up behind the first ring
                 float slide = 0, crest = 0;
                 for (int k = 0; k < 4; k++)
                 {
-                    float x = (a - _Wave[k].x + 0.05 * (n.r - 0.5)) / max(_Wave[k].z, 1e-3), e = exp(-x * x);
-                    slide += _Wave[k].y * e; crest += _Wave[k].y * e * (0.35 + x) * 11;
+                    float x = (a - _Wave[k].x + 0.05 * (n.r - 0.5)) / max(_Wave[k].z, 1e-3), hump = exp(-x * x);
+                    slide += _Wave[k].y * hump; crest += _Wave[k].y * hump * (0.35 + x) * 11;
                 }
                 float edge = _Hole * (1 + 0.30 * (n.g - 0.5) + 0.12 * (m.g - 0.5));
                 float torn = smoothstep(0, 0.6, _Wave[0].x - a);
                 float back = slide + min(0.55 * _Hole * exp(-max(a - _Hole, 0) / 0.22), a * 0.8);
-                float3 dd = d * cos(back) - away * sin(back) + (float3(n.b, n.a, m.b) - 0.5) * 0.055 * torn;
+                float3 round_ = cross(_Hit.xyz, d);
+                float3 dd = d * cos(back) - away * sin(back) + round_ * 0.35 * drag + (float3(n.b, n.a, m.b) - 0.5) * 0.055 * torn;
                 dd = normalize(dd);
                 // (never from round the planet's edge)
                 float3 up = eye / out_; float see = dot(dd, up), least = min(R / out_, 0.9999);
@@ -165,7 +172,12 @@ Shader "FarFutureWeaponry/GasStrike"
                 // lit from beneath: most where the clouds are thin, brightest towards the hole
                 float sun = saturate(dot(d, _Sun.xyz) * 1.4 + 0.1), grey = dot(col, float3(0.3, 0.6, 0.1));
                 float lit = saturate((_Glow - a - (n.r - 0.5) * 0.7) / 0.35), close = exp(-max(a - edge, 0) / 0.40);
-                float bands = GasNoise(float3(d.x * 0.5, d.y * 3.2 + (n.b - 0.5) * 0.35, d.z * 0.5), 4).g;
+                float bands = GasNoise(float3(e.x * 0.5, e.y * 3.2 + (n.b - 0.5) * 0.35, e.z * 0.5), 4).g;
+                // (near the hole its streaks run round it, like the ones on its wall)
+                float3 y = float3(dot(e, _AxisX.xyz), a * 5, dot(e, _AxisY.xyz));
+                float4 streak = GasNoise(float3(y.x, y.y + n.g * 0.5, y.z) * 0.8, 6);
+                float whirl = drag * saturate(_Hole * 8);
+                bands = lerp(bands, streak.g * 0.55 + streak.a * 0.35 + 0.08, whirl * 0.85);
                 float thin = saturate(0.15 + 1.5 * (bands - 0.30) - 0.35 * grey);
                 float tear = smoothstep(0.52, 0.95, m.r + 0.18 * close + 0.14 * max(crest, 0)) * torn;     // (soft: gaps in the clouds, not cracks)
                 float beat = 0.9 + 0.1 * sin(_Life * 5 + n.g * 9);
@@ -175,18 +187,21 @@ Shader "FarFutureWeaponry/GasStrike"
                 col *= 1 + clamp(crest, -0.55, 0.8) * 0.9;
                 col += float3(0.80, 0.95, 0.72) * max(crest, 0) * 0.28 * sun;
                 heat += max(crest, 0) * 0.35 * lit;
+                heat = lerp(heat, lit * beat * (0.06 + 1.5 * pow(streak.a, 1.6) * (0.35 + streak.g)), whirl * 0.8);
                 // the hole's lip, piled up
-                float lip = (a - edge * 1.06) / (0.10 * edge + 0.004); lip = exp(-lip * lip);
-                col += (float3(0.85, 0.98, 0.78) * 0.45 * sun * (0.5 + m.r) + GasHot(0.35)) * lip;
+                float lip = (a - edge * 1.06) / (0.10 * edge + 0.004); lip = exp(-lip * lip) * (0.3 + 0.7 * streak.r);
+                col += float3(0.85, 0.98, 0.78) * 0.22 * sun * lip;
                 heat += 1.3 * exp(-a / (0.02 + 0.10 * _Hole)) * saturate(1 - _Hole * 4);       // (as it goes in)
                 col += GasHot(1.25 * (1 - exp(-heat)));
-                float inside = smoothstep(edge, edge * 0.93 - 1e-3, a);
+                // (the clouds go over its edge in rags, thinner and thinner)
+                float in_ = saturate((edge - a) / max(edge * 0.42, 1e-3)), inside = smoothstep(0, 1, saturate(in_ * 1.9 - (1 - in_) * 0.9 * saturate(streak.r * 0.8 + streak.a * 0.5)));
                 if (inside > 0) col = lerp(col, Funnel(p, ray, S, max(edge, 0.002)), inside);
                 col += Bolts(a, edge, atan2(dot(d, _AxisY.xyz), dot(d, _AxisX.xyz)));
 
                 // about to burst: light coming out everywhere, most at its bands' gaps, then all over
                 float rim = pow(b / S, 6);
-                col = col * (1 + 0.8 * _Flare) + GasHot(_Flare * (0.35 + 0.9 * thin + 0.5 * rim)) + float3(1, 0.95, 0.80) * pow(_Flare, 3) * 0.75;
+                // (its fire goes under a green light that swallows it all)
+                col = lerp(col, float3(0.30, 0.95, 0.40) * (0.15 + 0.75 * dot(col, float3(0.4, 0.4, 0.2))), 0.8 * _Flare) + (GasHot(0.35 * thin) + float3(0.22, 0.95, 0.40) * (0.20 + 0.55 * thin + 0.45 * rim)) * _Flare + float3(0.75, 1, 0.80) * pow(_Flare, 4) * 0.25;
                 return float4(col, 1);
             }
             ENDCG

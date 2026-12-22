@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.28.0
+
+Jool, after its first test:
+- The hole's edge blends into the clouds round it: they run round it with it, streaked and glowing like its wall, and go over
+  its edge in rags.
+- Fixed: faint wedges round the lightning.
+- Fixed: the glow round Jool's Core ended in a sharp line from a low orbit.
+- The core has far more detail from low orbit: rubble, cracks and rafts of crust, lit by the Sun and by the lava.
+- The burst is mostly green, with a white flash of under a second instead of a long white and yellow fireball. Its first gas is
+  thrown out faster, and it's clear round the core within about 3 seconds.
+- Changed shaders: rebuild the shader bundle.
+
 ## 3.27.1
 
 Less stutter after a planet's destroyed:

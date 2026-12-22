@@ -269,6 +269,7 @@ namespace FarFutureWeaponry
                 cloud.transform.SetPositionAndRotation(at, rot); cloud.transform.localScale = Vector3.one * (float)(big * sc);
                 cloudMat.SetVector("_Sun", Quaternion.Inverse(rot) * sun);
                 cloudMat.SetFloat("_Burst", (float)GasBurst.Burst(t)); cloudMat.SetFloat("_Heat", heat);
+                cloudMat.SetFloat("_Flash", (float)GasBurst.Flash(t)); cloudMat.SetFloat("_Hollow", (float)GasBurst.Hollow(t));
                 cloudMat.SetFloat("_Thick", 2.2f + 1.6f * Mathf.Exp(-(float)Math.Min(t, 1e6) / 200)); cloudMat.SetFloat("_Bright", bright * (0.7f + 0.3f * heat));
                 cloudMat.SetFloat("_Life", (float)Math.Min(t / 60, 1e4));      // (it drifts too slowly to see, but not on fast time)
                 cloudMat.SetFloat("_Pixel", PixelOf(cam) * Mathf.Max(away / (float)(big * sc), 0.2f));

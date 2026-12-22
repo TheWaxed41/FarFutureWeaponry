@@ -1087,7 +1087,7 @@ namespace FarFutureWeaponry
                         float temp = Mathf.Lerp(1300, ring ? 9000 : 6500, Mathf.Exp(-E / ((ring ? 1.2f : 2.5f) * heat[i])));
                         float bright = (ring ? ringLife * 1.3f : streakLife) * Mathf.Clamp01(0.1f + tf / 0.6f);
                         if (bright < 0.01f) continue;
-                        Color col = (gas ? Burning(E / heat[i], ring || i % 5 < 3) : Blackbody(temp)) * bright;
+                        Color col = (gas ? Burning(E * 5 / heat[i], ring || i % 5 < 4) * 0.7f : Blackbody(temp)) * bright;
                         var p = new ParticleSystem.Particle
                         {
                             position = c + d * (r * Rs),
@@ -1104,16 +1104,16 @@ namespace FarFutureWeaponry
                 int g = 0;
                 // (a body with pieces left shows them through it; one with none is gone under it, so it's bright at once)
                 float first = wreck.Fragment ? 0.2f : 0.6f, peak = wreck.Fragment ? 0.6f : 0.15f;
-                float flash = tf < peak ? Mathf.Lerp(first, 1, tf / peak) : Mathf.Exp(-(tf - peak) / 1.3f);
+                float flash = tf < peak ? Mathf.Lerp(first, 1, tf / peak) : Mathf.Exp(-(tf - peak) / (gas ? 0.3f : 1.3f));      // (Jool: what was in it must be seen)
                 if (flash > 0.01f)
                 {
                     gp[g++] = Glow(c, Rs * (2 + 1.6f * (1 - Mathf.Exp(-tf / 1.2f))), new Color(1, 0.97f, 0.92f, 1) * flash);
                     gp[g++] = Glow(c, Rs * Mathf.Lerp(2, 9, grown), new Color(1, 0.9f, 0.8f, 1) * flash * (0.1f + 0.3f * grown));
                 }
-                float fire = Mathf.Exp(-E / 6) * Mathf.Clamp01(0.1f + tf / 0.8f);
+                float fire = (gas ? 0.5f * Mathf.Exp(-tf / 2.5f) : Mathf.Exp(-E / 6)) * Mathf.Clamp01(0.1f + tf / 0.8f);
                 if (fire > 0.01f)
                 {
-                    Color fc = (gas ? Burning(E, false) * 0.6f : Blackbody(Mathf.Lerp(1500, 5500, Mathf.Exp(-E / 1.8f)))) * fire;
+                    Color fc = (gas ? Burning(E * 5, true) * 0.6f : Blackbody(Mathf.Lerp(1500, 5500, Mathf.Exp(-E / 1.8f)))) * fire;
                     gp[g++] = Glow(c, Rs * (2 + 0.6f * grown + 1.1f * Mathf.Min(E, 6)), fc * 0.9f);
                 }
                 // the glare where the beam struck, as it was, dying away
