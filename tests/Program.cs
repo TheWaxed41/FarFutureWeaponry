@@ -924,7 +924,7 @@ static class Program
         {
             var ksc = new ChunkField(600000, 0.3, -0.2, 0.93);
             var fields = new List<ChunkField>();
-            Check(ChunkPiece.NameOf("Duna", 1) == "Dunax01" && ChunkPiece.Kerbin[0].Name == "Kerbinx02" && ChunkPiece.Kerbin[1].Name == "Kerbinx03", "pieces are named (planet)x0(number)");
+            Check(ChunkPiece.NameOf("Duna", 1) == "Duna-01" && ChunkPiece.Kerbin[0].Name == "Kerbin-02" && ChunkPiece.Kerbin[1].Name == "Kerbin-03", "pieces are named (planet)-0(number)");
             foreach (ChunkPiece p in ChunkPiece.Kerbin)
             {
                 ChunkField f = p.Field(ksc); fields.Add(f);
@@ -972,6 +972,41 @@ static class Program
                 double Speed(double t) => p.Kick + (ChunkLaunch.Lead(t + 0.01, p.Leaves, p.Kick) - ChunkLaunch.Lead(t, p.Leaves, p.Kick)) / 0.01;
                 Check(Math.Abs(Speed(0) - p.Leaves) < 1 && Math.Abs(Speed(99) - p.Leaves) < 1 && Math.Abs(Speed(301) - p.Kick) < 1 && Speed(200) < p.Leaves && Speed(200) > p.Kick, $"{p.Name} moves at {p.Leaves:N0} m/s from the first moment, and ends at {p.Kick:N0}");
             }
+        }
+        // the three flung out: evenly round where Kerbin was
+        {
+            var ksc = new ChunkField(600000, 0.3, -0.2, 0.93);
+            var u = new double[3]; var v = new double[3]; var k = new double[3]; ksc.Axes(u, v, k);
+            double Dot(double[] a, double[] b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+            double[] Along(double[] a, double x, double[] b, double y) => new[] { a[0] * x + b[0] * y, a[1] * x + b[1] * y, a[2] * x + b[2] * y };
+            foreach (double t in new[] { 60.0, 300, 3600 })
+            {
+                var at = new List<double[]> { Along(k, ksc.Shift + ChunkLaunch.Lead(t, 30000, 3000) + 3000 * t, k, 0) };
+                foreach (ChunkPiece p in ChunkPiece.Kerbin)
+                {
+                    ChunkField f = p.Field(ksc); var c = new double[3]; f.Axes(u, v, c);
+                    double[] aside = Along(c, 1, k, -Dot(c, k)); double l = Math.Sqrt(Dot(aside, aside));
+                    double[] way = Along(k, Math.Cos(p.Out), aside, Math.Sin(p.Out) / l);
+                    at.Add(Along(c, f.Shift, way, ChunkLaunch.Lead(t, p.Leaves, p.Kick) + p.Kick * t));
+                }
+                double near = 1e18, far = 0, least = 9, most = 0;
+                for (int i = 0; i < 3; i++)
+                {
+                    double d = Math.Sqrt(Dot(at[i], at[i])); near = Math.Min(near, d); far = Math.Max(far, d);
+                    double[] o = at[(i + 1) % 3]; double g = Math.Acos(Dot(at[i], o) / d / Math.Sqrt(Dot(o, o))) * 57.29578; least = Math.Min(least == 9 ? 999 : least, g); most = Math.Max(most, g);
+                }
+                Check(far / near < 1.15 && least > 112 && most < 128, $"after {t:0} s the pieces are evenly round the explosion ({near / 1000:0}-{far / 1000:0} km out, {least:0}-{most:0} degrees apart)");
+            }
+        }
+        // the explosion's speed
+        {
+            const double mu = 3.5316e12, R = 600000;
+            Check(Math.Abs(DebrisSpeed.Of(mu, R) - 30880) < 100 && DebrisSpeed.Time(mu, R) > 19 && DebrisSpeed.Time(mu, R) < 20, "Kerbin's debris flies at 31 km/s: its own radius in 19 s");
+            Check(DebrisSpeed.Of(6.5138398e10, 200000) < 8000, "the Mun's slower: it's easier to pull apart");
+            double last = 0; bool grows = true;
+            for (double t = 0; t < 216000; t += 5) { double h = DebrisSpeed.Haze(mu, R, 84159286, t, 216000); grows &= h > last; last = h; }
+            Check(grows && DebrisSpeed.Haze(mu, R, 84159286, 0, 216000) == 1.1 * R && Math.Abs(last - 84159286) < 5000, "its haze starts at its surface and only ever spreads, to where its gravity reached");
+            Check(Math.Abs(LooseReach.Share(4, 1, 1e7) + LooseReach.Share(1, 4, 1e7) - 9.8e6) < 1 && LooseReach.Share(4, 1, 1e7) > LooseReach.Share(1, 4, 1e7), "gravity of loose bodies never overlaps, and the heavier's reaches further");
         }
         // asteroids left round a destroyed body, and the power it takes as set
         {

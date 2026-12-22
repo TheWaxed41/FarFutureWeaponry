@@ -1,5 +1,20 @@
 # Changelog
 
+## 3.23.0
+
+- **Fixed: when Kerbin broke, the solar system swung round, leaving your ship on the wrong side of it.** Two of Kerbin's
+  pieces are hidden bodies copied from the Mun. As they came out, KSP turned everything round the ship with them.
+- **Fixed: the pieces weren't placed evenly round the explosion** (the same fault). They now fly off a third of the way
+  round from each other, all at the same speed, then slow and drift out.
+- **The explosion spreads at a realistic speed:** debris flies straight out and never slows, at about 9 times the body's
+  escape speed (31 km/s for Kerbin). It used to leap out at hundreds of km/s, then stop.
+- Pieces are now called Kerbin-01, Kerbin-02 and Kerbin-03 (they were Kerbinx01...). Saves and kept maps carry over.
+- The big cracks spreading from the beam have no dark edges any more: the web of small cracks shows behind them.
+- The hole the beam pushes in the air grows 3 times as wide, from almost nothing, slowing as it grows.
+- Fixed: new pieces could catch craft and asteroids from far off for a moment, and the Mun's gravity reached over
+  everything round the explosion. Loose bodies' gravity no longer overlaps.
+- Fixed: errors from Kopernicus's scatters on the two new pieces.
+
 ## 3.22.0
 
 - **Kerbin breaks into 3 pieces.** Besides the KSC's (now called Kerbinx01 on the map), there are Kerbinx02 with 40% of

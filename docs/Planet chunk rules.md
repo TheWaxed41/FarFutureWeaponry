@@ -4,8 +4,8 @@ For every chunk of every planet or moon the superlaser breaks. They come from th
 (3.18 to 3.22). Kerbin's three pieces follow them; the other bodies' are still to be made.
 
 ## Names and numbers
-1. A chunk is called **(Planet)x0(Number)**, on the map, in the save and in every file made for it: `Kerbinx01`, `Dunax02`.
-2. x01 is the piece the planet's own KSP body becomes, if one does; the others count up from there, biggest first.
+1. A chunk is called **(Planet)-0(Number)**, on the map, in the save and in every file made for it: `Kerbin-01`, `Duna-02`.
+2. 01 is the piece the planet's own KSP body becomes, if one does; the others count up from there, biggest first.
 3. A chunk is a real celestial body, made as KSP loads and hidden until its planet breaks. With the setting off, it isn't made.
 
 ## Shape
@@ -42,8 +42,9 @@ For every chunk of every planet or moon the superlaser breaks. They come from th
 ## Physics and motion
 23. Gravity, orbits and spin are about the chunk's own middle, not the planet's old centre.
 24. Its pull is what its mass gives at its face.
-25. It starts where it broke off, turned as the planet was, and **moves from the first moment**, straight out, fast, slowing
-    onto its new orbit. Smaller chunks leave faster.
+25. It starts where it broke off, turned as the planet was, and **moves from the first moment**, fast, then slows and drifts
+    out onto its new orbit. A planet's chunks fly off **evenly spaced round the explosion**, all at the same speed, in step
+    with the debris.
 26. Craft on a surviving face survive and go with it, if the chunk is the planet's own body; everything else on the planet dies.
 27. The debris cloud stays on the old orbit. Moons go round the parent.
 28. It's kept in the save, and reverting puts the planet back whole.

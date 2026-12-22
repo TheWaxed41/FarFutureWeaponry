@@ -128,6 +128,17 @@ namespace FarFutureWeaponry
                 key.Append(' ').Append(groundAt(new Vector3d(x, y, z), true).ToString("0"));
             }
             groundKey = Stable(key.ToString()).ToString("X8");
+            // (3.22 called them Kerbinx01...: the same maps)
+            try
+            {
+                if (Directory.Exists(Files))
+                    foreach (string old in Directory.GetFiles(Files, "Kerbinx0*.bin"))
+                    {
+                        string to = Path.Combine(Files, Path.GetFileName(old).Replace("Kerbinx0", "Kerbin-0"));
+                        if (File.Exists(to)) File.Delete(old); else File.Move(old, to);
+                    }
+            }
+            catch (Exception e) { Log.Warn($"superlaser: renaming the pieces' maps: {e.Message}"); }
             ReadGround(ground, Name);
         }
 

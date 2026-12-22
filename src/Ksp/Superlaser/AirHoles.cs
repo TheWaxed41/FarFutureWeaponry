@@ -36,11 +36,11 @@ namespace FarFutureWeaponry
 
         static void Make(Hole h, CelestialBody b)
         {
-            h.Widest = Mathf.Lerp(0.05f, h.Doomed ? 0.26f : 0.18f, h.Strength);          // (rad: Kerbin's at full power, about 110-160 km)
+            h.Widest = Mathf.Lerp(0.15f, h.Doomed ? 0.78f : 0.54f, h.Strength);          // (rad: Kerbin's at full power, about 320-470 km)
             h.Patch = h.Widest * 2.1f;
             h.Go = new GameObject("FFW air hole");
             // a round piece of the top of the air (in body radii, y up at the strike)
-            const int Rings = 16, Round = 48;
+            const int Rings = 40, Round = 96;
             float top = 1 + (float)(b.atmosphereDepth * 0.35 / b.Radius);
             var v = new List<Vector3>(); var uv = new List<Vector2>(); var tri = new List<int>();
             for (int i = 0; i <= Rings; i++)
@@ -84,8 +84,8 @@ namespace FarFutureWeaponry
                 Quaternion turn = b.transform.rotation * Quaternion.FromToRotation(Vector3.up, h.Local);
                 h.Go.transform.SetPositionAndRotation(near ? (Vector3)b.position : ScaledSpace.LocalToScaledSpace(b.position), turn);
                 h.Go.transform.localScale = Vector3.one * (float)(near ? b.Radius : b.Radius * ScaledSpace.InverseScaleFactor);
-                // it's punched open at once, then spreads while the beam's on, slower as it goes; then the air falls back in
-                float open = 0.25f * Mathf.Clamp01(t / 0.25f) + 0.75f * (1 - Mathf.Exp(-t / (h.Hold * 0.4f)));
+                // from almost nothing as the beam hits, spreading while it's on, slower and slower; then the air falls back in
+                float open = Mathf.Max(0.01f, (1 - Mathf.Exp(-t / (h.Hold * 0.4f))) / (1 - Mathf.Exp(-2.5f)));
                 float shut = Mathf.SmoothStep(0, 1, (t - h.Hold) / CloseSeconds);
                 h.Mat.SetFloat("_Hole", h.Widest / h.Patch * open * (1 - 0.55f * shut));
                 h.Mat.SetFloat("_Open", Mathf.Clamp01(t / 0.2f) * (1 - shut));

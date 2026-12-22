@@ -51,7 +51,7 @@ namespace FarFutureWeaponry
                 try
                 {
                     string[] k = n.GetValue("kick").Split(',');
-                    var s = new State { Name = n.GetValue("name"), Kick = new Vector3d(D(k[0]), D(k[1]), D(k[2])), At = D(n.GetValue("at")), Turn = D(n.GetValue("turn")), End = PlanetKill.OrbitFrom(n, parent) };
+                    var s = new State { Name = n.GetValue("name").Replace("Kerbinx0", "Kerbin-0"), Kick = new Vector3d(D(k[0]), D(k[1]), D(k[2])), At = D(n.GetValue("at")), Turn = D(n.GetValue("turn")), End = PlanetKill.OrbitFrom(n, parent) };
                     return s.End != null ? s : null;
                 }
                 catch (Exception e) { Log.Warn($"superlaser: a piece in the save: {e.Message}"); return null; }
@@ -73,6 +73,7 @@ namespace FarFutureWeaponry
 
         /// <summary>They were made when KSP started.</summary>
         internal static bool Loaded => all.Count > 0;
+        internal static CelestialBody BodyOf(string name) => all.Find(p => p.Shown && p.P.Name == name)?.Body;
         static CelestialBody Kerbin => FlightGlobals.GetBodyByName(PlanetKill.Home);
 
         // ---- Made as KSP loads ----
@@ -124,7 +125,7 @@ namespace FarFutureWeaponry
             cb.bodyName = p.Name; cb.bodyDisplayName = p.Name + "^N"; cb.bodyAdjectiveDisplayName = p.Name;
             cb.bodyDescription = $"A piece of Kerbin, about {p.Mass * 100:0}% of it, broken off by a superlaser.";
             cb.isHomeWorld = false; cb.atmosphere = false; cb.atmosphereDepth = 0; cb.ocean = false; cb.BiomeMap = null;
-            cb.tidallyLocked = false; cb.rotates = true; cb.solarRotationPeriod = false; cb.rotationPeriod = p.Day;
+            cb.inverseRotation = false; cb.tidallyLocked = false; cb.rotates = true; cb.solarRotationPeriod = false; cb.rotationPeriod = p.Day;
             OrbitDriver drive = cb.orbitDriver;
             drive.orbit = new Orbit(0, 0, home.orbit.semiMajorAxis, 0, 0, 0, 0, parent);
             drive.celestialBody = cb;
@@ -146,6 +147,9 @@ namespace FarFutureWeaponry
                 if (m is PQSSurfaceObject && m.gameObject != pqs.gameObject) gone.Add(m.gameObject);      // (its monuments)
                 else UnityEngine.Object.DestroyImmediate(m);
             }
+            // (Kopernicus's scatters: they fail without their body's land control)
+            foreach (MonoBehaviour m in pqs.GetComponentsInChildren<MonoBehaviour>(true))
+                if (m != null && (m.GetType().FullName ?? "").Contains("ModularScatter")) UnityEngine.Object.DestroyImmediate(m);
             foreach (GameObject g in gone) if (g != null) UnityEngine.Object.DestroyImmediate(g);
             foreach (PQS child in pqs.GetComponentsInChildren<PQS>(true)) if (child != null && child != pqs) UnityEngine.Object.DestroyImmediate(child.gameObject);
             x.Link = pqs.GetComponentInChildren<PQSMod_CelestialBodyTransform>(true);
@@ -238,13 +242,17 @@ namespace FarFutureWeaponry
             foreach (Piece x in all)
             {
                 Shape(x, home);
-                var u = new double[3]; var v = new double[3]; var c = new double[3]; x.Field.Axes(u, v, c);
-                Vector3d out_ = ((QuaternionD)home.pqsController.transform.rotation * new Vector3d(c[0], c[1], c[2])).normalized.xzy;
+                var u = new double[3]; var v = new double[3]; var c = new double[3]; var first = new double[3]; x.Field.Axes(u, v, c);
+                KerbinChunk.FieldFor(home).Axes(u, v, first);
+                QuaternionD turn = home.pqsController.transform.rotation;
+                Vector3d from = (turn * new Vector3d(c[0], c[1], c[2])).normalized.xzy, ksc = (turn * new Vector3d(first[0], first[1], first[2])).normalized.xzy;
+                // (its own third of the way round from the KSC's piece: evenly spaced, whatever side of Kerbin it's off)
+                Vector3d out_ = (ksc * Math.Cos(x.P.Out) + (from - ksc * Vector3d.Dot(from, ksc)).normalized * Math.Sin(x.P.Out)).normalized;
                 var end = new Orbit();
-                end.UpdateFromStateVectors(pos + out_ * (x.Field.Shift + ChunkLaunch.Lead(1e9, x.P.Leaves, x.P.Kick)), vel + out_ * x.P.Kick, parent, now);
+                end.UpdateFromStateVectors(pos + from * x.Field.Shift + out_ * ChunkLaunch.Lead(1e9, x.P.Leaves, x.P.Kick), vel + out_ * x.P.Kick, parent, now);
                 // (turned as Kerbin was: it's still where it broke off)
                 double turned = home.rotationAngle - 360 * (now / x.P.Day % 1);
-                made.Add(new State { Name = x.P.Name, Kick = out_, At = now, End = end, Turn = (turned % 360 + 360) % 360 });
+                made.Add(new State { Name = x.P.Name, Kick = PlanetKill.Still(out_), At = now, End = end, Turn = (turned % 360 + 360) % 360 });
                 Log.Info($"superlaser: {x.P.Name} flung out at {x.P.Leaves / 1000:0} km/s, for a {end.semiMajorAxis:N0} m, e {end.eccentricity:0.###} orbit");
             }
             return made;
@@ -271,6 +279,13 @@ namespace FarFutureWeaponry
                 bool first = !x.Shown;
                 if (first)
                 {
+                    // KSP turns the whole solar system round the ship with a body that has this set, and the one it was copied
+                    // from may have
+                    if (b.inverseRotation) Log.Info($"superlaser: {s.Name} came with its rotating frame on: off");
+                    b.inverseRotation = false; b.orbitDriver.reverse = false;
+                    b.directRotAngle = 0;
+                    // (KSP works out its reach from its mass as it starts: none, till it's on its orbit)
+                    b.Mass = 1;
                     GroundFor(x, home);
                     Bake(x);
                     Dress(x);
@@ -408,12 +423,14 @@ namespace FarFutureWeaponry
         static void Step(Piece x, double now)
         {
             State s = x.Now; CelestialBody b = x.Body, parent = b.referenceBody; OrbitDriver d = b.orbitDriver;
+            // (only the body the ship's at may turn the world with it)
+            if (b.inverseRotation && FlightGlobals.currentMainBody != b) { b.inverseRotation = false; Log.Warn($"superlaser: {x.P.Name} was turning the world with it: stopped"); }
             double t = now - s.At;
             if (t < ChunkLaunch.Fast + ChunkLaunch.Slow)
             {
                 // (no reach yet: nothing's carried off by it as it goes)
                 s.Landed = false; b.sphereOfInfluence = 1; b.hillSphere = 1;
-                Vector3d p = s.End.getRelativePositionAtUT(now) - s.Kick * (ChunkLaunch.Lead(1e9, x.P.Leaves, x.P.Kick) - ChunkLaunch.Lead(t, x.P.Leaves, x.P.Kick));
+                Vector3d p = s.End.getRelativePositionAtUT(now) - PlanetKill.Turned(s.Kick) * (ChunkLaunch.Lead(1e9, x.P.Leaves, x.P.Kick) - ChunkLaunch.Lead(t, x.P.Leaves, x.P.Kick));
                 d.orbit.UpdateFromStateVectors(p, s.End.getOrbitalVelocityAtUT(now), parent, now);
                 d.updateFromParameters();
                 return;

@@ -211,14 +211,15 @@ from a distance, not on the terrain close up).
 **Destroying planets.** The stock planets and moons can be destroyed (Kerbin breaks, leaving a fragment: see below; not the Sun). Where the
 combined beam strikes a body it has the power for, for 10 seconds: darkness sweeps over the whole surface from the strike
 (the crust scorched and fracturing), then an orange glow spreads after it, a mesh of fine molten cracks, hottest round
-the strike, until the whole body glows; at its front, big jagged trenches split outwards evenly all round, molten orange in their
-depths. All of it is seen through the planet's atmosphere and clouds. Where the beam goes through the air it pushes it
+the strike, until the whole body glows; at its front, big jagged cracks split outwards evenly all round, molten orange. All of it is seen through the planet's atmosphere and clouds. Where the beam goes through the air it pushes it
 aside: a hole in the haze and clouds, the air heaped up round it, spreading while the beam's on (for blasts that don't
 destroy the planet too). Then the body explodes, even if the shot has ended. (Close enough that its terrain is drawn in full, these
 surface effects are hidden by it.) The look is meant to be closer to what a planet really torn apart would look
 like than a film explosion:
 - a blinding flash (it lights your ship, like a second sun, if you're near);
 - a sphere of white-hot rock vapour and molten streaks flung out, cooling through yellow and orange to red;
+  All of it flies straight out and never slows, each bit at its own speed: about 9 times the speed it takes to escape the
+  body (31 km/s for Kerbin, which is one Kerbin radius every 19 s);
 - a thin, bright ring racing out ahead in the body's equatorial plane, flung outwards by its spin;
 - a jet out of the far side, where the beam's energy blows through;
 - then a glowing cloud of dust and gas: a smooth haze, brightest in the middle and on the Sun's side. It spreads to fill where the body's sphere of
@@ -244,12 +245,13 @@ asteroids no bigger than its class E ones.)
 
 | Piece | Of Kerbin | Pull on its face | Flung out at |
 |---|---|---|---|
-| Kerbinx01, round the KSC (Kerbin itself, to KSP) | 10% | 0.7 g | 30 km/s |
-| Kerbinx02 | 40% | 1.3 g | 20 km/s |
-| Kerbinx03 | 20% | 1.1 g | 25 km/s |
+| Kerbin-01, round the KSC (Kerbin itself, to KSP) | 10% | 0.7 g | 30 km/s |
+| Kerbin-02 | 40% | 1.3 g | 30 km/s |
+| Kerbin-03 | 20% | 1.1 g | 30 km/s |
 
 The two bigger ones (a setting, on by default) are bodies in their own right, made as KSP loads and hidden until Kerbin
-breaks. They leave in directions of their own, for orbits round the Sun, and craft can't come into their gravity for the
+breaks. The three fly off evenly, a third of the way round from each other and as fast, then slow and drift
+out at 3 km/s on orbits round the Sun, and craft can't come into their gravity for the
 first 5 minutes. If a save has craft at one and KSP is started with the setting off, those craft are put in orbit round
 the Sun where it would be. They look like the KSC's piece, without the KSC. About that one (about 600 km across its KSC
 face):
