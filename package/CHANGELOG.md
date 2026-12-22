@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.27.1
+
+Less stutter after a planet's destroyed:
+- Volumetric Explosion FX and VFX Reconfigured (before 1.3.7) search the whole scene for clouds every 5 seconds. That was
+  switched off at Kerbin's fragment only, but the ship goes round the Sun once Kerbin breaks, so it carried on. It's now off
+  at any body that can't have clouds, and after Jool's destruction too.
+- The asteroids are made when you open the map (or in the tracking station or space centre), all at once: a short pause there
+  instead of about five seconds of stutter during the explosion. They only ever showed on the map.
+- For three minutes after a planet breaks, the log gets a line every 30 seconds saying how long frames took and which were
+  stutters.
+
 ## 3.27.0
 
 **Jool** gets a destruction of its own:

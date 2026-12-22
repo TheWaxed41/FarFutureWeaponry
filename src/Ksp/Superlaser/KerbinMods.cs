@@ -97,7 +97,6 @@ namespace FarFutureWeaponry
             if (Time.time < sweepUntil) try { Sweep(FlightGlobals.GetBodyByName(Kerbin)); } catch (Exception e) { Warn("other mods' objects", e); }
             if (Time.realtimeSinceStartup < nextTick) return;
             nextTick = Time.realtimeSinceStartup + 0.25f;
-            try { CloudSearchOff(); } catch (Exception e) { Warn("the explosion mods' search for clouds", e); }
             if (++ticks % 4 != 0) return;
             try { Sweep(FlightGlobals.GetBodyByName(Kerbin)); } catch (Exception e) { Warn("other mods' objects", e); }
         }
@@ -156,11 +155,13 @@ namespace FarFutureWeaponry
             nextAir = Time.realtimeSinceStartup + 0.25f;
             try { Scatterer(); } catch (Exception e) { Warn("Scatterer", e); }
             try { EveOff(); } catch (Exception e) { Warn("EVE", e); }
+            try { CloudSearchOff(); } catch (Exception e) { Warn("the explosion mods' search for clouds", e); }
         }
 
         internal static void AirOn(string body)
         {
             if (!airless.Remove(body)) return;
+            try { CloudSearchOn(); } catch (Exception e) { Warn("the explosion mods' search for clouds", e); }
             Log.Info($"superlaser: {body}'s air is back");
             for (int i = airHidden.Count - 1; i >= 0; i--)
                 if (airHidden[i].Body == body) { if (airHidden[i].Go != null) airHidden[i].Go.SetActive(true); airHidden.RemoveAt(i); }
@@ -185,7 +186,8 @@ namespace FarFutureWeaponry
         }
 
         // Volumetric Explosion FX and VFX Reconfigured look through every object in the scene for EVE's clouds every 5 s: with a
-        // big ship about, a stutter each time. There are none here: once they've looked, they needn't again.
+        // big ship about, a stutter each time. Where there can't be any (a body that's lost its air, one that never had any, or the
+        // Sun, which the ship goes round once Kerbin breaks), once they've looked, they needn't again. At another body they do.
         static readonly string[] CloudSearches = { "VolumetricExplosionFX.Ksp.CloudLayers", "VFXReconfigured.Ksp.CloudLayers" };
         static FieldInfo[] searchNext, searchBody;
         static void CloudSearchOff()
@@ -201,7 +203,14 @@ namespace FarFutureWeaponry
                 }
             }
             for (int i = 0; i < searchNext.Length; i++)
-                if (searchNext[i] != null && (string)searchBody[i].GetValue(null) == Kerbin && (float)searchNext[i].GetValue(null) < 1e9f) searchNext[i].SetValue(null, 1e9f);
+                if (searchNext[i] != null && (float)searchNext[i].GetValue(null) < 1e9f && Cloudless((string)searchBody[i].GetValue(null))) searchNext[i].SetValue(null, 1e9f);
+        }
+        static bool Cloudless(string body)
+        {
+            if (string.IsNullOrEmpty(body)) return false;
+            if (airless.Contains(body)) return true;
+            CelestialBody b = FlightGlobals.GetBodyByName(body);
+            return b != null && (!b.atmosphere || b.isStar || b.referenceBody == null || b.referenceBody == b);
         }
         static void CloudSearchOn()
         {

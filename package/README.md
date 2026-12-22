@@ -240,8 +240,8 @@ Nothing is left of the body (but for Jool and Kerbin, below):
   parent from where they were and as fast as they were going;
 - craft on it, or within half a radius of its surface (plus its atmosphere), are destroyed with it.
 
-**Asteroids** (a setting, on by default): a few seconds after a body is destroyed, class I asteroids appear round where it
-was, drifting slowly outwards: 3 for a tiny moon, 7 for the Mun, 15 for Kerbin, at most 50. (KSP makes its class I
+**Asteroids** (a setting, on by default): once a body is destroyed, class I asteroids are left round where it was, drifting
+slowly outwards. They're made when you next open the map (a short pause), or in the tracking station or space centre: 3 for a tiny moon, 7 for the Mun, 15 for Kerbin, at most 50. (KSP makes its class I
 asteroids no bigger than its class E ones.)
 
 **Jool** has no ground to crack, so it goes its own way. (No asteroids: there's no rock in it.) During the 10 seconds:

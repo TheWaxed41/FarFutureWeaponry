@@ -1026,6 +1026,7 @@ static class Program
         {
             const double mu = 3.5316e12, R = 600000;
             GasGiant();
+            Frames();
             Check(Math.Abs(DebrisSpeed.Of(mu, R) - 30880) < 100 && DebrisSpeed.Time(mu, R) > 19 && DebrisSpeed.Time(mu, R) < 20, "Kerbin's debris flies at 31 km/s: its own radius in 19 s");
             Check(DebrisSpeed.Of(6.5138398e10, 200000) < 8000, "the Mun's slower: it's easier to pull apart");
             double last = 0; bool grows = true;
@@ -1143,6 +1144,21 @@ static class Program
         Check(Near(tr.ThroughAt[ci], 3.5) && Near(tr.ThroughAt[gi], 6) && Near(tr.EndAt, 6 + 6), "how far along the beam each part is: chamber 3.5 m, guide coil 6 m, out through the array at 12 m (" + tr.EndAt + ")");
         tr = Superlaser.Trace(gen, lone, tu);
         Check(Near(tr.EndAt, 4.5) && Near(tr.ExitPoint.Y, 5.5), "straight out: it leaves the ship past the last part (" + tr.ExitPoint + ")");
+    }
+
+    static void Frames()
+    {
+        var t = new FrameTally();
+        Check(t.Report().StartsWith("0 frames") && t.Stutters == 0, "no frames, no stutters");
+        for (int i = 0; i < 100; i++) t.Add(i * 0.05, i % 10 == 9 ? 150 : 50, 1);
+        Check(t.Median == 50 && t.Stutters == 10, "every tenth frame three times as long: ten stutters");
+        t.Add(5.5, 400, 300);
+        Check(t.Report().Contains("11 over 100 ms") && t.Report().Contains("400 ms at 5.5 s (FFW 300)"), "the worst is reported, with when and how much was ours");
+        var slow = new FrameTally(); for (int i = 0; i < 50; i++) slow.Add(i, 90, 0); slow.Add(50, 120, 0);
+        Check(slow.Stutters == 0, "a slow game isn't a stuttering one");
+        var many = new FrameTally(); for (int i = 0; i < 100; i++) many.Add(i, i < 40 ? 200 + i : 20, 0);
+        string r = many.Report();
+        Check(r.Split('(').Length - 1 == 16 && r.IndexOf("225 ms") < r.IndexOf("239 ms") && !r.Contains("224 ms"), "only the fifteen worst, in the order they came");
     }
 
     static void GasGiant()

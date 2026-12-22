@@ -297,6 +297,8 @@ namespace FarFutureWeaponry
         {
             if (HighLogic.LoadedScene != GameScenes.FLIGHT && HighLogic.LoadedScene != GameScenes.TRACKSTATION && HighLogic.LoadedScene != GameScenes.SPACECENTER) return;
             double now = UT;
+            Frames();
+            own.Reset(); own.Start();
             // the strikes glowing, and the ones due to blow
             if (pending.Count > 0)
             {
@@ -335,6 +337,32 @@ namespace FarFutureWeaponry
             Ground();
             Asteroids(now);
             drewFrame = -1;
+            own.Stop();
+        }
+
+        // How long frames take in the three minutes after a planet's broken, to the log: what a stutter is, and whether it's ours.
+        readonly System.Diagnostics.Stopwatch own = new System.Diagnostics.Stopwatch();
+        FrameTally tally; string tallyOf; double tallyAt = double.NaN; float tallyFrom, tallyNext; int tallyGc;
+        void Frames()
+        {
+            if (!HighLogic.LoadedSceneIsFlight) { tally = null; return; }
+            float t = Time.realtimeSinceStartup;
+            Wreck last = null;
+            foreach (Wreck x in wrecks) if (last == null || x.At > last.At) last = x;
+            if (last != null && last.At != tallyAt && UT >= last.At && UT - last.At < 60)
+            {
+                tallyAt = last.At; tallyOf = last.Name; tally = new FrameTally();
+                tallyFrom = t; tallyNext = t + 30; tallyGc = GC.CollectionCount(0);
+                return;
+            }
+            if (tally == null) return;
+            // (this frame's length is the last one's, and so is what we took of it)
+            tally.Add(t - tallyFrom, Time.unscaledDeltaTime * 1000, own.Elapsed.TotalMilliseconds);
+            if (t < tallyNext) return;
+            int gc = GC.CollectionCount(0);
+            Log.Info($"superlaser: frames after {tallyOf} broke, to {t - tallyFrom:0} s: {tally.Report()}; {gc - tallyGc} garbage collections");
+            tallyGc = gc; tallyNext = t + 30;
+            tally = t - tallyFrom > 175 ? null : new FrameTally();
         }
 
         // Kerbin's ground mapped for the fragment, a little each frame while there's a superlaser that could need it.
@@ -371,18 +399,20 @@ namespace FarFutureWeaponry
 
         // ---- Asteroids left round it ----
 
-        float nextRock;
+        // Each is a craft to KSP and to every mod that looks at craft: about a tenth of a second. Nobody's tracking them, so they
+        // show on the map and nowhere else: they're made as it's opened (or in the tracking station or at the space centre), all
+        // at once. While the explosion was being watched, one after another, they were five seconds of stutter.
         void Asteroids(double now)
         {
-            if (Time.time < nextRock) return;
-            nextRock = Time.time + 0.1f;            // (one at a time: each is a craft to KSP)
+            if (HighLogic.LoadedSceneIsFlight && !MapView.MapIsEnabled) return;
             foreach (Wreck w in wrecks)
             {
                 if (w.Asteroids <= 0 || now < w.At + 3) continue;
-                w.Asteroids--;
-                try { Asteroid(w, now); }
-                catch (Exception e) { w.Asteroids = 0; Log.Warn($"superlaser: asteroids round {w.Name}: {e}"); }
-                return;
+                int n = w.Asteroids; w.Asteroids = 0;
+                var took = System.Diagnostics.Stopwatch.StartNew();
+                try { for (int i = 0; i < n; i++) Asteroid(w, now); }
+                catch (Exception e) { Log.Warn($"superlaser: asteroids round {w.Name}: {e}"); }
+                Log.Info($"superlaser: {n} asteroids left round {w.Name}, in {took.ElapsedMilliseconds} ms");
             }
         }
 
