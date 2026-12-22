@@ -32,6 +32,21 @@ ARMS = kind == 'arm'
 quick = (6 + 23 * np.exp(-U[1:] / 0.28) + 10 * sm((U[1:] - 0.5) / 0.3))[None, :, None]; swept = (0.55 * sm(U[1:] / 0.9))[None, :, None]
 MID = 15; end = sm((U[1:] - 0.52) / 0.26)[None, :, None]     # (past here it goes by where the arm is, not where it should be)
 PASS = 17.0         # (how fast its movement runs on down it, stretch to stretch: its end comes along about 0.6 s behind)
+LOOSE, MOST = 7.0, 0.45     # (how many times over each stretch of an arm's end bends for lagging the one before, and the most it can: radians)
+def lagging(go):        # how far each stretch lags, as a turn about an axis, that many times over: more towards the tip, each eased off towards the most
+    w = np.cross(go[:, :-1], go[:, 1:]); n = np.linalg.norm(w, axis=-1, keepdims=True); more = np.linspace(0.6, 1.5, w.shape[1])[None, :, None]
+    turn = MOST * more * np.tanh(LOOSE * np.arctan2(n, (go[:, :-1] * go[:, 1:]).sum(-1, keepdims=True)) / MOST); return np.concatenate([np.zeros_like(w[:, :1]), np.cumsum(w / (n + 1e-9) * turn, 1)], 1)
+SHARP = 0.42           # (the most an arm bends from one stretch to the next, eased off towards it: a curve, never a corner)
+def eased(d):           # the same arm, its bends spread along it and none too sharp
+    for i in range(6): d = unit(np.concatenate([d[:, :1], d[:, 1:-1] + 0.5 * (d[:, :-2] + d[:, 2:]), d[:, -1:] * 1.5 + 0.5 * d[:, -2:-1]], 1))
+    out = [d[:, 0]]
+    for i in range(1, d.shape[1]):
+        w = np.cross(d[:, i - 1], d[:, i]); n = np.linalg.norm(w, axis=-1, keepdims=True); a = np.arctan2(n, (d[:, i - 1] * d[:, i]).sum(-1, keepdims=True)); w = w / (n + 1e-9)
+        if i > 1: w = turned(w, d[:, i - 1], out[-1])
+        out.append(unit(about(out[-1], w * SHARP * np.tanh(a / SHARP))))
+    return np.stack(out, 1)
+def about(v, w):        # v, turned by w
+    n = np.linalg.norm(w, axis=-1, keepdims=True); k = w / (n + 1e-9); return v * np.cos(n) + np.cross(k, v) * np.sin(n) + k * (k * v).sum(-1, keepdims=True) * (1 - np.cos(n))
 def turned(v, a, b):    # v, turned as a would be to point along b
     w = np.cross(a, b); return v + np.cross(w, v) + np.cross(w, np.cross(w, v)) / np.maximum(1 + (a * b).sum(-1, keepdims=True), 0.05)
 BASES = np.stack([l.base for l in LIMBS])
@@ -56,7 +71,7 @@ class Swim:
                 for i in range(1, NODES): d = x[:, i] - x[:, i - 1]; x[:, i] = x[:, i - 1] + d * (seg[:, i - 1] / (np.linalg.norm(d, axis=1) + 1e-12))[:, None]
                 m = unit(np.diff(want[ARMS], axis=1)); to = unit(m - s.B[:, 2] * speed(s.t) * swept); s.go[:, 0] = s.d[:, MID]
                 for i in range(1, s.go.shape[1]): s.go[:, i] = unit(s.go[:, i] + (s.go[:, i - 1] - s.go[:, i]) * (1 - math.exp(-PASS * dt)))
-                lead = np.concatenate([np.repeat(s.go[:, :1], MID, 1), s.go], 1); to = unit(to + (turned(m, m[:, MID:MID+1], lead) - to) * end); s.d = unit(s.d + (to - s.d) * (1 - np.exp(-quick * dt)))
+                w = lagging(s.go); w = np.concatenate([np.repeat(w[:, :1], MID, 1), w], 1); to = unit(to + (about(turned(m, m[:, MID:MID+1], s.d[:, MID:MID+1]), w) - to) * end); to = eased(to); s.d = unit(s.d + (to - s.d) * (1 - np.exp(-quick * dt)))
                 x[ARMS, 1:] = x[ARMS, :1] + np.cumsum(s.d * seg[ARMS][..., None], axis=1)
                 s.x = x
     def state(s):
