@@ -920,6 +920,66 @@ static class Program
             Check(share > 0.08 && share < 0.16, $"the fragment is about a tenth of Kerbin ({share:P1})");
             Check(f.At(0.6, 0.48, 0.64).Height == f.At(0.6, 0.48, 0.64).Height, "the fragment is the same every time");
         }
+        // Kerbin's other two pieces
+        {
+            var ksc = new ChunkField(600000, 0.3, -0.2, 0.93);
+            var fields = new List<ChunkField>();
+            Check(ChunkPiece.NameOf("Duna", 1) == "Dunax01" && ChunkPiece.Kerbin[0].Name == "Kerbinx02" && ChunkPiece.Kerbin[1].Name == "Kerbinx03", "pieces are named (planet)x0(number)");
+            foreach (ChunkPiece p in ChunkPiece.Kerbin)
+            {
+                ChunkField f = p.Field(ksc); fields.Add(f);
+                double sum = 0, mx = 0, my = 0, mz = 0, most = 0; int n = 20000; bool ok = true;
+                double Hill(double a, double b) => -300 + 900 * Math.Sin(a * 9) * Math.Sin(b * 7);
+                var g = new GroundMap(f);
+                while (!g.Ready) if (g.Next(out double ga, out double gb)) g.Put(Hill(ga, gb));
+                f.Ground = g;
+                for (int i = 0; i < n; i++)
+                {
+                    double z = 1 - 2 * (i + 0.5) / n, q = i * 2.399963, sr = Math.Sqrt(1 - z * z), x = sr * Math.Cos(q), y = sr * Math.Sin(q);
+                    var smp2 = f.At(x, y, z); double h = smp2.Height / 600000, h3 = h * h * h;
+                    ok &= h > 0.2 && h < 1.2; sum += h3; mx += x * h3 * h * 0.75; my += y * h3 * h * 0.75; mz += z * h3 * h * 0.75;
+                    if (smp2.OnCap) { most = Math.Max(most, Math.Abs(f.FromKerbin(x, y, z, smp2.Height, out double ox, out double oy, out double oz) - 600000)); ok &= f.ToMap(ox, oy, oz, out double pa, out double pb) && Math.Sqrt(pa * pa + pb * pb) < f.MapReach; }
+                }
+                Check(ok, $"{p.Name}'s surface is sound, its face on its map");
+                Check(Math.Abs(sum / n - p.Mass) < 0.03, $"{p.Name} is {p.Mass:P0} of Kerbin ({sum / n:P1})");
+                Check(Math.Sqrt(mx * mx + my * my + mz * mz) / sum < 0.04, $"{p.Name}'s centre is its centre of mass");
+                Check(most < 9000, $"{p.Name}'s face is Kerbin's surface (within {most:0} m)");
+                f.FromMap(1.1, -0.6, out double dx, out double dy, out double dz);
+                Check(f.ToMap(dx, dy, dz, out double ma, out double mb) && Math.Abs(ma - 1.1) < 1e-9 && Math.Abs(mb + 0.6) < 1e-9 && Math.Abs(dx * dx + dy * dy + dz * dz - 1) < 1e-9, $"{p.Name}: map to direction and back");
+                byte[] px = f.Bake(256, 4); int hot = 0; for (int i = 0; i < 65536; i++) if (px[i * 4 + 1] > 128) hot++;
+                Check(hot > 300 && hot < 6500, $"{p.Name}'s map has cracks, not too many ({hot / 655.36:0.0}% molten)");
+            }
+            // none where another is
+            {
+                fields.Add(ksc); var rng = new Random(9); int inside = 0, twice = 0;
+                for (int i = 0; i < 60000; i++)
+                {
+                    double x = rng.NextDouble() * 2 - 1, y = rng.NextDouble() * 2 - 1, z = rng.NextDouble() * 2 - 1;
+                    if (x * x + y * y + z * z > 1) continue;
+                    int of = 0; var c = new double[3]; var u = new double[3];
+                    foreach (ChunkField f in fields)
+                    {
+                        f.Axes(u, new double[3], c);
+                        double px = x * 600000 - c[0] * f.Shift, py = y * 600000 - c[1] * f.Shift, pz = z * 600000 - c[2] * f.Shift, l = Math.Sqrt(px * px + py * py + pz * pz);
+                        if (f.At(px / l, py / l, pz / l).Height > l) of++;
+                    }
+                    if (of > 0) inside++; if (of > 1) twice++;
+                }
+                Check(twice < inside * 0.03, $"the pieces don't overlap ({100.0 * twice / inside:0.0}% of them)");
+            }
+            foreach (ChunkPiece p in ChunkPiece.Kerbin)
+            {
+                double Speed(double t) => p.Kick + (ChunkLaunch.Lead(t + 0.01, p.Leaves, p.Kick) - ChunkLaunch.Lead(t, p.Leaves, p.Kick)) / 0.01;
+                Check(Math.Abs(Speed(0) - p.Leaves) < 1 && Math.Abs(Speed(99) - p.Leaves) < 1 && Math.Abs(Speed(301) - p.Kick) < 1 && Speed(200) < p.Leaves && Speed(200) > p.Kick, $"{p.Name} moves at {p.Leaves:N0} m/s from the first moment, and ends at {p.Kick:N0}");
+            }
+        }
+        // asteroids left round a destroyed body, and the power it takes as set
+        {
+            Check(DebrisAsteroids.Count(13000) == 3 && DebrisAsteroids.Count(200000) == 7 && DebrisAsteroids.Count(600000) == 15 && DebrisAsteroids.Count(6e6) == 50 && DebrisAsteroids.Count(1e12) == 50, "a few asteroids for a small moon, 15 for Kerbin, never over 50");
+            Check(Superlaser.PowerToDestroy(5.2915158e22, 5e5, 2e8, 2) > 3.9e6 && Superlaser.PowerToDestroy(5.2915158e22, 5e5, 1e6, 1) == 1e6 && Superlaser.PowerToDestroy(1e15, 3e6, 2e8, 1) == 3e6, "the power to destroy a planet, between the least and most set, at the rate set");
+            Check(Superlaser.PowerToDestroy(5e22, 5e6, 1e6, 1) == 5e6, "a most under the least: the least");
+            Check(Superlaser.PowerToDestroy(4.2332635e24) > 1.5e8 && Superlaser.PowerToDestroy(4.2332635e24) < 1.6e8, "Jool takes what it did");
+        }
         // the fragment's map: what the shader draws matches the ground it's drawn on
         {
             var f = new ChunkField(600000, 0.3, -0.2, 0.93);

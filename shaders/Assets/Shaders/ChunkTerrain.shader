@@ -7,7 +7,7 @@ Shader "FarFutureWeaponry/ChunkTerrain"
     //   0.5 on it, more inside, _CrackSpan m either way), the slope of its craters and cracks (b, a);
     // - the broken sides: rock in layers (they lay round Kerbin's centre), weathered, with a bumped surface; towards the
     //   core still molten between darker, cooler plates.
-    // Vertex colours: brightness (r), on the KSC face (g), molten (a). Noise fades out before it's finer than a pixel.
+    // Vertex colours: brightness (r), on the KSC face (g), once a sea bed (b), molten (a). Noise fades out before it's finer than a pixel.
     Properties
     {
         _Map ("Map of the KSC face", 2D) = "grey" {}
@@ -18,6 +18,9 @@ Shader "FarFutureWeaponry/ChunkTerrain"
         _GlowPower ("Glow", Float) = 3
         _Detail ("Detail strength", Float) = 0.30
         _CrackSpan ("Map: distance to a crack's edge, most (m)", Float) = 800
+        _MapWide ("Map laid out round (stereographic: a wide face)", Float) = 0
+        _LandTint ("The rock's tint", Color) = (1, 0.98, 0.95, 1)
+        _SeaTint ("Its old sea beds'", Color) = (0.70, 0.80, 0.90, 1)
         _Loose ("A loose rock (no layers, nor core)", Float) = 0
         _PlanetOpacity ("Opacity (KSP sets it; unused)", Float) = 1
     }
@@ -31,7 +34,8 @@ Shader "FarFutureWeaponry/ChunkTerrain"
         float4x4 _ToPlanet;     // world to the planet's own frame (m from its centre)
         float4 _MapU, _MapV, _MapC;
         float4 _Glow;
-        float _GlowPower, _Detail, _HasMap, _MapScale, _Slope, _CrackSpan, _Loose;
+        float _GlowPower, _Detail, _HasMap, _MapScale, _Slope, _CrackSpan, _Loose, _MapWide;
+        float4 _LandTint, _SeaTint;
         struct Input { float4 col; float3 worldPos; float3 worldNormal; INTERNAL_DATA };
 
         void vert(inout appdata_full v, out Input o)
@@ -89,7 +93,8 @@ Shader "FarFutureWeaponry/ChunkTerrain"
             float sand = grain(IN.worldPos, 0.7, pixel);
 
             // ---- the KSC face ----
-            float up = max(dot(d, _MapC.xyz), 0.35);
+            float cosine = dot(d, _MapC.xyz);
+            float up = _MapWide > 0.5 ? max(1 + cosine, 0.3) * 0.5 : max(cosine, 0.35);
             float2 uv = float2(dot(d, _MapU.xyz), dot(d, _MapV.xyz)) / up * _MapScale + 0.5;
             float4 m = tex2D(_Map, uv);
             // how far (m) outside the nearest crack's edge; the edge itself broken up a little, by what's big enough to see
@@ -125,14 +130,16 @@ Shader "FarFutureWeaponry/ChunkTerrain"
             // the slopes of craters and cracks the mesh is too coarse for, coming in with distance
             float far = max(_Slope, saturate((pixel - 6) / 60)) * hasMap;
             float2 s = (m.ba - 0.5) * 2 * 1.4 * far;
-            float3 slope = _MapU.xyz * s.x + _MapV.xyz * s.y + bumps;
+            // (a wide face curves away: the map's axes carried round with it)
+            float3 turn = (d + _MapC.xyz) * (_MapWide / max(1 + cosine, 0.3));
+            float3 slope = (_MapU.xyz - turn * dot(_MapU.xyz, d)) * s.x + (_MapV.xyz - turn * dot(_MapV.xyz, d)) * s.y + bumps;
             slope = normalize(mul(slope, (float3x3)_ToPlanet) + 1e-9) * length(slope);
             slope -= wn * dot(slope, wn) * side;
             float3 n = normalize(wn - slope);
             o.Normal = normalize(float3(dot(WorldNormalVector(IN, float3(1, 0, 0)), n), dot(WorldNormalVector(IN, float3(0, 1, 0)), n), max(dot(wn, n), 0.02)));
 
             float rock = 1 + _Detail * (0.7 * big + 0.8 * mid + 0.9 * small + 0.9 * fine + 0.8 * grit + 0.8 * sand);
-            o.Albedo = max(grey, 0.02) * rock * float3(1, 0.98, 0.95) * (1 - 0.7 * saturate(glow));
+            o.Albedo = max(grey, 0.02) * rock * lerp(_LandTint.rgb, _SeaTint.rgb, IN.col.b * face) * (1 - 0.7 * saturate(glow));
             float flicker = 0.88 + 0.12 * sin(_Time.y * 0.9 + noise(p * 0.0004) * 12.0);
             float crust = saturate(1 + 1.2 * (mid + small + fine));       // (cooler, darker skin on the molten rock)
             o.Emission = _Glow.rgb * glow * glow * _GlowPower * flicker * crust;

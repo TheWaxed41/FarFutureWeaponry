@@ -27,6 +27,8 @@ namespace FarFutureWeaponry
         static CelestialBody body;
         static PQSMod_FFWChunk mod;
         static Material terrainMat, looseMat, ownSurface;
+        internal static readonly string Name = ChunkPiece.NameOf("Kerbin", 1);      // (on the map, and its files)
+        static string ownName, ownAdjective;
 
         // what we change, to put back
         static readonly List<KeyValuePair<GameObject, bool>> hidden = new List<KeyValuePair<GameObject, bool>>();
@@ -86,6 +88,9 @@ namespace FarFutureWeaponry
             try { Scaled(b); } catch (Exception e) { Log.Warn($"superlaser: Kerbin's scaled body: {e}"); }
             Rebuild(b.pqsController);
             SpawnPoints(b);
+            ownName = b.bodyDisplayName; ownAdjective = b.bodyAdjectiveDisplayName;
+            b.bodyDisplayName = Name + "^N"; b.bodyAdjectiveDisplayName = Name;
+            Update();       // (its scaled body at once, if it's ready)
             Log.Info($"superlaser: Kerbin is now a fragment round the KSC, its centre {Field.Base / 1000:0} km under it");
         }
 
@@ -103,7 +108,7 @@ namespace FarFutureWeaponry
         // Its heights round the KSC, asked of its terrain a few at a time (it's slow, and only KSP's main thread can):
         // before the shot, while a superlaser's about; the rest when it breaks. Kept in PluginData for the next time.
 
-        static GroundMap ground; static string groundPath; static Func<Vector3d, bool, double> groundAt; static int groundBad;
+        static GroundMap ground; static string groundKey; static Func<Vector3d, bool, double> groundAt; static int groundBad;
 
         static void StartGround(CelestialBody b)
         {
@@ -122,16 +127,42 @@ namespace FarFutureWeaponry
                 f.FromMap(r * Math.Cos(a), r * Math.Sin(a), out double x, out double y, out double z);
                 key.Append(' ').Append(groundAt(new Vector3d(x, y, z), true).ToString("0"));
             }
-            groundPath = Path.Combine(KSPUtil.ApplicationRootPath, $"GameData/FarFutureWeaponry/PluginData/KerbinGround-1-{Stable(key.ToString()):X8}.bin");
+            groundKey = Stable(key.ToString()).ToString("X8");
+            ReadGround(ground, Name);
+        }
+
+        internal static string Files => Path.Combine(KSPUtil.ApplicationRootPath, "GameData/FarFutureWeaponry/PluginData");
+        static string GroundPath(string piece) => Path.Combine(Files, $"{piece}-ground-1-{groundKey}.bin");
+
+        /// <summary>A piece's ground, if it's been kept from this same Kerbin.</summary>
+        internal static void ReadGround(GroundMap into, string piece)
+        {
+            if (groundKey == null) return;
+            try { if (File.Exists(GroundPath(piece))) FillFrom(into, GroundPath(piece)); }
+            catch (Exception e) { Log.Warn($"superlaser: {piece}'s ground, kept: {e.Message}"); }
+        }
+
+        static bool FillFrom(GroundMap into, string path)
+        {
+            byte[] raw = File.ReadAllBytes(path);
+            if (raw.Length != into.Count * 4) return false;
+            var h = new float[into.Count]; Buffer.BlockCopy(raw, 0, h, 0, raw.Length);
+            into.Fill(h);
+            return true;
+        }
+
+        /// <summary>A piece's ground from the last time any was kept (Kerbin's terrain never started this session).</summary>
+        internal static bool KeptGround(GroundMap into, string piece)
+        {
             try
             {
-                if (!File.Exists(groundPath)) return;
-                byte[] raw = File.ReadAllBytes(groundPath);
-                if (raw.Length != GroundMap.Count * 4) return;
-                var h = new float[GroundMap.Count]; Buffer.BlockCopy(raw, 0, h, 0, raw.Length);
-                ground.Fill(h);
+                string kept = null;
+                if (Directory.Exists(Files)) foreach (string f in Directory.GetFiles(Files, piece + "-ground-1-*.bin")) if (kept == null || File.GetLastWriteTimeUtc(f) > File.GetLastWriteTimeUtc(kept)) kept = f;
+                if (kept == null || !FillFrom(into, kept)) return false;
+                Log.Info($"superlaser: {piece}'s ground from {Path.GetFileName(kept)}");
+                return true;
             }
-            catch (Exception e) { Log.Warn($"superlaser: Kerbin's ground, kept: {e.Message}"); }
+            catch (Exception e) { Log.Warn($"superlaser: {piece}'s ground, kept: {e.Message}"); return false; }
         }
 
         /// <summary>Goes on with the map of Kerbin's ground for this long (ms).</summary>
@@ -140,7 +171,13 @@ namespace FarFutureWeaponry
             if (Active || b == null || b.pqsController == null || !HasMods(b.pqsController)) return;
             if (ground == null) StartGround(b);
             if (ground == null || ground.Ready) return;
-            ChunkField f = prepared ?? (gatherField ?? (gatherField = FieldFor(b)));
+            GatherInto(ground, prepared ?? (gatherField ?? (gatherField = FieldFor(b))), b, ms, Name);
+        }
+
+        /// <summary>Goes on asking Kerbin's terrain for a piece's ground, for this long (ms); keeps it once it's all there.</summary>
+        internal static void GatherInto(GroundMap ground, ChunkField f, CelestialBody b, double ms, string piece)
+        {
+            if (Active || ground.Ready || ms <= 0 || groundAt == null || b.pqsController == null || !HasMods(b.pqsController)) return;
             double r = b.pqsController.radius;
             var sw = System.Diagnostics.Stopwatch.StartNew();
             while (!ground.Ready && sw.Elapsed.TotalMilliseconds < ms)
@@ -153,9 +190,9 @@ namespace FarFutureWeaponry
                     ground.Put(h);
                 }
             if (!ground.Ready) return;
-            Log.Info($"superlaser: Kerbin's ground round the KSC mapped ({GroundMap.Count} points{(groundBad > 0 ? $", {groundBad} unreadable" : "")})");
+            Log.Info($"superlaser: {piece}'s ground mapped ({ground.Count} points{(groundBad > 0 ? $", {groundBad} unreadable" : "")})");
             if (groundBad > 0) return;
-            float[] all = ground.H; string path = groundPath;
+            float[] all = ground.H; string path = GroundPath(piece);
             ThreadPool.QueueUserWorkItem(_ =>
             {
                 try
@@ -163,9 +200,12 @@ namespace FarFutureWeaponry
                     var raw = new byte[all.Length * 4]; Buffer.BlockCopy(all, 0, raw, 0, raw.Length);
                     Directory.CreateDirectory(Path.GetDirectoryName(path)); File.WriteAllBytes(path, raw);
                 }
-                catch (Exception e) { Log.Warn($"superlaser: keeping Kerbin's ground: {e.Message}"); }
+                catch (Exception e) { Log.Warn($"superlaser: keeping {piece}'s ground: {e.Message}"); }
             });
         }
+        /// <summary>Which Kerbin this is, for its ground's files, if its terrain can say.</summary>
+        internal static void KnowGround(CelestialBody b) { if (ground == null && !Active && b.pqsController != null && HasMods(b.pqsController)) StartGround(b); }
+        internal static bool GroundReady => ground != null && ground.Ready;
         static ChunkField gatherField;
         // (its terrain mods found: else it'd answer with a bare sphere)
         static readonly System.Reflection.FieldInfo pqsMods = typeof(PQS).GetField("mods", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
@@ -177,23 +217,9 @@ namespace FarFutureWeaponry
             try { Gather(b, 60000); } catch (Exception e) { Log.Warn($"superlaser: Kerbin's ground: {e}"); }
             if (sw.ElapsedMilliseconds > 100) Log.Info($"superlaser: the rest of Kerbin's ground took {sw.ElapsedMilliseconds} ms");
             if (ground != null && ground.Ready) return;
+            ground = new GroundMap();
+            if (KeptGround(ground, Name)) return;
             ground = null;
-            // (its terrain never started this session: the one kept from when it broke)
-            try
-            {
-                string dir = Path.Combine(KSPUtil.ApplicationRootPath, "GameData/FarFutureWeaponry/PluginData");
-                string kept = null;
-                if (Directory.Exists(dir)) foreach (string f in Directory.GetFiles(dir, "KerbinGround-1-*.bin")) if (kept == null || File.GetLastWriteTimeUtc(f) > File.GetLastWriteTimeUtc(kept)) kept = f;
-                byte[] raw = kept != null ? File.ReadAllBytes(kept) : null;
-                if (raw != null && raw.Length == GroundMap.Count * 4)
-                {
-                    var h = new float[GroundMap.Count]; Buffer.BlockCopy(raw, 0, h, 0, raw.Length);
-                    ground = new GroundMap(); ground.Fill(h);
-                    Log.Info($"superlaser: Kerbin's ground from {Path.GetFileName(kept)}");
-                    return;
-                }
-            }
-            catch (Exception e) { Log.Warn($"superlaser: Kerbin's ground, kept: {e.Message}"); }
             Log.Warn("superlaser: Kerbin's ground couldn't be read: the fragment is at sea level");
         }
 
@@ -477,12 +503,12 @@ namespace FarFutureWeaponry
         // ---- The map of its KSC face ----
 
         const string CacheVersion = "4";
-        sealed class MapData { public int N; public byte[] Px; }
+        internal sealed class MapData { public int N; public byte[] Px; }
         static ChunkField prepared; static string preparedFor;
         static volatile MapData mapReady;
         static Texture2D map;
 
-        static string KeyOf(CelestialBody b) => b.bodyName + KscDirection(b).ToString("R");
+        internal static string KeyOf(CelestialBody b) => b.bodyName + KscDirection(b).ToString("R");
 
         /// <summary>Starts making what the fragment needs, in the background: as soon as Kerbin's hit, so it's ready when
         /// it breaks.</summary>
@@ -495,9 +521,14 @@ namespace FarFutureWeaponry
             mapReady = null;
             if (map != null) { UnityEngine.Object.Destroy(map); map = null; }
             if (FfwShaders.ChunkTerrain == null) return;
+            StartMap(f, Name, key, d => { if (prepared == f) mapReady = d; });
+        }
+
+        /// <summary>Makes a piece's map in the background (or reads the one kept), then hands it over (on that thread).</summary>
+        internal static void StartMap(ChunkField f, string piece, string key, Action<MapData> done)
+        {
             int n = SystemInfo.graphicsMemorySize >= 5000 && SystemInfo.maxTextureSize >= 4096 ? 4096 : 2048;
-            string dir = Path.Combine(KSPUtil.ApplicationRootPath, "GameData/FarFutureWeaponry/PluginData");
-            string path = Path.Combine(dir, $"KerbinChunk-{CacheVersion}-{Stable(f.Radius.ToString("R") + key):X8}-{n}.bin");
+            string dir = Files, kind = $"{piece}-map-{CacheVersion}-", path = Path.Combine(dir, $"{kind}{Stable(f.Radius.ToString("R") + key):X8}-{n}.bin");
             new Thread(() =>
             {
                 try
@@ -510,27 +541,29 @@ namespace FarFutureWeaponry
                         try
                         {
                             Directory.CreateDirectory(dir);
-                            foreach (string old in Directory.GetFiles(dir, "KerbinChunk-*.bin")) if (!Path.GetFileName(old).StartsWith($"KerbinChunk-{CacheVersion}-")) File.Delete(old);
+                            foreach (string old in Directory.GetFiles(dir, piece + "-map-*.bin")) if (!Path.GetFileName(old).StartsWith(kind)) File.Delete(old);
+                            foreach (string old in Directory.GetFiles(dir, "KerbinChunk-*.bin")) File.Delete(old);      // (before 3.22)
                             File.WriteAllBytes(path, px);
                         }
-                        catch (Exception e) { Log.Warn($"superlaser: keeping the fragment's map: {e.Message}"); }
+                        catch (Exception e) { Log.Warn($"superlaser: keeping {piece}'s map: {e.Message}"); }
                     }
-                    if (prepared == f) mapReady = new MapData { N = n, Px = px };
+                    done(new MapData { N = n, Px = px });
                 }
-                catch (Exception e) { Log.Warn($"superlaser: making the fragment's map: {e}"); }
+                catch (Exception e) { Log.Warn($"superlaser: making {piece}'s map: {e}"); }
             }) { IsBackground = true, Priority = System.Threading.ThreadPriority.BelowNormal }.Start();
         }
 
         static uint Stable(string s) { unchecked { uint h = 2166136261; foreach (char c in s) h = (h ^ c) * 16777619; return h; } }
 
         // The shader's settings for this fragment (slope 1: its slopes from the map at any distance, for the scaled body).
-        static void Dress(Material m, ChunkField f, float slope)
+        static void Dress(Material m, ChunkField f, float slope) => Dress(m, f, slope, map);
+        internal static void Dress(Material m, ChunkField f, float slope, Texture2D map)
         {
             var u = new double[3]; var v = new double[3]; var c = new double[3];
             f.Axes(u, v, c);
             Vector4 V(double[] a) => new Vector4((float)a[0], (float)a[1], (float)a[2], 0);
             m.SetVector("_MapU", V(u)); m.SetVector("_MapV", V(v)); m.SetVector("_MapC", V(c));
-            m.SetFloat("_MapScale", (float)(0.5 / ChunkField.MapReach)); m.SetFloat("_Slope", slope); m.SetFloat("_CrackSpan", (float)ChunkField.CrackSpan);
+            m.SetFloat("_MapScale", (float)(0.5 / f.MapReach)); m.SetFloat("_MapWide", f.Wide ? 1 : 0); m.SetFloat("_Slope", slope); m.SetFloat("_CrackSpan", (float)ChunkField.CrackSpan);
             m.SetFloat("_HasMap", map != null ? 1 : 0);
             if (map != null) m.SetTexture("_Map", map);
         }
@@ -540,14 +573,19 @@ namespace FarFutureWeaponry
             MapData d = mapReady;
             if (d == null || map != null) return;
             mapReady = null;
-            map = new Texture2D(d.N, d.N, TextureFormat.RGBA32, true, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, anisoLevel = 8, name = "FFW fragment map" };
-            var all = new byte[MipBytes(d.N)];
-            Buffer.BlockCopy(d.Px, 0, all, 0, d.Px.Length);
-            map.LoadRawTextureData(all);
-            map.Apply(true, true);
+            map = Upload(d, Name + " map");
             if (terrainMat != null) Dress(terrainMat, Field, 0);
             if (scaledMat != null) Dress(scaledMat, Field, 1);
             Log.Info($"superlaser: the fragment's map is in ({d.N} x {d.N})");
+        }
+        internal static Texture2D Upload(MapData d, string name)
+        {
+            var t = new Texture2D(d.N, d.N, TextureFormat.RGBA32, true, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, anisoLevel = 8, name = name };
+            var all = new byte[MipBytes(d.N)];
+            Buffer.BlockCopy(d.Px, 0, all, 0, d.Px.Length);
+            t.LoadRawTextureData(all);
+            t.Apply(true, true);
+            return t;
         }
         static int MipBytes(int n) { int s = 0; for (; ; n /= 2) { s += n * n * 4; if (n <= 1) return s; } }
 
@@ -555,14 +593,18 @@ namespace FarFutureWeaponry
         internal static void BeforeDraw()
         {
             if (!Active || body == null || terrainMat == null) return;
-            if (body.pqsController != null) terrainMat.SetMatrix("_ToPlanet", FromOldCentre() * body.pqsController.transform.worldToLocalMatrix);
+            if (body.pqsController != null) terrainMat.SetMatrix("_ToPlanet", FromOldCentre(Field) * body.pqsController.transform.worldToLocalMatrix);
             if (scaledMat != null && body.scaledBody != null)
-                scaledMat.SetMatrix("_ToPlanet", FromOldCentre() * Matrix4x4.TRS(Vector3.zero, Quaternion.Inverse(scaledTurn), Vector3.one * (float)(Field.Radius / scaledRadius)) * body.scaledBody.transform.worldToLocalMatrix);
+                scaledMat.SetMatrix("_ToPlanet", FromOldCentre(Field) * Matrix4x4.TRS(Vector3.zero, Quaternion.Inverse(scaledTurn), Vector3.one * (float)(Field.Radius / scaledRadius)) * body.scaledBody.transform.worldToLocalMatrix);
             if (looseMat != null) looseMat.SetMatrix("_ToPlanet", terrainMat.GetMatrix("_ToPlanet"));
         }
 
         // (the shader works from Kerbin's old centre: its map does, and its rock lies in layers round it)
-        static Matrix4x4 FromOldCentre() => Matrix4x4.Translate((Vector3)(axis * Field.Shift));
+        internal static Matrix4x4 FromOldCentre(ChunkField f)
+        {
+            var u = new double[3]; var v = new double[3]; var c = new double[3]; f.Axes(u, v, c);
+            return Matrix4x4.Translate(new Vector3((float)(c[0] * f.Shift), (float)(c[1] * f.Shift), (float)(c[2] * f.Shift)));
+        }
 
         // ---- Scaled space ----
 
@@ -571,9 +613,39 @@ namespace FarFutureWeaponry
         static volatile ScaledData ScaledReady;
         static Thread worker;
 
-        sealed class ScaledData
+        internal sealed class ScaledData
         {
             public Vector3[] Verts, Normals; public Color32[] Cols; public int[] Tris;
+        }
+
+        static ChunkField scaledFor;
+
+        // The mesh, made in the background: as soon as its ground's known once Kerbin's hit, so it's there when it breaks.
+        internal static void PreScale(CelestialBody b)
+        {
+            if (Active || prepared == null || !GroundReady || scaledFor == prepared || b.scaledBody == null || b.pqsController == null) return;
+            prepared.Ground = ground;
+            StartScaled(b, prepared);
+        }
+
+        static void StartScaled(CelestialBody b, ChunkField f)
+        {
+            MeshFilter mf = b.scaledBody.GetComponent<MeshFilter>();
+            if (mf == null) return;
+            scaledFor = f; ScaledReady = null;
+            // the mesh's radius in its own units (stock: 1000)
+            float meshR = 1000;
+            if (ownMesh == null) ownMesh = mf.sharedMesh;
+            if (ownMesh != null && ownMesh.vertexCount > 0) { Vector3[] v = ownMesh.vertices; double s = 0; int n = Math.Min(v.Length, 400); for (int i = 0; i < n; i++) s += v[i * v.Length / n].magnitude; meshR = (float)(s / n); }
+            // its frame: the body's (ScaledMovement turns it as the body); the terrain's within that
+            Quaternion toScaled = Quaternion.Inverse(b.transform.rotation) * b.pqsController.transform.rotation;
+            scaledRadius = meshR; scaledTurn = toScaled;
+            worker = new Thread(() =>
+            {
+                try { ScaledData d = Build(f, meshR, toScaled); if (scaledFor == f) ScaledReady = d; }
+                catch (Exception e) { Log.Warn($"superlaser: making Kerbin's scaled body: {e}"); }
+            }) { IsBackground = true, Priority = System.Threading.ThreadPriority.BelowNormal };
+            worker.Start();
         }
 
         static void Scaled(CelestialBody b)
@@ -582,22 +654,11 @@ namespace FarFutureWeaponry
             MeshFilter mf = b.scaledBody.GetComponent<MeshFilter>();
             MeshRenderer mr = b.scaledBody.GetComponent<MeshRenderer>();
             if (mf == null || mr == null) return;
-            if (ownMesh == null) { ownMesh = mf.sharedMesh; ownScaledMats = mr.sharedMaterials; }
-            // the mesh's radius in its own units (stock: 1000)
-            float meshR = 1000;
-            if (ownMesh != null && ownMesh.vertexCount > 0) { Vector3[] v = ownMesh.vertices; double s = 0; int n = Math.Min(v.Length, 400); for (int i = 0; i < n; i++) s += v[i * v.Length / n].magnitude; meshR = (float)(s / n); }
-            // its frame: the body's (ScaledMovement turns it as the body); the terrain's within that
-            Quaternion toScaled = Quaternion.Inverse(b.transform.rotation) * b.pqsController.transform.rotation;
-            scaledRadius = meshR; scaledTurn = toScaled;
-            try { Rocks(b, meshR, toScaled); } catch (Exception e) { Log.Warn($"superlaser: the rocks round Kerbin's fragment: {e}"); }
-            ChunkField f = Field;
-            ScaledReady = null;
-            worker = new Thread(() =>
-            {
-                try { ScaledData d = Build(f, meshR, toScaled); if (Field == f) ScaledReady = d; }
-                catch (Exception e) { Log.Warn($"superlaser: making Kerbin's scaled body: {e}"); }
-            }) { IsBackground = true, Priority = System.Threading.ThreadPriority.BelowNormal };
-            worker.Start();
+            if (ownMesh == null) ownMesh = mf.sharedMesh;
+            if (ownScaledMats == null) ownScaledMats = mr.sharedMaterials;
+            if (scaledFor != Field) StartScaled(b, Field);
+            rockMat = looseMat != null ? looseMat : new Material(FfwShaders.ChunkTerrain ?? Shader.Find("KSP/Diffuse"));
+            try { RocksRound(b, Field, rockMat, looseMat != null, 7351, scaledRadius, scaledTurn, rocks, rockMeshes); } catch (Exception e) { Log.Warn($"superlaser: the rocks round Kerbin's fragment: {e}"); }
         }
 
         // ---- Rocks round it ----
@@ -609,24 +670,21 @@ namespace FarFutureWeaponry
         static readonly List<Mesh> rockMeshes = new List<Mesh>();
         static Material rockMat;
 
-        static void Rocks(CelestialBody b, float meshR, Quaternion toScaled)
+        internal static void RocksRound(CelestialBody b, ChunkField f, Material rockMat, bool ours, int seed, float meshR, Quaternion toScaled, List<GameObject> rocks, List<Mesh> rockMeshes)
         {
-            ChunkField f = Field;
-            var rnd = new System.Random(7351);
+            var rnd = new System.Random(seed);
             double R = f.Radius;
-            Shader sh = FfwShaders.ChunkTerrain ?? Shader.Find("KSP/Diffuse");
-            rockMat = looseMat != null ? looseMat : new Material(sh);
             int made = 0;
             for (int tries = 0; made < RockCount && tries < RockCount * 40; tries++)
             {
                 // a direction away from the KSC's face (round the broken sides and the end), a distance off the rock
                 double z = rnd.NextDouble() * 2 - 1, a = rnd.NextDouble() * Math.PI * 2, s = Math.Sqrt(1 - z * z);
                 double x = s * Math.Cos(a), y = s * Math.Sin(a);
-                if (f.Angle(x, y, z) < 1.35) continue;
+                if (f.Angle(x, y, z) < Math.Max(1.35, f.Width + 0.2)) continue;
                 double size = R * Math.Exp(Math.Log(0.002) + (Math.Log(0.035) - Math.Log(0.002)) * Math.Pow(rnd.NextDouble(), 2.2));
                 double r = R * (0.4 + 0.9 * rnd.NextDouble());
                 if (r < f.At(x, y, z).Height + size * 2.5) continue;
-                Mesh m = RockMesh(f, rnd, new Vector3d(-x, -y, -z));
+                Mesh m = RockMesh(f, rnd, new Vector3d(-x, -y, -z), ours);
                 rockMeshes.Add(m);
                 Vector3 at = new Vector3((float)(x * r), (float)(y * r), (float)(z * r));
                 Quaternion turn = Quaternion.Euler((float)(rnd.NextDouble() * 360), (float)(rnd.NextDouble() * 360), (float)(rnd.NextDouble() * 360));
@@ -655,12 +713,12 @@ namespace FarFutureWeaponry
                 }
                 made++;
             }
-            Log.Info($"superlaser: {made} rocks round Kerbin's fragment");
+            Log.Info($"superlaser: {made} rocks round {b.bodyDisplayName.Replace("^N", "")}");
         }
 
         // A lumpy, broken rock (unit size): an icosphere pushed in and out, in blocks; grey, glowing molten on the side
         // that faced the core.
-        static Mesh RockMesh(ChunkField f, System.Random rnd, Vector3d inward)
+        static Mesh RockMesh(ChunkField f, System.Random rnd, Vector3d inward, bool ours)
         {
             var verts = new List<Vector3>(); var tris = new List<int>();
             float p = (1 + Mathf.Sqrt(5)) / 2;
@@ -695,7 +753,7 @@ namespace FarFutureWeaponry
                 verts[i] = v * (float)(1 + bump);
                 float g = 0.17f + 0.12f * (float)f.Fbm(v.x * 6 + o, v.y * 6, v.z * 6, 2, 42);
                 float molten = Mathf.Clamp01((Vector3.Dot(v, inw) - 0.35f) / 0.65f) * (float)(0.5 + 0.5 * f.Fbm(v.x * 5 + o, v.y * 5, v.z * 5, 2, 43));
-                cols[i] = looseMat != null ? new Color(g, 0, 0, molten) : new Color(g, g * 0.98f, g * 0.95f, 1);
+                cols[i] = ours ? new Color(g, 0, 0, molten) : new Color(g, g * 0.98f, g * 0.95f, 1);
             }
             // (unshared corners for a faceted, broken look)
             var fv = new Vector3[tris.Count]; var fc = new Color[tris.Count]; var ft = new int[tris.Count];
@@ -753,12 +811,10 @@ namespace FarFutureWeaponry
             if (mf == null || mr == null) return;
             if (scaledMesh == null)
             {
-                scaledMesh = new Mesh { name = "FFW Kerbin chunk" };
-                scaledMesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
-                scaledMesh.vertices = d.Verts; scaledMesh.normals = d.Normals; scaledMesh.colors32 = d.Cols; scaledMesh.triangles = d.Tris;
-                scaledMesh.RecalculateBounds();
+                scaledMesh = MeshOf(d, Name);
                 if (FfwShaders.ChunkTerrain != null) { scaledMat = new Material(FfwShaders.ChunkTerrain); Dress(scaledMat, Field, 1); }
                 else scaledMat = new Material(Shader.Find("KSP/Diffuse") ?? Shader.Find("Diffuse")) { color = new Color(0.3f, 0.3f, 0.29f) };
+                scaledMat = Own(mr, scaledMat);
                 BeforeDraw();
             }
             if (mf.sharedMesh != scaledMesh) mf.sharedMesh = scaledMesh;
@@ -767,8 +823,26 @@ namespace FarFutureWeaponry
             if (!saidSwapped) { saidSwapped = true; Log.Info("superlaser: Kerbin's scaled body is now the fragment"); }
         }
 
+        internal static Mesh MeshOf(ScaledData d, string name)
+        {
+            var m = new Mesh { name = name, indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            m.vertices = d.Verts; m.normals = d.Normals; m.colors32 = d.Cols; m.triangles = d.Tris;
+            m.RecalculateBounds();
+            return m;
+        }
+
+        /// <summary>Gives it this material as its own. KSP's fader asks for "its" material every frame, and Unity makes a
+        /// copy the first time: with ours put back after it, that was a new copy a frame.</summary>
+        internal static Material Own(MeshRenderer mr, Material m)
+        {
+            mr.sharedMaterials = new[] { m };
+            Material own = mr.material;
+            if (own != m) UnityEngine.Object.Destroy(m);
+            return own;
+        }
+
         // (in the background) the scaled mesh: a cube puffed into a sphere, every vertex from the field
-        static ScaledData Build(ChunkField f, float meshR, Quaternion toScaled)
+        internal static ScaledData Build(ChunkField f, float meshR, Quaternion toScaled)
         {
             var d = new ScaledData();
             int vn = FaceVerts * FaceVerts * 6;
@@ -807,11 +881,11 @@ namespace FarFutureWeaponry
             return d;
         }
 
-        /// <summary>A vertex's colour for the shader: brightness, on the KSC face, molten.</summary>
+        /// <summary>A vertex's colour for the shader: brightness, on the KSC face, once a sea bed, molten.</summary>
         internal static Color32 Paint(ChunkField.Sample s)
         {
             byte B(double v) => (byte)Math.Max(0, Math.Min(255, v * 255 + 0.5));
-            return new Color32(B(s.Grey), (byte)(s.OnCap ? 255 : 0), 0, B(s.Glow));
+            return new Color32(B(s.Grey), (byte)(s.OnCap ? 255 : 0), B(s.Sea), B(s.Glow));
         }
 
         // A point on a cube face (a, c in -1..1) to a direction on the sphere.
@@ -879,7 +953,8 @@ namespace FarFutureWeaponry
                 if (scaledMesh != null) UnityEngine.Object.Destroy(scaledMesh);
                 if (scaledMat != null) UnityEngine.Object.Destroy(scaledMat);
                 scaledMesh = null; scaledMat = null; ownMesh = null; ownScaledMats = null; ScaledReady = null;
-                Field = null; body = null;
+                if (ownName != null) { b.bodyDisplayName = ownName; b.bodyAdjectiveDisplayName = ownAdjective; ownName = null; }
+                Field = null; body = null; scaledFor = null;
                 if (b.pqsController != null && ownSurface != null) b.pqsController.surfaceMaterial = ownSurface;
                 ownSurface = null;
                 Rebuild(b.pqsController);

@@ -1,5 +1,21 @@
 # Changelog
 
+## 3.22.0
+
+- **Kerbin breaks into 3 pieces.** Besides the KSC's (now called Kerbinx01 on the map), there are Kerbinx02 with 40% of
+  Kerbin's mass and Kerbinx03 with 20%. They're real bodies with their own ground, gravity and orbits: you can land on them.
+  - KSP can't make new planets while it's running, so they're made as it loads and kept hidden until Kerbin breaks.
+- **The pieces fly off at once.** There was a pause of a second or more before the fragment left.
+- **New: a toolbar button for FFW's settings:**
+  - *Kerbin breaks into 3 pieces*. Off: only the KSC's piece is left, and the other two aren't loaded the next time KSP starts.
+  - *Spawn asteroids*: class I asteroids round a destroyed body, more for a bigger one (7 for the Mun, 15 for Kerbin, at
+    most 50).
+  - The least and most beam power it takes to destroy a planet, and how fast it grows with the planet's mass.
+- The pieces' old sea beds are a little darker and bluer than the land, so Kerbin's coasts can be made out.
+- Fixed: a small memory leak every frame while Kerbin's fragment was in view.
+- Deploying no longer deletes the mod's settings and the maps it keeps (`PluginData`).
+- Changed shader: rebuild the shader bundle.
+
 ## 3.21.0
 
 - Fixed: with Scatterer, the cracks and magma spreading over a planet (and blasts and scorch marks) only showed where the

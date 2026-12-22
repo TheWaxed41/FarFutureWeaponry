@@ -1,0 +1,204 @@
+using System;
+using System.Globalization;
+using System.IO;
+using FarFutureWeaponry.Core;
+using KSP.UI.Screens;
+using UnityEngine;
+
+namespace FarFutureWeaponry
+{
+    /// <summary>FFW's own settings (its toolbar button): for every save, kept in PluginData/Settings.cfg, since some are
+    /// needed while KSP is still loading.</summary>
+    public static class FfwOptions
+    {
+        /// <summary>Kerbin's two bigger pieces: made as KSP loads (only if this is on then), brought out when it breaks.</summary>
+        public static bool Pieces = true;
+        /// <summary>Class I asteroids round a body when it's destroyed.</summary>
+        public static bool Asteroids = true;
+
+        static bool loaded;
+        static string FilePath => Path.Combine(KSPUtil.ApplicationRootPath, "GameData/FarFutureWeaponry/PluginData/Settings.cfg");
+
+        public static void Load()
+        {
+            if (loaded) return;
+            loaded = true;
+            try
+            {
+                if (!File.Exists(FilePath)) return;
+                ConfigNode n = ConfigNode.Load(FilePath);
+                if (n == null) return;
+                bool B(string k, bool d) => bool.TryParse(n.GetValue(k), out bool v) ? v : d;
+                double D(string k, double d) => double.TryParse(n.GetValue(k), NumberStyles.Float, CultureInfo.InvariantCulture, out double v) && v > 0 && !double.IsInfinity(v) ? v : d;
+                Pieces = B("extraPieces", true); Asteroids = B("spawnAsteroids", true);
+                Superlaser.DestroyMin = D("destroyPowerMin", Superlaser.MinDestroyPower);
+                Superlaser.DestroyMax = Math.Max(Superlaser.DestroyMin, D("destroyPowerMax", Superlaser.MaxDestroyPower));
+                Superlaser.DestroyRate = D("destroyPowerRate", 1);
+            }
+            catch (Exception e) { Log.Warn($"FFW's settings: {e.Message}"); }
+        }
+
+        public static void Save()
+        {
+            try
+            {
+                var n = new ConfigNode("FFW");
+                n.AddValue("extraPieces", Pieces); n.AddValue("spawnAsteroids", Asteroids);
+                n.AddValue("destroyPowerMin", Superlaser.DestroyMin.ToString("R", CultureInfo.InvariantCulture));
+                n.AddValue("destroyPowerMax", Superlaser.DestroyMax.ToString("R", CultureInfo.InvariantCulture));
+                n.AddValue("destroyPowerRate", Superlaser.DestroyRate.ToString("R", CultureInfo.InvariantCulture));
+                Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
+                n.Save(FilePath);
+            }
+            catch (Exception e) { Log.Warn($"keeping FFW's settings: {e.Message}"); }
+        }
+    }
+
+    /// <summary>The toolbar button, and the settings window it opens.</summary>
+    [KSPAddon(KSPAddon.Startup.MainMenu, true)]
+    public class FfwOptionsWindow : MonoBehaviour
+    {
+        const string Lock = "FFWSettings";
+        ApplicationLauncherButton button; Texture2D icon;
+        bool open, changed, locked;
+        Rect rect = new Rect(-1, 0, 400, 100);
+
+        void Start()
+        {
+            DontDestroyOnLoad(this);
+            FfwOptions.Load();
+            GameEvents.onGUIApplicationLauncherReady.Add(AddButton);
+            GameEvents.onGameSceneLoadRequested.Add(SceneChange);
+            if (ApplicationLauncher.Ready) AddButton();
+        }
+
+        void OnDestroy()
+        {
+            GameEvents.onGUIApplicationLauncherReady.Remove(AddButton);
+            GameEvents.onGameSceneLoadRequested.Remove(SceneChange);
+            Close();
+        }
+
+        void AddButton()
+        {
+            if (button != null || ApplicationLauncher.Instance == null) return;
+            if (icon == null) icon = Icon();
+            button = ApplicationLauncher.Instance.AddModApplication(() => open = true, Close, null, null, null, null,
+                ApplicationLauncher.AppScenes.SPACECENTER | ApplicationLauncher.AppScenes.FLIGHT | ApplicationLauncher.AppScenes.MAPVIEW | ApplicationLauncher.AppScenes.VAB |
+                ApplicationLauncher.AppScenes.SPH | ApplicationLauncher.AppScenes.TRACKSTATION, icon);
+        }
+
+        void SceneChange(GameScenes _) { if (button != null) button.SetFalse(false); Close(); }
+
+        void Close()
+        {
+            open = false;
+            if (changed) { changed = false; FfwOptions.Save(); }
+            if (locked) { locked = false; InputLockManager.RemoveControlLock(Lock); }
+        }
+
+        // a planet, struck by a green beam
+        static Texture2D Icon()
+        {
+            const int N = 38;
+            var t = new Texture2D(N, N, TextureFormat.RGBA32, false) { name = "FFW toolbar" };
+            var px = new Color[N * N];
+            for (int y = 0; y < N; y++)
+                for (int x = 0; x < N; x++)
+                {
+                    float dx = x - 14f, dy = y - 14f, d = Mathf.Sqrt(dx * dx + dy * dy);
+                    Color c = Color.clear;
+                    if (d < 11.5f)
+                    {
+                        float lit = Mathf.Clamp01(0.45f + 0.05f * (dx + dy) * 0.7f);
+                        c = new Color(0.45f, 0.5f, 0.55f) * lit; c.a = Mathf.Clamp01(11.5f - d);
+                        // a crack from the strike
+                        float along = (dx + dy) * 0.707f, off = (dx - dy) * 0.707f + 1.6f * Mathf.Sin(along * 1.1f);
+                        if (along > -6 && Mathf.Abs(off) < 1.1f) c = new Color(1, 0.5f, 0.1f, c.a);
+                    }
+                    float s = (dx + dy) * 0.707f, side = Mathf.Abs((dx - dy) * 0.707f);
+                    if (s > 10.5f)
+                    {
+                        float beam = Mathf.Clamp01(2.6f - side);
+                        c = Color.Lerp(c, new Color(0.55f + 0.45f * Mathf.Clamp01(1.4f - side), 1, 0.55f + 0.4f * Mathf.Clamp01(1.4f - side), 1), beam);
+                    }
+                    float flash = Mathf.Clamp01(1 - Mathf.Sqrt((s - 11) * (s - 11) + side * side) / 5.5f);
+                    if (flash > 0) { Color w = new Color(0.9f, 1, 0.85f, 1); c = Color.Lerp(c, w, flash); }
+                    px[y * N + x] = c;
+                }
+            t.SetPixels(px); t.Apply(false);
+            return t;
+        }
+
+        void OnGUI()
+        {
+            if (!open) return;
+            GUI.skin = HighLogic.Skin;
+            if (rect.x < 0) rect = new Rect(Screen.width - 460, 60, 400, 100);
+            rect = GUILayout.Window(0x46465753, rect, Draw, "Far Future Weaponry");
+            rect.x = Mathf.Clamp(rect.x, 0, Mathf.Max(0, Screen.width - rect.width)); rect.y = Mathf.Clamp(rect.y, 0, Mathf.Max(0, Screen.height - rect.height));
+            bool over = rect.Contains(Event.current.mousePosition);
+            if (over != locked)
+            {
+                locked = over;
+                if (over) InputLockManager.SetControlLock(ControlTypes.ALLBUTCAMERAS, Lock); else InputLockManager.RemoveControlLock(Lock);
+            }
+        }
+
+        GUIStyle head, note;
+        static readonly string[] Shown = { "Gilly", "Mun", "Kerbin", "Jool" };
+
+        void Draw(int id)
+        {
+            if (head == null)
+            {
+                head = new GUIStyle(GUI.skin.label) { fontStyle = FontStyle.Bold };
+                note = new GUIStyle(GUI.skin.label) { fontSize = 11, wordWrap = true }; note.normal.textColor = new Color(0.7f, 0.74f, 0.74f);
+            }
+            GUILayout.Label("When a planet is destroyed", head);
+            Toggle(ref FfwOptions.Pieces, "Kerbin breaks into 3 pieces");
+            GUILayout.Label(!FfwOptions.Pieces ? "Off: only the KSC's piece is left. The other two aren't loaded the next time KSP starts" + (ChunkBodies.Loaded ? "; craft at them then are put in orbit round the Sun." : ".")
+                : ChunkBodies.Loaded ? "On: besides the KSC's (10%), pieces with 40% and 20% of Kerbin's mass." : "Restart KSP to load them: they're made as it starts.", note);
+            Toggle(ref FfwOptions.Asteroids, "Spawn asteroids");
+            GUILayout.Label($"Class I asteroids left round it, more for a bigger body: {DebrisAsteroids.Count(200000)} for the Mun, {DebrisAsteroids.Count(600000)} for Kerbin, at most {DebrisAsteroids.Most}.", note);
+            GUILayout.Space(6);
+            GUILayout.Label("Beam power to destroy a planet", head);
+            double least = Slide("Least", Superlaser.DestroyMin, 1e4, 1e8, v => v.ToString("N0"));
+            double most = Slide("Most", Superlaser.DestroyMax, 1e4, 1e9, v => v.ToString("N0"));
+            // (whichever was moved pushes the other)
+            if (least != Superlaser.DestroyMin) { Superlaser.DestroyMin = least; Superlaser.DestroyMax = Math.Max(most, least); }
+            else if (most != Superlaser.DestroyMax) { Superlaser.DestroyMax = most; Superlaser.DestroyMin = Math.Min(least, most); }
+            Superlaser.DestroyRate = Slide("Scaling with mass", Superlaser.DestroyRate, 0.01, 100, v => v.ToString(v < 1 ? "0.00" : "0.0") + "×");
+            string s = "";
+            foreach (string n in Shown)
+            {
+                CelestialBody b = FlightGlobals.fetch != null ? FlightGlobals.GetBodyByName(n) : null;
+                if (b != null && !PlanetKill.IsDestroyed(b)) s += (s.Length > 0 ? ",  " : "") + $"{n} {Superlaser.PowerToDestroy(b.Mass):N0}";
+            }
+            GUILayout.Label(s, note);
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Default power"))
+            { Superlaser.DestroyMin = Superlaser.MinDestroyPower; Superlaser.DestroyMax = Superlaser.MaxDestroyPower; Superlaser.DestroyRate = 1; changed = true; }
+            if (GUILayout.Button("Close")) { if (button != null) button.SetFalse(false); Close(); }
+            GUILayout.EndHorizontal();
+            GUI.DragWindow();
+        }
+
+        void Toggle(ref bool v, string text) { bool now = GUILayout.Toggle(v, " " + text); if (now != v) { v = now; changed = true; } }
+
+        // (each step of the slider the same factor; two digits, so the numbers are round ones)
+        double Slide(string text, double v, double lo, double hi, Func<double, string> show)
+        {
+            GUILayout.BeginHorizontal();
+            GUILayout.Label(text, GUILayout.Width(120));
+            float at = Mathf.Clamp((float)Math.Log10(v), (float)Math.Log10(lo), (float)Math.Log10(hi));
+            float now = GUILayout.HorizontalSlider(at, (float)Math.Log10(lo), (float)Math.Log10(hi), GUILayout.Width(140));
+            GUILayout.Label(show(v), GUILayout.Width(100));
+            GUILayout.EndHorizontal();
+            if (Mathf.Abs(now - at) < 1e-4f) return v;
+            changed = true;
+            double r = Math.Pow(10, now), unit = Math.Pow(10, Math.Floor(Math.Log10(r)) - 1);
+            return Math.Max(lo, Math.Min(hi, Math.Round(r / unit) * unit));
+        }
+    }
+}

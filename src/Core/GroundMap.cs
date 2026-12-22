@@ -3,18 +3,28 @@ using System;
 namespace FarFutureWeaponry.Core
 {
     /// <summary>
-    /// Kerbin's own ground round the KSC, kept as heights above sea level on <see cref="ChunkField"/>'s map: three
+    /// Kerbin's own ground, round the KSC or on another piece's face, kept as heights above sea level on <see cref="ChunkField"/>'s map: round the KSC three
     /// grids: over all of what's left, round the KSC, and close in on it. Filled in a point at a time (KSP can only be asked on its main
     /// thread, and slowly), then read back smoothly.
     /// </summary>
     public sealed class GroundMap
     {
-        const int Grids = 3;
-        static readonly int[] N = { 640, 300, 260 };                           // (points a side: 1.5 km, 220 m and 35 m apart)
-        static readonly double[] Reach = { ChunkField.MapReach, 0.055, 0.0075 };  // (radii on the map)
-        public const double Edge = 0.74;                                       // (nothing's left past it)
-        public static readonly int Count = N[0] * N[0] + N[1] * N[1] + N[2] * N[2];
-        public readonly float[] H = new float[Count];
+        readonly int Grids; readonly int[] N; readonly double[] Reach;         // (points a side; radii on the map)
+        readonly double Edge;                                                  // (nothing's left past it)
+        public readonly int Count;
+        public readonly float[] H;
+
+        /// <summary>Round the KSC: points 1.5 km, 220 m and 35 m apart.</summary>
+        public GroundMap() : this(new[] { 640, 300, 260 }, new[] { ChunkField.KscReach, 0.055, 0.0075 }, 0.74) { }
+        /// <summary>For one of the other pieces: one grid over its face.</summary>
+        public GroundMap(ChunkField piece) : this(new[] { 640 }, new[] { piece.MapReach }, piece.Rim * 1.02) { }
+        GroundMap(int[] n, double[] reach, double edge)
+        {
+            N = n; Reach = reach; Edge = edge; Grids = n.Length;
+            foreach (int k in n) Count += k * k;
+            H = new float[Count];
+        }
+
         public int Done { get; private set; }
         public bool Ready => Done >= Count;
 

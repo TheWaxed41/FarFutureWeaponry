@@ -22,27 +22,38 @@ namespace FarFutureWeaponry.Core
     /// <see cref="Cap"/> radians or so out.</para>
     /// <para>Pure maths (deterministic noise): the same at every vertex of the terrain, the scaled-space mesh and its
     /// map.</para>
+    /// <para>The planet's other pieces (<see cref="ChunkPiece"/>) are made the same way, bigger and with no KSC: broken along
+    /// the same kind of planes, as far out as gives them their share of the planet, their face up to a whole side of it.</para>
     /// </summary>
     public sealed class ChunkField
     {
         public readonly double Radius, Cap;         // (Kerbin's)
         public readonly double Shift, Base;         // its centre from Kerbin's (m, towards the KSC); the KSC's sea level from it
         public GroundMap Ground;                    // (none: sea level everywhere)
-        const double Middle = 0.62;                 // (its centre of mass, in Kerbin's radii: checked in the tests)
+        public readonly bool Wide;                  // its face is too wide for the KSC piece's map: laid out round (stereographic)
+        public readonly double MapReach = KscReach; // how far the map of its face reaches from its middle (radii, on the map)
+        public readonly double Rim = 0.74;          // and how far its face does
+        public readonly double Width;               // rad: about how far round it its face reaches (from the old centre)
+        const double Middle = 0.62;                 // (the KSC piece's centre of mass, in Kerbin's radii: checked in the tests)
         readonly double cx, cy, cz;
         readonly uint seed;
         readonly double ux, uy, uz, vx, vy, vz;    // across the KSC's direction: the plane its map is laid out on
         readonly double[] nx, ny, nz, nd;          // the fracture planes: outward normals, distances from the centre (m)
         public const double KeepClear = 0.035;      // rad round the KSC: no craters or cracks (about 21 km on Kerbin)
-        public const int Planes = 7;
+        const int KscPlanes = 7, WidePlanes = 7;
+        readonly int Planes;
 
         /// <summary>A sphere of this radius broken down to a piece about <paramref name="cap"/> radians (on average)
         /// round the direction (cx, cy, cz).</summary>
         public ChunkField(double radius, double cx, double cy, double cz, double cap = 0.5, uint seed = 20261221)
+            : this(radius, cx, cy, cz, cap, seed, false) { }
+
+        /// <summary>Wide: a piece with this <paramref name="share"/> of the planet's volume, with no KSC on it.</summary>
+        internal ChunkField(double radius, double cx, double cy, double cz, double share, uint seed, bool wide)
         {
             double n = Math.Sqrt(cx * cx + cy * cy + cz * cz);
             if (n < 1e-9) { cx = 0; cy = 1; cz = 0; n = 1; }
-            Radius = radius; Cap = cap; Shift = radius * Middle; Base = radius - Shift;
+            Radius = radius; Wide = wide; Planes = wide ? WidePlanes : KscPlanes;
             this.cx = cx / n; this.cy = cy / n; this.cz = cz / n; this.seed = seed;
             // a frame round the KSC's direction
             double ax = Math.Abs(this.cy) < 0.9 ? 0 : 1, ay = Math.Abs(this.cy) < 0.9 ? 1 : 0;
@@ -50,15 +61,52 @@ namespace FarFutureWeaponry.Core
             double ul = Math.Sqrt(ux * ux + uy * uy + uz * uz); ux /= ul; uy /= ul; uz /= ul;
             double vx = this.cy * uz - this.cz * uy, vy = this.cz * ux - this.cx * uz, vz = this.cx * uy - this.cy * ux;
             this.ux = ux; this.uy = uy; this.uz = uz; this.vx = vx; this.vy = vy; this.vz = vz;
-            Lay();
-            // the planes it broke along: round it, each cutting the surface about cap radians out, not quite through the
-            // centre (so the piece tapers to a blunt end where the core was)
             nx = new double[Planes + 1]; ny = new double[Planes + 1]; nz = new double[Planes + 1]; nd = new double[Planes + 1];
+            if (!wide)
+            {
+                Cap = share; Shift = radius * Middle; Base = radius - Shift; Width = 0.65;
+                Lay();
+                Break(Cap);
+                return;
+            }
+            // as far out as gives it its share
+            double lo = 0.2, hi = 1.5;
+            for (int i = 0; i < 18; i++) { double mid = (lo + hi) / 2; Break(mid); if (Measure(out _, out _) < share) lo = mid; else hi = mid; }
+            Cap = (lo + hi) / 2; Break(Cap);
+            Measure(out double middle, out double width);
+            Shift = middle; Base = radius - Shift; Width = width;
+            Rim = 2 * Math.Tan(width / 2); MapReach = Rim * 1.04;
+            craterGrid = new Grid(0.04, MapReach); crackGrid = new Grid(0.012, MapReach);
+            Lay();
+        }
+
+        // Its share of the sphere's volume (from the planes, not chiselled), and where its centre of mass is along its axis
+        // (m), and how far round (rad) its face reaches.
+        double Measure(out double middle, out double width)
+        {
+            const int N = 6000;
+            double sum = 0, along = 0; width = 0;
+            for (int i = 0; i < N; i++)
+            {
+                double z = 1 - 2 * (i + 0.5) / N, s = Math.Sqrt(1 - z * z), f = i * 2.399963, x = s * Math.Cos(f), y = s * Math.Sin(f), r = 1;
+                for (int k = 0; k <= Planes; k++) { double q = x * nx[k] + y * ny[k] + z * nz[k]; if (q > 1e-6) r = Math.Min(r, nd[k] / (q * Radius)); }
+                double c = x * cx + y * cy + z * cz;
+                sum += r * r * r; along += r * r * r * r * 0.75 * c;
+                if (r >= 1) width = Math.Max(width, Math.Acos(Math.Max(-1, Math.Min(1, c))));
+            }
+            middle = along / sum * Radius;
+            return sum / N;
+        }
+
+        // The planes it broke along: round it, each cutting the surface about cap radians out, not quite through the
+        // centre (so the piece tapers to a blunt end where the core was).
+        void Break(double cap)
+        {
             var rnd = new Random((int)seed);
             for (int i = 0; i < Planes; i++)
             {
                 double phi = (i + 0.35 * (rnd.NextDouble() - 0.5)) * 2 * Math.PI / Planes;
-                double th = cap * (0.8 + 0.4 * rnd.NextDouble());
+                double th = cap * (Wide ? 0.84 + 0.32 * rnd.NextDouble() : 0.8 + 0.4 * rnd.NextDouble());
                 double tilt = 0.25 * (rnd.NextDouble() - 0.5);       // (skewed a little round its own line)
                 double wx = Math.Cos(phi) * ux + Math.Sin(phi) * vx, wy = Math.Cos(phi) * uy + Math.Sin(phi) * vy, wz = Math.Cos(phi) * uz + Math.Sin(phi) * vz;
                 double sx = -Math.Sin(phi) * ux + Math.Cos(phi) * vx, sy = -Math.Sin(phi) * uy + Math.Cos(phi) * vy, sz = -Math.Sin(phi) * uz + Math.Cos(phi) * vz;
@@ -66,13 +114,13 @@ namespace FarFutureWeaponry.Core
                        pz = -Math.Sin(th) * this.cz + Math.Cos(th) * wz + tilt * sz;
                 double pl = Math.Sqrt(px * px + py * py + pz * pz);
                 nx[i] = px / pl; ny[i] = py / pl; nz[i] = pz / pl;
-                nd[i] = radius * (0.07 + 0.08 * rnd.NextDouble());
+                nd[i] = Radius * (Wide ? 0.02 + 0.24 * rnd.NextDouble() : 0.07 + 0.08 * rnd.NextDouble());
             }
             // the tip where the core was, broken off: a last plane across the back, a little skewed
             {
                 double px = -this.cx + 0.2 * ux - 0.1 * vx, py = -this.cy + 0.2 * uy - 0.1 * vy, pz = -this.cz + 0.2 * uz - 0.1 * vz;
                 double pl = Math.Sqrt(px * px + py * py + pz * pz);
-                nx[Planes] = px / pl; ny[Planes] = py / pl; nz[Planes] = pz / pl; nd[Planes] = radius * 0.03;
+                nx[Planes] = px / pl; ny[Planes] = py / pl; nz[Planes] = pz / pl; nd[Planes] = Radius * 0.03;
             }
         }
 
@@ -82,6 +130,7 @@ namespace FarFutureWeaponry.Core
             public double Grey;       // the rock's brightness, 0-1
             public double Glow;       // molten, 0-1
             public bool OnCap;        // on what's left of Kerbin's own surface
+            public double Sea;        // on what was a sea bed, 0-1
         }
 
         /// <summary>The angle (rad) from the KSC's direction to this one (unit).</summary>
@@ -164,7 +213,7 @@ namespace FarFutureWeaponry.Core
             {
                 s.OnCap = true;
                 Face(ox, oy, oz, out double up, out grey, out double crack);
-                s.Height = cap + up; s.Glow = Molten(crack);
+                s.Height = cap + up; s.Glow = Molten(crack); s.Sea = Smooth(30, -250, ground);
             }
             else
             {
@@ -180,12 +229,18 @@ namespace FarFutureWeaponry.Core
         // ---- The KSC face: craters and cracks ----
 
         /// <summary>How far the map of the KSC face reaches from its middle, on the plane touching the KSC (radii).</summary>
-        public const double MapReach = 0.78;
+        public const double KscReach = 0.78;
 
         /// <summary>This direction (unit) on the plane touching the KSC (radii); false if it's round the other side.</summary>
         public bool ToMap(double x, double y, double z, out double a, out double b)
         {
             double c = x * cx + y * cy + z * cz;
+            if (Wide)
+            {
+                if (c < -0.7) { a = b = 0; return false; }
+                a = 2 * (x * ux + y * uy + z * uz) / (1 + c); b = 2 * (x * vx + y * vy + z * vz) / (1 + c);
+                return true;
+            }
             if (c < 0.4) { a = b = 0; return false; }
             a = (x * ux + y * uy + z * uz) / c; b = (x * vx + y * vy + z * vz) / c;
             return true;
@@ -194,9 +249,18 @@ namespace FarFutureWeaponry.Core
         /// <summary>The direction (unit) at this place on the map.</summary>
         public void FromMap(double a, double b, out double x, out double y, out double z)
         {
+            if (Wide)
+            {
+                double q = a * a + b * b, k = 4 / (4 + q), c = (4 - q) / (4 + q);
+                x = c * cx + k * (a * ux + b * vx); y = c * cy + k * (a * uy + b * vy); z = c * cz + k * (a * uz + b * vz);
+                return;
+            }
             x = cx + a * ux + b * vx; y = cy + a * uy + b * vy; z = cz + a * uz + b * vz;
             double l = Math.Sqrt(x * x + y * y + z * z); x /= l; y /= l; z /= l;
         }
+
+        // How big a step on the map is on the ground there (radii), for the round map: the same every way.
+        double Scale(double a, double b) => Wide ? 4 / (4 + a * a + b * b) : 1;
 
         /// <summary>The map's axes and middle, for the shader.</summary>
         public void Axes(double[] u, double[] v, double[] c)
@@ -229,7 +293,7 @@ namespace FarFutureWeaponry.Core
             near = crackGrid.At(a, b);
             if (near != null)
             {
-                double deep = 0;
+                double deep = 0, size = Radius * Scale(a, b);
                 foreach (int i in near)
                 {
                     Split c = splits[i];
@@ -237,8 +301,8 @@ namespace FarFutureWeaponry.Core
                     k = k < 0 ? 0 : k > 1 ? 1 : k;
                     double dx = a - c.X0 - k * ex, dy = b - c.Y0 - k * ey, w = c.W0 + (c.W1 - c.W0) * k;
                     double e = Math.Sqrt(dx * dx + dy * dy) / w;
-                    crack = Math.Min(crack, (e - 1) * w * Radius);
-                    if (e < 1.6) deep = Math.Max(deep, w * Radius * 0.42 * Smooth(1.6, 0.2, e));
+                    crack = Math.Min(crack, (e - 1) * w * size);
+                    if (e < 1.6) deep = Math.Max(deep, w * size * 0.42 * Smooth(1.6, 0.2, e));
                 }
                 up -= Math.Min(deep, 600);
                 if (crack < 1500) grey *= 1 - 0.5 * Smooth(1500, 0, crack);
@@ -269,7 +333,7 @@ namespace FarFutureWeaponry.Core
                 for (int i = 0; i < n; i++)
                 {
                     int k = j * n + i, i0 = Math.Max(i - 1, 0), i1 = Math.Min(i + 1, n - 1), j0 = Math.Max(j - 1, 0), j1 = Math.Min(j + 1, n - 1);
-                    double a = M(i), b = M(j), step = 2 * MapReach / n * Radius / Math.Pow(1 + a * a + b * b, 0.75);   // (m a texel)
+                    double a = M(i), b = M(j), step = 2 * MapReach / n * Radius * (Wide ? Scale(a, b) : 1 / Math.Pow(1 + a * a + b * b, 0.75));   // (m a texel)
                     px[k * 4 + 2] = B(0.5 + 0.5 / 1.4 * (ups[j * n + i1] - ups[j * n + i0]) / ((i1 - i0) * step));
                     px[k * 4 + 3] = B(0.5 + 0.5 / 1.4 * (ups[j1 * n + i] - ups[j0 * n + i]) / ((j1 - j0) * step));
                 }
@@ -287,19 +351,19 @@ namespace FarFutureWeaponry.Core
         struct Split { public double X0, Y0, X1, Y1, W0, W1; public int Of; }        // (on the map; half-widths; whose)
         readonly List<Pit> pits = new List<Pit>();
         readonly List<Split> splits = new List<Split>();
-        readonly Grid craterGrid = new Grid(0.02), crackGrid = new Grid(0.006);
+        readonly Grid craterGrid = new Grid(0.02, KscReach), crackGrid = new Grid(0.006, KscReach);
 
         // What's near each place on the map: which craters or cracks touch each square of it.
         sealed class Grid
         {
-            readonly double cell; readonly int n; readonly List<int>[] at;
-            public Grid(double cell) { this.cell = cell; n = (int)Math.Ceiling(2 * MapReach / cell); at = new List<int>[n * n]; }
-            int I(double v) => (int)Math.Floor((v + MapReach) / cell);
+            readonly double cell, reach; readonly int n; readonly List<int>[] at;
+            public Grid(double cell, double reach) { this.cell = cell; this.reach = reach; n = (int)Math.Ceiling(2 * reach / cell); at = new List<int>[n * n]; }
+            int I(double v) => (int)Math.Floor((v + reach) / cell);
             public List<int> At(double a, double b) { int i = I(a), j = I(b); return i < 0 || j < 0 || i >= n || j >= n ? null : at[j * n + i]; }
-            public void Add(int id, double x0, double y0, double x1, double y1, double reach)
+            public void Add(int id, double x0, double y0, double x1, double y1, double wide)
             {
-                int i0 = Math.Max(0, I(Math.Min(x0, x1) - reach)), i1 = Math.Min(n - 1, I(Math.Max(x0, x1) + reach));
-                int j0 = Math.Max(0, I(Math.Min(y0, y1) - reach)), j1 = Math.Min(n - 1, I(Math.Max(y0, y1) + reach));
+                int i0 = Math.Max(0, I(Math.Min(x0, x1) - wide)), i1 = Math.Min(n - 1, I(Math.Max(x0, x1) + wide));
+                int j0 = Math.Max(0, I(Math.Min(y0, y1) - wide)), j1 = Math.Min(n - 1, I(Math.Max(y0, y1) + wide));
                 for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++) (at[j * n + i] ?? (at[j * n + i] = new List<int>())).Add(id);
             }
         }
@@ -308,30 +372,41 @@ namespace FarFutureWeaponry.Core
         {
             var rnd = new Random((int)seed ^ 5381);
             double Rn(double a, double b) => a + (b - a) * rnd.NextDouble();
+            // somewhere on the face (its distance out, on the map)
+            double Spot(double most)
+            {
+                double u = rnd.NextDouble();
+                if (!Wide) return Math.Sqrt(u) * most;
+                double c = 1 - u * (1 - Math.Cos(Width));
+                return 2 * Math.Sqrt((1 - c) / (1 + c));
+            }
             // craters, the big ones first (not on top of each other, nor near the KSC)
             void Craters(int count, double least, double most, double power, double depth, double floor, double apart, bool peaks)
             {
                 for (int i = 0; i < count; i++)
                 {
-                    double r = Math.Sqrt(rnd.NextDouble()) * 0.72, f = Rn(0, 2 * Math.PI), a = r * Math.Cos(f), b = r * Math.Sin(f);
+                    double r = Spot(0.72), f = Rn(0, 2 * Math.PI), a = r * Math.Cos(f), b = r * Math.Sin(f);
                     double size = least * Math.Pow(most / least, Math.Pow(rnd.NextDouble(), power)), old = rnd.NextDouble();
-                    if (Math.Atan(r) - size * PitReach < KeepClear) continue;
+                    if (!Wide && Math.Atan(r) - size * PitReach < KeepClear) continue;
                     FromMap(a, b, out double x, out double y, out double z);
                     bool clash = false;
                     if (apart > 0) foreach (Pit o in pits) { double dx = o.X - x, dy = o.Y - y, dz = o.Z - z; if (dx * dx + dy * dy + dz * dz < Math.Pow((o.R + size) * apart, 2)) { clash = true; break; } }
                     if (clash) continue;
                     double deep = size * Radius * depth * (1 - 0.5 * old);
                     pits.Add(new Pit { X = x, Y = y, Z = z, R = size, Depth = deep, Floor = floor, Rim = deep * 0.28, Peak = peaks && size > 0.02 ? deep * 0.5 : 0, Fresh = 0.09 * (1 - old) });
-                    craterGrid.Add(pits.Count - 1, a, b, a, b, size * PitReach * (1 + r * r) * 1.05);
+                    craterGrid.Add(pits.Count - 1, a, b, a, b, size * PitReach * (Wide ? (1 + r * r / 4) * 1.15 : (1 + r * r) * 1.05));
                 }
             }
-            Craters(60, 0.018, 0.055, 1.6, 0.075, 0.55, 1.15, true);          // 11-33 km
-            Craters(420, 0.005, 0.016, 1.5, 0.12, 0.35, 0.95, false);         // 3-10 km
-            Craters(2600, 0.0011, 0.0045, 1.6, 0.16, 0.1, 0, false);          // 0.7-3 km
+            // (as thickly on a wider face; the smallest left a little bigger there: its map is coarser)
+            double more = Wide ? (1 - Math.Cos(Width)) / 0.20 : 1;
+            Craters((int)(60 * more), 0.018, Wide ? 0.075 : 0.055, 1.6, 0.075, 0.55, 1.15, true);          // 11-33 km
+            Craters((int)(420 * more), 0.005, 0.016, 1.5, 0.12, 0.35, 0.95, false);                        // 3-10 km
+            Craters((int)(2600 * (Wide ? more * 0.45 : 1)), Wide ? 0.002 : 0.0011, 0.0045, 1.6, 0.16, 0.1, 0, false);          // 0.7-3 km
 
-            double m = 1 / Radius;
+            // (a wide face's cracks: bigger with it, further apart)
+            double grow = Wide ? 1.6 : 1, m = grow / Radius, span = Wide ? Rim / 0.74 : 1;
             // cracks, all of them big: each runs on until it meets another (so they join up, and don't bunch up side by side)
-            const double Apart = 0.012;
+            double Apart = 0.012 * grow;
             int made = 0;
             double gapX = 0, gapY = 0;      // (where on it)
             double Gap(double a, double b, int but, int orBut)
@@ -354,14 +429,14 @@ namespace FarFutureWeaponry.Core
                 double since = 0;
                 while (done < len)
                 {
-                    double step = Math.Min(len - done, Rn(0.005, 0.018));
+                    double step = Math.Min(len - done, Rn(0.005, 0.018) * grow);
                     // (jagged: each stretch its own way, the whole heading where it was going)
                     double dir = head + Rn(-0.8, 0.8);
                     double na = a + Math.Cos(dir) * step, nb = b + Math.Sin(dir) * step;
-                    double clear = Smooth(KeepClear * 1.1, KeepClear * 2, Math.Sqrt(na * na + nb * nb));
+                    double clear = Wide ? 1 : Smooth(KeepClear * 1.1, KeepClear * 2, Math.Sqrt(na * na + nb * nb));
                     if (clear <= 0.02) break;
                     // (met another: into it, and done; the one it forked off counts once it's well away)
-                    bool met = Gap(na, nb, me, done < 0.04 ? from : me) < Apart;
+                    bool met = Gap(na, nb, me, done < 0.04 * grow ? from : me) < Apart;
                     if (met) { na = gapX; nb = gapY; }
                     double W(double at) => (w0 + (w1 - w0) * at / len) * clear;
                     // (its last stretch narrows to a point)
@@ -374,7 +449,7 @@ namespace FarFutureWeaponry.Core
                     a = na; b = nb; done += step; since += step;
                     if (met) break;
                     head += Rn(-0.14, 0.14);
-                    if (depth < 2 && since > 0.09 && len - done > 0.06 && rnd.NextDouble() < 0.16)
+                    if (depth < 2 && since > 0.09 * grow && len - done > 0.06 * grow && rnd.NextDouble() < 0.16)
                     {
                         since = 0;
                         forks.Add(new[] { a, b, head + Rn(0.6, 1.2) * (rnd.NextDouble() < 0.5 ? -1 : 1), (len - done) * Rn(0.4, 0.8), Math.Max(W(done) * Rn(0.6, 0.85), 420 * m) });
@@ -383,32 +458,33 @@ namespace FarFutureWeaponry.Core
                 foreach (double[] f in forks) Crack(f[0], f[1], f[2], f[3], f[4], 330 * m, me, depth + 1);
             }
             // a few right across, then in from the edge all round
-            for (int i = 0; i < 4; i++)
+            int across = Wide ? 5 : 4;
+            for (int i = 0; i < across; i++)
             {
-                double f = (i + Rn(0.1, 0.9)) * 2 * Math.PI / 4, r = 0.74, off = Rn(0.25, 0.6) * (i % 2 == 0 ? 1 : -1);
-                Crack(r * Math.Cos(f), r * Math.Sin(f), f + Math.PI + off, 1.4, Rn(1000, 1500) * m, 650 * m, 0, 0);
+                double f = (i + Rn(0.1, 0.9)) * 2 * Math.PI / across, r = Rim, off = Rn(0.25, 0.6) * (i % 2 == 0 ? 1 : -1);
+                Crack(r * Math.Cos(f), r * Math.Sin(f), f + Math.PI + off, 1.4 * span, Rn(1000, 1500) * m, 650 * m, 0, 0);
             }
-            const int In = 11;
+            int In = Wide ? 17 : 11;
             for (int i = 0; i < In; i++)
             {
-                double f = (i + Rn(-0.3, 0.3)) * 2 * Math.PI / In, r = 0.74;
-                Crack(r * Math.Cos(f), r * Math.Sin(f), f + Math.PI + Rn(-0.5, 0.5), Rn(0.4, 0.75), Rn(800, 1400) * m, 380 * m, 0, 0);
+                double f = (i + Rn(-0.3, 0.3)) * 2 * Math.PI / In, r = Rim;
+                Crack(r * Math.Cos(f), r * Math.Sin(f), f + Math.PI + Rn(-0.5, 0.5), Rn(0.4, 0.75) * span, Rn(800, 1400) * m, 380 * m, 0, 0);
             }
             // then through the widest open ground left, both ways
-            for (int i = 0; i < 14; i++)
+            for (int i = 0; i < (Wide ? 34 : 14); i++)
             {
                 double ba = 0, bb = 0, most = 0;
                 for (int k = 0; k < 160; k++)
                 {
-                    double r = Math.Sqrt(rnd.NextDouble()) * 0.62, f = Rn(0, 2 * Math.PI), a = r * Math.Cos(f), b = r * Math.Sin(f);
-                    if (r < KeepClear * 2.4) continue;
+                    double r = Wide ? Spot(0) * 0.9 : Math.Sqrt(rnd.NextDouble()) * 0.62, f = Rn(0, 2 * Math.PI), a = r * Math.Cos(f), b = r * Math.Sin(f);
+                    if (!Wide && r < KeepClear * 2.4) continue;
                     double g = Gap(a, b, -1, -1);
                     if (g > most) { most = g; ba = a; bb = b; }
                 }
-                if (most < 0.05) break;
+                if (most < 0.05 * grow) break;
                 double way = Rn(0, 2 * Math.PI), wide = Rn(550, 900) * m; int first = made + 1;
-                Crack(ba, bb, way, Rn(0.15, 0.4), wide, 340 * m, 0, 1);
-                Crack(ba, bb, way + Math.PI + Rn(-0.4, 0.4), Rn(0.15, 0.4), wide, 340 * m, first, 1);
+                Crack(ba, bb, way, Rn(0.15, 0.4) * grow, wide, 340 * m, 0, 1);
+                Crack(ba, bb, way + Math.PI + Rn(-0.4, 0.4), Rn(0.15, 0.4) * grow, wide, 340 * m, first, 1);
             }
         }
 

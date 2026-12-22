@@ -92,8 +92,14 @@ def deploy(out):
     target = gamedata / NAME
     try:
         if target.exists():
-            shutil.rmtree(target)
-        shutil.copytree(out, target)
+            # (all but PluginData: the settings, and maps the mod made and keeps)
+            for old in target.iterdir():
+                if old.name == 'PluginData':
+                    continue
+                shutil.rmtree(old) if old.is_dir() else old.unlink()
+        target.mkdir(exist_ok=True)
+        for new in out.iterdir():
+            shutil.copytree(new, target / new.name) if new.is_dir() else shutil.copy2(new, target / new.name)
     except OSError as e:
         sys.exit(f'Could not replace {target} ({e}). Is KSP running? Close it and deploy again.')
     print(f'Deployed to {target}')

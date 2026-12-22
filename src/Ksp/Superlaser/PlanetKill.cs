@@ -64,6 +64,8 @@ namespace FarFutureWeaponry
             public Orbit End; public bool Landed; public int Waited;   // (the orbit it ends on; whether it's there yet)
             public Vector3 HitLocal = Vector3.up;            // where the beam struck it, body-local
             public readonly List<ConfigNode> Moons = new List<ConfigNode>();   // the orbits its moons were put on
+            public readonly List<ChunkBodies.State> Pieces = new List<ChunkBodies.State>();   // (Kerbin: its other pieces)
+            public int Asteroids;                             // still to be left round it
         }
         internal static readonly List<Wreck> wrecks = new List<Wreck>();
         static readonly Dictionary<string, double> pending = new Dictionary<string, double>();   // body -> UT it explodes
@@ -84,25 +86,18 @@ namespace FarFutureWeaponry
         // is only in where it is: its velocity as KSP knows it is KickSpeed's all along, so a craft going in or out of its
         // sphere of influence on the way isn't flung off with it. Craft within CarryRadii go with it; others stay behind.
         internal const double KickSpeed = 3000, LaunchSpeed = 30000;      // m/s
-        internal const double LaunchFast = 100, LaunchSlow = 200;         // s at full speed, then slowing
-        const double KickDelay = 1;                   // s after it blows (craft too far off to be carried let go of it first)
+        internal const double LaunchFast = ChunkLaunch.Fast, LaunchSlow = ChunkLaunch.Slow;         // s at full speed, then slowing
         const double CarryRadii = 2;                  // its sphere of influence on the way (Kerbin's radii)
 
         /// <summary>How far ahead (m) of the KickSpeed orbit from where it blew it is, this long (s) after it's flung.</summary>
-        internal static double LaunchLead(double t)
-        {
-            const double extra = LaunchSpeed - KickSpeed;
-            if (t <= 0) return 0;
-            if (t < LaunchFast) return extra * t;
-            double u = Math.Min(1, (t - LaunchFast) / LaunchSlow);
-            return extra * (LaunchFast + LaunchSlow * (u - u * u * u + u * u * u * u / 2));     // (speed: 1 - 3u² + 2u³)
-        }
+        internal static double LaunchLead(double t) => ChunkLaunch.Lead(t, LaunchSpeed, KickSpeed);
 
         // Where it is on its way: the orbit it'll end on, less the lead it hasn't gained yet.
         void Launch()
         {
             if (wrecks.Count == 0) return;
             double now = UT;
+            ChunkBodies.Launch(now);
             foreach (Wreck w in wrecks)
             {
                 if (!w.Fragment) continue;
@@ -120,8 +115,10 @@ namespace FarFutureWeaponry
                 CelestialBody parent = b.referenceBody;
                 if (w.NewOrbit == null)
                 {
-                    // (a few physics steps at least, so craft have changed over even at a high time warp)
-                    if (w.Kick == null || now < w.At + KickDelay || ++w.Waited < 5) continue;
+                    if (w.Kick == null) continue;
+                    // (at once: craft too far off to go with it were let go of as it broke. If KSP still has one round it, a
+                    // step or two for it to change over: else it'd be given the fragment's new speed)
+                    if (w.Waited < 5 && Holding(b)) { w.Waited++; continue; }
                     Vector3d dir = w.Kick.Value;
                     Vector3d pos = b.orbit.getRelativePositionAtUT(now), vel = b.orbit.getOrbitalVelocityAtUT(now) + dir * KickSpeed;
                     var end = new Orbit(); end.UpdateFromStateVectors(pos + dir * LaunchLead(1e9), vel, parent, now);
@@ -147,8 +144,47 @@ namespace FarFutureWeaponry
             }
         }
 
+        static bool Holding(CelestialBody b)
+        {
+            foreach (Vessel v in FlightGlobals.VesselsLoaded)
+                if (v != null && v.orbitDriver != null && v.orbitDriver.referenceBody == b && (v.GetWorldPos3D() - b.position).magnitude > b.sphereOfInfluence) return true;
+            return false;
+        }
+
+        // Craft round Kerbin too far off to go with its fragment: round its parent now, as they were going, before it moves.
+        static void LetGo(CelestialBody b, Vector3d centre, double reach)
+        {
+            CelestialBody parent = b.referenceBody;
+            double now = UT; bool active = false;
+            foreach (Vessel v in new List<Vessel>(FlightGlobals.Vessels))
+            {
+                if (v == null || v.orbitDriver == null || v.orbit == null || v.orbit.referenceBody != b || v.LandedOrSplashed || v.situation == Vessel.Situations.PRELAUNCH) continue;
+                if ((v.GetWorldPos3D() - centre).magnitude <= reach) continue;
+                try
+                {
+                    if (v.loaded && !v.packed) v.orbitDriver.RecalculateOrbit(parent);
+                    else
+                    {
+                        v.orbit.UpdateFromStateVectors(v.orbit.getRelativePositionAtUT(now) + b.orbit.getRelativePositionAtUT(now), v.orbit.getOrbitalVelocityAtUT(now) + b.orbit.getOrbitalVelocityAtUT(now), parent, now);
+                        v.orbitDriver.updateFromParameters();
+                        if (v.loaded) GameEvents.onVesselSOIChanged.Fire(new GameEvents.HostedFromToAction<Vessel, CelestialBody>(v, b, parent));
+                    }
+                    active |= v == FlightGlobals.ActiveVessel;
+                }
+                catch (Exception e) { Log.Warn($"superlaser: {v.vesselName} letting go of Kerbin: {e.Message}"); }
+            }
+            if (active) OrbitPhysicsManager.CheckReferenceFrame();
+        }
+
+        /// <summary>Kerbin's radius (m) and gravity (g) before it broke.</summary>
+        internal static void HomeWas(CelestialBody b, out double radius, out double gee)
+        {
+            bool broken = originals.TryGetValue(b.bodyName, out Original o) && o.Fragment;
+            radius = broken ? o.Radius : b.Radius; gee = broken ? o.Gee : b.GeeASL;
+        }
+
         // Its sphere of influence, from its mass and orbit.
-        static void Reach(CelestialBody b, CelestialBody parent)
+        internal static void Reach(CelestialBody b, CelestialBody parent)
         {
             b.sphereOfInfluence = b.orbit.semiMajorAxis * Math.Pow(b.Mass / parent.Mass, 0.4);
             b.hillSphere = b.orbit.semiMajorAxis * (1 - b.orbit.eccentricity) * Math.Pow(b.Mass / (3 * parent.Mass), 1 / 3.0);
@@ -198,7 +234,9 @@ namespace FarFutureWeaponry
             }
             foreach (var kv in pending) Blast.LocalGlow(FlightGlobals.GetBodyByName(kv.Key), pendingHit[kv.Key], 1 - (float)((kv.Value - now) / GlowSeconds));
             KerbinChunk.Update();
+            ChunkBodies.Update();
             Ground();
+            Asteroids(now);
             drewFrame = -1;
         }
 
@@ -214,9 +252,67 @@ namespace FarFutureWeaponry
                 groundWanted = v.FindPartModuleImplementing<ModuleFFWBeamGenerator>() != null;
             }
             bool hit = pending.ContainsKey(Home);
-            if (hit || groundWanted) try { KerbinChunk.Gather(FlightGlobals.GetBodyByName(Home), hit ? 15 : 2); }
+            if (hit || groundWanted)
+                try
+                {
+                    CelestialBody home = FlightGlobals.GetBodyByName(Home);
+                    double ms = hit ? 15 : 2;
+                    if (!KerbinChunk.GroundReady) KerbinChunk.Gather(home, ms);
+                    else if (ChunkBodies.Gather(home, ms, hit) && !hit) groundWanted = false;
+                    if (hit) KerbinChunk.PreScale(home);
+                }
                 catch (Exception e) { groundWanted = false; Log.Warn($"superlaser: mapping Kerbin's ground: {e}"); }
         }
+
+        // ---- Asteroids left round it ----
+
+        float nextRock;
+        void Asteroids(double now)
+        {
+            if (Time.time < nextRock) return;
+            nextRock = Time.time + 0.1f;            // (one at a time: each is a craft to KSP)
+            foreach (Wreck w in wrecks)
+            {
+                if (w.Asteroids <= 0 || now < w.At + 3) continue;
+                w.Asteroids--;
+                try { Asteroid(w, now); }
+                catch (Exception e) { w.Asteroids = 0; Log.Warn($"superlaser: asteroids round {w.Name}: {e}"); }
+                return;
+            }
+        }
+
+        static readonly Random rocks = new Random();
+        static void Asteroid(Wreck w, double now)
+        {
+            CelestialBody b = FlightGlobals.GetBodyByName(w.Name);
+            if (b == null || b.orbit == null || HighLogic.CurrentGame == null || !originals.TryGetValue(w.Name, out Original o)) return;
+            // (Kerbin: where its debris is, not its fragment)
+            Orbit at = cloudOrbits.TryGetValue(w.Name, out Orbit c) ? c : b.orbit;
+            CelestialBody parent = at.referenceBody;
+            Vector3d centre = at.getRelativePositionAtUT(now), vel = at.getOrbitalVelocityAtUT(now);
+            for (int tries = 0; tries < 60; tries++)
+            {
+                double z = rocks.NextDouble() * 2 - 1, a = rocks.NextDouble() * 2 * Math.PI, s = Math.Sqrt(1 - z * z);
+                var d = new Vector3d(s * Math.Cos(a), s * Math.Sin(a), z);
+                // (out of the way of the pieces, which would sweep it up)
+                bool clear = w.Kick == null || Vector3d.Dot(d, w.Kick.Value) < 0.75;
+                foreach (ChunkBodies.State p in w.Pieces) clear &= Vector3d.Dot(d, p.Kick) < 0.75;
+                Vector3d rel = d * (o.Radius * (2.3 + 3.5 * rocks.NextDouble()));
+                Vector3d world = parent.position + (centre + rel).xzy;
+                foreach (Vessel v in FlightGlobals.VesselsLoaded) clear &= v == null || (v.GetWorldPos3D() - world).magnitude > 50000;
+                if (!clear) continue;
+                var orbit = new Orbit();
+                // drifting slowly outwards
+                orbit.UpdateFromStateVectors(centre + rel, vel + d * (10 + 90 * rocks.NextDouble()), parent, now);
+                ConfigNode node = ProtoVessel.CreateVesselNode(DiscoverableObjectsUtil.GenerateAsteroidName(), VesselType.SpaceObject, orbit, 0,
+                    new[] { ProtoVessel.CreatePartNode("PotatoRoid", (uint)rocks.Next()) }, new ConfigNode("ACTIONGROUPS"),
+                    ProtoVessel.CreateDiscoveryNode(DiscoveryLevels.Unowned, UntrackedObjectClass.I, AsteroidLife, AsteroidLife));
+                ProtoVessel made = HighLogic.CurrentGame.AddVessel(node);
+                if (made != null && made.vesselRef != null) GameEvents.onAsteroidSpawned.Fire(made.vesselRef);
+                return;
+            }
+        }
+        const double AsteroidLife = 2e8;        // s it can go untracked before KSP forgets it (about 20 years)
 
         // What's drawn in scaled space is placed just before the scaled-space camera draws: placed in Update, it lagged a
         // frame behind the map camera and jittered as the view moved.
@@ -228,6 +324,7 @@ namespace FarFutureWeaponry
         {
             if (cam == null) return;
             KerbinChunk.BeforeDraw();
+            ChunkBodies.BeforeDraw();
             if (drewFrame == Time.frameCount) return;
             Camera scaled = ScaledCamera.Instance != null ? ScaledCamera.Instance.cam : null;
             if (cam != scaled && (PlanetariumCamera.Camera == null || cam != PlanetariumCamera.Camera)) return;
@@ -279,7 +376,7 @@ namespace FarFutureWeaponry
                 double cloud = CloudRadius(o, t), fade = Math.Pow(1 - t / (CloudDays * Day), 2);
                 foreach (Vessel v in FlightGlobals.VesselsLoaded)
                 {
-                    if (v == null || v.packed) continue;
+                    if (v == null || v.packed || v.vesselType == VesselType.SpaceObject) continue;
                     double d = (v.CoMD - CloudCentre(b)).magnitude;
                     if (d > cloud) continue;
                     // like sunlight far too close to the Sun: kW per m², falling off with the square of the distance
@@ -322,7 +419,8 @@ namespace FarFutureWeaponry
         {
             if (IsDestroyed(b)) return;
             Log.Info($"superlaser: {b.bodyName} destroyed at UT {at:0.0}");
-            var w = new Wreck { Name = b.bodyName, At = at, HitLocal = hitLocal };
+            var w = new Wreck { Name = b.bodyName, At = at, HitLocal = hitLocal, Asteroids = FfwOptions.Asteroids ? DebrisAsteroids.Count(b.Radius) : 0 };
+            if (w.Asteroids > 0) Log.Info($"superlaser: {w.Asteroids} asteroids to be left round {b.bodyName}");
             if (w.Fragment)
             {
                 Break(b, w);
@@ -376,6 +474,7 @@ namespace FarFutureWeaponry
                 try { v.Die(); } catch (Exception e) { Log.Warn($"superlaser: couldn't destroy {v.vesselName}: {e.Message}"); }
             }
             Vector3d shift = KerbinChunk.ShiftOf(b);
+            LetGo(b, b.position + shift, b.Radius * CarryRadii);
             Remove(b, w, true);
             foreach (var kv in settle)
             {
@@ -518,6 +617,7 @@ namespace FarFutureWeaponry
                         w.Kick = out_.normalized.xzy;
                         // its centre, there: KSP keeps whichever body a ship's round still, and moves the rest
                         Vector3d pos = o.OwnOrbit.getRelativePositionAtUT(now) + shift.xzy, vel = o.OwnOrbit.getOrbitalVelocityAtUT(now) + going.xzy;
+                        w.Pieces.AddRange(ChunkBodies.Fling(b, parent, o.OwnOrbit.getRelativePositionAtUT(now), o.OwnOrbit.getOrbitalVelocityAtUT(now), now));
                         var own = new Orbit(); own.UpdateFromStateVectors(pos, vel, parent, now);
                         b.position += shift;
                         b.orbitDriver.orbit = own; b.orbitDriver.updateFromParameters();
@@ -536,6 +636,7 @@ namespace FarFutureWeaponry
                     bool away = w.Kick != null && (w.NewOrbit == null || UT < w.KickAt + LaunchFast + LaunchSlow);
                     if (away) b.sphereOfInfluence = Math.Min(b.sphereOfInfluence, o.Radius * CarryRadii);
                 }
+                foreach (ChunkBodies.State p in w.Pieces) ChunkBodies.Show(p);      // (while Kerbin's terrain is still its own)
                 KerbinChunk.Apply(b);
             }
             catch (Exception e) { Log.Warn($"superlaser: breaking {b.bodyName}: {e}"); }
@@ -624,7 +725,7 @@ namespace FarFutureWeaponry
             return n;
         }
 
-        static Orbit OrbitFrom(ConfigNode n, CelestialBody parent)
+        internal static Orbit OrbitFrom(ConfigNode n, CelestialBody parent)
         {
             double D(string k) => double.Parse(n.GetValue(k), System.Globalization.CultureInfo.InvariantCulture);
             try { return new Orbit(D("inc"), D("ecc"), D("sma"), D("lan"), D("argPe"), D("mEp"), D("epoch"), parent); }
@@ -1337,6 +1438,8 @@ namespace FarFutureWeaponry
                 n.AddValue("hit", $"{w.HitLocal.x:R},{w.HitLocal.y:R},{w.HitLocal.z:R}");
                 foreach (ConfigNode m in w.Moons) n.AddNode(m);
                 if (w.Kick != null) { n.AddValue("kick", $"{w.Kick.Value.x:R},{w.Kick.Value.y:R},{w.Kick.Value.z:R}"); n.AddValue("kickAt", w.KickAt.ToString("R")); }
+                if (w.Asteroids > 0) n.AddValue("asteroids", w.Asteroids);
+                foreach (ChunkBodies.State p in w.Pieces) n.AddNode(p.Save());
                 if (w.OldOrbit != null) n.AddNode(w.OldOrbit);
                 if (w.NewOrbit != null) n.AddNode(w.NewOrbit);
             }
@@ -1360,15 +1463,27 @@ namespace FarFutureWeaponry
                 double D(string s) => double.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double r) ? r : 0;
                 if (q.Length == 3) { w.Kick = new Vector3d(D(q[0]), D(q[1]), D(q[2])); w.KickAt = D(n.GetValue("kickAt") ?? ""); }
                 w.Moons.AddRange(n.GetNodes("MOON"));
+                int.TryParse(n.GetValue("asteroids"), out w.Asteroids);
+                CelestialBody sun = FlightGlobals.GetBodyByName(w.Name)?.referenceBody;
+                if (sun != null) foreach (ConfigNode p in n.GetNodes("PIECE")) { ChunkBodies.State st = ChunkBodies.State.Load(p, sun); if (st != null) w.Pieces.Add(st); }
                 w.OldOrbit = n.GetNode("OLD_ORBIT"); w.NewOrbit = n.GetNode("NEW_ORBIT");
                 if (!string.IsNullOrEmpty(w.Name)) saved.Add(w);
             }
             var keep = new HashSet<string>(); foreach (var w in saved) keep.Add(w.Name);
+            var pieces = new HashSet<string>(); foreach (var w in saved) foreach (var p in w.Pieces) pieces.Add(p.Name);
+            ChunkBodies.HideAllBut(pieces);
             // a body destroyed in this session but not in this save: put back
             PlanetKill.RestoreAllBut(keep);
             foreach (PlanetKill.Wreck w in saved)
             {
-                if (PlanetKill.wrecks.Exists(x => x.Name == w.Name)) continue;
+                PlanetKill.Wreck have = PlanetKill.wrecks.Find(x => x.Name == w.Name);
+                if (have != null)
+                {
+                    // (still destroyed: its pieces and asteroids as this save has them)
+                    have.Asteroids = w.Asteroids; have.Pieces.Clear(); have.Pieces.AddRange(w.Pieces);
+                    foreach (var p in have.Pieces) ChunkBodies.Show(p);
+                    continue;
+                }
                 CelestialBody b = FlightGlobals.GetBodyByName(w.Name);
                 if (b == null) continue;
                 PlanetKill.Remove(b, w, false);

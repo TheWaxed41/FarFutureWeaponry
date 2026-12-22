@@ -28,6 +28,7 @@ namespace FarFutureWeaponry
             ModuleFFWCloak.InstallPatch();
             TimeStop.InstallSavePatch();
             Targets.InstallCommPatch();
+            ChunkBodies.InstallPatch();
             ModuleFFWTractor.InstallPatch();
             IconGlass.Fix();
             var missing = new List<string>();

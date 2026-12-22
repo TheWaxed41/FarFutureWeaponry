@@ -236,8 +236,23 @@ Nothing is left of the body:
   parent from where they were and as fast as they were going;
 - craft on it, or within half a radius of its surface (plus its atmosphere), are destroyed with it.
 
-**Kerbin** breaks the same way, but a fragment is left: about a tenth of it, round the KSC (about 600 km across its
-KSC face).
+**Asteroids** (a setting, on by default): a few seconds after a body is destroyed, class I asteroids appear round where it
+was, drifting slowly outwards: 3 for a tiny moon, 7 for the Mun, 15 for Kerbin, at most 50. (KSP makes its class I
+asteroids no bigger than its class E ones.)
+
+**Kerbin** breaks the same way, but into pieces that are left:
+
+| Piece | Of Kerbin | Pull on its face | Flung out at |
+|---|---|---|---|
+| Kerbinx01, round the KSC (Kerbin itself, to KSP) | 10% | 0.7 g | 30 km/s |
+| Kerbinx02 | 40% | 1.3 g | 20 km/s |
+| Kerbinx03 | 20% | 1.1 g | 25 km/s |
+
+The two bigger ones (a setting, on by default) are bodies in their own right, made as KSP loads and hidden until Kerbin
+breaks. They leave in directions of their own, for orbits round the Sun, and craft can't come into their gravity for the
+first 5 minutes. If a save has craft at one and KSP is started with the setting off, those craft are put in orbit round
+the Sun where it would be. They look like the KSC's piece, without the KSC. About that one (about 600 km across its KSC
+face):
 - The KSC's face is Kerbin's own ground, dry, grey and black, with craters like the Mun's (up to about 65 km across), split by
   a network of big jagged cracks glowing molten orange (by night too, for ever). None come within about 20 km of the KSC.
 - Its other sides are where it broke: split rock in flat faces and layers, tapering in to a blunt end where
@@ -261,6 +276,14 @@ KSC face).
   without the glow up close.)
 
 This is kept in the save; reverting a flight to before the shot brings the body back (Kerbin whole again).
+
+**Settings.** FFW's toolbar button (every scene with a toolbar) opens them; they're for all saves, kept in
+`GameData/FarFutureWeaponry/PluginData/Settings.cfg`:
+- *Kerbin breaks into 3 pieces*: turning it on needs a restart of KSP if it was off when KSP started. Turned off, the two
+  pieces don't appear when Kerbin breaks, and aren't loaded the next time KSP starts.
+- *Spawn asteroids*.
+- *Beam power to destroy a planet*: the least any body takes (500,000), the most (200 million), and how fast it grows with
+  mass in between (1×: Kerbin takes 1.96 million). The window shows what Gilly, the Mun, Kerbin and Jool take.
 
 **Firing.** Through its targeting array (a BDArmory weapon), or the generator's "Fire beam" button and action groups
 (with or without an array). A tributary beam (one leaving a tributary targeting array) fires only from the firing console (opened from a dish or a Firing Computer). The console lists **warnings** for whatever would go wrong as the ship is built and set: no dish, or a dish over its limit; no alignment lens; too few flux dampeners; a shaft that isn't fully contained; a crystal over its limit; no focusing coil, guide coil, capacitor or conduit. For too much power it gives the fader setting that's safe. Its **i** button compares the power it takes to destroy a planet or moon you pick with what the ship has. The beam moves through the ship at 25 m/s, lighting each part it reaches, then reaches

@@ -205,10 +205,15 @@ namespace FarFutureWeaponry.Core
         public const double MainRange = 500000;
 
         /// <summary>The power a superlaser's combined beam needs to destroy a body of this mass (kg).</summary>
-        public static double PowerToDestroy(double massKg) => Math.Max(MinDestroyPower, massKg / KgPerDestroyPower);
+        public static double PowerToDestroy(double massKg) => PowerToDestroy(massKg, DestroyMin, DestroyMax, DestroyRate);
+        public static double PowerToDestroy(double massKg, double least, double most, double rate) =>
+            Math.Min(Math.Max(least, most), Math.Max(least, massKg / KgPerDestroyPower * rate));
 
-        /// <summary>The least power that destroys any body, however small.</summary>
-        public const double MinDestroyPower = 500000;
+        /// <summary>The least power that destroys any body, however small, and the most any takes, however big (unless set
+        /// otherwise: FFW's settings).</summary>
+        public const double MinDestroyPower = 500000, MaxDestroyPower = 200e6;
+        /// <summary>As set: those, and how fast it grows with the body's mass (1: as <see cref="KgPerDestroyPower"/>).</summary>
+        public static double DestroyMin = MinDestroyPower, DestroyMax = MaxDestroyPower, DestroyRate = 1;
 
         public static int DampenersNeeded(double power, BeamTuning tu) => power <= 0 ? 0 : (int)Math.Ceiling(power / tu.PowerPerDampener - 1e-9);
 
