@@ -1025,6 +1025,7 @@ static class Program
         // the explosion's speed
         {
             const double mu = 3.5316e12, R = 600000;
+            GasGiant();
             Check(Math.Abs(DebrisSpeed.Of(mu, R) - 30880) < 100 && DebrisSpeed.Time(mu, R) > 19 && DebrisSpeed.Time(mu, R) < 20, "Kerbin's debris flies at 31 km/s: its own radius in 19 s");
             Check(DebrisSpeed.Of(6.5138398e10, 200000) < 8000, "the Mun's slower: it's easier to pull apart");
             double last = 0; bool grows = true;
@@ -1142,5 +1143,40 @@ static class Program
         Check(Near(tr.ThroughAt[ci], 3.5) && Near(tr.ThroughAt[gi], 6) && Near(tr.EndAt, 6 + 6), "how far along the beam each part is: chamber 3.5 m, guide coil 6 m, out through the array at 12 m (" + tr.EndAt + ")");
         tr = Superlaser.Trace(gen, lone, tu);
         Check(Near(tr.EndAt, 4.5) && Near(tr.ExitPoint.Y, 5.5), "straight out: it leaves the ship past the last part (" + tr.ExitPoint + ")");
+    }
+
+    static void GasGiant()
+    {
+        const double mu = 2.82528004209995e14, R = 6e6;
+        // the strike
+        bool wider = true, deeper = true, spreads = true; double h = 0, d = 0, g = -1;
+        for (double k = 0; k <= 1.0001; k += 0.01) { wider &= GasBurst.Hole(k) > h; deeper &= GasBurst.Depth(k) >= d; spreads &= GasBurst.Glow(k) >= g; h = GasBurst.Hole(k); d = GasBurst.Depth(k); g = GasBurst.Glow(k); }
+        Check(wider && deeper && spreads, "Jool's hole only ever gets wider and deeper, and its glow only spreads");
+        Check(GasBurst.Hole(0) < 0.02 && h < 0.45 && d <= 0.5, "from a pinprick to a hole 5,000 km across, half way down");
+        Check(GasBurst.Glow(0.05) == 0 && GasBurst.Glow(0.9) > Math.PI, "the glow starts a second in, and is all round before it bursts");
+        Check(GasBurst.Swell(0.7) == 0 && Math.Abs(GasBurst.Swell(1) - 0.10) < 1e-9 && GasBurst.Flare(1) == 1 && GasBurst.Flare(0.7) == 0, "it swells by a tenth, and blazes, only in the last two seconds");
+        GasBurst.Wave(0, 0.1, out double at, out double push, out _); Check(at == 0 && push == 0, "no ring at first");
+        GasBurst.Wave(0, 3, out at, out push, out double width); Check(at > 1 && push > 0.02 && width > 0.1, "then one running outwards");
+        GasBurst.Wave(0, 10, out at, out push, out _); Check(push == 0, "gone once it's right round");
+        Check(GasBurst.WaveStart(GasBurst.Waves - 1) < 7, "all of them are off before it swells");
+        // the burst
+        bool grows = true; double last = 0;
+        for (double t = 0; t < GasBurst.NebulaSeconds; t += 200 + t * 0.05) { double c = GasBurst.CloudRadius(R, t); grows &= c > last; last = c; }
+        Check(grows && GasBurst.CloudRadius(R, 0) == R && GasBurst.CloudRadius(R, 22) / R > 2, "its gas starts at its surface, goes its radius in 20 s or so, and only spreads");
+        Check(last < 41 * R && last > 38 * R, "its nebula ends up 40 times its radius");
+        Check(GasBurst.Nebula(GasBurst.NebulaSeconds / 2) == 1 && GasBurst.Nebula(GasBurst.NebulaSeconds) == 0, "it's there in full for half a year, and gone after one");
+        Check(GasBurst.Burst(60) == 1 && GasBurst.Burst(3600) == 0, "streamers at first, a nebula within the hour");
+        // the core
+        double pull = GasBurst.CorePull(mu, R);
+        Check(pull > 35 && pull < 45, "4 g at the core's surface (" + pull / 9.80665 + ")");
+        foreach (double a in new[] { 27184000.0, 43152000, 68500000, 128500000, 179890000 })
+            Check(Math.Sqrt(mu / a) > Math.Sqrt(2 * mu * GasBurst.CoreMass / a), "a moon " + a / 1000 + " km out goes too fast for the core to hold");
+        // the noise
+        byte[] n = GasNoise.Make(32); var lo = new int[4]; var hi = new int[4]; var sum = new double[4]; for (int c = 0; c < 4; c++) lo[c] = 255;
+        for (int i = 0; i < n.Length; i++) { int c = i & 3; lo[c] = Math.Min(lo[c], n[i]); hi[c] = Math.Max(hi[c], n[i]); sum[c] += n[i]; }
+        for (int c = 0; c < 4; c++) { double mean = sum[c] / (n.Length / 4); Check(lo[c] < 50 && hi[c] > 200 && mean > 75 && mean < 160, "noise " + c + " uses its range (" + lo[c] + "-" + hi[c] + ", mean " + mean + ")"); }
+        double seam = 0, step = 0;
+        for (int y = 0; y < 32; y++) for (int z = 0; z < 32; z++) { int q = (z * 32 + y) * 32; seam += Math.Abs(n[q * 4] - n[(q + 31) * 4]); step += Math.Abs(n[(q + 15) * 4] - n[(q + 16) * 4]); }
+        Check(seam < step * 1.6, "and tiles: no seam (" + seam / step + ")");
     }
 }

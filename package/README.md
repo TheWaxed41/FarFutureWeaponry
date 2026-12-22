@@ -234,7 +234,7 @@ orbit. There's a deep boom too.
 Within the cloud during those 10 days your ship heats up, faster the closer it is to where the body was (about
 3000 kW/m² where its surface was just after, falling off with the square of the distance), until it breaks.
 
-Nothing is left of the body:
+Nothing is left of the body (but for Jool and Kerbin, below):
 - its terrain, its look, its orbit line and its map icon are gone;
 - its gravity is gone, so craft orbiting it fall into orbit round its parent, and its moons go into orbit round its
   parent from where they were and as fast as they were going;
@@ -244,7 +244,21 @@ Nothing is left of the body:
 was, drifting slowly outwards: 3 for a tiny moon, 7 for the Mun, 15 for Kerbin, at most 50. (KSP makes its class I
 asteroids no bigger than its class E ones.)
 
-**Kerbin** breaks the same way, but into pieces that are left:
+**Jool** has no ground to crack, so it goes its own way. (No asteroids: there's no rock in it.) During the 10 seconds:
+- the beam bores into the clouds: a deep, turning funnel with glowing walls, growing to about 5,000 km across, lightning round its edge;
+- rings run out through the cloud bands one after another, bending them, and leave them torn;
+- the bands light up orange from beneath, brightest where they're thin and near the hole;
+- two seconds in, something in there roars, and the view shakes;
+- for the last two seconds it swells by a tenth and blazes. Then it bursts.
+
+It works on the finished picture of the planet, so it's the same whatever draws the clouds: EVE's volumetric or flat ones,
+Scatterer, or KSP alone. What's flung out is gas: green and orange streamers and rings. That settles within the
+hour into a green nebula, about 40 times Jool's radius in the end, which lasts a Kerbin year (you can fly through it; ships
+heat up a little in it for the first 10 days, up to 25 kW/m²). In the middle is **Jool's Core**: molten, 600 km in radius (Kerbin's size) with 5% of
+Jool's mass (4 times Kerbin's), so 4 g at its surface, on Jool's old orbit, and you can orbit it. Anything that touches it
+is destroyed. It's too light to hold the moons, which go into orbit round the Sun.
+
+**Kerbin** breaks the same way as the rest, but into pieces that are left:
 
 | Piece | Of Kerbin | Pull on its face | Flung out at |
 |---|---|---|---|
@@ -313,5 +327,6 @@ Without Far Future Technologies (or the Community Resource Pack), this mod defin
 ## Licence
 
 Code: MIT. Configs and assets: CC BY-SA 4.0. Every model is the mod's own, except the XBM-1 Bio-Organic Missile's (North Kerbin Dynamics' Exocet, by Harpwner, re-skinned). The BW-1 Cloaking Device's model (2.1.0) is FFW's own, after BDArmory Extended's cloaking device by
-SuicidalInsanity. The superlaser's sounds are mixed from Kenney's Sci-Fi Sounds (CC0). Some sounds and beam textures come from BDArmory
+SuicidalInsanity. The superlaser's sounds are mixed from Kenney's Sci-Fi Sounds (CC0). The roar in Jool is mixed
+from the Yellowstone sound library's grizzly bears (US National Park Service, public domain) and rubberduck's 80 CC0 creature SFX (CC0). Some sounds and beam textures come from BDArmory
 (CC BY-SA 2.0) and BDArmory Extended (CC BY-SA 4.0); see `LICENSE` and `Licences/`.

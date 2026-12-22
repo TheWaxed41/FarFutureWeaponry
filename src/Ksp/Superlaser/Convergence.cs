@@ -609,6 +609,7 @@ namespace FarFutureWeaponry
                             Log.Info($"superlaser: {v.vesselName}'s beam ({power:N0} power) can destroy {s.Body.bodyName} (needs {need:N0})");
                         }
                         PlanetKill.Hit(s.Body, s.BodyPoint, v);     // (it glows where it's struck, then explodes)
+                        reach += GasGiant.Deep(s.Body);             // (Jool: on down the hole it bores)
                     }
                     else
                     {

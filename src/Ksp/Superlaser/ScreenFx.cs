@@ -65,6 +65,8 @@ namespace FarFutureWeaponry
             shakeLevel = Mathf.MoveTowards(shakeLevel, Time.time < shakeUntil ? shakeWant : 0, Time.deltaTime * 4);
             float hit = ImpactShake();
             float shock = quake * quake * quakeMost;
+            // (the roar's: up fast, then as the roar dies away)
+            shock = Mathf.Max(shock, roarMost * Mathf.Clamp01((1 - roar) * 14) * Mathf.Pow(roar, 1.3f) * RoarDeg / QuakeDeg);
             if (shakeLevel <= 0 && hit <= 0 && shock <= 0.01f && !(nearFrame >= Time.frameCount - 1 && nearLevel > 0)) return Vector3.zero;
             shakeTime += Time.deltaTime;
             float near = nearFrame >= Time.frameCount - 1 ? nearLevel : 0;
@@ -80,6 +82,15 @@ namespace FarFutureWeaponry
 
         const float BlazeSeconds = 0.8f, QuakeSeconds = 3, QuakeDeg = 5;
         float blaze, quake, blazeMost, quakeMost; int blazeFrame;
+        const float RoarSeconds = 6.5f, RoarDeg = 3.5f;
+        float roar, roarMost;
+
+        /// <summary>The view shakes for as long as the roar out of Jool lasts (0-1: how hard).</summary>
+        public static void Roar(float level)
+        {
+            ScreenFx s = Get(); if (s == null || !HighLogic.LoadedSceneIsFlight || MapView.MapIsEnabled) return;
+            s.roar = 1; s.roarMost = Mathf.Clamp01(level);
+        }
 
         /// <summary>A planet of this radius (m) blows up here (world): bright and hard near it, less further off, and a fainter
         /// flash looking away from it.</summary>
@@ -102,7 +113,7 @@ namespace FarFutureWeaponry
         {
             if (Time.timeScale <= 0 || Time.frameCount <= blazeFrame + 1) return;
             float dt = Mathf.Min(Time.unscaledDeltaTime, 0.06f);
-            blaze = Mathf.Max(0, blaze - dt / BlazeSeconds); quake = Mathf.Max(0, quake - dt / QuakeSeconds);
+            blaze = Mathf.Max(0, blaze - dt / BlazeSeconds); quake = Mathf.Max(0, quake - dt / QuakeSeconds); roar = Mathf.Max(0, roar - dt / RoarSeconds);
         }
         bool Blazing => blaze > 0 && blazeMost > 0.01f;
 

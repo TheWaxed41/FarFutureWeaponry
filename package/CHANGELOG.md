@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.27.0
+
+**Jool** gets a destruction of its own:
+- The beam bores a deep funnel with glowing walls into its clouds, with lightning round the edge. Shockwaves run out through
+  the bands, bending and tearing them, and the bands light up orange from beneath. No cracks and no ash. It works on whatever
+  draws the clouds (EVE's volumetric or flat ones, Scatterer, KSP).
+- Two seconds in, a loud roar from inside, and the view shakes.
+- It swells and blazes for two seconds, then bursts into green and orange streamers and rings of gas. No rock and no asteroids.
+- What's left: **Jool's Core**, small, dense and molten, with a gravity of its own that you can orbit (600 km in radius, 5% of
+  Jool's mass, 4 g), in a green nebula that lasts a Kerbin year. Its moons go into orbit round the Sun.
+- A save where Jool was already destroyed gets the core too, on Jool's orbit.
+- New shaders: rebuild the shader bundle.
+
 ## 3.26.1
 
 - Fixed: black blots, the shape of the clouds, on a planet whose air the beam had pushed away. They were the shadows of EVE's

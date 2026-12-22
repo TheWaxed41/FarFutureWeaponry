@@ -29,6 +29,9 @@ public static class BuildBundle
         "Assets/Shaders/AirHole.shader",
         "Assets/Shaders/AirHoleTake.shader",
         "Assets/Shaders/AirHoleTakeNear.shader",
+        "Assets/Shaders/GasStrike.shader",
+        "Assets/Shaders/GasCloud.shader",
+        "Assets/Shaders/MoltenCore.shader",
     };
 
     public static void Build()

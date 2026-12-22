@@ -1,0 +1,46 @@
+# The Kraken in Jool: can it be done?
+
+Research only (3.27.0): nothing here is built but the roar. **Verdict: yes, all of it.** The hard part is making it look good,
+not making KSP do it.
+
+## What's asked for
+After Jool bursts, an animated Kraken: rough green skin, detailed texture, red eyes, from real folklore. It circles the core a
+few times, then leaves the system at about 2,000 times the speed of light, with lensing, chromatic aberration and a glowing
+green trail.
+
+## From the folklore
+- Pontoppidan (1750s): its back is mistaken for an island or a string of rocks; "horns" rise from the water as tall as masts. He
+  thought it a crab, starfish or, most likely, an octopus. It makes a whirlpool as it sinks.
+- Olaus Magnus (1539-55): a related sea monster, with flaming red eyes and long horns like a tree's roots. So red eyes fit.
+- "Krake" is also a crooked, stunted tree.
+- So: an octopus shape, a craggy island of a back, crooked arms like roots, a few tall horns, burning red eyes, and the
+  funnel it leaves by as its whirlpool.
+
+## Piece by piece
+| Piece | How | Risk |
+|---|---|---|
+| Model | Sculpted by script in Blender (here already): about 60-100 thousand triangles, 8-10 arms, horns, beak, eyes | **High**: making it look alive and not like a toy. Expect several rounds of pictures |
+| Skin | Baked from the sculpt (colour, normal, height, wetness, glow), 4096 px; our own shader | Medium |
+| Arms moving | Worked out per vertex in the shader: each arm a chain of arcs with waves running along it. No bones, no animation files | Low: FFW's flesh growths do a simpler version already |
+| Body moving | A few parameters by script: breathing, turning, eyes following the ship, arms trailing as it speeds up | Medium |
+| Flying round the core | Drawn in scaled space along a scripted path, like the gas and the core. Not a craft or a body: nothing for KSP to lose | Low |
+| Inside the nebula | The nebula is drawn over everything, knowing only round bodies. The Kraken needs its own depth drawn for it | Medium |
+| Lensing, aberration | FFW has both already (its black hole, phase lens and beam auras) | Low |
+| Leaving at 2,000 c | 6 x 10^11 m/s: from Jool past the edge of the system in a fraction of a second. So the going is staged: it gathers, space bends round it, it stretches, and it's gone, over 2-3 seconds | Low |
+| Trail | A glowing ribbon along the way it went, fading over minutes, on the map too | Low: only how far the cameras draw needs care |
+| Cost | One mesh this size, drawn once, is small beside the parts of the ship | Low |
+
+Free ready-made models: none found that's good, rigged and clearly free to share. Bought ones can't be shipped in a mod
+whose files are open to all. So it's made here.
+
+## Order of work
+1. The model, still: pictures from several sides to agree on the look before anything moves.
+2. Skin and eyes, close to and far off.
+3. Arms and body moving, shown as pictures in a row.
+4. Into the game: out of the bursting gas, round the core, behind and in front of it, in the nebula.
+5. The leaving: lens, aberration, stretch, trail, a last roar.
+
+## To decide first
+- How big? (An arm span of about 2 Jool radii fills the sky from the usual distance and dwarfs the core.)
+- How long does it stay? (3 turns round the core in about 30 seconds would let it be seen without waiting.)
+- Is it only a sight, or does it do something to a ship close by? And does it come back?

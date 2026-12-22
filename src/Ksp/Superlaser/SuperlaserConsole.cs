@@ -330,7 +330,7 @@ namespace FarFutureWeaponry
             string verdict;
             GUIStyle st = text;
             if (!can) { verdict = $"Can't be destroyed: {why}."; st = warnWrap; }
-            else if (now >= need) { verdict = "Enough power to destroy it" + (sel.bodyName == PlanetKill.Home ? " (it breaks, leaving a fragment round the KSC)." : "."); st = readyWrap; }
+            else if (now >= need) { verdict = "Enough power to destroy it" + (sel.bodyName == PlanetKill.Home ? " (it breaks, leaving a fragment round the KSC)." : GasGiant.Is(sel) ? " (its gas is blown off, leaving its core)." : "."); st = readyWrap; }
             else if (unheld >= need) verdict = $"Enough at full power: raise the faders to {100 * need / Math.Max(unheld, 1):0}% or more.";
             else { verdict = $"Not enough: {need - unheld:N0} more power needed at full power."; st = warnWrap; }
             GUI.Label(new Rect(12, y, infoRect.width - 24, 60), verdict, st);

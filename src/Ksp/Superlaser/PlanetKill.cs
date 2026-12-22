@@ -59,6 +59,9 @@ namespace FarFutureWeaponry
         {
             public string Name; public double At;           // its explosion (UT)
             public bool Fragment => Name == Home;            // (Kerbin: a fragment's left)
+            public bool Core => GasGiant.Is(Name);             // (Jool: its core's left, in a nebula)
+            public GasGiant.Left Look;                         // (them drawn)
+            public double Seconds => Core ? GasBurst.NebulaSeconds : CloudDays * Day;   // (how long its cloud lasts)
             public ConfigNode OldOrbit, NewOrbit;              // (Kerbin: where its debris carries on, and where the fragment was flung)
             public Vector3d? Kick;                             // (Kerbin: the way it's flung, in the orbits' axes)
             public double KickAt;                              // (when it was: UT; 0 before)
@@ -166,13 +169,13 @@ namespace FarFutureWeaponry
 
         // The moons let go, the fragment and the pieces: near each other at first, so each one's gravity only reaches its share of
         // the way to the others (KSP's own reckoning, for bodies far apart, had the Mun's over everything there).
-        static void Reaches()
+        static void Reaches() { foreach (Wreck w in wrecks) Reaches(w); }
+        static void Reaches(Wreck w)
         {
-            foreach (Wreck w in wrecks)
             {
-                if (!originals.TryGetValue(w.Name, out Original o)) continue;
+                if (!originals.TryGetValue(w.Name, out Original o)) return;
                 CelestialBody own = FlightGlobals.GetBodyByName(w.Name);
-                if (own == null) continue;
+                if (own == null) return;
                 var all = new List<CelestialBody>(); var least = new List<double>();        // (least: 0 if it's not to be set)
                 foreach (var kv in o.MoonSoi)
                 {
@@ -184,6 +187,7 @@ namespace FarFutureWeaponry
                     all.Add(own); least.Add(w.Landed ? own.Radius * 3 : 0);
                     foreach (ChunkBodies.State p in w.Pieces) if (ChunkBodies.BodyOf(p.Name) is CelestialBody pb) { all.Add(pb); least.Add(p.Landed ? pb.Radius * 3 : 0); }
                 }
+                if (w.Core) { all.Add(own); least.Add(own.Radius * 3); }
                 for (int i = 0; i < all.Count; i++)
                 {
                     if (least[i] <= 0) continue;
@@ -256,8 +260,8 @@ namespace FarFutureWeaponry
             nextReach = 0;      // (less, with others near: Reaches)
         }
 
-        /// <summary>Destroyed with nothing left of it (not Kerbin's fragment).</summary>
-        public static bool IsGone(CelestialBody b) => IsDestroyed(b) && b.bodyName != Home;
+        /// <summary>Destroyed with nothing left of it (not Kerbin's fragment, or Jool's core).</summary>
+        public static bool IsGone(CelestialBody b) => IsDestroyed(b) && b.bodyName != Home && !GasGiant.Is(b);
         static double UT => Planetarium.GetUniversalTime();
 
         /// <summary>The main beam is on this body (it has the power to destroy it), striking it here (world).</summary>
@@ -273,11 +277,14 @@ namespace FarFutureWeaponry
             pending[b.bodyName] = UT + GlowSeconds;
             pendingHit[b.bodyName] = ((Vector3)b.transform.InverseTransformDirection((Vector3)(point - b.position))).normalized;
             if (b.bodyName == Home) KerbinChunk.Prepare(b);     // (its fragment's look, made while it breaks)
-            AirHoles.Pierce(b, pendingHit[b.bodyName], 1, GlowSeconds, true);
+            GasGiant.Quiet();
+            if (!Boils(b)) AirHoles.Pierce(b, pendingHit[b.bodyName], 1, GlowSeconds, true);
             Log.Info($"superlaser: {b.bodyName} hit by {by?.vesselName}'s beam: it explodes in {GlowSeconds} s");
             if (by != null && by.isActiveVessel)
                 ScreenMessages.PostScreenMessage($"{b.displayName.LocalizeRemoveGender()} is breaking apart!", 3, ScreenMessageStyle.UPPER_CENTER);
         }
+        // Jool: its clouds bored through and lit from below, not cracked (its look does without the hole in the air).
+        static bool Boils(CelestialBody b) => GasGiant.Is(b) && GasGiant.CanStrike;
         /// <summary>Which way the Sun is from here (world).</summary>
         internal static Vector3 SunFrom(Vector3d at) =>
             Planetarium.fetch != null && Planetarium.fetch.Sun != null ? (Vector3)(Planetarium.fetch.Sun.position - at).normalized : Vector3.up;
@@ -317,7 +324,12 @@ namespace FarFutureWeaponry
             // (its air all pushed off it: nothing need draw it any more)
             foreach (string n in pending.Keys) if (!OtherMods.Airless(n) && AirHoles.Covered(n)) OtherMods.AirOff(FlightGlobals.GetBodyByName(n));
             OtherMods.AirTick();
-            foreach (var kv in pending) Blast.LocalGlow(FlightGlobals.GetBodyByName(kv.Key), pendingHit[kv.Key], 1 - (float)((kv.Value - now) / GlowSeconds));
+            foreach (var kv in pending)
+            {
+                CelestialBody b = FlightGlobals.GetBodyByName(kv.Key);
+                if (GasGiant.Is(b)) GasGiant.Roar(b, GlowSeconds - (kv.Value - now));
+                if (!Boils(b)) Blast.LocalGlow(b, pendingHit[kv.Key], 1 - (float)((kv.Value - now) / GlowSeconds));
+            }
             KerbinChunk.Update();
             ChunkBodies.Update();
             Ground();
@@ -336,6 +348,7 @@ namespace FarFutureWeaponry
             {
                 groundFor = v; groundParts = v.parts.Count;
                 groundWanted = v.FindPartModuleImplementing<ModuleFFWBeamGenerator>() != null;
+                if (groundWanted) GasGiant.Ahead();
             }
             bool hit = pending.ContainsKey(Home);
             if (hit || groundWanted)
@@ -418,24 +431,35 @@ namespace FarFutureWeaponry
             if (cam == null) return;
             KerbinChunk.BeforeDraw();
             ChunkBodies.BeforeDraw();
-            if (FlightCamera.fetch != null && cam == FlightCamera.fetch.mainCamera) AirHoles.DrawNear(cam);
+            if (FlightCamera.fetch != null && cam == FlightCamera.fetch.mainCamera) { AirHoles.DrawNear(cam); GasGiant.DrawNear(cam); }
             if (drewFrame == Time.frameCount) return;
             Camera scaled = ScaledCamera.Instance != null ? ScaledCamera.Instance.cam : null;
             if (cam != scaled && (PlanetariumCamera.Camera == null || cam != PlanetariumCamera.Camera)) return;
             drewFrame = Time.frameCount;
-            try { DrawScaled(); } catch (Exception e) { Log.Warn($"superlaser: drawing destroyed planets: {e.Message}"); }
+            try { DrawScaled(cam); } catch (Exception e) { Log.Warn($"superlaser: drawing destroyed planets: {e.Message}"); }
         }
 
-        void DrawScaled()
+        void DrawScaled(Camera cam)
         {
             if (HighLogic.LoadedScene != GameScenes.FLIGHT && HighLogic.LoadedScene != GameScenes.TRACKSTATION && HighLogic.LoadedScene != GameScenes.SPACECENTER) return;
             double now = UT;
-            foreach (var kv in pending) Blast.Glow(FlightGlobals.GetBodyByName(kv.Key), pendingHit[kv.Key], 1 - (float)((kv.Value - now) / GlowSeconds));
+            foreach (var kv in pending)
+            {
+                CelestialBody b = FlightGlobals.GetBodyByName(kv.Key); float left = (float)(kv.Value - now);
+                if (Boils(b)) GasGiant.Draw(b, pendingHit[kv.Key], 1 - left / (float)GlowSeconds, (float)GlowSeconds - left, cam);
+                else Blast.Glow(b, pendingHit[kv.Key], 1 - left / (float)GlowSeconds);
+            }
+            GasGiant.EndStrikes();
             // the explosions and clouds
             foreach (Wreck w in wrecks)
             {
                 double t = now - w.At;
-                if (t > CloudDays * Day) { if (blasts.TryGetValue(w.Name, out Blast old)) { old.Kill(); blasts.Remove(w.Name); } continue; }
+                if (w.Core && FlightGlobals.GetBodyByName(w.Name) is CelestialBody cored && originals.TryGetValue(w.Name, out Original whole))
+                {
+                    if (w.Look == null) w.Look = new GasGiant.Left(cored, w, whole.Radius);
+                    w.Look.Draw(Math.Max(0, t), cam);
+                }
+                if (t > (w.Core && GasGiant.Left.HasGas ? 7200 : w.Seconds)) { if (blasts.TryGetValue(w.Name, out Blast old)) { old.Kill(); blasts.Remove(w.Name); } continue; }
                 CelestialBody b = FlightGlobals.GetBodyByName(w.Name);
                 if (b == null) continue;
                 if (!blasts.TryGetValue(w.Name, out Blast bl)) blasts[w.Name] = bl = new Blast(b, w);
@@ -466,8 +490,9 @@ namespace FarFutureWeaponry
             foreach (Wreck w in wrecks)
             {
                 double t = now - w.At;
-                if (t < 0 || t > CloudDays * Day) continue;
                 CelestialBody b = FlightGlobals.GetBodyByName(w.Name);
+                if (w.Core && b != null && originals.ContainsKey(w.Name)) GasGiant.Touch(b);
+                if (t < 0 || t > CloudDays * Day) continue;
                 if (b == null || !originals.TryGetValue(w.Name, out Original o)) continue;
                 double cloud = CloudRadius(o, t), fade = Math.Pow(1 - t / (CloudDays * Day), 2);
                 foreach (Vessel v in FlightGlobals.VesselsLoaded)
@@ -494,6 +519,7 @@ namespace FarFutureWeaponry
         /// <summary>How far the cloud has spread (m) this long after the explosion: out to its sphere of influence's edge.</summary>
         internal static double CloudRadius(Original o, double t)
         {
+            if (o.Core) return GasBurst.CloudRadius(o.Radius, t);
             return DebrisSpeed.Haze(o.Mu, o.Radius, o.Soi, t, CloudDays * Day);
         }
 
@@ -501,7 +527,7 @@ namespace FarFutureWeaponry
 
         internal sealed class Original
         {
-            public double Soi, Hill, Mu, Mass, Radius, Gee, GMag, HeatShare = 1; public bool Atmosphere, Ocean, Fragment; public double AirDepth;
+            public double Soi, Hill, Mu, Mass, Radius, Gee, GMag, HeatShare = 1; public bool Atmosphere, Ocean, Fragment, Core; public double AirDepth;
             public Orbit OwnOrbit;
             public bool PqsOn, ScaledOn; public OrbitRendererBase.DrawMode Draw; public OrbitRendererBase.DrawIcons Icons;
             public readonly Dictionary<string, KeyValuePair<Orbit, CelestialBody>> MoonOrbits = new Dictionary<string, KeyValuePair<Orbit, CelestialBody>>();
@@ -513,7 +539,7 @@ namespace FarFutureWeaponry
         {
             if (IsDestroyed(b)) return;
             Log.Info($"superlaser: {b.bodyName} destroyed at UT {at:0.0}");
-            var w = new Wreck { Name = b.bodyName, At = at, HitLocal = hitLocal, Asteroids = FfwOptions.Asteroids ? DebrisAsteroids.Count(b.Radius) : 0 };
+            var w = new Wreck { Name = b.bodyName, At = at, HitLocal = hitLocal, Asteroids = FfwOptions.Asteroids && !GasGiant.Is(b) ? DebrisAsteroids.Count(b.Radius) : 0 };     // (Jool: no rock in it)
             if (w.Asteroids > 0) Log.Info($"superlaser: {w.Asteroids} asteroids to be left round {b.bodyName}");
             if (w.Fragment)
             {
@@ -527,6 +553,7 @@ namespace FarFutureWeaponry
                 ScreenMessages.PostScreenMessage($"{name} has been broken apart.", 8, ScreenMessageStyle.UPPER_CENTER);
                 return;
             }
+            string called = b.displayName.LocalizeRemoveGender();
             // what's on it or right by it goes with it
             double reach = b.Radius * 1.5 + (b.atmosphere ? b.atmosphereDepth : 0);
             foreach (Vessel v in new List<Vessel>(FlightGlobals.Vessels))
@@ -541,7 +568,7 @@ namespace FarFutureWeaponry
             Remove(b, w, true);
             wrecks.Add(w);
             Blast.Boom(b);
-            ScreenMessages.PostScreenMessage($"{b.displayName.LocalizeRemoveGender()} has been destroyed.", 8, ScreenMessageStyle.UPPER_CENTER);
+            ScreenMessages.PostScreenMessage(w.Core ? $"{called} has burst: only its core is left." : $"{called} has been destroyed.", 8, ScreenMessageStyle.UPPER_CENTER);
         }
 
         /// <summary>Kerbin breaking: craft on it or flying low over it die unless they're over the fragment's KSC face (those
@@ -599,6 +626,7 @@ namespace FarFutureWeaponry
         {
             if (originals.ContainsKey(b.bodyName)) return;
             if (w.Fragment) { Fragment(b, w, fresh); return; }
+            if (w.Core) { Core(b, w, fresh); return; }
             CelestialBody parent = b.referenceBody;
             var o = new Original { Soi = b.sphereOfInfluence, Hill = b.hillSphere, Mu = b.gravParameter, Mass = b.Mass, Radius = b.Radius, Atmosphere = b.atmosphere, Ocean = b.ocean };
             originals[b.bodyName] = o;
@@ -653,6 +681,63 @@ namespace FarFutureWeaponry
                     v.orbitDriver.updateFromParameters();
                 }
                 catch (Exception e) { Log.Warn($"superlaser: moving {v.vesselName} off {b.bodyName}: {e.Message}"); }
+            }
+        }
+
+        // Jool: its gas blown off, its core left on its orbit, too light to hold its moons: they go round the Sun, as fast as they
+        // were going (faster than the core could keep them).
+        static void Core(CelestialBody b, Wreck w, bool fresh)
+        {
+            CelestialBody parent = b.referenceBody;
+            var o = new Original
+            {
+                Soi = b.sphereOfInfluence, Hill = b.hillSphere, Mu = b.gravParameter, Mass = b.Mass, Radius = b.Radius,
+                Atmosphere = b.atmosphere, Ocean = b.ocean, Core = true, HeatShare = KerbinHeat / HeatAtSurface
+            };
+            originals[b.bodyName] = o;
+            double now = UT;
+            // craft round it on rails: where and how fast they are now (its pull changes under them)
+            var states = new List<KeyValuePair<Vessel, Vector3d[]>>();
+            foreach (Vessel v in FlightGlobals.Vessels)
+            {
+                if (v == null || v.orbitDriver == null || v.orbit == null || v.orbit.referenceBody != b || (v.loaded && !v.packed)) continue;
+                states.Add(new KeyValuePair<Vessel, Vector3d[]>(v, fresh ? new[] { v.orbit.getRelativePositionAtUT(now), v.orbit.getOrbitalVelocityAtUT(now) } : null));
+            }
+            try
+            {
+                foreach (CelestialBody m in new List<CelestialBody>(b.orbitingBodies))
+                {
+                    o.MoonOrbits[m.bodyName] = new KeyValuePair<Orbit, CelestialBody>(m.orbitDriver.orbit, b);
+                    o.MoonSoi[m.bodyName] = new KeyValuePair<double, double>(m.sphereOfInfluence, m.hillSphere);
+                    Orbit no = null;
+                    if (!fresh) foreach (ConfigNode n in w.Moons) if (n.GetValue("name") == m.bodyName) no = OrbitFrom(n, parent);
+                    if (no == null)
+                    {
+                        Vector3d pos = m.orbit.getRelativePositionAtUT(now) + b.orbit.getRelativePositionAtUT(now);
+                        Vector3d vel = m.orbit.getOrbitalVelocityAtUT(now) + b.orbit.getOrbitalVelocityAtUT(now);
+                        no = new Orbit(); no.UpdateFromStateVectors(pos, vel, parent, now);
+                        w.Moons.Add(OrbitNode(m.bodyName, no));
+                    }
+                    Reparent(m, b, parent, no);
+                    Log.Info($"superlaser: {m.bodyName} now orbits {parent.bodyName} (a {no.semiMajorAxis:N0} m, e {no.eccentricity:0.###})");
+                }
+                GasGiant.Shrink(b);
+                Reach(b, parent);
+                Reaches(w);
+                OtherMods.AirOff(b);
+            }
+            catch (Exception e) { Log.Warn($"superlaser: leaving {b.bodyName}'s core: {e}"); }
+            foreach (var kv in states)
+            {
+                Vessel v = kv.Key;
+                try
+                {
+                    if (kv.Value == null) v.orbit.Init();       // (loaded with it: worked out again with its pull as it is)
+                    else if (kv.Value[0].magnitude < b.sphereOfInfluence) v.orbit.UpdateFromStateVectors(kv.Value[0], kv.Value[1], b, now);
+                    else v.orbit.UpdateFromStateVectors(kv.Value[0] + b.orbit.getRelativePositionAtUT(now), kv.Value[1] + b.orbit.getOrbitalVelocityAtUT(now), parent, now);
+                    v.orbitDriver.updateFromParameters();
+                }
+                catch (Exception e) { Log.Warn($"superlaser: {v.vesselName}'s orbit round {b.bodyName}'s core: {e.Message}"); }
             }
         }
 
@@ -773,7 +858,9 @@ namespace FarFutureWeaponry
                 if (b != null) Restore(b);
                 wrecks.RemoveAt(i);
                 if (blasts.TryGetValue(w.Name, out Blast bl)) { bl.Kill(); blasts.Remove(w.Name); }
+                w.Look?.Kill(); w.Look = null;
             }
+            GasGiant.Quiet();
             pending.Clear(); pendingHit.Clear(); splitting = 0; flashed.Clear();
             OtherMods.AirOnUnlessGone();
             if (!wrecks.Exists(x => x.Fragment)) BreakLook.Clear();
@@ -795,6 +882,7 @@ namespace FarFutureWeaponry
                     if (o.OwnOrbit != null && b.orbitDriver != null) { b.orbitDriver.orbit = o.OwnOrbit; b.orbitDriver.updateFromParameters(); }
                     cloudOrbits.Remove(b.bodyName);
                 }
+                else if (o.Core) { b.Radius = o.Radius; GasGiant.Whole(b); OtherMods.AirOn(b.bodyName); }
                 else
                 {
                     if (b.pqsController != null) b.pqsController.gameObject.SetActive(o.PqsOn);
@@ -841,6 +929,8 @@ namespace FarFutureWeaponry
         {
             foreach (Blast b in blasts.Values) b.Kill();
             blasts.Clear();
+            foreach (Wreck w in wrecks) { w.Look?.Kill(); w.Look = null; }
+            GasGiant.EndStrikes(true);
             Blast.KillGlows();
             BreakLook.Clear();
             AirHoles.Clear();
@@ -860,6 +950,7 @@ namespace FarFutureWeaponry
             Light light;
             readonly Quaternion frame;
             BreakLook.Core core;
+            readonly bool gas;      // (Jool: burning gas, green and orange, not rock)
 
             public Blast(CelestialBody b, Wreck w)
             {
@@ -877,6 +968,7 @@ namespace FarFutureWeaponry
                 sp = new ParticleSystem.Particle[Streaks + Jet + Back + RingN];
                 gp = new ParticleSystem.Particle[8];
                 pp = new ParticleSystem.Particle[Puffs + Dust];
+                gas = GasGiant.Is(b);
                 int n = sp.Length;
                 dir = new Vector3[n]; speed = new float[n]; heat = new float[n]; size = new float[n];
                 Vector3 axis = Vector3.up;              // (body-local: its spin axis)
@@ -952,7 +1044,7 @@ namespace FarFutureWeaponry
 
                 // the explosion: the debris and its streaks, the jets, the ring (minutes). Each bit goes straight out at its own
                 // speed and never slows. (E: how far, in the body's radii, one at the usual speed is: Kerbin's do one in 19 s)
-                float E = (float)(t / DebrisSpeed.Time(orig.Mu, orig.Radius)), Er = 1.6f * E;
+                float E = (float)(t / (gas ? GasBurst.Pace : DebrisSpeed.Time(orig.Mu, orig.Radius))), Er = 1.6f * E;
                 float streakLife = Mathf.Exp(-E / 10), ringLife = Mathf.Exp(-E / 6);
                 int live = 0;
                 if (streakLife > 0.01f)
@@ -965,12 +1057,12 @@ namespace FarFutureWeaponry
                         float temp = Mathf.Lerp(1300, ring ? 9000 : 6500, Mathf.Exp(-E / ((ring ? 1.2f : 2.5f) * heat[i])));
                         float bright = (ring ? ringLife * 1.3f : streakLife) * Mathf.Clamp01(0.1f + tf / 0.6f);
                         if (bright < 0.01f) continue;
-                        Color col = Blackbody(temp) * bright;
+                        Color col = (gas ? Burning(E / heat[i], ring || i % 5 < 3) : Blackbody(temp)) * bright;
                         var p = new ParticleSystem.Particle
                         {
                             position = c + d * (r * Rs),
-                            velocity = d * (Rs * (ring ? 0.25f : 0.3f) * k * (0.3f + 0.7f * Mathf.Exp(-E / 3)) * (0.25f + 0.75f * grown)),   // (stretched along it: a streak)
-                            startSize = Rs * (ring ? 0.035f : 0.05f) * size[i] * (1 + Mathf.Min(E, 8) * 0.1f),
+                            velocity = d * (Rs * (gas ? 0.8f : ring ? 0.25f : 0.3f) * k * (0.3f + 0.7f * Mathf.Exp(-E / 3)) * (0.25f + 0.75f * grown)),   // (stretched along it: a streak)
+                            startSize = Rs * (ring ? 0.035f : gas ? 0.09f : 0.05f) * size[i] * (1 + Mathf.Min(E, 8) * 0.1f),
                             startColor = new Color(col.r, col.g, col.b, Mathf.Clamp01(bright)),
                             remainingLifetime = 1e6f, startLifetime = 1e6f
                         };
@@ -991,7 +1083,7 @@ namespace FarFutureWeaponry
                 float fire = Mathf.Exp(-E / 6) * Mathf.Clamp01(0.1f + tf / 0.8f);
                 if (fire > 0.01f)
                 {
-                    Color fc = Blackbody(Mathf.Lerp(1500, 5500, Mathf.Exp(-E / 1.8f))) * fire;
+                    Color fc = (gas ? Burning(E, false) * 0.6f : Blackbody(Mathf.Lerp(1500, 5500, Mathf.Exp(-E / 1.8f)))) * fire;
                     gp[g++] = Glow(c, Rs * (2 + 0.6f * grown + 1.1f * Mathf.Min(E, 6)), fc * 0.9f);
                 }
                 // the glare where the beam struck, as it was, dying away
@@ -1008,10 +1100,12 @@ namespace FarFutureWeaponry
                 // glow, nested, the inner ones brighter, shifted a little towards the Sun: its lit side), dimming as it
                 // spreads thinner and fading out; a faint scatter of specks in it
                 double cloudR = CloudRadius(orig, t);
-                float u = (float)(t / (CloudDays * Day)), fade = Mathf.Pow(1 - Mathf.Clamp01(u), 1.5f) * Mathf.Clamp01((tf - 1) / 6);
+                float u = (float)(t / wreck.Seconds), fade = Mathf.Pow(1 - Mathf.Clamp01(u), 1.5f) * Mathf.Clamp01((tf - 1) / 6);
                 float thin = Mathf.Sqrt(Mathf.Clamp01((float)(orig.Radius * 3.5 / cloudR)));   // (the same dust over more room)
                 float glowShare = Mathf.Exp(-tf / 3600);           // (its own heat's glow, for the first hours; then only sunlight)
-                Color hot = Blackbody(Mathf.Lerp(1200, 2600, glowShare)), dusty = new Color(0.62f, 0.42f, 0.30f);
+                Color hot = Blackbody(Mathf.Lerp(1200, 2600, glowShare)), dusty = gas ? new Color(0.15f, 0.60f, 0.25f) : new Color(0.62f, 0.42f, 0.30f);
+                if (gas) hot = Color.Lerp(dusty, new Color(1, 0.5f, 0.15f), (float)GasBurst.Heat(t));
+                if (gas && GasGiant.Left.HasGas) fade = 0;          // (its nebula's drawn whole: GasGiant)
                 float Rc = (float)cloudR * sc;
                 int q = 0;
                 if (fade > 0.005f)
@@ -1042,6 +1136,10 @@ namespace FarFutureWeaponry
 
                 Light(t, flash, fire);
             }
+
+            // Jool's gas: white-hot, then orange or green.
+            static Color Burning(float e, bool green) =>
+                Color.Lerp(new Color(1, 0.93f, 0.75f), green ? new Color(0.25f, 1, 0.32f) : new Color(1, 0.45f, 0.10f), 1 - Mathf.Exp(-Mathf.Max(e, 0) / 0.5f));
 
             internal static Texture2D HazeTexture => Haze;
 
@@ -1519,9 +1617,10 @@ namespace FarFutureWeaponry
                 float g = 1;
                 if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel != null)
                 {
-                    ScreenFx.Blaze(CloudCentre(b), originals.TryGetValue(b.bodyName, out Original was) ? was.Radius : b.Radius);
+                    double R = originals.TryGetValue(b.bodyName, out Original was) ? was.Radius : b.Radius;
+                    ScreenFx.Blaze(CloudCentre(b), R);
                     double d = (FlightGlobals.ActiveVessel.CoMD - b.position).magnitude;
-                    g = Mathf.Clamp(1.3f - 0.25f * (float)Math.Log10(Math.Max(1, d / b.Radius)), 0.35f, 1.4f);
+                    g = Mathf.Clamp(1.3f - 0.25f * (float)Math.Log10(Math.Max(1, d / R)), 0.35f, 1.4f);
                 }
                 // (again after a scene change, which destroyed the old ones: before, it went silent after the first)
                 if (boom == null || !boom.Alive) boom = new SuperlaserVoice("FFW planet boom");

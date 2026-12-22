@@ -1,0 +1,7 @@
+The roar from inside Jool (Sounds/joolRoar.ogg) is mixed from:
+- "Grizzly Bears Roar" from the Yellowstone sound library, by the US National Park Service & MSU Acoustic Atlas / Jennifer
+  Jerrett: public domain. https://commons.wikimedia.org/wiki/File:Yellowstone_sound_library_-_Grizzly_Bears_Roar_-_001.mp3
+- roar_02, monster_04, monster_06, monster_07 and troll_02 from "80 CC0 creature SFX" by rubberduck: Creative Commons Zero
+  (CC0), http://creativecommons.org/publicdomain/zero/1.0/ https://opengameart.org/content/80-cc0-creature-sfx
+  (fetched from https://github.com/lavenderdotpet/CC0-Public-Domain-Sounds)
+Mixed with tools/jool_roar_sound.py (run in Blender; see the top of it).

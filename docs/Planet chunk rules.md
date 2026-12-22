@@ -51,6 +51,7 @@ For every chunk of every planet or moon the superlaser breaks. They come from th
 
 ## Exceptions
 29. **Kerbin:** no craters or cracks within about 20 km of the KSC. The KSC works as before; every other site is gone.
-30. **Jool** has no ground: its pieces need rules of their own, still to be decided.
+30. **Jool** has no ground: no chunks. Its gas is blown off (green and orange, then a green nebula for a year) and its molten
+    core is left on its orbit: 5% of its mass, a tenth of its radius. Nothing rocky is flung out.
 31. **Gilly, Bop and Pol** are lumps already: rule 4's "piece of a sphere" gives way to a piece of the lump.
 32. Cost: the chunks' maps and meshes are made in the background and kept in files, so nothing stutters as a planet breaks.

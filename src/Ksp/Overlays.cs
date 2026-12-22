@@ -12,7 +12,7 @@ namespace FarFutureWeaponry
     internal static class FfwShaders
     {
         static bool loaded;
-        public static Shader Rust, Wave, PhaseLens, Shield, Cloak, Hologram, BlackHole, PhaseBlur, Slime, Glitch, Highlight, Mirror, ChunkTerrain, Strike, AirHole, AirHoleTake, AirHoleTakeNear;
+        public static Shader Rust, Wave, PhaseLens, Shield, Cloak, Hologram, BlackHole, PhaseBlur, Slime, Glitch, Highlight, Mirror, ChunkTerrain, Strike, AirHole, AirHoleTake, AirHoleTakeNear, GasStrike, GasCloud, MoltenCore;
 
         public static void Load()
         {
@@ -45,12 +45,16 @@ namespace FarFutureWeaponry
                     case "FarFutureWeaponry/AirHole": AirHole = s; break;
                     case "FarFutureWeaponry/AirHoleTake": AirHoleTake = s; break;
                     case "FarFutureWeaponry/AirHoleTakeNear": AirHoleTakeNear = s; break;
+                    case "FarFutureWeaponry/GasStrike": GasStrike = s; break;
+                    case "FarFutureWeaponry/GasCloud": GasCloud = s; break;
+                    case "FarFutureWeaponry/MoltenCore": MoltenCore = s; break;
                 }
             }
             Log.Info($"Shaders: rust {(Rust != null ? "ok" : "MISSING")}, contour wave {(Wave != null ? "ok" : "MISSING")}, phase lens {(PhaseLens != null ? "ok" : "MISSING")}, " +
                      $"shield {(Shield != null ? "ok" : "MISSING")}, cloak {(Cloak != null ? "ok" : "MISSING")}, hologram {(Hologram != null ? "ok" : "MISSING")}, black hole {(BlackHole != null ? "ok" : "MISSING")}, phase blur {(PhaseBlur != null ? "ok" : "MISSING")}, " +
                      $"flesh slime {(Slime != null ? "ok" : "MISSING")}, kraken glitch {(Glitch != null ? "ok" : "MISSING")}, target highlight {(Highlight != null ? "ok" : "MISSING")}, mirror {(Mirror != null ? "ok" : "MISSING")}, " +
-                     $"fragment terrain {(ChunkTerrain != null ? "ok" : "MISSING")}, planet strike {(Strike != null ? "ok" : "MISSING")}, air hole {(AirHole != null && AirHoleTake != null ? "ok" : "MISSING")}, its hole in the clouds {(AirHoleTakeNear != null ? "ok" : "MISSING")}.");
+                     $"fragment terrain {(ChunkTerrain != null ? "ok" : "MISSING")}, planet strike {(Strike != null ? "ok" : "MISSING")}, air hole {(AirHole != null && AirHoleTake != null ? "ok" : "MISSING")}, its hole in the clouds {(AirHoleTakeNear != null ? "ok" : "MISSING")}, " +
+                     $"gas giant's strike {(GasStrike != null ? "ok" : "MISSING")}, its gas {(GasCloud != null ? "ok" : "MISSING")}, its core {(MoltenCore != null ? "ok" : "MISSING")}.");
         }
     }
 
