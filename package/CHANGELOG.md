@@ -1,5 +1,20 @@
 # Changelog
 
+## 3.37.0
+
+- **Every stock planet and moon now breaks into pieces.** Small ones (Moho, Eeloo, Dres, the Mun, Minmus, Ike, Gilly, Bop, Pol)
+  into two, with 50% and 30% of its mass; medium ones (Duna, Laythe, Vall, Tylo) into three, with 40%, 20% and 10%; Eve into four,
+  with 30%, 20%, 20% and 15%. Kerbin and Jool break as before.
+- **They're real bodies**, called Mun-01, Mun-02 and so on, to orbit and land on, each with its own gravity. A planet's go round
+  the Sun; **a moon's stay round its planet**: they burst out fast, then slow to a drift on separate orbits.
+- **Each keeps its planet's look, burnt:** its colours, dark areas and landmarks (taken from the planet itself, texture mods
+  included), craters and big molten cracks; broken sides in its own rock, with ice in Minmus's, Vall's and Eeloo's layers.
+- The surface splits open along the pieces' edges just before, and the strike's glow (or a bomb's crater) carries on on them.
+- Craft on a planet or moon that breaks are destroyed with it (Kerbin's KSC is still the exception). Its debris is no hotter than
+  Kerbin's now, so its pieces can be flown to.
+- The setting is now called *Planets and moons break into pieces*. Turned off, only the KSC's piece of Kerbin is left of anything.
+- ChunkTerrain and PlanetStrike shaders changed: rebuild the shader bundle.
+
 ## 3.36.0
 
 - **Bombs: a beam accumulator can destroy a planet.** If one goes off within 1 km of a body's ground (or under 10 km on Jool)

@@ -13,7 +13,7 @@ namespace FarFutureWeaponry
     /// darkness sweeps over its surface from the strike, then an orange glow full of fine cracks spreads after it, with big
     /// jagged trenches splitting outwards evenly all round at its front, molten in their depths; then the body explodes, even if the shot has ended.
     /// What carries that look over into the explosion: <see cref="BreakLook"/>.</para>
-    /// <para>What's left of it: nothing. Its gravity goes (its sphere of influence shrinks to nothing, so craft round it
+    /// <para>It breaks into pieces, bodies of their own (<see cref="ChunkBodies"/>), and its own goes. Its gravity goes (its sphere of influence shrinks to nothing, so craft round it
     /// fall into orbit round its parent, the way KSP changes spheres of influence; its moons are put into orbit round its
     /// parent, where they were and as fast as they were going); craft on it or within half a radius of its surface are
     /// destroyed; it's hidden everywhere (its terrain, its scaled-space body, its orbit line and map icon).</para>
@@ -60,6 +60,7 @@ namespace FarFutureWeaponry
         {
             public string Name; public double At;           // its explosion (UT)
             public bool Fragment => Name == Home;            // (Kerbin: a fragment's left)
+            public bool Broken => Fragment || Pieces.Count > 0;   // (into pieces, not to nothing)
             public bool Core => GasGiant.Is(Name);             // (Jool: its core's left, in a nebula)
             public GasGiant.Left Look;                         // (them drawn)
             public double Seconds => Core ? GasBurst.NebulaSeconds : CloudDays * Day;   // (how long its cloud lasts)
@@ -69,7 +70,7 @@ namespace FarFutureWeaponry
             public Orbit End; public bool Landed; public int Waited;   // (the orbit it ends on; whether it's there yet)
             public Vector3 HitLocal = Vector3.up;            // where the beam struck it, body-local
             public readonly List<ConfigNode> Moons = new List<ConfigNode>();   // the orbits its moons were put on
-            public readonly List<ChunkBodies.State> Pieces = new List<ChunkBodies.State>();   // (Kerbin: its other pieces)
+            public readonly List<ChunkBodies.State> Pieces = new List<ChunkBodies.State>();   // (its pieces; Kerbin: but its own)
             public int Asteroids;                             // still to be left round it
             public bool Bomb;                                 // (by a bomb, not the beam)
         }
@@ -221,7 +222,9 @@ namespace FarFutureWeaponry
                 if (w.Fragment)
                 {
                     all.Add(own); least.Add(w.Landed ? own.Radius * 3 : 0);
-                    foreach (ChunkBodies.State p in w.Pieces) if (ChunkBodies.BodyOf(p.Name) is CelestialBody pb) { all.Add(pb); least.Add(p.Landed ? pb.Radius * 3 : 0); }
+                }
+                {
+                    foreach (ChunkBodies.State p in w.Pieces) if (ChunkBodies.BodyOf(p.Name) is CelestialBody pb && pb.referenceBody == own.referenceBody) { all.Add(pb); least.Add(p.Landed ? pb.Radius * 3 : 0); }
                 }
                 if (w.Core) { all.Add(own); least.Add(own.Radius * 3); }
                 for (int i = 0; i < all.Count; i++)
@@ -346,6 +349,7 @@ namespace FarFutureWeaponry
             pendingHit[b.bodyName] = ((Vector3)b.transform.InverseTransformDirection((Vector3)(point - b.position))).normalized;
             if (bomb) bombed.Add(b.bodyName); else bombed.Remove(b.bodyName);
             if (b.bodyName == Home) KerbinChunk.Prepare(b);     // (its fragment's look, made while it breaks)
+            else ChunkBodies.Struck(b);
             GasGiant.Quiet();
             if (!Boils(b)) AirHoles.Pierce(b, pendingHit[b.bodyName], 1, GlowSeconds, true);
         }
@@ -374,8 +378,8 @@ namespace FarFutureWeaponry
                 {
                     CelestialBody b = FlightGlobals.GetBodyByName(n);
                     Vector3 hit = pendingHit.TryGetValue(n, out Vector3 h) ? h : Vector3.up;
-                    // Kerbin splits first; it blows as soon as its gaps have been drawn full of light
-                    if (n == Home && b != null && BreakLook.Ready && splitting < BreakLook.SplitSeconds)
+                    // one that breaks into pieces splits first; it blows as soon as its gaps have been drawn full of light
+                    if (b != null && BreakLook.Ready(n) && splitting < BreakLook.SplitSeconds)
                     {
                         if (Time.timeScale > 0) splitting = Mathf.Min(splitting + Mathf.Min(Time.unscaledDeltaTime, 0.1f), BreakLook.SplitSeconds);
                         continue;
@@ -434,36 +438,59 @@ namespace FarFutureWeaponry
             tally = t - tallyFrom > 175 ? null : new FrameTally();
         }
 
-        // Kerbin's ground mapped for the fragment, a little each frame while there's a superlaser that could need it.
+        // A planet's ground mapped for its pieces, a little each frame while there's a superlaser that could need it: Kerbin's, and
+        // that of the body the ship's at or has as its target. Once one's struck: faster, and everything that can be ready is.
         float nextAhead;
         Vessel groundFor; int groundParts; bool groundWanted;
+        readonly HashSet<string> mapped = new HashSet<string>();      // (all there already, or can't be)
         void Ground()
         {
-            if (!HighLogic.LoadedSceneIsFlight || KerbinChunk.Active) return;
+            if (!HighLogic.LoadedSceneIsFlight) return;
             Vessel v = FlightGlobals.ActiveVessel;
             if (v != null && v.loaded && (v != groundFor || v.parts.Count != groundParts))
             {
-                groundFor = v; groundParts = v.parts.Count;
+                groundFor = v; groundParts = v.parts.Count; mapped.Clear();
                 groundWanted = v.FindPartModuleImplementing<ModuleFFWBeamGenerator>() != null;
                 if (groundWanted) GasGiant.Ahead();
             }
-            bool hit = pending.ContainsKey(Home);
-            if (hit || groundWanted)
-                try
-                {
-                    CelestialBody home = FlightGlobals.GetBodyByName(Home);
-                    double ms = hit ? 15 : 2;
-                    if (!KerbinChunk.GroundReady) KerbinChunk.Gather(home, ms);
-                    else if (ChunkBodies.Gather(home, ms, hit) && !hit) groundWanted = false;
-                    if (hit)
-                    {
-                        KerbinChunk.PreScale(home);
-                        if (KerbinChunk.GroundReady && ChunkBodies.Gather(home, 0, true)) BreakLook.Prepare(KerbinChunk.FieldFor(home), ChunkBodies.Fields());
-                        // everything that can be ready is, before it blows: a piece of it at a time
-                        if (Time.time >= nextAhead && !ScreenFx.Busy && (BreakLook.Ahead() || KerbinChunk.Ahead() || ChunkBodies.Ahead())) nextAhead = Time.time + 0.2f;
-                    }
-                }
-                catch (Exception e) { groundWanted = false; Log.Warn($"superlaser: mapping Kerbin's ground: {e}"); }
+            foreach (string n in pending.Keys)
+                if (n == Home || ChunkBodies.Breaks(n))
+                    try { Ready(FlightGlobals.GetBodyByName(n), n, 15); return; }       // (one at a time: the first struck)
+                    catch (Exception e) { Failed(n, e); }
+            if (!groundWanted || v == null) return;
+            ITargetable aim = FlightGlobals.fetch != null ? FlightGlobals.fetch.VesselTarget : null;
+            foreach (CelestialBody b in new[] { FlightGlobals.GetBodyByName(Home), v.mainBody, aim as CelestialBody ?? aim?.GetVessel()?.mainBody })
+            {
+                if (b == null || mapped.Contains(b.bodyName) || IsDestroyed(b) || (b.bodyName != Home && !ChunkBodies.Breaks(b.bodyName))) continue;
+                try { if (Mapped(b, 2, false)) mapped.Add(b.bodyName); }
+                catch (Exception e) { Failed(b.bodyName, e); }
+                return;
+            }
+        }
+        void Failed(string n, Exception e) { if (mapped.Add(n)) Log.Warn($"superlaser: mapping {n}'s ground: {e}"); }
+
+        // Goes on with it for this long (ms): true once it's all there.
+        static bool Mapped(CelestialBody b, double ms, bool hit)
+        {
+            if (b.bodyName != Home) return ChunkBodies.Gather(b, ms, hit);
+            if (KerbinChunk.Active) return true;
+            if (KerbinChunk.GroundReady) return ChunkBodies.Gather(b, ms, hit);
+            KerbinChunk.Gather(b, ms); return false;
+        }
+
+        void Ready(CelestialBody b, string n, double ms)
+        {
+            if (b == null || IsDestroyed(b)) return;
+            bool there = Mapped(b, ms, true);
+            if (n == Home) KerbinChunk.PreScale(b);
+            if (there)
+            {
+                List<ChunkField> shapes = ChunkBodies.Fields(n);
+                if (n == Home) shapes.Insert(0, KerbinChunk.FieldFor(b));
+                BreakLook.Prepare(n, shapes);
+            }
+            // everything that can be ready is, before it blows: a piece of it at a time
+            if (Time.time >= nextAhead && !ScreenFx.Busy && (BreakLook.Ahead() || (n == Home && KerbinChunk.Ahead()) || ChunkBodies.Ahead(n))) nextAhead = Time.time + 0.2f;
         }
 
         // ---- Asteroids left round it ----
@@ -564,8 +591,7 @@ namespace FarFutureWeaponry
                 if (!blasts.TryGetValue(w.Name, out Blast bl)) blasts[w.Name] = bl = new Blast(b, w);
                 bl.Draw(t);
             }
-            Wreck home = wrecks.Find(w => w.Fragment);
-            BreakLook.Update(home != null ? Math.Max(0, now - home.At) : -1);
+            foreach (Wreck w in wrecks) if (w.Broken) BreakLook.Update(w.Name, Math.Max(0, now - w.At));
             Blast.EndGlows();
             Blasts.DrawFar();
             AirHoles.Draw();
@@ -664,10 +690,12 @@ namespace FarFutureWeaponry
                     try { v.Die(); } catch (Exception e) { Log.Warn($"superlaser: couldn't destroy {v.vesselName}: {e.Message}"); }
                 }
             }
+            var spent = System.Diagnostics.Stopwatch.StartNew();
             Remove(b, w, true);
+            if (w.Pieces.Count > 0) { Blast.Carry(b); Log.Info($"superlaser: breaking {b.bodyName} into {w.Pieces.Count} took {spent.ElapsedMilliseconds} ms"); }
             wrecks.Add(w);
             Blast.Boom(b);
-            ScreenMessages.PostScreenMessage(w.Core ? $"{called} has burst: only its core is left." : $"{called} has been destroyed.", 8, ScreenMessageStyle.UPPER_CENTER);
+            ScreenMessages.PostScreenMessage(w.Pieces.Count > 0 ? $"{called} has been broken apart." : w.Core ? $"{called} has burst: only its core is left." : $"{called} has been destroyed.", 8, ScreenMessageStyle.UPPER_CENTER);
         }
 
         /// <summary>Kerbin breaking: craft on it or flying low over it die unless they're over the fragment's KSC face (those
@@ -730,6 +758,15 @@ namespace FarFutureWeaponry
             var o = new Original { Soi = b.sphereOfInfluence, Hill = b.hillSphere, Mu = b.gravParameter, Mass = b.Mass, Radius = b.Radius, Atmosphere = b.atmosphere, Ocean = b.ocean };
             originals[b.bodyName] = o;
             double now = UT;
+            // its pieces, where they break off (while its ground's still there, should any of it have to be read yet)
+            try
+            {
+                if (fresh && ChunkBodies.Breaks(b.bodyName)) w.Pieces.AddRange(ChunkBodies.Fling(b, parent, b.orbit.getRelativePositionAtUT(now), b.orbit.getOrbitalVelocityAtUT(now), now));
+                foreach (ChunkBodies.State p in w.Pieces) ChunkBodies.Show(p);
+            }
+            catch (Exception e) { Log.Warn($"superlaser: {b.bodyName}'s pieces: {e}"); }
+            // (its pieces fly through its debris: no hotter than Kerbin's)
+            if (w.Pieces.Count > 0) o.HeatShare = KerbinHeat / HeatAtSurface;
             try
             {
                 // its moons: into orbit round its parent
@@ -943,6 +980,7 @@ namespace FarFutureWeaponry
             m.orbitDriver.orbit = o;
             m.orbitDriver.referenceBody = to;
             m.orbitDriver.updateFromParameters();
+            ChunkBodies.Moved(m, to, o);      // (a moon's piece: it's that orbit it's on now)
             nextReach = 0;      // (its reach: Reaches)
         }
 
@@ -962,7 +1000,7 @@ namespace FarFutureWeaponry
             GasGiant.Quiet();
             pending.Clear(); pendingHit.Clear(); bombed.Clear(); splitting = 0; flashed.Clear();
             OtherMods.AirOnUnlessGone();
-            if (!wrecks.Exists(x => x.Fragment)) BreakLook.Clear();
+            if (!wrecks.Exists(x => x.Broken)) BreakLook.Clear();
         }
 
         static void Restore(CelestialBody b)
@@ -1055,7 +1093,7 @@ namespace FarFutureWeaponry
             {
                 body = b; wreck = w; originals.TryGetValue(b.bodyName, out orig);
                 frame = Quaternion.Inverse(Planetarium.Rotation) * b.transform.rotation;      // (against the stars)
-                if (w.Fragment && UT - w.At < 1) core = new BreakLook.Core();
+                if (w.Broken && UT - w.At < 1) core = new BreakLook.Core();
                 var rnd = new Random(b.bodyName.GetHashCode() ^ (int)w.At);
                 go = new GameObject("FFW destroyed " + b.bodyName);
                 streakMat = Visuals.Additive(Visuals.Glow, Color.white);
@@ -1174,7 +1212,7 @@ namespace FarFutureWeaponry
                 // the flash and the fireball's glow
                 int g = 0;
                 // (a body with pieces left shows them through it; one with none is gone under it, so it's bright at once)
-                float first = wreck.Fragment ? 0.2f : 0.6f, peak = wreck.Fragment ? 0.6f : 0.15f;
+                float first = wreck.Broken ? 0.2f : 0.6f, peak = wreck.Broken ? 0.6f : 0.15f;
                 float flash = tf < peak ? Mathf.Lerp(first, 1, tf / peak) : Mathf.Exp(-(tf - peak) / (gas ? 0.3f : 1.3f));      // (Jool: what was in it must be seen)
                 if (gas) flash *= 0.35f;
                 if (flash > 0.01f)
@@ -1738,7 +1776,7 @@ namespace FarFutureWeaponry
                 if (s.Go != null) { s.Go.SetActive(false); UnityEngine.Object.Destroy(s.Go); }
             }
 
-            /// <summary>Kerbin has broken: its strike's skin and cracks go on on its pieces.</summary>
+            /// <summary>A planet has broken: its strike's skin and cracks go on on its pieces.</summary>
             public static void Carry(CelestialBody b)
             {
                 if (!strikes.TryGetValue(b.bodyName, out Strike s)) return;
@@ -1850,6 +1888,8 @@ namespace FarFutureWeaponry
                 PlanetKill.Remove(b, w, false);
                 PlanetKill.wrecks.Add(w);
             }
+            // (in the order this save has them: its pieces' numbers go by it)
+            PlanetKill.wrecks.Sort((x, y) => saved.FindIndex(w => w.Name == x.Name).CompareTo(saved.FindIndex(w => w.Name == y.Name)));
         }
     }
 }

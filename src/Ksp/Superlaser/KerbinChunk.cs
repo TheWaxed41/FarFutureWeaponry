@@ -110,26 +110,14 @@ namespace FarFutureWeaponry
         // Its heights round the KSC, asked of its terrain a few at a time (it's slow, and only KSP's main thread can):
         // before the shot, while a superlaser's about; the rest when it breaks. Kept in PluginData for the next time.
 
-        static GroundMap ground; static string groundKey; static Func<Vector3d, bool, double> groundAt; static int groundBad;
+        static GroundMap ground; static GroundSource source;
 
         static void StartGround(CelestialBody b)
         {
             if (ground != null || b.pqsController == null || Active) return;
-            // (KSP's own way of asking that counts flattened ground)
-            var how = typeof(PQS).GetMethod("GetSurfaceHeight", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic, null, new[] { typeof(Vector3d), typeof(bool) }, null);
-            PQS pqs = b.pqsController;
-            groundAt = how != null ? (Func<Vector3d, bool, double>)Delegate.CreateDelegate(typeof(Func<Vector3d, bool, double>), pqs, how) : (d, _) => pqs.GetSurfaceHeight(d);
-            ground = new GroundMap(); groundBad = 0;
-            // (its name: the shape of the ground at a few places, so another terrain isn't taken for this one)
-            ChunkField f = FieldFor(b);
-            var key = new System.Text.StringBuilder(f.Radius.ToString("R"));
-            for (int i = 0; i < 24; i++)
-            {
-                double r = 0.02 + 0.02 * i, a = i * 2.4;
-                f.FromMap(r * Math.Cos(a), r * Math.Sin(a), out double x, out double y, out double z);
-                key.Append(' ').Append(groundAt(new Vector3d(x, y, z), true).ToString("0"));
-            }
-            groundKey = Stable(key.ToString()).ToString("X8");
+            source = new GroundSource();
+            if (!source.Start(b, FieldFor(b))) return;
+            ground = new GroundMap();
             // (3.22 called them Kerbinx01...: the same maps)
             try
             {
@@ -141,42 +129,12 @@ namespace FarFutureWeaponry
                     }
             }
             catch (Exception e) { Log.Warn($"superlaser: renaming the pieces' maps: {e.Message}"); }
-            ReadGround(ground, Name);
+            source.Read(ground, Name);
         }
 
-        internal static string Files => Path.Combine(KSPUtil.ApplicationRootPath, "GameData/FarFutureWeaponry/PluginData");
-        static string GroundPath(string piece) => Path.Combine(Files, $"{piece}-ground-1-{groundKey}.bin");
-
-        /// <summary>A piece's ground, if it's been kept from this same Kerbin.</summary>
-        internal static void ReadGround(GroundMap into, string piece)
-        {
-            if (groundKey == null) return;
-            try { if (File.Exists(GroundPath(piece))) FillFrom(into, GroundPath(piece)); }
-            catch (Exception e) { Log.Warn($"superlaser: {piece}'s ground, kept: {e.Message}"); }
-        }
-
-        static bool FillFrom(GroundMap into, string path)
-        {
-            byte[] raw = File.ReadAllBytes(path);
-            if (raw.Length != into.Count * 4) return false;
-            var h = new float[into.Count]; Buffer.BlockCopy(raw, 0, h, 0, raw.Length);
-            into.Fill(h);
-            return true;
-        }
-
-        /// <summary>A piece's ground from the last time any was kept (Kerbin's terrain never started this session).</summary>
-        internal static bool KeptGround(GroundMap into, string piece)
-        {
-            try
-            {
-                string kept = null;
-                if (Directory.Exists(Files)) foreach (string f in Directory.GetFiles(Files, piece + "-ground-1-*.bin")) if (kept == null || File.GetLastWriteTimeUtc(f) > File.GetLastWriteTimeUtc(kept)) kept = f;
-                if (kept == null || !FillFrom(into, kept)) return false;
-                Log.Info($"superlaser: {piece}'s ground from {Path.GetFileName(kept)}");
-                return true;
-            }
-            catch (Exception e) { Log.Warn($"superlaser: {piece}'s ground, kept: {e.Message}"); return false; }
-        }
+        static string Files => GroundSource.Files;
+        /// <summary>Kerbin's ground, if its terrain can say (null: not now).</summary>
+        internal static GroundSource Source => source != null && source.Known ? source : null;
 
         /// <summary>Goes on with the map of Kerbin's ground for this long (ms).</summary>
         internal static void Gather(CelestialBody b, double ms)
@@ -184,45 +142,14 @@ namespace FarFutureWeaponry
             if (Active || b == null || b.pqsController == null || !HasMods(b.pqsController)) return;
             if (ground == null) StartGround(b);
             if (ground == null || ground.Ready) return;
-            GatherInto(ground, prepared ?? (gatherField ?? (gatherField = FieldFor(b))), b, ms, Name);
+            source.Gather(ground, prepared ?? (gatherField ?? (gatherField = FieldFor(b))), ms, Name);
         }
 
-        /// <summary>Goes on asking Kerbin's terrain for a piece's ground, for this long (ms); keeps it once it's all there.</summary>
-        internal static void GatherInto(GroundMap ground, ChunkField f, CelestialBody b, double ms, string piece)
-        {
-            if (Active || ground.Ready || ms <= 0 || groundAt == null || b.pqsController == null || !HasMods(b.pqsController)) return;
-            double r = b.pqsController.radius;
-            var sw = System.Diagnostics.Stopwatch.StartNew();
-            while (!ground.Ready && sw.Elapsed.TotalMilliseconds < ms)
-                for (int i = 0; i < 40 && !ground.Ready; i++)
-                {
-                    if (!ground.Next(out double a, out double c)) continue;
-                    f.FromMap(a, c, out double x, out double y, out double z);
-                    double h = groundAt(new Vector3d(x, y, z), true) - r;
-                    if (double.IsNaN(h) || Math.Abs(h) > 20000) { h = 0; groundBad++; }
-                    ground.Put(h);
-                }
-            if (!ground.Ready) return;
-            Log.Info($"superlaser: {piece}'s ground mapped ({ground.Count} points{(groundBad > 0 ? $", {groundBad} unreadable" : "")})");
-            if (groundBad > 0) return;
-            float[] all = ground.H; string path = GroundPath(piece);
-            ThreadPool.QueueUserWorkItem(_ =>
-            {
-                try
-                {
-                    var raw = new byte[all.Length * 4]; Buffer.BlockCopy(all, 0, raw, 0, raw.Length);
-                    Directory.CreateDirectory(Path.GetDirectoryName(path)); File.WriteAllBytes(path, raw);
-                }
-                catch (Exception e) { Log.Warn($"superlaser: keeping {piece}'s ground: {e.Message}"); }
-            });
-        }
         /// <summary>Which Kerbin this is, for its ground's files, if its terrain can say.</summary>
         internal static void KnowGround(CelestialBody b) { if (ground == null && !Active && b.pqsController != null && HasMods(b.pqsController)) StartGround(b); }
         internal static bool GroundReady => ground != null && ground.Ready;
         static ChunkField gatherField;
-        // (its terrain mods found: else it'd answer with a bare sphere)
-        static readonly System.Reflection.FieldInfo pqsMods = typeof(PQS).GetField("mods", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
-        static bool HasMods(PQS pqs) => pqsMods == null ? pqs.isStarted : pqsMods.GetValue(pqs) is Array a && a.Length > 0;
+        static bool HasMods(PQS pqs) => GroundSource.HasMods(pqs);
 
         static void GatherRest(CelestialBody b)
         {
@@ -231,7 +158,7 @@ namespace FarFutureWeaponry
             if (sw.ElapsedMilliseconds > 100) Log.Info($"superlaser: the rest of Kerbin's ground took {sw.ElapsedMilliseconds} ms");
             if (ground != null && ground.Ready) return;
             ground = new GroundMap();
-            if (KeptGround(ground, Name)) return;
+            if (GroundSource.Kept(ground, Name)) return;
             ground = null;
             Log.Warn("superlaser: Kerbin's ground couldn't be read: the fragment is at sea level");
         }
@@ -287,7 +214,7 @@ namespace FarFutureWeaponry
             Vector3d shift = axis * Field.Shift;
             if (pqs != null)
             {
-                double High(Vector3d d) => groundAt != null ? groundAt(d, true) : pqs.GetSurfaceHeight(d);
+                double High(Vector3d d) => source != null && source.Known ? source.At(d, true) : pqs.GetSurfaceHeight(d);
                 s.PqsRadius = pqs.radius; s.MapMax = pqs.mapMaxHeight;
                 // the KSC and what's by it: where each was, from the new centre
                 foreach (PQSCity c in pqs.GetComponentsInChildren<PQSCity>(true))
@@ -570,8 +497,8 @@ namespace FarFutureWeaponry
         /// <summary>Makes a piece's map in the background (or reads the one kept), then hands it over (on that thread).</summary>
         internal static void StartMap(ChunkField f, string piece, string key, Action<MapData> done)
         {
-            int n = SystemInfo.graphicsMemorySize >= 5000 && SystemInfo.maxTextureSize >= 4096 ? 4096 : 2048;
-            string dir = Files, kind = $"{piece}-map-{CacheVersion}-", path = Path.Combine(dir, $"{kind}{Stable(f.Radius.ToString("R") + key):X8}-{n}.bin");
+            int n = SystemInfo.graphicsMemorySize >= 5000 && SystemInfo.maxTextureSize >= 4096 && f.Radius >= 450000 ? 4096 : 2048;      // (a smaller planet's is as sharp with less)
+            string dir = Files, kind = $"{piece}-map-{CacheVersion}-", path = Path.Combine(dir, $"{kind}{GroundSource.Stable(f.Radius.ToString("R") + key):X8}-{n}.bin");
             new Thread(() =>
             {
                 try
@@ -596,8 +523,6 @@ namespace FarFutureWeaponry
             }) { IsBackground = true, Priority = System.Threading.ThreadPriority.BelowNormal }.Start();
         }
 
-        static uint Stable(string s) { unchecked { uint h = 2166136261; foreach (char c in s) h = (h ^ c) * 16777619; return h; } }
-
         // The shader's settings for this fragment (slope 1: its slopes from the map at any distance, for the scaled body).
         static void Dress(Material m, ChunkField f, float slope) => Dress(m, f, slope, map);
         internal static void Dress(Material m, ChunkField f, float slope, Texture2D map)
@@ -606,7 +531,7 @@ namespace FarFutureWeaponry
             f.Axes(u, v, c);
             Vector4 V(double[] a) => new Vector4((float)a[0], (float)a[1], (float)a[2], 0);
             m.SetVector("_MapU", V(u)); m.SetVector("_MapV", V(v)); m.SetVector("_MapC", V(c));
-            m.SetFloat("_MapScale", (float)(0.5 / f.MapReach)); m.SetFloat("_MapWide", f.Wide ? 1 : 0); m.SetFloat("_Slope", slope); m.SetFloat("_CrackSpan", (float)ChunkField.CrackSpan);
+            m.SetFloat("_MapScale", (float)(0.5 / f.MapReach)); m.SetFloat("_MapWide", f.Wide ? 1 : 0); m.SetFloat("_Slope", slope); m.SetFloat("_CrackSpan", (float)ChunkField.CrackSpan); m.SetFloat("_Unit", (float)(1 / f.Unit));
             m.SetFloat("_HasMap", map != null ? 1 : 0);
             if (map != null) m.SetTexture("_Map", map);
         }
@@ -753,7 +678,7 @@ namespace FarFutureWeaponry
 
         internal static void RocksRound(CelestialBody b, ChunkField f, Material rockMat, bool ours, int seed, float meshR, Quaternion toScaled, List<GameObject> rocks, List<Mesh> rockMeshes)
         {
-            var rnd = new System.Random(seed);
+            var rnd = new System.Random(seed); string of = ChunkPiece.PlanetOf(b.bodyName);
             double R = f.Radius;
             int made = 0;
             for (int tries = 0; made < RockCount && tries < RockCount * 40; tries++)
@@ -768,7 +693,7 @@ namespace FarFutureWeaponry
                 Mesh m = RockMesh(f, rnd, new Vector3d(-x, -y, -z), ours);
                 rockMeshes.Add(m);
                 Vector3 at = new Vector3((float)(x * r), (float)(y * r), (float)(z * r));
-                void Out(GameObject g) { rocksAt[g.transform] = g.transform.localPosition; }
+                void Out(GameObject g) { rocksAt[g.transform] = new KeyValuePair<string, Vector3>(of, g.transform.localPosition); }
                 Quaternion turn = Quaternion.Euler((float)(rnd.NextDouble() * 360), (float)(rnd.NextDouble() * 360), (float)(rnd.NextDouble() * 360));
                 Vector3 shape = new Vector3(1, (float)(0.55 + 0.45 * rnd.NextDouble()), (float)(0.45 + 0.4 * rnd.NextDouble())) * (float)size;
                 // close up
@@ -799,12 +724,12 @@ namespace FarFutureWeaponry
         }
 
         // Where each rock is in the end: as a planet breaks they come out from behind its pieces.
-        static readonly Dictionary<Transform, Vector3> rocksAt = new Dictionary<Transform, Vector3>();
-        internal static void RocksOut(float share)
+        static readonly Dictionary<Transform, KeyValuePair<string, Vector3>> rocksAt = new Dictionary<Transform, KeyValuePair<string, Vector3>>();
+        internal static void RocksOut(string planet, float share)
         {
             List<Transform> gone = null;
             foreach (var kv in rocksAt)
-                if (kv.Key != null) kv.Key.localPosition = kv.Value * share;
+                if (kv.Key != null) { if (kv.Value.Key == planet) kv.Key.localPosition = kv.Value.Value * share; }
                 else (gone ?? (gone = new List<Transform>())).Add(kv.Key);
             if (gone != null) foreach (Transform g in gone) rocksAt.Remove(g);
         }
@@ -1111,7 +1036,7 @@ namespace FarFutureWeaponry
         // KSP works out how far it is to the horizon as if the lowest ground there is could be anywhere: here that's far
         // down the broken sides, so all of the fragment counted as in view from anywhere, and all of its terrain was drawn
         // all the time. Over the KSC's face the sides can't be seen, and the horizon is as far as it was on Kerbin.
-        double deepChord; bool narrowed;
+        double deepChord, deepest, highest; bool narrowed, ranged;
         public override void OnPreUpdate()
         {
             if (field == null || sphere == null || sphere.target == null) return;
@@ -1128,7 +1053,8 @@ namespace FarFutureWeaponry
             }
             if (over && up > -4000)
             {
-                double low0 = field.Radius - 6000, top = field.Radius + 7000, r = field.Radius + Math.Max(up, 0);
+                if (field.Ground != null && !ranged) { ranged = true; field.Ground.Range(out deepest, out highest); }
+                double low0 = field.Radius + Math.Min(-6000 * Math.Min(field.Unit, 1), deepest), top = field.Radius + Math.Max(7000 * Math.Min(field.Unit, 1), highest), r = field.Radius + Math.Max(up, 0);
                 double see = 1.3 * (Math.Sqrt(r * r - low0 * low0) + Math.Sqrt(top * top - low0 * low0));
                 // (KSP adds its own share for the height: made up to this in all)
                 sphere.halfChord = see - Math.Sqrt(Math.Max(0, far * far - sphere.radiusMin * sphere.radiusMin)); narrowed = true;

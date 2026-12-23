@@ -240,10 +240,25 @@ It's all drawn in scaled space, so it shows both from your ship and on the map, 
 orbit. There's a deep boom too.
 
 Within the cloud during those 10 days your ship heats up, faster the closer it is to where the body was (about
-3000 kW/m² where its surface was just after, falling off with the square of the distance), until it breaks.
+25 kW/m² where its surface was just after, falling off with the square of the distance), until it breaks.
 
-Nothing is left of the body (but for Jool and Kerbin, below):
-- its terrain, its look, its orbit line and its map icon are gone;
+**It breaks into pieces** (Jool and Kerbin their own way, below), each a real body to orbit and land on, named on the map
+Mun-01, Mun-02 and so on, the biggest first:
+
+| | Pieces | Share of its mass |
+|---|---|---|
+| Eve | 4 | 30%, 20%, 20%, 15% |
+| Tylo, Laythe, Duna, Vall | 3 | 40%, 20%, 10% |
+| Moho, Eeloo, Dres, the Mun, Minmus, Ike, Gilly, Bop, Pol | 2 | 50%, 30% |
+
+- Each has one face of the old surface, in the planet's own colours but burnt (from its picture on the map, so texture mods'
+  too), with craters and big molten cracks; the rest is broken rock in layers, with ice in Minmus's, Vall's and Eeloo's, still
+  molten where the core was. There's no water, air or cloud left.
+- They're flung out evenly spaced, as fast as the debris, for about five minutes, then drift on on orbits of their own. A planet's go
+  round the Sun; a moon's stay round its planet (if that breaks too, they go on round its parent, like its moons).
+
+What was there goes:
+- its own body, its orbit line and its map icon are gone;
 - its gravity is gone, so craft orbiting it fall into orbit round its parent, and its moons go into orbit round its
   parent from where they were and as fast as they were going;
 - craft on it, or within half a radius of its surface (plus its atmosphere), are destroyed with it.
@@ -313,8 +328,9 @@ This is kept in the save; reverting a flight to before the shot brings the body 
 
 **Settings.** FFW's toolbar button (every scene with a toolbar) opens them; they're for all saves, kept in
 `GameData/FarFutureWeaponry/PluginData/Settings.cfg`:
-- *Kerbin breaks into 3 pieces*: turning it on needs a restart of KSP if it was off when KSP started. Turned off, the two
-  pieces don't appear when Kerbin breaks, and aren't loaded the next time KSP starts.
+- *Planets and moons break into pieces*: turning it on needs a restart of KSP if it was off when KSP started. Turned off, nothing
+  is left of them (but the KSC's piece of Kerbin, and Jool's core), the debris is far hotter (3000 kW/m²), and the pieces aren't
+  loaded the next time KSP starts.
 - *Spawn asteroids*.
 - *Beam power to destroy a planet*: the least any body takes (500,000), the most (200 million), and how fast it grows with
   mass in between (1×: Kerbin takes 1.96 million). The window shows what Gilly, the Mun, Kerbin and Jool take.

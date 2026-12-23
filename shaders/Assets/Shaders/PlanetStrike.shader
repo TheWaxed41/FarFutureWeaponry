@@ -13,10 +13,11 @@ Shader "FarFutureWeaponry/PlanetStrike"
         _Dark ("Darkness reaches (rad)", Float) = 0
         _Glow ("Glow reaches (rad)", Float) = 0
         _Bright ("Brightness", Float) = 1
-        _Edges ("How far inside each piece's face (r, g, b; radii), laid out by longitude and latitude", 2D) = "black" {}
+        _Edges ("How far inside each piece's face (r, g, b, a; radii), laid out by longitude and latitude", 2D) = "black" {}
         _HasEdges ("Edges known", Float) = 0
         _Split ("The gaps open", Float) = 0
-        _Piece ("Only this piece's (rgb: which; a: 1)", Vector) = (0, 0, 0, 0)
+        _Piece ("Which piece (r, g, b, a)", Vector) = (0, 0, 0, 0)
+        _One ("Only that piece's", Float) = 0
         _Cool ("Cooled", Float) = 0
         _Sun ("Sunlight (body's frame)", Vector) = (0, 1, 0, 0)
         _Crater ("Bomb: its crater's radius (rad), depth (radii); its front (rad), how bright", Vector) = (0, 0, 0, 0)
@@ -61,7 +62,7 @@ Shader "FarFutureWeaponry/PlanetStrike"
             sampler2D _Cracks, _Edges;
             float4 _Hit, _Piece, _Sun, _Crater;
             float4x4 _ToField;      // the body's frame to its terrain's (the edges')
-            float _Dark, _Glow, _Bright, _HasEdges, _Split, _Cool;
+            float _Dark, _Glow, _Bright, _HasEdges, _Split, _Cool, _One;
             struct v2f { float4 pos : SV_POSITION; float3 dir : TEXCOORD0; };
             v2f vert(float4 vertex : POSITION) { v2f o; o.pos = UnityObjectToClipPos(vertex); o.dir = vertex.xyz; return o; }
 
@@ -150,18 +151,18 @@ Shader "FarFutureWeaponry/PlanetStrike"
                 }
 
                 float3 q = mul((float3x3)_ToField, d);
-                float3 e = tex2Dlod(_Edges, float4(atan2(q.z, q.x) * 0.15915494 + 0.5, asin(clamp(q.y, -1, 1)) * 0.31830989 + 0.5, 0, 0)).rgb;
-                float one = _Piece.w > 0.5 ? dot(e, _Piece.xyz) : max(e.r, max(e.g, e.b));
+                float4 e = tex2Dlod(_Edges, float4(atan2(q.z, q.x) * 0.15915494 + 0.5, asin(clamp(q.y, -1, 1)) * 0.31830989 + 0.5, 0, 0));
+                float one = _One > 0.5 ? dot(e, _Piece) : max(max(e.r, e.g), max(e.b, e.a));
                 float pixel = max(fwidth(one), 1e-4);
                 if (_HasEdges < 0.5) return skin;
                 float on = saturate(one / pixel + 0.5);         // (on a piece's face)
-                float rim = exp(-max(one, 0) / 0.016) * (_Piece.w > 0.5 ? 1 - _Cool : _Split);
+                float rim = exp(-max(one, 0) / 0.016) * (_One > 0.5 ? 1 - _Cool : _Split);
                 skin.rgb += float3(1, 0.60, 0.22) * rim * rim * 0.9;
                 // their light on the ground beside them: white close by, warmer and fainter further off
-                float glow = _Piece.w > 0.5 ? pow(saturate(1 - _Cool), 20) : _Split;
+                float glow = _One > 0.5 ? pow(saturate(1 - _Cool), 20) : _Split;
                 float beside = max(one, 0);
                 skin.rgb += (float3(1, 0.86, 0.62) * exp(-beside / 0.03) * 0.75 + float3(1, 0.52, 0.20) * exp(-beside / 0.11) * 0.5) * glow;
-                if (_Piece.w > 0.5) return skin * on;
+                if (_One > 0.5) return skin * on;
                 // the gaps: from their edges in, till all that isn't a piece's face is light
                 float reach = _Split * (0.25 + 0.75 * _Split) * 0.64;
                 float gap = (1 - on) * saturate((reach * (0.75 + 0.5 * soot) + one) / 0.02) * saturate(_Split * 20);

@@ -16,6 +16,8 @@ namespace FarFutureWeaponry.Core
         public double Day;               // s, once broken off
         public string Name => NameOf(Planet, Number);
 
+        /// <summary>The planet a piece is of ("Mun-01": Mun).</summary>
+        public static string PlanetOf(string piece) { int i = piece.LastIndexOf("-0", StringComparison.Ordinal); return i > 0 ? piece.Substring(0, i) : piece; }
         public static string NameOf(string planet, int number) => planet + "-" + number.ToString("00");
 
         /// <summary>Kerbin's other two: with the KSC's tenth, 70% of it; the rest is the debris. Set apart so that none
@@ -52,6 +54,42 @@ namespace FarFutureWeaponry.Core
             if (t < Fast) return extra * (t - Ease / 2);
             double u = Math.Min(1, (t - Fast) / Slow);
             return extra * (Fast - Ease / 2 + Slow * (u - u * u * u + u * u * u * u / 2));     // (speed: 1 - 3u² + 2u³)
+        }
+    }
+
+    /// <summary>How fast a planet's pieces are flung, and where to: as fast as its debris (Kerbin's 30 km/s: a big planet's faster,
+    /// a small moon's slower), slowing to a drift onto orbits of their own. A moon's stay round its planet.</summary>
+    public static class ChunkOrbits
+    {
+        /// <summary>The fastest, and the drift it slows to (m/s); <paramref name="orbiting"/>: how fast the body goes round its parent.</summary>
+        public static void Speeds(double mu, double radius, double orbiting, bool moon, out double leaves, out double kick)
+        {
+            leaves = 0.97 * DebrisSpeed.Of(mu, radius);
+            kick = Math.Min(0.1 * leaves, (moon ? 0.12 : 0.3) * orbiting);
+        }
+
+        /// <summary>Slows them till the orbit one ends on never goes nearer its parent than <paramref name="least"/> (m), nor further than
+        /// <paramref name="most"/>, and it doesn't fly closer than that on the way.</summary>
+        public static bool Fit(V3 pos, V3 vel, V3 way, double muParent, double least, double most, ref double leaves, ref double kick)
+        {
+            for (int i = 0; i < 60; i++)
+            {
+                double lead = ChunkLaunch.Lead(1e9, leaves, kick);
+                V3 p = pos + way * lead, v = vel + way * kick;
+                double along = Math.Max(0, Math.Min(lead, -V3.Dot(pos, way))), near = (pos + way * along).Length;
+                Ends(p, v, muParent, out double low, out double high);
+                if (near >= least && low >= least && high > 0 && high <= most) return true;
+                leaves *= 0.85; kick *= 0.75;
+            }
+            return false;
+        }
+
+        /// <summary>An orbit's nearest and furthest (m) from what it's round; furthest below 0 if it never comes back.</summary>
+        public static void Ends(V3 p, V3 v, double mu, out double low, out double high)
+        {
+            double r = p.Length, e = V3.Dot(v, v) / 2 - mu / r, h = V3.Cross(p, v).Length;
+            double ecc = Math.Sqrt(Math.Max(0, 1 + 2 * e * h * h / (mu * mu))), l = h * h / mu;
+            low = l / (1 + ecc); high = ecc < 1 ? l / (1 - ecc) : -1;
         }
     }
 

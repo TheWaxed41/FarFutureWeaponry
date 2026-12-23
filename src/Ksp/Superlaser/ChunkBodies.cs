@@ -16,20 +16,22 @@ namespace FarFutureWeaponry
         {
             DontDestroyOnLoad(this);
             FfwOptions.Load();
-            if (!FfwOptions.Pieces) { Log.Info("superlaser: the extra pieces of Kerbin are off in FFW's settings: not made"); return; }
-            if (PSystemManager.Instance == null) { Log.Warn("superlaser: no solar system to add the pieces of Kerbin to"); return; }
+            if (!FfwOptions.Pieces) { Log.Info("superlaser: the pieces planets break into are off in FFW's settings: not made"); return; }
+            if (PSystemManager.Instance == null) { Log.Warn("superlaser: no solar system to add the planets' pieces to"); return; }
             PSystemManager.Instance.OnPSystemReady.Add(Ready);
         }
-        void Ready() { try { ChunkBodies.Make(); } catch (Exception e) { Log.Warn($"superlaser: making the pieces of Kerbin: {e}"); } }
+        void Ready() { try { ChunkBodies.Make(); } catch (Exception e) { Log.Warn($"superlaser: making the planets' pieces: {e}"); } }
     }
 
     /// <summary>
-    /// Kerbin's other pieces (<see cref="ChunkPiece"/>): celestial bodies in their own right, made as KSP loads and put
-    /// away: switched off, and in none of KSP's lists, so neither KSP nor other mods know of them. When Kerbin breaks (and in
+    /// The pieces planets and moons break into (<see cref="ChunkPlan"/>), and Kerbin's other two (<see cref="ChunkPiece"/>; its
+    /// first is its own body, <see cref="KerbinChunk"/>): celestial bodies in their own right, made as KSP loads and put
+    /// away: switched off, and in none of KSP's lists, so neither KSP nor other mods know of them. When their planet breaks (and in
     /// every save where it has) they're brought out (<see cref="Show"/>); reverting puts them away again.
-    /// <para>They go at the end of KSP's list of bodies, always in the same order, so the numbers saves know the others by
-    /// don't change. A save with craft round a piece, loaded with the pieces off, has them put in orbit round the Sun
-    /// where the piece would be (<see cref="Mend"/>).</para>
+    /// <para>They go at the end of KSP's list of bodies, in the order they came out, which the save keeps
+    /// (<see cref="Order"/>), so the numbers saves know bodies by don't change. A save with craft round a piece, loaded with the
+    /// pieces off, has them put in orbit where the piece would be (<see cref="Mend"/>).</para>
+    /// <para>A planet's go round what it went round: a moon's stay round its planet, until that breaks too (<see cref="Moved"/>).</para>
     /// </summary>
     internal static class ChunkBodies
     {
@@ -37,11 +39,14 @@ namespace FarFutureWeaponry
         internal sealed class State
         {
             public string Name; public Vector3d Kick; public double At, Turn; public Orbit End; public bool Landed;
+            public double Leaves = 30000, Drift = 3000;       // (how fast it was flung, and the drift that slows to, m/s)
 
             public ConfigNode Save()
             {
                 ConfigNode n = PlanetKill.OrbitNode(Name, End); n.name = "PIECE";
                 n.AddValue("kick", $"{Kick.x:R},{Kick.y:R},{Kick.z:R}"); n.AddValue("at", At.ToString("R")); n.AddValue("turn", Turn.ToString("R"));
+                n.AddValue("leaves", Leaves.ToString("R")); n.AddValue("drift", Drift.ToString("R"));
+                if (End.referenceBody != null) n.AddValue("round", End.referenceBody.bodyName);
                 return n;
             }
 
@@ -51,16 +56,32 @@ namespace FarFutureWeaponry
                 try
                 {
                     string[] k = n.GetValue("kick").Split(',');
+                    if (n.HasValue("round") && FlightGlobals.GetBodyByName(n.GetValue("round")) is CelestialBody round) parent = round;
                     var s = new State { Name = n.GetValue("name").Replace("Kerbinx0", "Kerbin-0"), Kick = new Vector3d(D(k[0]), D(k[1]), D(k[2])), At = D(n.GetValue("at")), Turn = D(n.GetValue("turn")), End = PlanetKill.OrbitFrom(n, parent) };
+                    if (n.HasValue("leaves")) { s.Leaves = D(n.GetValue("leaves")); s.Drift = D(n.GetValue("drift")); }
                     return s.End != null ? s : null;
                 }
                 catch (Exception e) { Log.Warn($"superlaser: a piece in the save: {e.Message}"); return null; }
             }
         }
 
+        // A planet with pieces: what they share.
+        sealed class Broken
+        {
+            public string Name; public ChunkPlan Plan;                   // (no plan: Kerbin)
+            public readonly List<Piece> Pieces = new List<Piece>();
+            public GroundSource Ground = new GroundSource(); public OwnLook Look;
+            public volatile ChunkField[] Fields; public Thread Making;     // (their shapes: worked out in the background)
+            public CelestialBody Body => FlightGlobals.GetBodyByName(Name);
+        }
+        static readonly List<Broken> planets = new List<Broken>();
+        static Broken PlanetOf(string name) => planets.Find(p => p.Name == name);
+        static readonly List<Piece> none = new List<Piece>();
+        static List<Piece> PiecesOf(string planet) => PlanetOf(planet)?.Pieces ?? none;
+
         sealed class Piece
         {
-            public ChunkPiece P; public CelestialBody Body; public PQS Pqs; public GameObject Far; public PQSMod_CelestialBodyTransform Link; public ScaledSpaceFader Fader;
+            public Broken Of; public ChunkPiece P; public CelestialBody Body; public PQS Pqs; public GameObject Far; public PQSMod_CelestialBodyTransform Link; public ScaledSpaceFader Fader;
             public bool Shown, Built; public State Now; public float WakeAt;       // (WakeAt: when its terrain is switched on; 0: it is)
             public ChunkField Field; public GroundMap Ground; public string Key;      // (Key: what its files were made from)
             public Quaternion Turn = Quaternion.identity;
@@ -76,26 +97,38 @@ namespace FarFutureWeaponry
         /// <summary>They were made when KSP started.</summary>
         internal static bool Loaded => all.Count > 0;
         internal static CelestialBody BodyOf(string name) => all.Find(p => p.Shown && p.P.Name == name)?.Body;
-        static CelestialBody Kerbin => FlightGlobals.GetBodyByName(PlanetKill.Home);
+        /// <summary>This one breaks into pieces that are all bodies of ours: its own goes (not Kerbin, whose own body is one of them).</summary>
+        internal static bool Breaks(string planet) => FfwOptions.Pieces && PlanetOf(planet)?.Plan != null && PlanetOf(planet).Pieces.Count > 0;
 
         // ---- Made as KSP loads ----
 
         internal static void Make()
         {
             if (Loaded) return;
-            CelestialBody home = Kerbin;
-            if (home == null || home.pqsController == null || home.referenceBody == null) { Log.Info("superlaser: no Kerbin here: no pieces of it made"); return; }
             PSystemBody like = Find(PSystemManager.Instance.systemPrefab.rootBody, b => b.celestialBody.bodyName == "Mun") ?? Find(PSystemManager.Instance.systemPrefab.rootBody, b => !b.celestialBody.atmosphere && !b.celestialBody.ocean);
-            if (like == null) { Log.Warn("superlaser: no airless body to make the pieces of Kerbin from"); return; }
-            foreach (ChunkPiece p in ChunkPiece.Kerbin)
+            if (like == null) { Log.Warn("superlaser: no airless body to make the planets' pieces from"); return; }
+            var took = System.Diagnostics.Stopwatch.StartNew();
+            Make(PlanetKill.Home, null, ChunkPiece.Kerbin, like);
+            foreach (ChunkPlan p in ChunkPlan.All) Make(p.Planet, p, p.Pieces(), like);
+            Log.Info($"superlaser: {all.Count} spare bodies made for the pieces of {planets.Count} planets and moons in {took.ElapsedMilliseconds} ms, put away until they break");
+        }
+
+        static void Make(string name, ChunkPlan plan, ChunkPiece[] pieces, PSystemBody like)
+        {
+            CelestialBody home = FlightGlobals.GetBodyByName(name);
+            if (home == null || home.pqsController == null || home.orbit == null || home.referenceBody == null) { Log.Info($"superlaser: no {name} here: no pieces of it made"); return; }
+            var of = new Broken { Name = name, Plan = plan, Look = plan != null ? new OwnLook(name) : null };
+            foreach (ChunkPiece p in pieces)
             {
                 Piece x = null;
                 try { x = MakeOne(p, like, home); }
                 catch (Exception e) { Log.Warn($"superlaser: making {p.Name}: {e}"); }
-                if (x == null) break;      // (all in order, or none after it: saves know them by number)
-                all.Add(x);
+                if (x == null) break;
+                x.Of = of; of.Pieces.Add(x);
             }
-            Log.Info($"superlaser: {all.Count} spare bodies made for the pieces of Kerbin, put away until it breaks");
+            // (all of them, or none)
+            if (of.Pieces.Count < pieces.Length) { Log.Warn($"superlaser: {name}'s pieces couldn't all be made: it breaks as before"); return; }
+            planets.Add(of); all.AddRange(of.Pieces);
         }
 
         static PSystemBody Find(PSystemBody at, Predicate<PSystemBody> yes)
@@ -125,13 +158,14 @@ namespace FarFutureWeaponry
             var x = new Piece { P = p, Body = cb };
             cb.orbitingBodies = new List<CelestialBody>();
             cb.bodyName = p.Name; cb.bodyDisplayName = p.Name + "^N"; cb.bodyAdjectiveDisplayName = p.Name;
-            cb.bodyDescription = $"A piece of Kerbin, about {p.Mass * 100:0}% of it, broken off by a superlaser.";
+            cb.bodyDescription = $"A piece of {p.Planet}, about {p.Mass * 100:0}% of it, broken off by a superlaser.";
             cb.isHomeWorld = false; cb.atmosphere = false; cb.atmosphereDepth = 0; cb.ocean = false; cb.BiomeMap = null;
             cb.inverseRotation = false; cb.tidallyLocked = false; cb.rotates = true; cb.solarRotationPeriod = false; cb.rotationPeriod = p.Day;
             OrbitDriver drive = cb.orbitDriver;
             drive.orbit = new Orbit(0, 0, home.orbit.semiMajorAxis, 0, 0, 0, 0, parent);
             drive.celestialBody = cb;
-            var rock = new Color(0.78f, 0.45f, 0.25f, 1);
+            double[] own = ChunkPlan.Of(p.Planet)?.Rock;
+            var rock = own == null ? new Color(0.78f, 0.45f, 0.25f, 1) : Color.Lerp(new Color(0.78f, 0.45f, 0.25f, 1), new Color(0.8f * (float)own[0], 0.8f * (float)own[1], 0.8f * (float)own[2], 1), 0.6f);
             var data = new OrbitRendererData(cb) { orbitColor = rock * 0.5f, lowerCamVsSmaRatio = drive.lowerCamVsSmaRatio, upperCamVsSmaRatio = drive.upperCamVsSmaRatio };
             typeof(OrbitRendererData).GetField("nodeColor", Any)?.SetValue(data, rock);
             PSystemManager.OrbitRendererDataCache[cb] = data;
@@ -176,40 +210,81 @@ namespace FarFutureWeaponry
             cb.scaledBody = far;
             // (put away before anything of it starts)
             go.SetActive(false); far.SetActive(false);
-            Log.Info($"superlaser: {p.Name} made (from {like.celestialBody.bodyName}), put away");
             return x;
         }
         const BindingFlags Any = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
 
-        // ---- Getting ready, before Kerbin breaks ----
+        // ---- Getting ready, before a planet breaks ----
 
-        static void Shape(Piece x, CelestialBody home)
+        // (its key: what its files were made from)
+        static bool Shape(Piece x, CelestialBody home, bool wait)
         {
-            string key = KerbinChunk.KeyOf(home);
-            if (x.Field != null && x.Key == key) return;
-            x.Key = key; x.Field = x.P.Field(KerbinChunk.FieldFor(home));
+            ChunkPlan plan = x.Of.Plan;
+            string key = plan == null ? KerbinChunk.KeyOf(home) : plan.Planet + " as planned, 1";
+            if (x.Field != null && x.Key == key) return true;
+            ChunkField f;
+            if (plan == null) f = x.P.Field(KerbinChunk.FieldFor(home));
+            else
+            {
+                Shapes(x.Of, home);
+                if (x.Of.Fields == null) { if (!wait) return false; x.Of.Making.Join(); }
+                if (x.Of.Fields == null) throw new InvalidOperationException("no shapes for " + plan.Planet);
+                f = x.Of.Fields[x.P.Number - 1];
+            }
+            x.Key = key; x.Field = f;
             x.Ground = null; x.MapAsked = x.MeshAsked = x.Built = false; x.MapReady = null; x.MeshReady = null;
             if (x.Map != null) { UnityEngine.Object.Destroy(x.Map); x.Map = null; }
+            return true;
         }
 
-        /// <summary>Their shapes, and Kerbin's ground on their faces, for this long (ms); true once it's all there.</summary>
+        static void Shapes(Broken of, CelestialBody home)
+        {
+            if (of.Fields != null || of.Making != null) return;
+            PlanetKill.HomeWas(home, out double r, out _);
+            if (home.pqsController != null) r = home.pqsController.radius;
+            of.Making = new Thread(() =>
+            {
+                try { of.Fields = of.Plan.Fields(r); }
+                catch (Exception e) { Log.Warn($"superlaser: working out {of.Name}'s pieces: {e}"); }
+            }) { IsBackground = true, Priority = System.Threading.ThreadPriority.BelowNormal };
+            of.Making.Start();
+        }
+
+        /// <summary>The planet's ground can be read: true if so.</summary>
+        static GroundSource GroundOf(Piece x, CelestialBody home)
+        {
+            if (x.Of.Plan == null) { KerbinChunk.KnowGround(home); return KerbinChunk.Source; }
+            return x.Of.Ground.Start(home, x.Of.Fields[0]) ? x.Of.Ground : null;
+        }
+
+        /// <summary>This planet's pieces' shapes, and its ground on their faces, for this long (ms); true once it's all there.</summary>
         internal static bool Gather(CelestialBody home, double ms, bool hit)
         {
-            if (!Loaded || !FfwOptions.Pieces) return true;
+            if (home == null || !FfwOptions.Pieces) return true;
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            foreach (Piece x in all)
+            foreach (Piece x in PiecesOf(home.bodyName))
             {
                 if (x.Shown) continue;
-                Shape(x, home);
-                if (x.Ground == null) { x.Ground = new GroundMap(x.Field); KerbinChunk.ReadGround(x.Ground, x.P.Name); }
-                if (!x.Ground.Ready)
+                if (!Shape(x, home, false)) return false;
+                if (x.Ground == null || !x.Ground.Ready)
                 {
-                    KerbinChunk.GatherInto(x.Ground, x.Field, home, ms - sw.Elapsed.TotalMilliseconds, x.P.Name);
+                    GroundSource from = GroundOf(x, home);
+                    if (from == null) return false;
+                    if (x.Ground == null) { x.Ground = new GroundMap(x.Field); from.Read(x.Ground, x.P.Name); }
+                    if (!KerbinChunk.Active || x.Of.Plan != null) from.Gather(x.Ground, x.Field, ms - sw.Elapsed.TotalMilliseconds, x.P.Name);
                     if (!x.Ground.Ready) return false;
                 }
                 if (hit) Bake(x);
             }
             return true;
+        }
+
+        /// <summary>It's been struck: its colours, while it's there to take them from.</summary>
+        internal static void Struck(CelestialBody b)
+        {
+            if (!Breaks(b.bodyName)) return;
+            Shapes(PlanetOf(b.bodyName), b);
+            try { PlanetOf(b.bodyName).Look.Take(b); } catch (Exception e) { Log.Warn($"superlaser: {b.bodyName}'s colours: {e.Message}"); }
         }
 
         // Its map and its mesh for far off, made in the background.
@@ -234,12 +309,12 @@ namespace FarFutureWeaponry
             }
         }
 
-        /// <summary>The next thing one of them can have ready before Kerbin breaks (one at a time: each takes a while): true if
+        /// <summary>The next thing one of them can have ready before its planet breaks (one at a time: each takes a while): true if
         /// it did one.</summary>
-        internal static bool Ahead()
+        internal static bool Ahead(string planet)
         {
             if (!FfwOptions.Pieces) return false;
-            foreach (Piece x in all)
+            foreach (Piece x in PiecesOf(planet))
             {
                 if (x.Shown || x.Field == null || x.Ground == null || !x.Ground.Ready) continue;
                 if (!x.Built) { Dress(x); return true; }
@@ -248,49 +323,72 @@ namespace FarFutureWeaponry
             return false;
         }
 
-        /// <summary>Their shapes, as far as they're known.</summary>
-        internal static List<ChunkField> Fields()
+        /// <summary>A planet's pieces' shapes, as far as they're known.</summary>
+        internal static List<ChunkField> Fields(string planet)
         {
             var f = new List<ChunkField>();
-            if (FfwOptions.Pieces) foreach (Piece x in all) if (x.Field != null) f.Add(x.Field);
+            if (FfwOptions.Pieces) foreach (Piece x in PiecesOf(planet)) if (x.Field != null) f.Add(x.Field);
             return f;
         }
 
         /// <summary>One's look from afar, as <see cref="KerbinChunk.FarFrame"/>.</summary>
-        internal static bool FarFrame(int i, out Transform far, out ChunkField f, out Quaternion turn, out float unit)
+        internal static bool FarFrame(string planet, int i, out Transform far, out ChunkField f, out Quaternion turn, out float unit)
         {
-            Piece x = i < all.Count ? all[i] : null;
+            List<Piece> of = PiecesOf(planet);
+            Piece x = i < of.Count ? of[i] : null;
             f = x?.Field; turn = x != null ? x.Turn : Quaternion.identity; unit = MeshRadius;
             far = x != null && x.Shown && x.FarMesh != null && x.FarMat != null ? x.Far.transform : null;
             return far != null;
         }
 
-        internal static void Heat(float h) { foreach (Piece x in all) if (x.FarMat != null) x.FarMat.SetFloat("_Heat", h); }
+        internal static void Heat(string planet, float h) { foreach (Piece x in PiecesOf(planet)) if (x.FarMat != null) x.FarMat.SetFloat("_Heat", h); }
 
         static void Wake(Piece x) { if (x.WakeAt <= 0) return; x.WakeAt = 0; x.Pqs.gameObject.SetActive(true); }
 
-        // ---- Kerbin breaks ----
+        // ---- A planet breaks ----
 
-        /// <summary>Where each piece goes: from where Kerbin's centre was (relative to its parent) and how fast it was going.</summary>
+        /// <summary>Where each piece goes: from where the planet's centre was (relative to its parent) and how fast it was going.</summary>
         internal static List<State> Fling(CelestialBody home, CelestialBody parent, Vector3d pos, Vector3d vel, double now)
         {
             var made = new List<State>();
-            if (!Loaded || !FfwOptions.Pieces) return made;
-            foreach (Piece x in all)
+            if (!FfwOptions.Pieces) return made;
+            Broken of = PlanetOf(home.bodyName);
+            double[][] ways = of?.Plan?.Ways();
+            foreach (Piece x in PiecesOf(home.bodyName))
             {
-                Shape(x, home);
-                var u = new double[3]; var v = new double[3]; var c = new double[3]; var first = new double[3]; x.Field.Axes(u, v, c);
-                KerbinChunk.FieldFor(home).Axes(u, v, first);
+                Shape(x, home, true);
+                var u = new double[3]; var v = new double[3]; var c = new double[3]; x.Field.Axes(u, v, c);
                 QuaternionD turn = home.pqsController.transform.rotation;
-                Vector3d from = (turn * new Vector3d(c[0], c[1], c[2])).normalized.xzy, ksc = (turn * new Vector3d(first[0], first[1], first[2])).normalized.xzy;
-                // (its own third of the way round from the KSC's piece: evenly spaced, whatever side of Kerbin it's off)
-                Vector3d out_ = (ksc * Math.Cos(x.P.Out) + (from - ksc * Vector3d.Dot(from, ksc)).normalized * Math.Sin(x.P.Out)).normalized;
-                var end = new Orbit();
-                end.UpdateFromStateVectors(pos + from * x.Field.Shift + out_ * ChunkLaunch.Lead(1e9, x.P.Leaves, x.P.Kick), vel + out_ * x.P.Kick, parent, now);
-                // (turned as Kerbin was: it's still where it broke off)
+                Vector3d World(double[] d) => (turn * new Vector3d(d[0], d[1], d[2])).normalized.xzy;
+                Vector3d from = World(c), out_;
+                var s = new State { Name = x.P.Name, At = now };
+                if (ways != null)
+                {
+                    out_ = World(ways[x.P.Number - 1]);
+                    // (as fast as its debris; a moon's no further than keeps it round its planet)
+                    bool moon = parent.orbit != null && parent.referenceBody != null && parent.referenceBody != parent;
+                    ChunkOrbits.Speeds(home.gravParameter, home.Radius, vel.magnitude, moon, out s.Leaves, out s.Drift);
+                    V3 In(Vector3d d) => new V3(d.x, d.y, d.z);
+                    double least = Math.Min(parent.Radius * 1.3 + parent.atmosphereDepth + home.Radius, pos.magnitude * 0.7), most = moon ? parent.sphereOfInfluence * 0.8 : pos.magnitude * 12;
+                    if (!ChunkOrbits.Fit(In(pos + from * x.Field.Shift), In(vel), In(out_), parent.gravParameter, least, most, ref s.Leaves, ref s.Drift))
+                        Log.Info($"superlaser: {x.P.Name}: no room for it to be flung far from {parent.bodyName}");
+                }
+                else
+                {
+                    var first = new double[3]; KerbinChunk.FieldFor(home).Axes(u, v, first);
+                    Vector3d ksc = World(first);
+                    // (its own third of the way round from the KSC's piece: evenly spaced, whatever side of Kerbin it's off)
+                    out_ = (ksc * Math.Cos(x.P.Out) + (from - ksc * Vector3d.Dot(from, ksc)).normalized * Math.Sin(x.P.Out)).normalized;
+                    s.Leaves = x.P.Leaves; s.Drift = x.P.Kick;
+                }
+                s.Kick = PlanetKill.Still(out_);
+                var end = s.End = new Orbit();
+                end.UpdateFromStateVectors(pos + from * x.Field.Shift + out_ * ChunkLaunch.Lead(1e9, s.Leaves, s.Drift), vel + out_ * s.Drift, parent, now);
+                // (turned as its planet was: it's still where it broke off)
                 double turned = home.rotationAngle - 360 * (now / x.P.Day % 1);
-                made.Add(new State { Name = x.P.Name, Kick = PlanetKill.Still(out_), At = now, End = end, Turn = (turned % 360 + 360) % 360 });
-                Log.Info($"superlaser: {x.P.Name} flung out at {x.P.Leaves / 1000:0} km/s, for a {end.semiMajorAxis:N0} m, e {end.eccentricity:0.###} orbit");
+                s.Turn = (turned % 360 + 360) % 360;
+                made.Add(s);
+                Log.Info($"superlaser: {x.P.Name} flung out at {s.Leaves / 1000:0.0} km/s, drifting on at {s.Drift:0} m/s, for a {end.semiMajorAxis:N0} m, e {end.eccentricity:0.###} orbit round {parent.bodyName}");
             }
             return made;
         }
@@ -299,21 +397,24 @@ namespace FarFutureWeaponry
         internal static void Show(State s)
         {
             Piece x = all.Find(p => p.P.Name == s.Name);
-            CelestialBody home = Kerbin;
-            if (x == null || home == null || s.End == null) return;
+            CelestialBody home = x?.Of.Body;
+            if (x == null || home == null || s.End == null || s.End.referenceBody == null) return;
             try
             {
-                CelestialBody b = x.Body, parent = home.referenceBody;
+                CelestialBody b = x.Body, parent = s.End.referenceBody;
                 x.Now = s; s.Landed = false;
-                Shape(x, home);
+                Shape(x, home, true);
                 PlanetKill.HomeWas(home, out double r0, out double g0);
                 b.Radius = x.Field.Base;
                 b.GeeASL = g0 * x.P.Mass * Math.Pow(r0 / x.Field.Base, 2);
                 b.gMagnitudeAtCenter = b.GeeASL * PhysicsGlobals.GravitationalAcceleration * b.Radius * b.Radius;
                 b.gravParameter = b.gMagnitudeAtCenter; b.Mass = b.gravParameter / 6.67408e-11;
                 b.initialRotation = s.Turn; b.rotationPeriod = x.P.Day;
-                b.orbitDriver.orbit = Same(s.End, parent);
+                CelestialBody was = b.orbitDriver.referenceBody;
+                b.orbitDriver.orbit = Same(s.End, parent); b.orbitDriver.referenceBody = parent;
                 bool first = !x.Shown;
+                // (round something else than where it was: another save's)
+                if (!first && was != null && was != parent) { was.orbitingBodies.Remove(b); if (!parent.orbitingBodies.Contains(b)) parent.orbitingBodies.Add(b); }
                 if (first)
                 {
                     // KSP turns the whole solar system round the ship with a body that has this set, and the one it was copied
@@ -327,8 +428,8 @@ namespace FarFutureWeaponry
                     Bake(x);
                     Dress(x);
                     while (Arrive(x)) { }
-                    // (as Kerbin blows, its terrain's started a little later: that takes a moment, and nobody's near it)
-                    if (HighLogic.LoadedSceneIsFlight && Math.Abs(Planetarium.GetUniversalTime() - s.At) < 1) { x.WakeAt = Time.time + 6 + 2 * all.IndexOf(x); x.Pqs.gameObject.SetActive(false); }
+                    // (as its planet blows, its terrain's started a little later: that takes a moment, and nobody's near it)
+                    if (HighLogic.LoadedSceneIsFlight && Math.Abs(Planetarium.GetUniversalTime() - s.At) < 1) { x.WakeAt = Time.time + 6 + 2 * x.Of.Pieces.IndexOf(x); x.Pqs.gameObject.SetActive(false); }
                     x.Shown = true;
                     if (!parent.orbitingBodies.Contains(b)) parent.orbitingBodies.Add(b);
                     if (!FlightGlobals.Bodies.Contains(b)) FlightGlobals.Bodies.Add(b);
@@ -365,15 +466,12 @@ namespace FarFutureWeaponry
 
         static void GroundFor(Piece x, CelestialBody home)
         {
-            KerbinChunk.KnowGround(home);
-            if (x.Ground == null) { x.Ground = new GroundMap(x.Field); KerbinChunk.ReadGround(x.Ground, x.P.Name); }
-            if (!x.Ground.Ready)
-            {
-                var sw = System.Diagnostics.Stopwatch.StartNew();
-                KerbinChunk.GatherInto(x.Ground, x.Field, home, 60000, x.P.Name);
-                if (sw.ElapsedMilliseconds > 100) Log.Info($"superlaser: the rest of {x.P.Name}'s ground took {sw.ElapsedMilliseconds} ms");
-            }
-            if (!x.Ground.Ready && !KerbinChunk.KeptGround(x.Ground, x.P.Name)) Log.Warn($"superlaser: {x.P.Name}'s ground couldn't be read: it's at sea level");
+            GroundSource from = GroundOf(x, home);
+            if (x.Ground == null) { x.Ground = new GroundMap(x.Field); from?.Read(x.Ground, x.P.Name); }
+            if (x.Ground.Ready) return;
+            // (broken before it was all in: a moment more, then what's left coarsely)
+            if (from != null && !(KerbinChunk.Active && x.Of.Plan == null)) { from.Gather(x.Ground, x.Field, x.Of.Plan == null ? 60000 : 100, x.P.Name); from.Hurry(x.Ground, x.Field, x.P.Name); }
+            if (!x.Ground.Ready && !GroundSource.Kept(x.Ground, x.P.Name)) Log.Warn($"superlaser: {x.P.Name}'s ground couldn't be read: it's at sea level");
         }
 
         // Its terrain, from its shape (once: it's the same every time).
@@ -384,7 +482,8 @@ namespace FarFutureWeaponry
             ChunkField f = x.Field; PQS pqs = x.Pqs; CelestialBody b = x.Body;
             if (x.Ground.Ready) f.Ground = x.Ground;
             f.Extent(out double low, out double high);
-            float terrain = (float)(high - f.Base) + 60000, far = terrain - 10000;
+            // (its terrain takes over from its look from afar this high up: less for a small one, whose terrain's all there sooner)
+            float over = 60000 * (float)Math.Min(1, 0.35 + f.Unit), terrain = (float)(high - f.Base) + over, far = terrain - over / 6;
             pqs.radius = f.Base; pqs.mapMaxHeight = high - f.Base;
             x.Link.deactivateAltitude = terrain; x.Fader.fadeStart = far; x.Fader.fadeEnd = terrain;
             b.inverseRotThresholdAltitude = terrain;
@@ -396,7 +495,7 @@ namespace FarFutureWeaponry
             if (FfwShaders.ChunkTerrain != null)
             {
                 x.Near = new Material(FfwShaders.ChunkTerrain); x.Near.SetFloat("_PlanetOpacity", 1);
-                KerbinChunk.Dress(x.Near, f, 0, x.Map);
+                KerbinChunk.Dress(x.Near, f, 0, x.Map); Own(x, x.Near);
                 x.Loose = new Material(x.Near); x.Loose.SetFloat("_HasMap", 0); x.Loose.SetFloat("_Loose", 1);
                 mod.material = x.Near; mod.ours = true;
             }
@@ -411,6 +510,17 @@ namespace FarFutureWeaponry
             try { KerbinChunk.RocksRound(b, f, x.Loose ?? m, x.Loose != null, 7351 + x.P.Number, MeshRadius, x.Turn, x.Rocks, x.RockMeshes); }
             catch (Exception e) { Log.Warn($"superlaser: the rocks round {x.P.Name}: {e}"); }
             if (pqs.isStarted) { try { pqs.RebuildSphere(); } catch (Exception e) { Log.Warn($"superlaser: {x.P.Name}'s terrain: {e.Message}"); } }
+        }
+
+        // Its planet's own colours: on its old face, and its bare rock's.
+        static void Own(Piece x, Material m)
+        {
+            ChunkPlan p = x.Of.Plan;
+            if (p == null) return;
+            m.SetColor("_SideTint", new Color((float)p.Rock[0], (float)p.Rock[1], (float)p.Rock[2], 1));
+            m.SetColor("_LandTint", new Color((float)p.Rock[0], (float)p.Rock[1], (float)p.Rock[2], 1));
+            m.SetFloat("_Ice", p.Ice ? 1 : 0);
+            if (x.Of.Body != null) x.Of.Look.Dress(m, x.Of.Body);
         }
 
         // Its orbit's line on the map: KSP adds one to each body as a scene starts; one brought out since needs its own.
@@ -442,7 +552,7 @@ namespace FarFutureWeaponry
                 FlightGlobals.Bodies.Remove(b);
                 if (PlanetariumCamera.fetch != null)
                 {
-                    if (PlanetariumCamera.fetch.target == b.MapObject && Kerbin != null) PlanetariumCamera.fetch.SetTarget(Kerbin.MapObject);
+                    if (PlanetariumCamera.fetch.target == b.MapObject && x.Of.Body != null) PlanetariumCamera.fetch.SetTarget(x.Of.Body.MapObject);
                     PlanetariumCamera.fetch.targets.Remove(b.MapObject);
                 }
                 if (FlightGlobals.fetch != null && FlightGlobals.fetch.VesselTarget is CelestialBody t && t == b) FlightGlobals.fetch.SetVesselTarget(null);
@@ -452,8 +562,26 @@ namespace FarFutureWeaponry
             }
             catch (Exception e) { Log.Warn($"superlaser: putting {x.P.Name} away: {e}"); }
             Wake(x);
+            x.Of.Look?.Forget();
             b.gameObject.SetActive(false); x.Far.SetActive(false);
             Log.Info($"superlaser: {x.P.Name} put away");
+        }
+
+        /// <summary>What it goes round has broken (or been put back): it goes on by itself, on this orbit.</summary>
+        internal static void Moved(CelestialBody b, CelestialBody to, Orbit o)
+        {
+            Piece x = all.Find(p => p.Shown && p.Body == b);
+            if (x?.Now == null) return;
+            x.Now.End = Same(o, to); x.Now.At = Math.Min(x.Now.At, Planetarium.GetUniversalTime() - ChunkLaunch.Fast - ChunkLaunch.Slow - 1); x.Now.Landed = true;
+        }
+
+        /// <summary>Puts those that are out in this order at the end of KSP's list: as the save has them.</summary>
+        static void Order(List<State> states)
+        {
+            var bodies = new List<CelestialBody>();
+            foreach (State s in states) if (BodyOf(s.Name) is CelestialBody b) bodies.Add(b);
+            foreach (CelestialBody b in bodies) { FlightGlobals.Bodies.Remove(b); FlightGlobals.Bodies.Add(b); }
+            foreach (CelestialBody b in bodies) b.flightGlobalsIndex = FlightGlobals.Bodies.IndexOf(b);
         }
 
         // ---- While they're out ----
@@ -471,7 +599,7 @@ namespace FarFutureWeaponry
             {
                 // (no reach yet: nothing's carried off by it as it goes)
                 s.Landed = false; b.sphereOfInfluence = b.hillSphere = PlanetKill.Held(b, 1, 1e12);     // (but whoever's put round it goes with it)
-                Vector3d p = s.End.getRelativePositionAtUT(now) - PlanetKill.Turned(s.Kick) * (ChunkLaunch.Lead(1e9, x.P.Leaves, x.P.Kick) - ChunkLaunch.Lead(t, x.P.Leaves, x.P.Kick));
+                Vector3d p = s.End.getRelativePositionAtUT(now) - PlanetKill.Turned(s.Kick) * (ChunkLaunch.Lead(1e9, s.Leaves, s.Drift) - ChunkLaunch.Lead(t, s.Leaves, s.Drift));
                 d.orbit.UpdateFromStateVectors(p, s.End.getOrbitalVelocityAtUT(now), parent, now);
                 d.updateFromParameters();
                 return;
@@ -503,8 +631,8 @@ namespace FarFutureWeaponry
             if (x.MapReady != null && x.Map == null)
             {
                 x.Map = KerbinChunk.Upload(x.MapReady, x.P.Name + " map"); x.MapReady = null;
-                if (x.Near != null) KerbinChunk.Dress(x.Near, x.Field, 0, x.Map);
-                if (x.FarMat != null) KerbinChunk.Dress(x.FarMat, x.Field, 1, x.Map);
+                if (x.Near != null) { KerbinChunk.Dress(x.Near, x.Field, 0, x.Map); Own(x, x.Near); }
+                if (x.FarMat != null) { KerbinChunk.Dress(x.FarMat, x.Field, 1, x.Map); Own(x, x.FarMat); }
                 Log.Info($"superlaser: {x.P.Name}'s map is in");
                 return true;
             }
@@ -515,7 +643,7 @@ namespace FarFutureWeaponry
             x.Far.GetComponent<MeshFilter>().sharedMesh = x.FarMesh;
             if (FfwShaders.ChunkTerrain != null)
             {
-                var m = new Material(FfwShaders.ChunkTerrain); KerbinChunk.Dress(m, x.Field, 1, x.Map);
+                var m = new Material(FfwShaders.ChunkTerrain); KerbinChunk.Dress(m, x.Field, 1, x.Map); Own(x, m);
                 x.FarMat = KerbinChunk.Own(x.Far.GetComponent<MeshRenderer>(), m);
             }
             Log.Info($"superlaser: {x.P.Name} seen from afar");
@@ -548,21 +676,26 @@ namespace FarFutureWeaponry
             {
                 var states = new List<State>();
                 List<ProtoScenarioModule> mods = HighLogic.CurrentGame?.scenarios;
-                CelestialBody home = Kerbin;
-                if (mods == null || home == null) return;
+                if (mods == null) return;
                 foreach (ProtoScenarioModule m in mods)
                 {
                     if (m.moduleName != nameof(PlanetKillScenario)) continue;
                     ConfigNode data = m.GetData();
-                    if (data != null) foreach (ConfigNode w in data.GetNodes("DESTROYED")) foreach (ConfigNode n in w.GetNodes("PIECE")) { State s = State.Load(n, home.referenceBody); if (s != null) states.Add(s); }
+                    if (data != null)
+                        foreach (ConfigNode w in data.GetNodes("DESTROYED"))
+                            foreach (ConfigNode n in w.GetNodes("PIECE"))
+                                if (FlightGlobals.GetBodyByName(w.GetValue("name"))?.referenceBody is CelestialBody round && State.Load(n, round) is State s) states.Add(s);
                 }
+                // (those another save had out first: the numbers are this one's)
+                HideAllBut(states.ConvertAll(s => s.Name));
                 foreach (State s in states) Show(s);
-                Mend(__instance, states, home.referenceBody);
+                Order(states);
+                Mend(__instance, states);
             }
-            catch (Exception e) { Log.Warn($"superlaser: the pieces of Kerbin in this save: {e}"); }
+            catch (Exception e) { Log.Warn($"superlaser: the planets' pieces in this save: {e}"); }
         }
 
-        static void Mend(FlightState flight, List<State> states, CelestialBody sun)
+        static void Mend(FlightState flight, List<State> states)
         {
             int own = FlightGlobals.Bodies.Count, moved = 0;
             foreach (Piece x in all) if (x.Shown) own--;
@@ -572,13 +705,14 @@ namespace FarFutureWeaponry
                 if (i < FlightGlobals.Bodies.Count) continue;
                 // (by the piece's place in the list, if the save says where it went; else on Kerbin's old orbit)
                 State s = i - own >= 0 && i - own < states.Count ? states[i - own] : states.Count > 0 ? states[0] : null;
-                Orbit o = Same(s != null ? s.End : Kerbin.orbit, sun);
+                CelestialBody kerbin = FlightGlobals.GetHomeBody(), round = s != null ? s.End.referenceBody : kerbin.referenceBody;
+                Orbit o = Same(s != null ? s.End : kerbin.orbit, round);
                 o.meanAnomalyAtEpoch += 2e-6 * ++moved;
                 v.orbitSnapShot = new OrbitSnapshot(o);
                 v.landed = false; v.splashed = false; v.landedAt = ""; v.displaylandedAt = ""; v.situation = Vessel.Situations.ORBITING;
-                Log.Warn($"superlaser: {v.vesselName} was at a piece of Kerbin that isn't loaded (FFW's settings): now in orbit round {sun.bodyName}, where it would be");
+                Log.Warn($"superlaser: {v.vesselName} was at a piece of a planet that isn't loaded (FFW's settings): now in orbit round {round.bodyName}, where it would be");
             }
-            if (moved > 0) ScreenMessages.PostScreenMessage($"Far Future Weaponry: {moved} craft at pieces of Kerbin that aren't loaded were put in orbit round the Sun.", 12, ScreenMessageStyle.UPPER_CENTER);
+            if (moved > 0) ScreenMessages.PostScreenMessage($"Far Future Weaponry: {moved} craft at pieces of planets that aren't loaded were put in orbit where the pieces would be.", 12, ScreenMessageStyle.UPPER_CENTER);
         }
     }
 }

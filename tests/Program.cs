@@ -1058,6 +1058,7 @@ static class Program
                 Check(Math.Abs(Speed(0) - p.Kick) < 5 && Speed(1.5) > 15000 && Speed(1.5) < 18000 && Math.Abs(Speed(3) - p.Leaves) < 1 && Math.Abs(Speed(99) - p.Leaves) < 1 && Math.Abs(Speed(301) - p.Kick) < 1 && Speed(200) < p.Leaves && Speed(200) > p.Kick, $"{p.Name} moves at {p.Leaves:N0} m/s 3 s after it breaks off, and ends at {p.Kick:N0}");
             }
         }
+        ChunkPlans();
         // the three flung out: evenly round where Kerbin was
         {
             var ksc = new ChunkField(600000, 0.3, -0.2, 0.93);
@@ -1222,6 +1223,101 @@ static class Program
         var many = new FrameTally(); for (int i = 0; i < 100; i++) many.Add(i, i < 40 ? 200 + i : 20, 0);
         string r = many.Report();
         Check(r.Split('(').Length - 1 == 16 && r.IndexOf("225 ms") < r.IndexOf("239 ms") && !r.Contains("224 ms"), "only the fifteen worst, in the order they came");
+    }
+
+    // the pieces every other stock planet and moon breaks into
+    static void ChunkPlans()
+    {
+        // (radius, gravity, how far from what it goes round, that one's gravity, radius with air, and reach)
+        const double sun = 1.1723328e18, kerbin = 3.5316e12, eve = 8.1717302e12, duna = 3.0136321e11, jool = 2.8252800e14;
+        var stock = new Dictionary<string, double[]>
+        {
+            ["Moho"] = new[] { 250000, 1.6860938e11, 5.263e9, sun, 2.616e8, 0 }, ["Eve"] = new[] { 700000, eve, 9.832e9, sun, 2.616e8, 0 }, ["Gilly"] = new[] { 13000, 8289449.8, 3.15e7, eve, 790000, 8.5109e7 },
+            ["Mun"] = new[] { 200000, 6.5138398e10, 1.2e7, kerbin, 670000, 8.4159e7 }, ["Minmus"] = new[] { 60000, 1.7658e9, 4.7e7, kerbin, 670000, 8.4159e7 },
+            ["Duna"] = new[] { 320000, duna, 2.0726e10, sun, 2.616e8, 0 }, ["Ike"] = new[] { 130000, 1.8568369e10, 3.2e6, duna, 370000, 4.7922e7 }, ["Dres"] = new[] { 138000, 2.1484489e10, 4.0839e10, sun, 2.616e8, 0 },
+            ["Laythe"] = new[] { 500000, 1.962e12, 2.7184e7, jool, 6200000, 2.456e9 }, ["Vall"] = new[] { 300000, 2.0748150e11, 4.3152e7, jool, 6200000, 2.456e9 }, ["Tylo"] = new[] { 600000, 2.82528e12, 6.85e7, jool, 6200000, 2.456e9 },
+            ["Bop"] = new[] { 65000, 2.4868349e9, 1.285e8, jool, 6200000, 2.456e9 }, ["Pol"] = new[] { 44000, 7.2170208e8, 1.7989e8, jool, 6200000, 2.456e9 }, ["Eeloo"] = new[] { 210000, 7.4410815e10, 9.0119e10, sun, 2.616e8, 0 },
+        };
+        Check(ChunkPlan.All.Length == 14 && ChunkPlan.Of("Kerbin") == null && ChunkPlan.Of("Jool") == null, "every stock planet and moon but Kerbin and Jool has a plan");
+        Check(string.Join(" ", ChunkPlan.Of("Eve").Shares) == "0.3 0.2 0.2 0.15" && string.Join(" ", ChunkPlan.Of("Tylo").Shares) == "0.4 0.2 0.1" && string.Join(" ", ChunkPlan.Of("Mun").Shares) == "0.5 0.3", "large ones break into four, medium into three, small into two");
+        Check(ChunkPiece.PlanetOf("Mun-01") == "Mun" && ChunkPiece.PlanetOf("Kerbin") == "Kerbin", "a piece's planet by its name");
+        var said = new List<KeyValuePair<bool, string>>();
+        System.Threading.Tasks.Parallel.ForEach(ChunkPlan.All, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = Math.Max(2, Environment.ProcessorCount / 2) }, plan =>
+        {
+            void Say(bool ok, string what) { lock (said) said.Add(new KeyValuePair<bool, string>(ok, plan.Planet + ": " + what)); }
+            double[] at = stock[plan.Planet]; double R = at[0];
+            Say((R > 650000 ? 4 : R >= 300000 ? 3 : 2) == plan.Shares.Length, "its number of pieces is by its size");
+            ChunkField[] fields = plan.Fields(R); double[][] ways = plan.Ways();
+            double least = 999, most = 0;
+            for (int i = 0; i < ways.Length; i++) for (int j = 0; j < i; j++) { double g = Math.Acos(ways[i][0] * ways[j][0] + ways[i][1] * ways[j][1] + ways[i][2] * ways[j][2]) * 57.29578; least = Math.Min(least, g); most = Math.Max(most, g); }
+            Say(most - least < 0.01, "its pieces are flung out evenly spaced");
+            for (int k = 0; k < fields.Length; k++)
+            {
+                ChunkField f = fields[k]; const int n = 6000; double sum = 0, mx = 0, my = 0, mz = 0; bool ok = true; int face = 0;
+                // (hills as high for it as a small moon's)
+                var g = new GroundMap(f);
+                while (!g.Ready) if (g.Next(out double ga, out double gb)) g.Put(R * 0.008 * Math.Sin(ga * 5) * Math.Sin(gb * 4));
+                f.Ground = g;
+                for (int i = 0; i < n; i++)
+                {
+                    double z = 1 - 2 * (i + 0.5) / n, q = i * 2.399963, sr = Math.Sqrt(1 - z * z), x = sr * Math.Cos(q), y = sr * Math.Sin(q);
+                    ChunkField.Sample p = f.At(x, y, z); double h = p.Height / R, h3 = h * h * h;
+                    ok &= h > 0.15 && h < 1.25; sum += h3; mx += x * h3 * h * 0.75; my += y * h3 * h * 0.75; mz += z * h3 * h * 0.75;
+                    if (!p.OnCap) continue;
+                    face++; double from = f.FromKerbin(x, y, z, p.Height, out double ox, out double oy, out double oz);
+                    ok &= Math.Abs(from / R - 1) < 0.03 && f.ToMap(ox, oy, oz, out double a, out double b) && Math.Sqrt(a * a + b * b) < f.MapReach;
+                }
+                Say(ok && face > n / 20 && face < n * 0.8, $"0{k + 1}'s surface is sound: its old ground on one face, broken sides round the rest");
+                Say(Math.Abs(sum / n - plan.Shares[k]) < 0.025, $"0{k + 1} is {plan.Shares[k]:P0} of it ({sum / n:P1})");
+                Say(Math.Sqrt(mx * mx + my * my + mz * mz) / sum < 0.04, $"0{k + 1}'s centre is its centre of mass");
+            }
+            // none where another is
+            {
+                var rng = new Random(9); int inside = 0, twice = 0; var c = new double[3]; var u = new double[3];
+                for (int i = 0; i < 15000; i++)
+                {
+                    double x = rng.NextDouble() * 2 - 1, y = rng.NextDouble() * 2 - 1, z = rng.NextDouble() * 2 - 1;
+                    if (x * x + y * y + z * z > 1) continue;
+                    int of = 0;
+                    foreach (ChunkField f in fields)
+                    {
+                        f.Axes(u, u, c);
+                        double px = x * R - c[0] * f.Shift, py = y * R - c[1] * f.Shift, pz = z * R - c[2] * f.Shift, l = Math.Sqrt(px * px + py * py + pz * pz);
+                        if (f.At(px / l, py / l, pz / l).Height > l) of++;
+                    }
+                    if (of > 0) inside++; if (of > 1) twice++;
+                }
+                Say(twice < inside * 0.01, $"its pieces don't overlap ({100.0 * twice / inside:0.00}%)");
+            }
+            // flung: round whatever it went round, on orbits of their own
+            {
+                bool moon = at[5] > 0; double v = Math.Sqrt(at[3] / at[2]), low = 1e18, high = 0; bool fits = true; var sizes = new List<double>();
+                double near = Math.Min(at[4] * 1.3 + R, at[2] * 0.7), far = moon ? at[5] * 0.8 : at[2] * 12;
+                for (int turn = 0; turn < 12; turn++)
+                    foreach (double[] w in ways)
+                    {
+                        ChunkOrbits.Speeds(at[1], R, v, moon, out double leaves, out double kick);
+                        double sn = Math.Sin(turn * 0.5236), cs = Math.Cos(turn * 0.5236);
+                        var way = new V3(w[0] * cs - w[2] * sn, w[0] * sn + w[2] * cs, w[1]); var pos = new V3(at[2], 0, 0); var vel = new V3(0, v, 0);
+                        fits &= ChunkOrbits.Fit(pos, vel, way, at[3], near, far, ref leaves, ref kick) && leaves > kick && kick > 0;
+                        ChunkOrbits.Ends(pos + way * ChunkLaunch.Lead(1e9, leaves, kick), vel + way * kick, at[3], out double a, out double b);
+                        low = Math.Min(low, a); high = Math.Max(high, b); fits &= a >= near && b > 0 && b <= far;
+                        double lead = ChunkLaunch.Lead(1e9, leaves, kick); fits &= lead > R * 1.5; 
+                    }
+                Say(fits, $"flung whichever way, its pieces {(moon ? "stay round its planet" : "stay round the Sun")} ({low / 1000:N0} to {high / 1000:N0} km), well clear of each other");
+            }
+        });
+        said.Sort((x, y) => string.CompareOrdinal(x.Value, y.Value));
+        foreach (var kv in said) Check(kv.Key, kv.Value);
+        // ground read in a hurry
+        {
+            ChunkField f = ChunkPlan.Of("Gilly").Fields(13000)[0]; double Hill(double a, double b) => 500 * Math.Sin(a * 3) + 200 * b;
+            var whole = new GroundMap(f); while (!whole.Ready) if (whole.Next(out double a, out double b)) whole.Put(Hill(a, b));
+            var part = new GroundMap(f); for (int i = 0; i < part.Count / 3; i++) if (part.Next(out double a, out double b)) part.Put(Hill(a, b));
+            int asked = 0; part.Hurry((a, b) => { asked++; return Hill(a, b); }, 4);
+            double worst = 0; for (int i = 0; i < 400; i++) { double a = Math.Cos(i) * f.Rim * 0.95 * Math.Sqrt(i / 400.0), b = Math.Sin(i) * f.Rim * 0.95 * Math.Sqrt(i / 400.0); worst = Math.Max(worst, Math.Abs(part.Height(a, b) - whole.Height(a, b))); }
+            Check(part.Ready && asked < whole.Count / 12 && worst < 3, $"ground read in a hurry is near enough the same (within {worst:0.0} m, {asked} points asked of {whole.Count})");
+        }
     }
 
     static void GasGiant()

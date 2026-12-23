@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace FarFutureWeaponry.Core
 {
@@ -17,7 +18,9 @@ namespace FarFutureWeaponry.Core
         /// <summary>Round the KSC: points 1.5 km, 220 m and 35 m apart.</summary>
         public GroundMap() : this(new[] { 640, 300, 260 }, new[] { ChunkField.KscReach, 0.055, 0.0075 }, 0.74) { }
         /// <summary>For one of the other pieces: one grid over its face.</summary>
-        public GroundMap(ChunkField piece) : this(new[] { 640 }, new[] { piece.MapReach }, piece.Rim * 1.02) { }
+        public GroundMap(ChunkField piece) : this(new[] { Side(piece) }, new[] { piece.MapReach }, piece.Rim * 1.02) { }
+        // (points 2.5 km apart or so, as Kerbin's are, but enough of them for a small moon's shape)
+        static int Side(ChunkField f) => f.Unit == 1 ? 640 : Math.Max(280, Math.Min(640, (int)(2 * f.MapReach * f.Radius / 2500)));
         GroundMap(int[] n, double[] reach, double edge)
         {
             N = n; Reach = reach; Edge = edge; Grids = n.Length;
@@ -38,7 +41,42 @@ namespace FarFutureWeaponry.Core
             H[Done++] = 0; return false;
         }
         public void Put(double h) => H[Done++] = (float)h;
+        /// <summary>The rest of them, in a hurry: only every <paramref name="step"/>th is asked for, those between worked out from them.</summary>
+        public void Hurry(Func<double, double, double> ask, int step)
+        {
+            int from = 0;
+            for (int g = 0; g < Grids; g++)
+            {
+                int n = N[g]; double reach = Reach[g];
+                if (Done >= from + n * n) { from += n * n; continue; }
+                var rows = new Dictionary<int, double[]>();
+                double[] Row(int j)
+                {
+                    if (rows.TryGetValue(j, out double[] r)) return r;
+                    r = new double[(n - 1) / step + 2];
+                    for (int i = 0; i < r.Length; i++)
+                    {
+                        double a = At(Math.Min(i * step, n - 1), n, reach), b = At(Math.Min(j * step, n - 1), n, reach);
+                        r[i] = g > 0 || a * a + b * b < Edge * Edge * 1.1 ? ask(a, b) : 0;
+                    }
+                    return rows[j] = r;
+                }
+                while (Done < from + n * n)
+                {
+                    int i = (Done - from) % n, j = (Done - from) / n; double[] r = Row(j / step), s = Row(j / step + 1);
+                    double x = (i % step) / (double)step, y = (j % step) / (double)step;
+                    Put((r[i / step] * (1 - x) + r[i / step + 1] * x) * (1 - y) + (s[i / step] * (1 - x) + s[i / step + 1] * x) * y);
+                }
+                from += n * n;
+            }
+        }
         public void Fill(float[] h) { Array.Copy(h, H, Count); Done = Count; }
+
+        /// <summary>Its lowest and highest ground (m).</summary>
+        public void Range(out double low, out double high)
+        {
+            low = high = 0; foreach (float h in H) { if (h < low) low = h; if (h > high) high = h; }
+        }
 
         static double At(int i, int n, double reach) => (i / (n - 1.0) * 2 - 1) * reach;
 

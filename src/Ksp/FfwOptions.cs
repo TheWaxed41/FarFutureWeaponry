@@ -156,9 +156,9 @@ namespace FarFutureWeaponry
                 note = new GUIStyle(GUI.skin.label) { fontSize = 11, wordWrap = true }; note.normal.textColor = new Color(0.7f, 0.74f, 0.74f);
             }
             GUILayout.Label("When a planet is destroyed", head);
-            Toggle(ref FfwOptions.Pieces, "Kerbin breaks into 3 pieces");
-            GUILayout.Label(!FfwOptions.Pieces ? "Off: only the KSC's piece is left. The other two aren't loaded the next time KSP starts" + (ChunkBodies.Loaded ? "; craft at them then are put in orbit round the Sun." : ".")
-                : ChunkBodies.Loaded ? "On: besides the KSC's (10%), pieces with 40% and 20% of Kerbin's mass." : "Restart KSP to load them: they're made as it starts.", note);
+            Toggle(ref FfwOptions.Pieces, "Planets and moons break into pieces");
+            GUILayout.Label(!FfwOptions.Pieces ? "Off: nothing's left of them but the KSC's piece of Kerbin. The pieces aren't loaded the next time KSP starts" + (ChunkBodies.Loaded ? "; craft at them then are put in orbit where they would be." : ".")
+                : ChunkBodies.Loaded ? "On: small ones into 2, medium ones (300 km and up) into 3, Eve into 4. Each piece is a body to fly to and land on." : "Restart KSP to load them: they're made as it starts.", note);
             Toggle(ref FfwOptions.Asteroids, "Spawn asteroids");
             GUILayout.Label($"Class I asteroids left round it, more for a bigger body: {DebrisAsteroids.Count(200000)} for the Mun, {DebrisAsteroids.Count(600000)} for Kerbin, at most {DebrisAsteroids.Most}.", note);
             GUILayout.Space(6);

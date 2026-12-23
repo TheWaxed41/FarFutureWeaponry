@@ -1,6 +1,6 @@
 Shader "FarFutureWeaponry/ChunkTerrain"
 {
-    // Far Future Weaponry: what's left of Kerbin, its terrain close up and its scaled body far off alike.
+    // Far Future Weaponry: what's left of a planet (Kerbin's KSC piece and all the others), its terrain close up and its scaled body far off alike.
     // Two kinds of ground, told apart by the vertex colour's g. Everything's worked out per pixel from where it is from
     // Kerbin's old centre (_ToPlanet), so it's the same however coarse the mesh is there:
     // - the KSC face: a map made by the plugin (ChunkField.Bake): brightness (r), distance to the nearest crack's edge (g:
@@ -21,6 +21,12 @@ Shader "FarFutureWeaponry/ChunkTerrain"
         _MapWide ("Map laid out round (stereographic: a wide face)", Float) = 0
         _LandTint ("The rock's tint", Color) = (1, 0.98, 0.95, 1)
         _SeaTint ("Its old sea beds'", Color) = (0.70, 0.80, 0.90, 1)
+        _SideTint ("Its bare rock's: broken sides and loose rocks", Color) = (1, 0.98, 0.95, 1)
+        _Unit ("How small its planet is (Kerbin: 1; half as big: 2)", Float) = 1
+        _Ice ("Ice in its layers", Float) = 0
+        _Own ("Its planet's own colours, laid out by longitude and latitude", 2D) = "grey" {}
+        _HasOwn ("It has them", Float) = 0
+        _OwnOnto ("Longitude to u (times, plus), latitude to v", Vector) = (1, 0.5, 1, 0.5)
         _Loose ("A loose rock (no layers, nor core)", Float) = 0
         _Heat ("Just broken off: its sides glowing, its face not yet weathered", Float) = 0
         _PlanetOpacity ("Opacity (KSP sets it; unused)", Float) = 1
@@ -31,12 +37,13 @@ Shader "FarFutureWeaponry/ChunkTerrain"
         CGPROGRAM
         #pragma surface surf Lambert vertex:vert fullforwardshadows
         #pragma target 3.0
-        sampler2D _Map;
+        sampler2D _Map, _Own;
+        float4x4 _OwnTurn;      // the terrain's frame to its picture's
         float4x4 _ToPlanet;     // world to the planet's own frame (m from its centre)
         float4 _MapU, _MapV, _MapC;
         float4 _Glow;
-        float _GlowPower, _Detail, _HasMap, _MapScale, _Slope, _CrackSpan, _Loose, _MapWide, _Heat;
-        float4 _LandTint, _SeaTint;
+        float _GlowPower, _Detail, _HasMap, _MapScale, _Slope, _CrackSpan, _Loose, _MapWide, _Heat, _Unit, _Ice, _HasOwn;
+        float4 _LandTint, _SeaTint, _SideTint, _OwnOnto;
         struct Input { float4 col; float3 worldPos; float3 worldNormal; INTERNAL_DATA };
 
         void vert(inout appdata_full v, out Input o)
@@ -81,7 +88,8 @@ Shader "FarFutureWeaponry/ChunkTerrain"
 
         void surf(Input IN, inout SurfaceOutput o)
         {
-            float3 p = mul(_ToPlanet, float4(IN.worldPos, 1)).xyz;
+            // (in Kerbin's metres: all that's drawn is as big for a small moon as it is for Kerbin)
+            float3 p = mul(_ToPlanet, float4(IN.worldPos, 1)).xyz * _Unit;
             float3 dx = ddx(p), dy = ddy(p);
             float pixel = max(length(dx), length(dy));
             float from = length(p);                 // (from Kerbin's old centre)
@@ -91,13 +99,18 @@ Shader "FarFutureWeaponry/ChunkTerrain"
 
             float big = grain(p, 2300, pixel), mid = grain(p, 420, pixel), small = grain(p, 95, pixel), fine = grain(p, 21, pixel), grit = grain(p, 5, pixel);
             // (finer than the planet's own frame can hold: world space, which nobody can track at this size)
-            float sand = grain(IN.worldPos, 0.7, pixel);
+            float sand = grain(IN.worldPos, 0.7, pixel / _Unit);
 
             // ---- the KSC face ----
             float cosine = dot(d, _MapC.xyz);
             float up = _MapWide > 0.5 ? max(1 + cosine, 0.3) * 0.5 : max(cosine, 0.35);
             float2 uv = float2(dot(d, _MapU.xyz), dot(d, _MapV.xyz)) / up * _MapScale + 0.5;
             float4 m = tex2D(_Map, uv);
+            // its planet's own colours there (the seam where the longitudes meet: whichever way round doesn't jump)
+            float3 od = mul((float3x3)_OwnTurn, d);
+            float lon = atan2(od.z, od.x) * 0.15915494 * _OwnOnto.x + _OwnOnto.y, lon0 = frac(lon), lon1 = frac(lon + 0.5) - 0.5;
+            float2 at = float2(fwidth(lon0) <= fwidth(lon1) + 1e-6 ? lon0 : lon1, asin(clamp(od.y, -1, 1)) * 0.31830989 * _OwnOnto.z + _OwnOnto.w);
+            float3 own = tex2D(_Own, at).rgb;
             // how far (m) outside the nearest crack's edge; the edge itself broken up a little, by what's big enough to see
             float off = (0.5 - m.g) * 2 * _CrackSpan + 520 * big + 190 * mid + 60 * small + 16 * fine;
             float soft = max(pixel, 0.5) * 0.75;
@@ -111,7 +124,7 @@ Shader "FarFutureWeaponry/ChunkTerrain"
             grey = lerp(grey, 0.29, 0.8 * _Heat * face);
 
             // ---- the broken sides ----
-            float3 bumps = 0; float hollow = 0;
+            float3 bumps = 0; float hollow = 0, ice = 0;
             if (side > 0.001)
             {
                 float4 b1 = bump(p, 9000, pixel, T1), b2 = bump(p + 311, 2600, pixel, T2), b3 = bump(p + 97, 700, pixel, T1), b4 = bump(p, 190, pixel, T2), b5 = bump(p + 31, 48, pixel, T1), b6 = bump(p, 11, pixel, T2);
@@ -122,6 +135,9 @@ Shader "FarFutureWeaponry/ChunkTerrain"
                 float thick = noise(float3(level / 11000, 3.5, 7.5)) - 0.5, thin = (noise(float3(level / 2300, 9.5, 1.5)) - 0.5) * saturate(2 - 4 * pixel / 2300);
                 float layers = (0.90 * thick + 0.55 * thin) * (1 - _Loose);
                 grey = lerp(grey, IN.col.r * (1 + layers + 0.9 * hollow), side);
+                // ice between the layers of rock, more of it further out
+                float band = noise(float3(level / 26000, 5.5, 2.5)) + 0.35 * thin + 0.25 * hollow;
+                ice = _Ice * (1 - _Loose * 0.5) * smoothstep(0.47, 0.55, band + 0.30 * smoothstep(3.0e5, 5.7e5, from) - 0.12);
                 // the core: molten between plates
                 float core = smoothstep(3.0e5, 0.75e5, from) * (1 - _Loose);
                 float plates = abs(noise(p / 14000 + 5) + 0.45 * noise(p / 5200) - 0.72) * 3.2 + 0.35 * abs(b3.w);
@@ -142,7 +158,14 @@ Shader "FarFutureWeaponry/ChunkTerrain"
             o.Normal = normalize(float3(dot(WorldNormalVector(IN, float3(1, 0, 0)), n), dot(WorldNormalVector(IN, float3(0, 1, 0)), n), max(dot(wn, n), 0.02)));
 
             float rock = 1 + _Detail * (0.7 * big + 0.8 * mid + 0.9 * small + 0.9 * fine + 0.8 * grit + 0.8 * sand);
-            o.Albedo = max(grey, 0.02) * rock * lerp(_LandTint.rgb, _SeaTint.rgb, IN.col.b * face) * (1 - 0.7 * saturate(glow));
+            // burnt: its own colours, faded and darkened (none so pale that it's not scorched)
+            float light = dot(own, float3(0.30, 0.59, 0.11));
+            own = lerp(light, own, 0.85) * 0.56;
+            own *= min(1, 0.40 / max(max(own.r, max(own.g, own.b)), 1e-3)) / 0.30;
+            float3 tint = lerp(_LandTint.rgb, _SeaTint.rgb, IN.col.b * face);
+            tint = lerp(tint, lerp(own, own * _SeaTint.rgb, 0.6 * IN.col.b), _HasOwn * (1 - 0.8 * _Heat));
+            tint = lerp(tint, lerp(_SideTint.rgb, float3(1.75, 2.05, 2.30), ice), side);
+            o.Albedo = max(grey, 0.02) * rock * tint * (1 - 0.7 * saturate(glow));
             float flicker = 0.88 + 0.12 * sin(_Time.y * 0.9 + noise(p * 0.0004) * 12.0);
             float crust = saturate(1 + 1.2 * (mid + small + fine));       // (cooler, darker skin on the molten rock)
             o.Emission = _Glow.rgb * glow * glow * _GlowPower * flicker * crust + float3(1, 0.72, 0.40) * side * (1 - _Loose) * _Heat * _Heat * glow * glow * 0.35;

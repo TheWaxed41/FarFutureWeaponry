@@ -18,8 +18,10 @@ namespace FarFutureWeaponry
     /// </summary>
     internal static class GasGiant
     {
-        internal static bool Is(string body) => body == "Jool";
-        internal static bool Is(CelestialBody b) => b != null && Is(b.bodyName);
+        internal static bool Is(string body) => body == Jool || Is(FlightGlobals.fetch != null ? FlightGlobals.GetBodyByName(body) : null);
+        internal const string Jool = "Jool";        // (the one with the Kraken in it)
+        /// <summary>All gas: no ground, but air, and not a star.</summary>
+        internal static bool Is(CelestialBody b) => b != null && (b.bodyName == Jool || (PlanetKill.originals.TryGetValue(b.bodyName, out PlanetKill.Original was) && was.Core) || (b.pqsController == null && b.atmosphere && !b.isStar && b.referenceBody != null && b.referenceBody != b));
         /// <summary>The shaders for its strike are there.</summary>
         internal static bool CanStrike => FfwShaders.GasStrike != null && Noise != null;
 
@@ -321,7 +323,7 @@ namespace FarFutureWeaponry
                 cloudMat = new Material(FfwShaders.GasCloud) { renderQueue = 2995 }; cloudMat.SetTexture("_Noise", Noise);
                 cloudMat.SetVector("_Axis", w.HitLocal.normalized);
                 cloud = Sphere("FFW nebula of " + b.bodyName, 10, cloudMat);
-                if (Kraken.Ready) { kraken = new Kraken(b, frame, w.HitLocal); kraken.Gas.SetTexture("_Noise", Noise); kraken.Gas.SetVector("_Axis", w.HitLocal.normalized); }
+                if (Kraken.Ready && b.bodyName == Jool) { kraken = new Kraken(b, frame, w.HitLocal); kraken.Gas.SetTexture("_Noise", Noise); kraken.Gas.SetVector("_Axis", w.HitLocal.normalized); }
             }
 
             /// <summary>It draws the gas (else the particles must).</summary>

@@ -10,7 +10,7 @@ namespace FarFutureWeaponry
     /// What carries the look of a planet across the moment it blows, so that the last picture before and the first one after
     /// are of the same thing:
     /// <list type="bullet">
-    /// <item>the edges of Kerbin's pieces, laid out before it breaks (<see cref="Prepare"/>): in the last
+    /// <item>the edges of the planet's pieces, laid out before it breaks (<see cref="Prepare"/>): in the last
     /// <see cref="SplitSeconds"/> s the strike's skin splits open along them;</item>
     /// <item>the strike's skin and big cracks go on on the pieces (<see cref="Carry"/>), in the same places, and cool over
     /// <see cref="CoolSeconds"/> s; the pieces' broken sides cool with them, and their own craters and cracks come through;</item>
@@ -25,22 +25,22 @@ namespace FarFutureWeaponry
         // ---- The edges of the pieces ----
 
         const int W = 1024, H = 512;
-        static ChunkField edgesFor; static float[] edgeData; static Texture2D edges;
+        static string edgesOf; static ChunkField edgesFor; static float[] edgeData; static Texture2D edges;
         sealed class Made { public ChunkField For; public float[] Data; }
         static volatile Made made;
 
         /// <summary>Starts laying them out, in the background (once the pieces' shapes are known).</summary>
-        internal static void Prepare(ChunkField first, List<ChunkField> others)
+        internal static void Prepare(string planet, List<ChunkField> of)
         {
+            ChunkField first = of.Count > 0 ? of[0] : null;
             if (first == null || edgesFor == first || FfwShaders.Strike == null) return;
-            edgesFor = first; edgeData = null;
+            edgesFor = first; edgesOf = planet; edgeData = null;
             if (edges != null) { UnityEngine.Object.Destroy(edges); edges = null; }
-            var of = new List<ChunkField> { first }; of.AddRange(others);
             ChunkField[] all = of.ToArray();
             new Thread(() =>
             {
                 try { made = new Made { For = first, Data = ChunkField.Edges(all, W, H, Math.Max(1, Math.Min(6, Environment.ProcessorCount - 2))) }; }
-                catch (Exception e) { Log.Warn($"superlaser: the edges of Kerbin's pieces: {e}"); }
+                catch (Exception e) { Log.Warn($"superlaser: the edges of {planet}'s pieces: {e}"); }
             }) { IsBackground = true, Priority = System.Threading.ThreadPriority.BelowNormal }.Start();
         }
 
@@ -58,8 +58,8 @@ namespace FarFutureWeaponry
             return true;
         }
 
-        /// <summary>Kerbin can split along its pieces' edges: they're known.</summary>
-        internal static bool Ready => edges != null && FfwShaders.Strike != null;
+        /// <summary>This planet can split along its pieces' edges: they're known.</summary>
+        internal static bool Ready(string planet) => edges != null && edgesOf == planet && FfwShaders.Strike != null;
 
         // The body's own frame from its terrain's (the pieces' shapes are in that one).
         static Quaternion FromField(CelestialBody b) => Quaternion.Inverse(b.transform.rotation) * b.pqsController.transform.rotation;
@@ -67,7 +67,7 @@ namespace FarFutureWeaponry
         /// <summary>The strike's skin, each frame till Kerbin blows (<paramref name="split"/>: how far its gaps are open, 0-1).</summary>
         internal static void Split(CelestialBody b, Material skin, float split)
         {
-            if (skin == null || edges == null || b.bodyName != PlanetKill.Home || b.pqsController == null) return;
+            if (skin == null || edges == null || b.bodyName != edgesOf || b.pqsController == null) return;
             skin.SetTexture("_Edges", edges); skin.SetFloat("_HasEdges", 1);
             skin.SetMatrix("_ToField", Matrix4x4.Rotate(Quaternion.Inverse(FromField(b))));
             skin.SetFloat("_Split", Mathf.Clamp01(split));
@@ -84,21 +84,22 @@ namespace FarFutureWeaponry
         // ---- The strike's look, on the pieces ----
 
         sealed class Burn { public GameObject Go; public Renderer Over; public MeshRenderer[] Parts; public Material Skin, Molten; public Mesh MoltenMesh; }
-        static readonly List<Burn> burns = new List<Burn>();
+        static readonly List<Burn> burns = new List<Burn>(); static string burnsOf;
         static Mesh skinMesh;
 
-        /// <summary>Kerbin has just broken: its skin as it was, shared out to the pieces.</summary>
+        /// <summary>The planet has just broken: its skin as it was, shared out to the pieces.</summary>
         internal static void Carry(CelestialBody b, Mesh skin, Material skinMat, Mesh molten, Color32[] moltenCols, Material moltenMat)
         {
             DropBurns();
-            if (skin == null || skinMat == null || edges == null || edgeData == null || !skinMat.HasProperty("_Piece") || b.pqsController == null) return;
+            if (skin == null || skinMat == null || edges == null || edgeData == null || b.bodyName != edgesOf || !skinMat.HasProperty("_Piece") || b.pqsController == null) return;
+            burnsOf = b.bodyName;
             Quaternion fromField = FromField(b), toField = Quaternion.Inverse(fromField);
             skinMesh = UnityEngine.Object.Instantiate(skin); skinMesh.name = "FFW burnt skin";
             Vector3[] mv = molten != null ? molten.vertices : new Vector3[0];
             var at = new Vector3[mv.Length]; for (int i = 0; i < mv.Length; i++) at[i] = toField * mv[i].normalized;
-            for (int k = 0; k < 3; k++)
+            for (int k = 0; k < 4; k++)
             {
-                if (!Frame(k, out Transform far, out ChunkField f, out Quaternion turn, out float unit)) continue;
+                if (!Frame(burnsOf, k, out Transform far, out ChunkField f, out Quaternion turn, out float unit)) continue;
                 var u = new double[3]; var v = new double[3]; var c = new double[3]; f.Axes(u, v, c);
                 var x = new Burn { Go = new GameObject("FFW burnt skin") { layer = 10 }, Over = far.GetComponent<Renderer>() };
                 // (round Kerbin's old centre, a unit its radius, turned as Kerbin's body was)
@@ -107,7 +108,7 @@ namespace FarFutureWeaponry
                 x.Go.transform.localRotation = turn * toField;
                 x.Go.transform.localScale = Vector3.one * unit;
                 x.Skin = new Material(skinMat);
-                x.Skin.SetVector("_Piece", new Vector4(k == 0 ? 1 : 0, k == 1 ? 1 : 0, k == 2 ? 1 : 0, 1));
+                x.Skin.SetVector("_Piece", new Vector4(k == 0 ? 1 : 0, k == 1 ? 1 : 0, k == 2 ? 1 : 0, k == 3 ? 1 : 0)); x.Skin.SetFloat("_One", 1);
                 x.Skin.SetTexture("_Edges", edges); x.Skin.SetFloat("_HasEdges", 1); x.Skin.SetMatrix("_ToField", Matrix4x4.Rotate(toField));
                 x.Skin.SetFloat("_Split", 1); x.Skin.SetFloat("_Cool", 0); x.Skin.SetFloat("_Bare", 0);
                 var parts = new List<MeshRenderer> { Part(x.Go, "skin", skinMesh, x.Skin) };
@@ -125,8 +126,9 @@ namespace FarFutureWeaponry
             Log.Info($"superlaser: the strike's glow goes on on {burns.Count} pieces");
         }
 
-        static bool Frame(int piece, out Transform far, out ChunkField f, out Quaternion turn, out float unit) =>
-            piece == 0 ? KerbinChunk.FarFrame(out far, out f, out turn, out unit) : ChunkBodies.FarFrame(piece - 1, out far, out f, out turn, out unit);
+        // (Kerbin's first is its own body)
+        static bool Frame(string planet, int piece, out Transform far, out ChunkField f, out Quaternion turn, out float unit) =>
+            planet == PlanetKill.Home && piece == 0 ? KerbinChunk.FarFrame(out far, out f, out turn, out unit) : ChunkBodies.FarFrame(planet, planet == PlanetKill.Home ? piece - 1 : piece, out far, out f, out turn, out unit);
 
         static MeshRenderer Part(GameObject on, string name, Mesh mesh, Material m)
         {
@@ -137,18 +139,20 @@ namespace FarFutureWeaponry
             return r;
         }
 
-        static float heat; static float spread = 1;
+        static readonly Dictionary<string, Vector2> states = new Dictionary<string, Vector2>();      // (each planet's: how hot, and how far out its rocks are)
 
-        /// <summary>Before the scaled planets are drawn, <paramref name="t"/> s after Kerbin broke (below 0: it hasn't).</summary>
-        internal static void Update(double t)
+        /// <summary>Before the scaled planets are drawn, <paramref name="t"/> s after this planet broke (below 0: it hasn't).</summary>
+        internal static void Update(string planet, double t)
         {
+            Vector2 was = states.TryGetValue(planet, out Vector2 w) ? w : new Vector2(0, 1);
             float cool = t < 0 ? 1 : Mathf.Clamp01((float)t / CoolSeconds);
             float now = t < 0 ? 0 : (1 - cool) * (1 - cool);
-            if (now > 0 || heat > 0) { heat = now; KerbinChunk.Heat(heat); ChunkBodies.Heat(heat); }
+            if (now > 0 || was.x > 0) { if (planet == PlanetKill.Home) KerbinChunk.Heat(now); ChunkBodies.Heat(planet, now); }
             // the rocks come out from behind the pieces
             float out_ = t < 0 ? 1 : Mathf.SmoothStep(0.3f, 1, (float)t / RockSeconds);
-            if (out_ < 1 || spread < 1) { spread = out_; KerbinChunk.RocksOut(spread); }
-            if (burns.Count == 0) return;
+            if (out_ < 1 || was.y < 1) KerbinChunk.RocksOut(planet, out_);
+            states[planet] = new Vector2(now, out_);
+            if (burns.Count == 0 || burnsOf != planet) return;
             if (cool >= 1) { DropBurns(); return; }
             foreach (Burn x in burns)
             {
@@ -173,11 +177,11 @@ namespace FarFutureWeaponry
             if (skinMesh != null) { UnityEngine.Object.Destroy(skinMesh); skinMesh = null; }
         }
 
-        internal static void Clear() { DropBurns(); Update(-1); }
+        internal static void Clear() { DropBurns(); foreach (string p in new List<string>(states.Keys)) Update(p, -1); }
 
         // ---- The light between the pieces ----
 
-        /// <summary>A ball of light just under Kerbin's old surface: what's seen in the gaps the moment it blows, as bright as
+        /// <summary>A ball of light just under the planet's old surface: what's seen in the gaps the moment it blows, as bright as
         /// they were just before; then sinking and dimming, the pieces' broken sides coming out of it.</summary>
         internal sealed class Core
         {
@@ -191,7 +195,7 @@ namespace FarFutureWeaponry
                 Part(go, "light", mesh, mat);
             }
 
-            /// <summary>At Kerbin's old middle (scaled space); false once it's gone.</summary>
+            /// <summary>At its old middle (scaled space); false once it's gone.</summary>
             public bool Draw(Vector3 centre, float radius, float t)
             {
                 float u = t / Seconds;

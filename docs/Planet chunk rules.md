@@ -1,12 +1,18 @@
 # Rules for planet chunks
 
 For every chunk of every planet or moon the superlaser breaks. They come from the changes asked for on Kerbin's fragment
-(3.18 to 3.22). Kerbin's three pieces follow them; the other bodies' are still to be made.
+(3.18 to 3.22). Kerbin's three pieces follow them, and since 3.37 every other stock planet's and moon's (`src/Core/ChunkPlan.cs`).
 
 ## Names and numbers
 1. A chunk is called **(Planet)-0(Number)**, on the map, in the save and in every file made for it: `Kerbin-01`, `Duna-02`.
 2. 01 is the piece the planet's own KSP body becomes, if one does; the others count up from there, biggest first.
+   Only Kerbin's is. All the others' pieces are bodies of ours, 01 the biggest, and the planet's own goes.
 3. A chunk is a real celestial body, made as KSP loads and hidden until its planet breaks. With the setting off, it isn't made.
+
+## How many
+- **Large** (Eve): four, 30%, 20%, 20% and 15%. **Medium** (300 km and up: Tylo, Laythe, Duna, Vall): three, 40%, 20% and 10%
+  (Kerbin: 10% with the KSC, 40% and 20%). **Small**: two, 50% and 30%. The rest is the debris.
+- Any other gas giant: as Jool, without the Kraken.
 
 ## Shape
 4. It must look like a piece of a sphere, never a sphere or a potato: one face of the planet's old surface, with broken
@@ -47,6 +53,7 @@ For every chunk of every planet or moon the superlaser breaks. They come from th
     with the debris.
 26. Craft on a surviving face survive and go with it, if the chunk is the planet's own body; everything else on the planet dies.
 27. The debris cloud stays on the old orbit. Moons go round the parent.
+    **A moon's chunks stay round its planet**: out fast, then a gentle drift onto separate orbits (never into the planet or out of its reach).
 28. It's kept in the save, and reverting puts the planet back whole.
 
 ## Exceptions
