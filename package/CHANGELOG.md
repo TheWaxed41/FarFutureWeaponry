@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.38.0
+
+- **The firing console is far less cluttered with accumulators on the ship: one switch turns them all on or off.** The list of
+  them, and their own beam columns, are gone. Beside the beams' switches is one column with what they hold together, their total
+  output, how long they last and the charge it takes. Those that are empty or have no output set stay off.
+- Each accumulator's output is set in its own menu (right-click it).
+- The same warning for several accumulators is given once.
+- No shader changed.
+
 ## 3.37.2
 
 - **A destroyed planet's or moon's orbit line is gone from the map for good.** KSP turned it on again each time the map was opened.

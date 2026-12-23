@@ -160,7 +160,7 @@ namespace FarFutureWeaponry
 
         protected override void SourceProblems(List<string> list)
         {
-            if (stored > 0 && Output > 0 && EndsAtTributaryArray && stored < Output * BeamStore.BlastSeconds) list.Add($"holds only {stored / Output:0.#} s of its beam");
+            if (stored > 0 && Output > 0 && EndsAtTributaryArray && stored < Output * BeamStore.BlastSeconds) list.Add($"holds under {BeamStore.BlastSeconds:0} s of its beam");
         }
 
         /// <summary>A power (or power x seconds), shortly: 950,000, 1.96 million, 2.4 billion.</summary>

@@ -14,6 +14,9 @@ namespace FarFutureWeaponry
     /// overheats), then thins away, and every tributary shuts down (their switches drop back off).
     /// <para>A tributary beam is everything that feeds one: generators whose beams go into the same mergers are one
     /// beam (one switch, the fader over all their modulators).</para>
+    /// <para>The ship's accumulators have one switch between them all, in a column of its own with what they hold together:
+    /// none has a column or a switch of its own (their beams still count towards the shot, and the MASTER fader sets any
+    /// modulators on them).</para>
     /// </summary>
     [KSPAddon(KSPAddon.Startup.Flight, false)]
     public class SuperlaserConsole : MonoBehaviour
@@ -45,7 +48,10 @@ namespace FarFutureWeaponry
             public readonly List<ModuleFFWModulator> Mods = new List<ModuleFFWModulator>();
             public double Power, Unheld, Draw, HeatMW;
             public bool On, WasOn, Meeting, Overheated, Pulling, Firing;
-            public ModuleFFWAccumulator Fills, Is;     // it fills this accumulator; it is this accumulator's own beam
+            public ModuleFFWAccumulator Fills;         // it fills this accumulator
+            public readonly List<ModuleFFWBeamGenerator> Emitters = new List<ModuleFFWBeamGenerator>();   // its generators: none if it's only accumulators'
+            public int Number;                         // as the console counts them (0: only accumulators', not shown)
+            public bool EmitterOn;
             public string Heat = "";
             public float Fader = 1, ShownFader = 1, LastTick = -1;
             public long Key;
@@ -53,7 +59,7 @@ namespace FarFutureWeaponry
             public double CrystalSafe = 1;
         }
 
-        readonly List<Channel> channels = new List<Channel>();
+        readonly List<Channel> channels = new List<Channel>(), columns = new List<Channel>();     // (columns: those with a generator, shown)
         float nextBuild, nextRead;
         int dragging = -1;      // the fader being moved: a beam's, or Master (-2)
         const int Master = -2;
@@ -79,9 +85,13 @@ namespace FarFutureWeaponry
             // a switch thrown by itself (the shot over, a beam out of charge): it clacks back off
             foreach (Channel c in channels)
             {
-                c.On = false; foreach (var g in c.Gens) if (g != null && g.On) c.On = true;
-                if (c.On != c.WasOn) { if (!c.On) Sound("consoleSwitch", 0.6f); c.WasOn = c.On; }
+                c.On = c.EmitterOn = false;
+                foreach (var g in c.Gens) if (g != null && g.On) c.On = true;
+                foreach (var g in c.Emitters) if (g != null && g.On) c.EmitterOn = true;
+                if (c.EmitterOn != c.WasOn) { if (!c.EmitterOn) Sound("consoleSwitch", 0.6f); c.WasOn = c.EmitterOn; }
             }
+            bool any = false; foreach (ModuleFFWAccumulator a in Stores) if (a != null && a.On) any = true;
+            if (any != storesOn) { if (!any) Sound("consoleSwitch", 0.6f); storesOn = any; }
         }
 
         // The ship's tributary beams: its generators whose beams leave a tributary array, joined where they share a merger.
@@ -110,6 +120,7 @@ namespace FarFutureWeaponry
                 int r = Root(i);
                 if (!at.TryGetValue(r, out Channel c)) { at[r] = c = new Channel(); channels.Add(c); }
                 c.Gens.Add(gens[i]);
+                if (!(gens[i] is ModuleFFWAccumulator)) c.Emitters.Add(gens[i]);
             }
             foreach (Channel c in channels)
             {
@@ -118,6 +129,8 @@ namespace FarFutureWeaponry
                 if (old.TryGetValue(c.Key, out Channel was)) { c.WasOn = was.WasOn; c.ShownFader = was.ShownFader; c.LastTick = was.LastTick; }
             }
             channels.Sort((a, b) => a.Key.CompareTo(b.Key));
+            columns.Clear();
+            foreach (Channel c in channels) if (c.Emitters.Count > 0) { columns.Add(c); c.Number = columns.Count; }
             Read();
         }
 
@@ -133,13 +146,13 @@ namespace FarFutureWeaponry
             {
                 c.Crystals.Clear(); c.Open.Clear(); c.Mods.Clear();
                 c.Power = c.Unheld = c.Draw = c.HeatMW = 0;
-                c.Fills = null; c.Is = null;
+                c.Fills = null;
                 c.Meeting = true; c.Overheated = c.Pulling = c.Firing = false; c.Heat = "";
                 bool anyOn = false;
                 foreach (ModuleFFWBeamGenerator g in c.Gens)
                 {
                     if (g == null) continue;
-                    if (g is ModuleFFWAccumulator own) c.Is = own; else if (g.Fills != null) c.Fills = g.Fills;
+                    if (!(g is ModuleFFWAccumulator) && g.Fills != null) c.Fills = g.Fills;
                     foreach (ModuleFFWCrystal k in g.Crystals()) if (!c.Crystals.Contains(k)) c.Crystals.Add(k);
                     foreach (ModuleFFWModulator m in g.PowerModulators()) if (!c.Mods.Contains(m)) c.Mods.Add(m);
                     c.Power += g.OwnPower; c.Draw += g.ChargePerSecond; c.HeatMW += g.HeatMW;
@@ -179,7 +192,7 @@ namespace FarFutureWeaponry
             ShipIndex ix = ShipIndex.Of(shown);
             ModuleFFWDish dish = null;
             foreach (ModuleFFWDish d in ix.Dishes) if (d != null) { dish = d; break; }
-            if (channels.Count == 0 && ix.Accumulators.Count > 0) return;
+            if (channels.Count == 0 && Stores.Count > 0) return;
             if (channels.Count == 0)
             {
                 if (ix.Generators.Count == 0) warnings.Add("No superlaser generator");
@@ -196,13 +209,21 @@ namespace FarFutureWeaponry
                                                   "No focusing dish: the beam can't be fired as a main beam");
             else if (total > dish.maxPower)
                 warnings.Add($"The dish is over its limit ({total:N0} of {dish.maxPower:N0}): it overheats, and breaks. Safe up to {100 * dish.maxPower / total:0}% of this power (the MASTER fader)");
-            for (int i = 0; i < channels.Count; i++)
+            foreach (Channel c in columns)
             {
-                Channel c = channels[i];
                 if (c.CrystalSafe < 0.999)
-                    warnings.Add($"Beam {i + 1}: too much power for its crystal: it wears out. Safe up to {100 * c.Fader * c.CrystalSafe:0}% on its fader");
-                foreach (string s in c.Problems) warnings.Add($"Beam {i + 1}: {s}");
+                    warnings.Add($"Beam {c.Number}: too much power for its crystal: it wears out. Safe up to {100 * c.Fader * c.CrystalSafe:0}% on its fader");
+                foreach (string s in c.Problems) warnings.Add($"Beam {c.Number}: {s}");
             }
+            // (the accumulators': each thing once, however many it's true of)
+            double safe = 1;
+            foreach (Channel c in channels)
+            {
+                if (c.Emitters.Count > 0) continue;
+                safe = Math.Min(safe, c.CrystalSafe);
+                foreach (string s in c.Problems) { string all = $"Accumulators: {s}"; if (!warnings.Contains(all)) warnings.Add(all); }
+            }
+            if (safe < 0.999) warnings.Add($"Accumulators: too much power for a crystal: it wears out. Safe at {100 * safe:0}% of their output");
         }
 
         // The fader moved: each of the beam's modulators lets through this share of what it would unheld.
@@ -219,7 +240,8 @@ namespace FarFutureWeaponry
             if (shown == null || !HighLogic.LoadedSceneIsFlight) { Lock(false); return; }
             if (switchOff == null) MakeTextures();
             float scale = GameSettings.UI_SCALE;
-            float w = Mathf.Clamp(channels.Count, Stores > 0 ? 3 : 2, 6) * ColW + 24, h = (channels.Count == 0 ? (Stores > 0 ? 40 : 90) : 560) + WarningsHeight(w) + StoresHeight;
+            int cols = Mathf.Min(columns.Count, 6) + (Stores.Count > 0 ? 1 : 0);
+            float w = Mathf.Max(cols, 2) * ColW + 24, h = (channels.Count > 0 ? 560 : cols > 0 ? 404 : 90) + WarningsHeight(w);
             window.width = w; window.height = h;
             window.x = Mathf.Clamp(window.x, 0, Mathf.Max(0, Screen.width / scale - w));
             window.y = Mathf.Clamp(window.y, 0, Mathf.Max(0, Screen.height / scale - h));
@@ -260,28 +282,26 @@ namespace FarFutureWeaponry
             Convergence.Phase phase = Convergence.State(shown, out int met, out float left);
             bool busy = phase == Convergence.Phase.Charging || phase == Convergence.Phase.Firing || phase == Convergence.Phase.Ending;
             Styles();
-            if (channels.Count == 0 && Stores > 0)
-            {
-                DrawStores(new Rect(12, 32, window.width - 24, StoresHeight - 4));
-                GUI.DragWindow(new Rect(0, 0, window.width, 26));
-                return;
-            }
-            if (channels.Count == 0)
+            if (channels.Count == 0 && Stores.Count == 0)
             {
                 GUI.Label(new Rect(12, 40, window.width - 24, 60), "No tributary beams: no generator's beam leaves a tributary targeting array.", dimWrap);
                 if (WarningsHeight(window.width) > 0) DrawWarnings(new Rect(12, 80, window.width - 24, WarningsHeight(window.width) - 4));
                 GUI.DragWindow();
                 return;
             }
-            Rect view = new Rect(12, 30, window.width - 24, 370);
-            Rect inner = new Rect(0, 0, channels.Count * ColW, channels.Count > 6 ? 352 : 368);
-            scroll = GUI.BeginScrollView(view, scroll, inner);
-            for (int i = 0; i < channels.Count; i++) Column(i, channels[i], new Rect(i * ColW, 0, ColW - 8, 365), busy);
-            GUI.EndScrollView();
+            float beams = Mathf.Min(columns.Count, 6) * ColW, wide = beams + (Stores.Count > 0 ? ColW : 0), left0 = 12 + Mathf.Max(0, (window.width - 24 - wide) / 2);
+            if (columns.Count > 0)
+            {
+                Rect view = new Rect(left0, 30, beams, 370);
+                Rect inner = new Rect(0, 0, columns.Count * ColW, columns.Count > 6 ? 352 : 368);
+                scroll = GUI.BeginScrollView(view, scroll, inner);
+                for (int i = 0; i < columns.Count; i++) Column(i, columns[i], new Rect(i * ColW, 0, ColW - 8, 365), busy);
+                GUI.EndScrollView();
+            }
+            if (Stores.Count > 0) StoreColumn(new Rect(left0 + beams, 30, ColW - 8, 365), busy);
             float wh = WarningsHeight(window.width);
             if (wh > 0) DrawWarnings(new Rect(12, 404, window.width - 24, wh - 4));
-            if (Stores > 0) DrawStores(new Rect(12, 404 + wh, window.width - 24, StoresHeight - 4));
-            Footer(new Rect(12, 404 + wh + StoresHeight, window.width - 24, 150), phase, left, busy);
+            if (channels.Count > 0) Footer(new Rect(12, 404 + wh, window.width - 24, 150), phase, left, busy);
             GUI.DragWindow(new Rect(0, 0, window.width, 26));
         }
 
@@ -307,61 +327,66 @@ namespace FarFutureWeaponry
             }
         }
 
-        // ---- The ship's accumulators: what each holds, its output, and its switch ----
+        // ---- The ship's accumulators: one switch for them all ----
 
-        const float StoreH = 58;
-        int Stores { get { ShipIndex ix = ShipIndex.Of(shown); return ix != null ? ix.Accumulators.Count : 0; } }
-        float StoresHeight => Stores == 0 ? 0 : 24 + StoreH * Mathf.Min(Stores, 4) + 4;
-        Vector2 storeScroll;
-        string Name(ModuleFFWAccumulator a) { int i = ShipIndex.Of(shown).Accumulators.IndexOf(a); return Stores > 1 ? $"accumulator {i + 1}" : "the accumulator"; }
+        static readonly List<ModuleFFWAccumulator> none = new List<ModuleFFWAccumulator>();
+        List<ModuleFFWAccumulator> Stores => ShipIndex.Of(shown)?.Accumulators ?? none;
+        bool storesOn;
 
-        void DrawStores(Rect r)
+        static bool CanGive(ModuleFFWAccumulator a) => a.Stored > 0 && a.Output > 0 && !a.PullingBack;
+
+        void StoreColumn(Rect r, bool busy)
         {
-            List<ModuleFFWAccumulator> all = ShipIndex.Of(shown).Accumulators;
-            GUI.Label(new Rect(r.x, r.y, r.width, 18), all.Count > 1 ? $"BEAM ACCUMULATORS ({all.Count})" : "BEAM ACCUMULATOR", head);
-            Rect view = new Rect(r.x, r.y + 20, r.width, StoreH * Mathf.Min(all.Count, 4));
-            bool bar = all.Count > 4;
-            if (bar) storeScroll = GUI.BeginScrollView(view, storeScroll, new Rect(0, 0, view.width - 18, StoreH * all.Count));
-            else GUI.BeginGroup(view);
-            for (int i = 0; i < all.Count; i++) if (all[i] != null) Store(i, all[i], new Rect(0, i * StoreH, view.width - (bar ? 18 : 0), StoreH - 4), all.Count);
-            if (bar) GUI.EndScrollView(); else GUI.EndGroup();
-        }
-
-        // (going off on the body it's at, it'd destroy it)
-        static string Bomb(ModuleFFWAccumulator a)
-        {
-            CelestialBody b = a.vessel != null ? a.vessel.mainBody : null;
-            return b != null && PlanetKill.CanDestroy(b, out _) && a.Stored >= Core.BombBurst.Needs(Core.Superlaser.PowerToDestroy(b.Mass)) ? $"; a bomb for {b.displayName.LocalizeRemoveGender()}" : "";
-        }
-
-        void Store(int i, ModuleFFWAccumulator a, Rect r, int count)
-        {
-            GUI.Box(r, "");
-            // what it holds
-            bool failing = a.Stored > 1 && a.Contained < 0.95;
-            Color was = GUI.color; GUI.color = a.Stored > 1 ? a.Look.Colour : new Color(0.4f, 0.42f, 0.42f);
-            GUI.DrawTexture(new Rect(r.x + 7, r.y + 8, 9, 9), Texture2D.whiteTexture); GUI.color = was;
-            float mid = r.width - 104;
-            GUI.Label(new Rect(r.x + 21, r.y + 4, mid - 24, 16), (count > 1 ? $"{i + 1}.  " : "") + $"Stored  {ModuleFFWAccumulator.Amount(a.Stored)} power·s" + (a.Filling ? $"  (+{ModuleFFWAccumulator.Amount(a.FillRate)}/s)" : ""), text);
-            GUI.Label(new Rect(r.x + 21, r.y + 19, mid - 24, 16),
-                      failing ? $"CONTAINMENT {a.Contained:P0}: it needs {a.ContainEC:N0} EC/s" : a.Stored > 1 ? $"containing it takes {a.ContainEC:N0} EC/s" + Bomb(a) : "empty", failing ? warnLeft : dim);
-            // what it's set to give
-            GUI.Label(new Rect(r.x + 21, r.y + 35, 190, 16), $"Output  {ModuleFFWAccumulator.Amount(a.Output)}" + (a.Stored > 1 && a.Output > 0 ? $"  ({a.Stored / a.Output:0.#} s)" : ""), text);
-            Rect slide = new Rect(r.x + 214, r.y + 38, Mathf.Max(60, mid - 222), 14);
-            float at = (float)Core.BeamStore.ToSlider(a.Output), to = GUI.HorizontalSlider(slide, at, 0, 1);
-            if (Mathf.Abs(to - at) > 1e-4f) { a.Output = Core.BeamStore.FromSlider(to); if (Mathf.FloorToInt(to * 20) != Mathf.FloorToInt(at * 20)) Sound("consoleTick", 0.35f); }
-            // its button
-            Rect b = new Rect(r.xMax - 94, r.y + 8, 86, 38);
-            bool can = a.On || a.Stored > 0 && a.Output > 0 && !a.PullingBack;
-            Color keep = GUI.backgroundColor, text0 = GUI.contentColor;
-            GUI.backgroundColor = a.On ? new Color(1, 0.35f, 0.25f) : can ? new Color(0.6f, 1, 0.6f) : new Color(0.5f, 0.5f, 0.5f);
-            if (!can) GUI.contentColor = new Color(0.6f, 0.6f, 0.6f);
-            if (GUI.Button(b, a.On ? "STOP" : "ACTIVATE"))
+            int count = 0, on = 0, can = 0, held = 0; bool pulling = false, array = false;
+            double stored = 0, output = 0, ec = 0, fill = 0, contained = 1, lasts = double.MaxValue;
+            string bomb = null;
+            foreach (ModuleFFWAccumulator a in Stores)
             {
-                if (can) { a.SetManual(!a.On); Sound("consoleSwitch"); }
-                else Sound("consoleDenied", 0.7f);
+                if (a == null) continue;
+                count++; if (a.On) on++; if (CanGive(a)) can++;
+                pulling |= a.PullingBack; array |= a.EndsAtTributaryArray;
+                output += a.Output; fill += a.FillRate;
+                if (a.Stored <= 1) continue;
+                held++; stored += a.Stored; ec += a.ContainEC; contained = Math.Min(contained, a.Contained);
+                if (a.Output > 0) lasts = Math.Min(lasts, a.Stored / a.Output);
+                // (going off on the body it's at, this one would destroy it)
+                CelestialBody b = a.vessel != null ? a.vessel.mainBody : null;
+                if (bomb == null && b != null && PlanetKill.CanDestroy(b, out _) && a.Stored >= Core.BombBurst.Needs(Core.Superlaser.PowerToDestroy(b.Mass))) bomb = b.displayName.LocalizeRemoveGender();
             }
-            GUI.backgroundColor = keep; GUI.contentColor = text0;
+            GUI.Box(new Rect(r.x, r.y, r.width, InfoH), "");
+            float y = r.y + 4;
+            GUI.Label(new Rect(r.x + 6, y, r.width - 12, 18), count > 1 ? $"ACCUMULATORS ({count})" : "ACCUMULATOR", head); y += 22;
+            Line(r, ref y, "Stored", ModuleFFWAccumulator.Amount(stored));
+            Line(r, ref y, "Output", ModuleFFWAccumulator.Amount(output));
+            Line(r, ref y, "Lasts", lasts < double.MaxValue ? $"{lasts:0.#} s" : "-");
+            Line(r, ref y, "Uses", $"{ec:N0} EC/s");
+            if (fill > 0) Line(r, ref y, "Filling", $"+{ModuleFFWAccumulator.Amount(fill)}/s");
+            y = r.y + InfoH - 38;
+            if (held > 0 && contained < 0.95) GUI.Label(new Rect(r.x + 6, y, r.width - 12, 34), $"CONTAINMENT {contained:P0}: not enough EC", warnWrap);
+            else if (bomb != null) GUI.Label(new Rect(r.x + 6, y, r.width - 12, 34), $"holds enough to be a bomb for {bomb}", dimWrap);
+
+            // (a shot under way can't be cut off, as with the beams' own switches)
+            bool canSwitch = !(busy && array) && (on > 0 || can > 0);
+            if (Switch(new Rect(r.center.x - 26, r.y + InfoH + 34, 52, 88), on > 0, canSwitch))
+            {
+                bool to = on == 0;
+                foreach (ModuleFFWAccumulator a in Stores) if (a != null && (to ? CanGive(a) : a.On)) a.SetManual(to);
+                storesOn = to;
+            }
+            string state = on > 0 ? (count > 1 ? $"{on} of {count} on" : "on") : pulling ? "pulling back" : held == 0 ? "empty" : can == 0 ? "no output set" : "off";
+            GUI.Label(new Rect(r.x, r.y + InfoH + 144, r.width, 18), state, dimMid);
+        }
+
+        // A switch with its lamps: true as it's thrown.
+        bool Switch(Rect sw, bool on, bool can)
+        {
+            GUI.Label(new Rect(sw.x - 6, sw.y - 22, sw.width + 12, 18), "ON", on ? lampOn : lampOff);
+            GUI.DrawTexture(sw, on ? switchOn : switchOff);
+            GUI.Label(new Rect(sw.x - 6, sw.yMax + 2, sw.width + 12, 18), "OFF", on ? lampOff : dim2);
+            if (Event.current.type != EventType.MouseDown || Event.current.button != 0 || !sw.Contains(Event.current.mousePosition)) return false;
+            if (can) Sound("consoleSwitch"); else Sound("consoleDenied", 0.7f);
+            Event.current.Use();
+            return can;
         }
 
         // ---- The power to destroy a planet or moon ----
@@ -421,7 +446,7 @@ namespace FarFutureWeaponry
         {
             GUI.Box(new Rect(r.x, r.y, r.width, InfoH), "");
             float y = r.y + 4;
-            GUI.Label(new Rect(r.x + 6, y, r.width - 12, 18), (c.Is != null ? $"BEAM {i + 1}: ACCUMULATOR" : $"BEAM {i + 1}") + (c.Gens.Count > 1 ? $"  ({c.Gens.Count} merged)" : ""), head); y += 19;
+            GUI.Label(new Rect(r.x + 6, y, r.width - 12, 18), $"BEAM {c.Number}" + (c.Gens.Count > 1 ? $"  ({c.Gens.Count} merged)" : ""), head); y += 19;
             if (c.Crystals.Count == 0) { GUI.Label(new Rect(r.x + 6, y, r.width - 12, 16), "no crystal", dim); y += 16; }
             int shownCrystals = 0;
             foreach (ModuleFFWCrystal k in c.Crystals)
@@ -442,23 +467,13 @@ namespace FarFutureWeaponry
 
             // the switch
             Rect sw = new Rect(r.x + 14, r.y + InfoH + 34, 52, 88);
-            GUI.Label(new Rect(sw.x - 6, sw.y - 22, sw.width + 12, 18), "ON", c.On ? lampOn : lampOff);
-            GUI.DrawTexture(sw, c.On ? switchOn : switchOff);
-            GUI.Label(new Rect(sw.x - 6, sw.yMax + 2, sw.width + 12, 18), "OFF", c.On ? lampOff : dim2);
-            bool canSwitch = !busy && !c.Pulling && !(c.Overheated && !c.On);
-            if (Event.current.type == EventType.MouseDown && Event.current.button == 0 && sw.Contains(Event.current.mousePosition))
+            if (Switch(sw, c.EmitterOn, !busy && !c.Pulling && !(c.Overheated && !c.EmitterOn)))
             {
-                if (canSwitch)
-                {
-                    bool on = !c.On;
-                    foreach (var g in c.Gens) if (g != null) g.SetManual(on);
-                    c.On = c.WasOn = on;
-                    Sound("consoleSwitch");
-                }
-                else Sound("consoleDenied", 0.7f);
-                Event.current.Use();
+                bool on = !c.EmitterOn;
+                foreach (var g in c.Emitters) if (g != null) g.SetManual(on);
+                c.EmitterOn = c.WasOn = on; if (on) c.On = true;
             }
-            string state = c.Overheated ? "OVERHEATED" : c.Pulling ? "pulling back" : !c.On ? "off" : !c.Firing ? "starting" : c.Fills != null ? (c.Meeting ? "filling " + Name(c.Fills) : "on its way") : c.Meeting ? "at the sphere" : "on its way";
+            string state = c.Overheated ? "OVERHEATED" : c.Pulling ? "pulling back" : !c.EmitterOn ? "off" : !c.Firing ? "starting" : c.Fills != null ? (c.Meeting ? "filling an accumulator" : "on its way") : c.Meeting ? "at the sphere" : "on its way";
             GUI.Label(new Rect(r.x, sw.yMax + 22, 80, 34), state, c.Overheated ? warn : dim);
 
             // the fader
@@ -574,7 +589,7 @@ namespace FarFutureWeaponry
                 case Convergence.Phase.Exploded: status = "UNALIGNED: THE TRIBUTARIES EXPLODED"; break;
                 case Convergence.Phase.Scattering: status = "NO DISH: THE BEAMS SCATTER"; break;
                 default:
-                    status = on == 0 ? "SWITCH ON THE TRIBUTARY BEAMS" : canFire ? "READY" : ready < on ? $"TRIBUTARIES FORMING  {ready}/{on}" : "STANDBY";
+                    status = on == 0 ? columns.Count > 0 ? "SWITCH ON THE TRIBUTARY BEAMS" : "SWITCH ON THE ACCUMULATORS" : canFire ? "READY" : ready < on ? $"TRIBUTARIES FORMING  {ready}/{on}" : "STANDBY";
                     break;
             }
             GUI.Label(new Rect(r.x, r.y + 44, r.width, 20), status, busy ? warn : canFire ? ready_ : head);
@@ -613,7 +628,7 @@ namespace FarFutureWeaponry
 
         // ---- Its look ----
 
-        GUIStyle text, dim, dim2, right, head, warn, warnRight, warnLeft, ready_, lampOn, lampOff, fireText, fireTextDim, warnWrap, readyWrap, dimWrap;
+        GUIStyle text, dim, dimMid, dim2, right, head, warn, warnRight, warnLeft, ready_, lampOn, lampOff, fireText, fireTextDim, warnWrap, readyWrap, dimWrap;
 
         void Styles()
         {
@@ -622,6 +637,7 @@ namespace FarFutureWeaponry
             text = new GUIStyle(s.label) { fontSize = 12, wordWrap = false, padding = new RectOffset(0, 0, 0, 0) };
             dim = new GUIStyle(text) { alignment = TextAnchor.UpperCenter, wordWrap = true }; dim.normal.textColor = new Color(0.62f, 0.66f, 0.66f);
             dim.alignment = TextAnchor.UpperLeft;
+            dimMid = new GUIStyle(dim) { alignment = TextAnchor.UpperCenter };
             dim2 = new GUIStyle(text) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold }; dim2.normal.textColor = new Color(0.8f, 0.8f, 0.8f);
             right = new GUIStyle(text) { alignment = TextAnchor.UpperRight };
             head = new GUIStyle(text) { fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter }; head.normal.textColor = new Color(0.85f, 0.9f, 0.9f);
@@ -673,7 +689,7 @@ namespace FarFutureWeaponry
         void MakeTextures()
         {
             // a toggle switch: a dark plate, a chrome hex nut, and a red-tipped lever up (on) or down (off)
-            Texture2D Switch(bool on) => Paint(52, 88, (x, y) =>
+            Texture2D Toggled(bool on) => Paint(52, 88, (x, y) =>
             {
                 Color c = Color.clear;
                 if (RoundRect(x, y, 2, 2, 50, 86, 6) < 0)
@@ -708,7 +724,7 @@ namespace FarFutureWeaponry
                 }
                 return c;
             });
-            switchOn = Switch(true); switchOff = Switch(false);
+            switchOn = Toggled(true); switchOff = Toggled(false);
 
             // a fader's slot, with marks either side
             faderTrack = Paint(40, 196, (x, y) =>
