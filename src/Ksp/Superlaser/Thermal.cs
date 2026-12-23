@@ -14,7 +14,7 @@ namespace FarFutureWeaponry
     public class ModuleFFWModulator : PartModule, IFFWHeatLevel, IFFWActivity
     {
         [KSPField(isPersistant = true, guiActive = true, guiActiveEditor = true, guiName = "Max beam power", guiFormat = "N0"),
-         UI_FloatRange(minValue = 0, maxValue = 1000000, stepIncrement = 5000, scene = UI_Scene.All)]
+         UI_FloatRange(minValue = 0, maxValue = 2000000, stepIncrement = 10000, scene = UI_Scene.All)]
         public float maxPower = 0;
         [KSPField] public float kwPerPower = 1;            // kW of heat per unit of power held back
         [KSPField] public float capacityMJ = 2000;         // heat it holds before the beam stops
@@ -56,6 +56,28 @@ namespace FarFutureWeaponry
             if (Time.time >= nextLook) { nextLook = Time.time + 1; chambers = PowerLinks.Reached<ModuleFFWIonizer>(part, "thermal"); }
             float before = heatMJ;
             heatMJ = Mathf.Max(0, heatMJ - passiveKW * dt / 1000f);
+            ThermalOut.Send(ref heatMJ, chambers, vessel, dt);
+            heatMJ = Mathf.Max(0, heatMJ);
+            outKW = (before - heatMJ) * 1000f / Mathf.Max(dt, 1e-4f);
+            if (locked && heatMJ <= capacityMJ * 0.5f) { locked = false; if (vessel.isActiveVessel) ScreenMessages.PostScreenMessage($"{part.partInfo.title}: has cooled down", 3, ScreenMessageStyle.UPPER_CENTER); }
+            if (Time.time - lastHeld > 0.3f) heldKW = 0;
+        }
+
+        void Update()
+        {
+            if (Time.frameCount % 10 != 0) return;
+            string limit = maxPower <= 0 ? "no limit" : $"limit {maxPower:N0}";
+            if (!HighLogic.LoadedSceneIsFlight) { state = limit; return; }
+            int n = 0; foreach (ModuleFFWIonizer c in chambers) if (c != null) n++;
+            state = $"{limit}; heat {HeatShare:P0}" + (heldKW > 0 ? $", +{heldKW / 1000:N1} MW" : "") + $", -{outKW / 1000:N1} MW ({n} chamber{(n == 1 ? "" : "s")})" + (locked ? " OVERHEATED" : "");
+        }
+    }
+
+    /// <summary>Heat out of a part to the ionization chambers its thermal conduits reach.</summary>
+    static class ThermalOut
+    {
+        public static void Send(ref float heatMJ, List<ModuleFFWIonizer> chambers, Vessel vessel, float dt)
+        {
             // shared evenly between its chambers (each glows and vents the same); what one can't take (full, or at its
             // intake) goes round the others again
             var open = new List<ModuleFFWIonizer>();
@@ -70,19 +92,6 @@ namespace FarFutureWeaponry
                     if (took < share * 0.999f) open.RemoveAt(i);     // (it's taken all it can this step)
                 }
             }
-            heatMJ = Mathf.Max(0, heatMJ);
-            outKW = (before - heatMJ) * 1000f / Mathf.Max(dt, 1e-4f);
-            if (locked && heatMJ <= capacityMJ * 0.5f) { locked = false; if (vessel.isActiveVessel) ScreenMessages.PostScreenMessage($"{part.partInfo.title}: has cooled down", 3, ScreenMessageStyle.UPPER_CENTER); }
-            if (Time.time - lastHeld > 0.3f) heldKW = 0;
-        }
-
-        void Update()
-        {
-            if (Time.frameCount % 10 != 0) return;
-            string limit = maxPower <= 0 ? "no limit" : $"limit {maxPower:N0}";
-            if (!HighLogic.LoadedSceneIsFlight) { state = limit; return; }
-            int n = 0; foreach (ModuleFFWIonizer c in chambers) if (c != null) n++;
-            state = $"{limit}; heat {HeatShare:P0}" + (heldKW > 0 ? $", +{heldKW / 1000:N1} MW" : "") + $", -{outKW / 1000:N1} MW ({n} chamber{(n == 1 ? "" : "s")})" + (locked ? " OVERHEATED" : "");
         }
     }
 

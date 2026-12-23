@@ -194,12 +194,12 @@ namespace FarFutureWeaponry
 
         // ---- What the generators bring ----
 
-        sealed class Rep { public ModuleFFWBeamGenerator Gen; public Vector3 From, Dir; public double Power; public bool Aligned; public Color Colour; public float At; }
+        sealed class Rep { public ModuleFFWBeamGenerator Gen; public Vector3 From, Dir; public double Power; public bool Aligned; public BeamLook Look; public float At; }
 
         sealed class Shot
         {
             public Vector3 Dir; public float Until, NextBlast; public Strip Inner, Outer;
-            public Vector3 A, B; public bool On; public float Width; public Color Colour;
+            public Vector3 A, B; public bool On; public float Width; public Color Colour; public BeamLook Look; public Strip Flame;
             public Strip Far;                    // past the near scene: drawn in scaled space (the planets' view)
             public Vector3 B0;                          // where it reached as it shut off (it pulls back from there)
             public float BodyAt = -10; public CelestialBody Body; public double BodyDist; public Vector3d BodyPoint;
@@ -221,6 +221,7 @@ namespace FarFutureWeaponry
             public int Beams; public Superlaser.MeetOutcome Now = Superlaser.MeetOutcome.None;   // the last physics step's
             public float CollapseAt = -1, CollapseRadius; // shut off: its beam pulls back into the meeting point, then the sphere shrinks away
             public Superlaser.MeetOutcome Last = Superlaser.MeetOutcome.None;
+            public BeamLook Look = BeamLook.Plain(Color.white);
             public Vector3 At; public float Radius; public Color Colour; public bool Show;
             public GameObject Ball, Core; public Material BallMat, CoreMat; public SuperlaserVoice Sound, FireSound, Roar; public float RoarLevel, RoarAt = -10;
         }
@@ -230,7 +231,7 @@ namespace FarFutureWeaponry
         Material mat;
 
         /// <summary>A generator's beam has got from a tributary array to the meeting point this physics step.</summary>
-        public static void Report(Vessel v, object key, ModuleFFWBeamGenerator gen, Vector3 from, Vector3 dir, double power, bool aligned, Color colour)
+        public static void Report(Vessel v, object key, ModuleFFWBeamGenerator gen, Vector3 from, Vector3 dir, double power, bool aligned, BeamLook look)
         {
             if (v == null || !HighLogic.LoadedSceneIsFlight) return;
             if (instance == null)
@@ -240,7 +241,7 @@ namespace FarFutureWeaponry
             }
             if (!instance.meets.TryGetValue(v, out Meet m)) instance.meets[v] = m = new Meet();
             if (!m.Reps.TryGetValue(key, out Rep r)) m.Reps[key] = r = new Rep();
-            r.Gen = gen; r.From = from; r.Dir = dir; r.Power = power; r.Aligned = aligned; r.Colour = colour; r.At = Time.fixedTime;
+            r.Gen = gen; r.From = from; r.Dir = dir; r.Power = power; r.Aligned = aligned; r.Look = look; r.At = Time.fixedTime;
         }
 
         /// <summary>1 while the ship's tributaries are meeting (its dish glows), else 0.</summary>
@@ -271,16 +272,16 @@ namespace FarFutureWeaponry
                     if (m.EndAt >= 0) { Ended(m); continue; }
                     Off(m); continue;
                 }
-                double total = 0; bool aligned = true; Color c = Color.black;
-                foreach (Rep r in live) { total += r.Power; aligned &= r.Aligned; c += r.Colour * (float)r.Power; }
-                c = total > 0 ? c / (float)total : live[0].Colour; c.a = 1;
+                double total = 0; bool aligned = true; var mix = new BeamLook.Mix();
+                foreach (Rep r in live) { total += r.Power; aligned &= r.Aligned; mix.Add(r.Look, r.Power); }
+                BeamLook look = m.Look = mix.Any ? mix.Of() : live[0].Look; Color c = look.Colour; c.a = 1;
                 ModuleFFWBeamGenerator g = live[0].Gen;
                 Superlaser.MeetOutcome o = Superlaser.Meet(live.Count, aligned, dish);
                 if (dish && live.Count == 1) o = Superlaser.MeetOutcome.Combine;     // (one tributary at a dish is a superlaser too)
                 m.Now = o;
                 m.LitAt = Time.time;
                 if (m.Blown) { Shots(m, 0, false); continue; }
-                if (o == Superlaser.MeetOutcome.Combine) { Combined(v, m, live, at, axis, total, c, g, dt); continue; }
+                if (o == Superlaser.MeetOutcome.Combine) { Combined(v, m, live, at, axis, total, look, g, dt); continue; }
                 m.CollapseAt = -1;
                 if (m.Since < 0)
                 {
@@ -327,8 +328,9 @@ namespace FarFutureWeaponry
 
         // Combining at a dish: a small sphere on standby until the console's fire button; then it builds up, the main
         // beam fires for ShotSeconds, it thins away as the sphere shrinks, and only then are the tributaries shut down.
-        void Combined(Vessel v, Meet m, List<Rep> live, Vector3 at, Vector3 axis, double total, Color c, ModuleFFWBeamGenerator g, float dt)
+        void Combined(Vessel v, Meet m, List<Rep> live, Vector3 at, Vector3 axis, double total, BeamLook look, ModuleFFWBeamGenerator g, float dt)
         {
+            Color c = look.Colour; c.a = 1;
             m.CollapseAt = -1;
             if (m.Done) { m.Show = false; Shots(m, 0, false); return; }      // (shut down: waiting for them to pull back)
             if (m.EndAt >= 0)
@@ -366,7 +368,7 @@ namespace FarFutureWeaponry
                 AirFx.Fired(at, axis, (float)Superlaser.MainRange, width, total);
                 var gens = new List<ModuleFFWBeamGenerator>();
                 foreach (Rep r in live) if (r.Gen != null && !gens.Contains(r.Gen)) gens.Add(r.Gen);
-                ScreenFx.Impact(v, () => BeamRenderers(m, gens), at, axis, width, total);
+                ScreenFx.Impact(v, () => BeamRenderers(m, gens), at, axis, width, total, fringe: look.Fringe, shake: Mathf.Lerp(1, look.Shake, 0.5f));
                 if (v.isActiveVessel) ScreenMessages.PostScreenMessage($"The superlaser fires: {total:N0} power", 3, ScreenMessageStyle.UPPER_CENTER);
             }
             m.RoarAt = Time.time;
@@ -585,8 +587,8 @@ namespace FarFutureWeaponry
         void Fire(Vessel v, Shot s, ModuleFFWBeamGenerator g, Vector3 from, Vector3 dir, double power, Color c, float range, bool full, float dt, bool main = false)
         {
             dir = dir.normalized;
-            s.A = from; s.B = from + dir * range; s.On = true; s.Colour = c;
-            s.Width = Mathf.Clamp((float)power * g.widthPerPower, full ? 0.4f : 0.12f, full ? g.maxWidth * 2 : 0.8f);
+            s.A = from; s.B = from + dir * range; s.On = true; s.Colour = c; s.Look = instance != null && v != null && instance.meets.TryGetValue(v, out Meet by) ? by.Look : BeamLook.Plain(c);
+            s.Width = Mathf.Clamp((float)power * g.widthPerPower, full ? 0.4f : 0.12f, full ? g.maxWidth * 2 : 0.8f) * s.Look.Width;
             double reach = range;
             if (main)
             {
@@ -733,8 +735,8 @@ namespace FarFutureWeaponry
 
         void Kill(Shot s)
         {
-            s.Inner?.Kill(); s.Outer?.Kill(); s.Far?.Kill();
-            s.Inner = s.Outer = null; s.Far = null;
+            s.Inner?.Kill(); s.Outer?.Kill(); s.Far?.Kill(); s.Flame?.Kill();
+            s.Inner = s.Outer = null; s.Far = null; s.Flame = null;
         }
 
         void Update()
@@ -772,10 +774,18 @@ namespace FarFutureWeaponry
                     float thin = 1;
                     if (m.EndAt >= 0) thin = 1 - Mathf.SmoothStep(0, 1, (Time.time - m.EndAt) / (CollapseAll * 0.8f));
                     else if (m.CollapseAt >= 0) thin = 1 - Mathf.SmoothStep(0, 1, (Time.time - m.CollapseAt) / CollapseBeam);
-                    if (thin <= 0.001f) { s.Inner.On = s.Outer.On = false; if (s.Far != null) s.Far.On = false; continue; }
+                    if (thin <= 0.001f) { s.Inner.On = s.Outer.On = false; if (s.Far != null) s.Far.On = false; if (s.Flame != null) s.Flame.On = false; continue; }
                     s.Inner.Is(s.A, s.B, s.Width * 0.35f, MinPixels * 0.35f, thin, Color.Lerp(s.Colour, Color.white, 0.6f));
-                    s.Outer.Is(s.A, s.B, s.Width * (0.9f + 0.15f * Mathf.Sin(Time.time * 37)), MinPixels, thin, new Color(s.Colour.r, s.Colour.g, s.Colour.b, 0.8f));
+                    s.Outer.Is(s.A, s.B, s.Width * 0.9f * s.Look.Flicker(), MinPixels, thin, new Color(s.Colour.r, s.Colour.g, s.Colour.b, 0.8f));
                     DrawFar(s, thin);
+                    // a violent one's flames round it
+                    if (BeamFire.Shows(s.Look))
+                    {
+                        if (s.Flame == null) s.Flame = new Strip("FFW superlaser beam fire", BeamFire.Mat, 0, true);
+                        s.Flame.Is(s.A, s.B, s.Width * BeamFire.Wider, MinPixels * BeamFire.Wider, thin, Color.white);
+                        s.Flame.Burn(s.Look, thin);
+                    }
+                    else if (s.Flame != null) s.Flame.On = false;
                 }
         }
 
@@ -801,7 +811,7 @@ namespace FarFutureWeaponry
             if (m.Show && m.Radius > 0.05f)
             {
                 Vfxr.LensCore(m.At, m.Radius * 3.2f, SphereWarp * k, 0, 0, 0);
-                ScreenFx.AuraAt(m.At, m.At, m.Radius * 2.4f, 0.8f * k);
+                ScreenFx.AuraAt(m.At, m.At, m.Radius * 2.4f, 0.8f * k * m.Look.Fringe);
             }
             // the tributaries, from their arrays to the sphere (while they're still there)
             if (m.EndAt < 0 || ending > 0.05f)
@@ -809,7 +819,7 @@ namespace FarFutureWeaponry
                 {
                     if (r.Gen == null || Time.fixedTime - r.At > Grace) continue;
                     float w = Mathf.Clamp((float)r.Power * r.Gen.widthPerPower, 0.15f, r.Gen.maxWidth);
-                    ScreenFx.AuraAt(r.From, m.At, w, 0.5f * k, TributaryWarp * k / MainWarp);
+                    ScreenFx.AuraAt(r.From, m.At, w, 0.5f * k * r.Look.Fringe, TributaryWarp * k / MainWarp);
                 }
             // the main beam
             foreach (Shot s in m.Shots)
@@ -818,15 +828,15 @@ namespace FarFutureWeaponry
                 float thin = m.EndAt >= 0 ? 1 - Mathf.SmoothStep(0, 1, (Time.time - m.EndAt) / (CollapseAll * 0.8f)) : 1;
                 if (thin <= 0.01f) continue;
                 float w = s.Width * thin;
-                ScreenFx.AuraAt(s.A, s.B, w, thin, thin);     // (bent round its length, not lenses along it: they made beads)
+                ScreenFx.AuraAt(s.A, s.B, w, thin * s.Look.Fringe, thin);     // (bent round its length, not lenses along it: they made beads)
                 // close to it: a slight tremble (out to about 40 beam widths and 150 m more)
                 float d = Mathf.Min(Distance(eye, s.A, s.B), Vector3.Distance(eye, m.At) - m.Radius);
                 float reach = w * 40 + 150;
-                ScreenFx.Near(Mathf.Pow(Mathf.Clamp01(1 - d / reach), 2) * thin);
+                ScreenFx.Near(Mathf.Pow(Mathf.Clamp01(1 - d / reach), 2) * thin * s.Look.Shake);
             }
         }
 
-        static float Distance(Vector3 p, Vector3 a, Vector3 b)
+        internal static float Distance(Vector3 p, Vector3 a, Vector3 b)
         {
             Vector3 ab = b - a; float t = ab.sqrMagnitude > 1e-6f ? Mathf.Clamp01(Vector3.Dot(p - a, ab) / ab.sqrMagnitude) : 0;
             return Vector3.Distance(p, a + ab * t);
@@ -851,7 +861,7 @@ namespace FarFutureWeaponry
             bool far = ScaledCamera.Instance != null && c == ScaledCamera.Instance.cam;
             if (!far && (FlightCamera.fetch == null || Array.IndexOf(FlightCamera.fetch.cameras, c) < 0)) return;
             foreach (Meet m in meets.Values)
-                foreach (Shot s in m.Shots) { if (far) s.Far?.Shape(c, true); else { s.Outer?.Shape(c, false); s.Inner?.Shape(c, false); } }
+                foreach (Shot s in m.Shots) { if (far) s.Far?.Shape(c, true); else { s.Outer?.Shape(c, false); s.Flame?.Shape(c, false); s.Inner?.Shape(c, false); } }
         }
 
         // One straight glowing strip, turned to face the camera.
@@ -862,8 +872,10 @@ namespace FarFutureWeaponry
             static readonly V3[] at = new V3[BeamRibbon.Most * 2]; static readonly Vector2[] uv = Uvs(); static readonly int[] tris = Tris();
             readonly Vector3[] v = new Vector3[BeamRibbon.Most * 2]; readonly Color[] c = new Color[BeamRibbon.Most * 2];
 
-            public Strip(string name, Material mat, int layer)
+            readonly bool along; readonly Vector2[] uvs; MaterialPropertyBlock block;      // along: its texture runs along it in metres
+            public Strip(string name, Material mat, int layer, bool along = false)
             {
+                this.along = along; if (along) uvs = new Vector2[BeamRibbon.Most * 2];
                 go = new GameObject(name) { layer = layer }; mesh = new Mesh { name = name, hideFlags = HideFlags.HideAndDontSave }; mesh.MarkDynamic();
                 mesh.vertices = v; mesh.uv = uv; mesh.triangles = tris;
                 go.AddComponent<MeshFilter>().sharedMesh = mesh; Look = go.AddComponent<MeshRenderer>(); Look.sharedMaterial = mat;
@@ -890,7 +902,20 @@ namespace FarFutureWeaponry
                 go.transform.position = eye;
                 Vector3 last = n > 0 ? To(at[n * 2 - 1]) : Vector3.zero;
                 for (int i = 0; i < v.Length; i++) { v[i] = i < n * 2 ? To(at[i]) : last; c[i] = colour; }
-                mesh.vertices = v; mesh.colors = c; mesh.RecalculateBounds();
+                mesh.vertices = v; mesh.colors = c;
+                if (along && n > 0)
+                {
+                    // (in metres from where it starts, a whole number of its texture's repeats left out: exact near the eye however far that is)
+                    V3 d = (q - p).Normalized; double skip = Math.Floor(-V3.Dot(p, d) / 4096) * 4096;
+                    for (int i = 0; i < v.Length; i++) uvs[i] = new Vector2((float)(V3.Dot(at[Math.Min(i, n * 2 - 1)] - p, d) - skip), i % 2);
+                    mesh.uv = uvs;
+                }
+                mesh.RecalculateBounds();
+            }
+            public void Burn(BeamLook l, float level)
+            {
+                if (block == null) block = new MaterialPropertyBlock();
+                BeamFire.Set(block, l, 1, wide, level); Look.SetPropertyBlock(block);
             }
             static Vector3 To(V3 w) => new Vector3((float)w.X, (float)w.Y, (float)w.Z);
             public void Kill() { if (go != null) Destroy(go); if (mesh != null) Destroy(mesh); }

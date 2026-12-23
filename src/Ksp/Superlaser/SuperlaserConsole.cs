@@ -43,8 +43,9 @@ namespace FarFutureWeaponry
             public readonly List<ModuleFFWCrystal> Crystals = new List<ModuleFFWCrystal>();
             public readonly Dictionary<ModuleFFWModulator, double> Open = new Dictionary<ModuleFFWModulator, double>();   // modulator -> what it would let through unheld
             public readonly List<ModuleFFWModulator> Mods = new List<ModuleFFWModulator>();
-            public double Power, Unheld, Draw, HeatMW; public int Flux;
+            public double Power, Unheld, Draw, HeatMW;
             public bool On, WasOn, Meeting, Overheated, Pulling, Firing;
+            public ModuleFFWAccumulator Fills, Is;     // it fills this accumulator; it is this accumulator's own beam
             public string Heat = "";
             public float Fader = 1, ShownFader = 1, LastTick = -1;
             public long Key;
@@ -89,7 +90,7 @@ namespace FarFutureWeaponry
             var gens = new List<ModuleFFWBeamGenerator>();
             foreach (Part p in shown.parts)
                 foreach (ModuleFFWBeamGenerator g in p.FindModulesImplementing<ModuleFFWBeamGenerator>())
-                    if (g.EndsAtTributaryArray) gens.Add(g);
+                    if (g.EndsAtTributaryArray || g.Fills != null && !(g is ModuleFFWAccumulator)) gens.Add(g);
             var group = new int[gens.Count];
             for (int i = 0; i < group.Length; i++) group[i] = i;
             int Root(int i) { while (group[i] != i) i = group[i] = group[group[i]]; return i; }
@@ -131,15 +132,17 @@ namespace FarFutureWeaponry
             foreach (Channel c in channels)
             {
                 c.Crystals.Clear(); c.Open.Clear(); c.Mods.Clear();
-                c.Power = c.Unheld = c.Draw = c.HeatMW = 0; c.Flux = 0;
+                c.Power = c.Unheld = c.Draw = c.HeatMW = 0;
+                c.Fills = null; c.Is = null;
                 c.Meeting = true; c.Overheated = c.Pulling = c.Firing = false; c.Heat = "";
                 bool anyOn = false;
                 foreach (ModuleFFWBeamGenerator g in c.Gens)
                 {
                     if (g == null) continue;
+                    if (g is ModuleFFWAccumulator own) c.Is = own; else if (g.Fills != null) c.Fills = g.Fills;
                     foreach (ModuleFFWCrystal k in g.Crystals()) if (!c.Crystals.Contains(k)) c.Crystals.Add(k);
                     foreach (ModuleFFWModulator m in g.PowerModulators()) if (!c.Mods.Contains(m)) c.Mods.Add(m);
-                    c.Power += g.OwnPower; c.Draw += g.ChargePerSecond; c.HeatMW += g.HeatMW; c.Flux += g.DampenersFor;
+                    c.Power += g.OwnPower; c.Draw += g.ChargePerSecond; c.HeatMW += g.HeatMW;
                     c.Unheld += g.Unheld(c.Open);
                     if (g.On) { anyOn = true; if (!g.Meeting) c.Meeting = false; }
                     c.Overheated |= g.IsOverheated; c.Pulling |= g.PullingBack; c.Firing |= g.Firing;
@@ -147,6 +150,12 @@ namespace FarFutureWeaponry
                 }
                 if (!anyOn) c.Meeting = false;
                 c.Fader = c.Unheld > 0 ? Mathf.Clamp01((float)(c.Power / c.Unheld)) : 1;
+                // (a cracked crystal's power never stays still: its fader is where it was set, not where its power is)
+                if (c.Crystals.Exists(k => k.Cracked) && c.Open.Count > 0)
+                {
+                    float sum = 0; foreach (var kv in c.Open) sum += kv.Key.maxPower <= 0 ? 1 : Mathf.Clamp01((float)(kv.Key.maxPower / kv.Value));
+                    c.Fader = sum / c.Open.Count;
+                }
                 if (dragging == -1) c.ShownFader = c.Fader;
                 c.Problems.Clear(); c.CrystalSafe = 1;
                 foreach (ModuleFFWBeamGenerator g in c.Gens)
@@ -170,6 +179,7 @@ namespace FarFutureWeaponry
             ShipIndex ix = ShipIndex.Of(shown);
             ModuleFFWDish dish = null;
             foreach (ModuleFFWDish d in ix.Dishes) if (d != null) { dish = d; break; }
+            if (channels.Count == 0 && ix.Accumulators.Count > 0) return;
             if (channels.Count == 0)
             {
                 if (ix.Generators.Count == 0) warnings.Add("No superlaser generator");
@@ -178,9 +188,11 @@ namespace FarFutureWeaponry
                 if (dish == null) warnings.Add("No focusing dish");
                 return;
             }
-            double total = 0; foreach (Channel c in channels) total += c.Power;
-            if (dish == null)
-                warnings.Add(channels.Count > 1 ? "No focusing dish: the tributaries can't combine into a main beam (aligned, they scatter into random beams)" :
+            int main = channels.FindAll(c => c.Fills == null).Count;
+            double total = 0; foreach (Channel c in channels) if (c.Fills == null) total += c.Power;
+            if (main == 0) { }
+            else if (dish == null)
+                warnings.Add(main > 1 ? "No focusing dish: the tributaries can't combine into a main beam (aligned, they scatter into random beams)" :
                                                   "No focusing dish: the beam can't be fired as a main beam");
             else if (total > dish.maxPower)
                 warnings.Add($"The dish is over its limit ({total:N0} of {dish.maxPower:N0}): it overheats, and breaks. Safe up to {100 * dish.maxPower / total:0}% of this power (the MASTER fader)");
@@ -207,7 +219,7 @@ namespace FarFutureWeaponry
             if (shown == null || !HighLogic.LoadedSceneIsFlight) { Lock(false); return; }
             if (switchOff == null) MakeTextures();
             float scale = GameSettings.UI_SCALE;
-            float w = Mathf.Clamp(channels.Count, 2, 6) * ColW + 24, h = (channels.Count == 0 ? 90 : 560) + WarningsHeight(w);
+            float w = Mathf.Clamp(channels.Count, Stores > 0 ? 3 : 2, 6) * ColW + 24, h = (channels.Count == 0 ? (Stores > 0 ? 40 : 90) : 560) + WarningsHeight(w) + StoresHeight;
             window.width = w; window.height = h;
             window.x = Mathf.Clamp(window.x, 0, Mathf.Max(0, Screen.width / scale - w));
             window.y = Mathf.Clamp(window.y, 0, Mathf.Max(0, Screen.height / scale - h));
@@ -248,6 +260,12 @@ namespace FarFutureWeaponry
             Convergence.Phase phase = Convergence.State(shown, out int met, out float left);
             bool busy = phase == Convergence.Phase.Charging || phase == Convergence.Phase.Firing || phase == Convergence.Phase.Ending;
             Styles();
+            if (channels.Count == 0 && Stores > 0)
+            {
+                DrawStores(new Rect(12, 32, window.width - 24, StoresHeight - 4));
+                GUI.DragWindow(new Rect(0, 0, window.width, 26));
+                return;
+            }
             if (channels.Count == 0)
             {
                 GUI.Label(new Rect(12, 40, window.width - 24, 60), "No tributary beams: no generator's beam leaves a tributary targeting array.", dimWrap);
@@ -262,7 +280,8 @@ namespace FarFutureWeaponry
             GUI.EndScrollView();
             float wh = WarningsHeight(window.width);
             if (wh > 0) DrawWarnings(new Rect(12, 404, window.width - 24, wh - 4));
-            Footer(new Rect(12, 404 + wh, window.width - 24, 150), phase, left, busy);
+            if (Stores > 0) DrawStores(new Rect(12, 404 + wh, window.width - 24, StoresHeight - 4));
+            Footer(new Rect(12, 404 + wh + StoresHeight, window.width - 24, 150), phase, left, busy);
             GUI.DragWindow(new Rect(0, 0, window.width, 26));
         }
 
@@ -288,6 +307,56 @@ namespace FarFutureWeaponry
             }
         }
 
+        // ---- The ship's accumulators: what each holds, its output, and its switch ----
+
+        const float StoreH = 58;
+        int Stores { get { ShipIndex ix = ShipIndex.Of(shown); return ix != null ? ix.Accumulators.Count : 0; } }
+        float StoresHeight => Stores == 0 ? 0 : 24 + StoreH * Mathf.Min(Stores, 4) + 4;
+        Vector2 storeScroll;
+        string Name(ModuleFFWAccumulator a) { int i = ShipIndex.Of(shown).Accumulators.IndexOf(a); return Stores > 1 ? $"accumulator {i + 1}" : "the accumulator"; }
+
+        void DrawStores(Rect r)
+        {
+            List<ModuleFFWAccumulator> all = ShipIndex.Of(shown).Accumulators;
+            GUI.Label(new Rect(r.x, r.y, r.width, 18), all.Count > 1 ? $"BEAM ACCUMULATORS ({all.Count})" : "BEAM ACCUMULATOR", head);
+            Rect view = new Rect(r.x, r.y + 20, r.width, StoreH * Mathf.Min(all.Count, 4));
+            bool bar = all.Count > 4;
+            if (bar) storeScroll = GUI.BeginScrollView(view, storeScroll, new Rect(0, 0, view.width - 18, StoreH * all.Count));
+            else GUI.BeginGroup(view);
+            for (int i = 0; i < all.Count; i++) if (all[i] != null) Store(i, all[i], new Rect(0, i * StoreH, view.width - (bar ? 18 : 0), StoreH - 4), all.Count);
+            if (bar) GUI.EndScrollView(); else GUI.EndGroup();
+        }
+
+        void Store(int i, ModuleFFWAccumulator a, Rect r, int count)
+        {
+            GUI.Box(r, "");
+            // what it holds
+            bool failing = a.Stored > 1 && a.Contained < 0.95;
+            Color was = GUI.color; GUI.color = a.Stored > 1 ? a.Look.Colour : new Color(0.4f, 0.42f, 0.42f);
+            GUI.DrawTexture(new Rect(r.x + 7, r.y + 8, 9, 9), Texture2D.whiteTexture); GUI.color = was;
+            float mid = r.width - 104;
+            GUI.Label(new Rect(r.x + 21, r.y + 4, mid - 24, 16), (count > 1 ? $"{i + 1}.  " : "") + $"Stored  {ModuleFFWAccumulator.Amount(a.Stored)} power·s" + (a.Filling ? $"  (+{ModuleFFWAccumulator.Amount(a.FillRate)}/s)" : ""), text);
+            GUI.Label(new Rect(r.x + 21, r.y + 19, mid - 24, 16),
+                      failing ? $"CONTAINMENT {a.Contained:P0}: it needs {a.ContainEC:N0} EC/s" : a.Stored > 1 ? $"containing it takes {a.ContainEC:N0} EC/s" : "empty", failing ? warnLeft : dim);
+            // what it's set to give
+            GUI.Label(new Rect(r.x + 21, r.y + 35, 190, 16), $"Output  {ModuleFFWAccumulator.Amount(a.Output)}" + (a.Stored > 1 && a.Output > 0 ? $"  ({a.Stored / a.Output:0.#} s)" : ""), text);
+            Rect slide = new Rect(r.x + 214, r.y + 38, Mathf.Max(60, mid - 222), 14);
+            float at = (float)Core.BeamStore.ToSlider(a.Output), to = GUI.HorizontalSlider(slide, at, 0, 1);
+            if (Mathf.Abs(to - at) > 1e-4f) { a.Output = Core.BeamStore.FromSlider(to); if (Mathf.FloorToInt(to * 20) != Mathf.FloorToInt(at * 20)) Sound("consoleTick", 0.35f); }
+            // its button
+            Rect b = new Rect(r.xMax - 94, r.y + 8, 86, 38);
+            bool can = a.On || a.Stored > 0 && a.Output > 0 && !a.PullingBack;
+            Color keep = GUI.backgroundColor, text0 = GUI.contentColor;
+            GUI.backgroundColor = a.On ? new Color(1, 0.35f, 0.25f) : can ? new Color(0.6f, 1, 0.6f) : new Color(0.5f, 0.5f, 0.5f);
+            if (!can) GUI.contentColor = new Color(0.6f, 0.6f, 0.6f);
+            if (GUI.Button(b, a.On ? "STOP" : "ACTIVATE"))
+            {
+                if (can) { a.SetManual(!a.On); Sound("consoleSwitch"); }
+                else Sound("consoleDenied", 0.7f);
+            }
+            GUI.backgroundColor = keep; GUI.contentColor = text0;
+        }
+
         // ---- The power to destroy a planet or moon ----
 
         bool info, pickOpen;
@@ -304,7 +373,7 @@ namespace FarFutureWeaponry
             CelestialBody sel = bodies.Find(b => b.bodyName == picked);
             if (sel == null) { sel = shown != null && bodies.Contains(shown.mainBody) ? shown.mainBody : bodies[0]; picked = sel.bodyName; }
             double unheld = 0, now = 0;
-            foreach (Channel c in channels) { now += c.Power; unheld += c.Unheld; }
+            foreach (Channel c in channels) if (c.Fills == null) { now += c.Power; unheld += c.Unheld; }
             double need = FarFutureWeaponry.Core.Superlaser.PowerToDestroy(sel.Mass);
             if (PlanetKill.IsDestroyed(sel) && sel.bodyName == PlanetKill.Home) need = 0;
             float y = 30;
@@ -345,7 +414,7 @@ namespace FarFutureWeaponry
         {
             GUI.Box(new Rect(r.x, r.y, r.width, InfoH), "");
             float y = r.y + 4;
-            GUI.Label(new Rect(r.x + 6, y, r.width - 12, 18), $"BEAM {i + 1}" + (c.Gens.Count > 1 ? $"  ({c.Gens.Count} merged)" : ""), head); y += 19;
+            GUI.Label(new Rect(r.x + 6, y, r.width - 12, 18), (c.Is != null ? $"BEAM {i + 1}: ACCUMULATOR" : $"BEAM {i + 1}") + (c.Gens.Count > 1 ? $"  ({c.Gens.Count} merged)" : ""), head); y += 19;
             if (c.Crystals.Count == 0) { GUI.Label(new Rect(r.x + 6, y, r.width - 12, 16), "no crystal", dim); y += 16; }
             int shownCrystals = 0;
             foreach (ModuleFFWCrystal k in c.Crystals)
@@ -354,7 +423,7 @@ namespace FarFutureWeaponry
                 Color was = GUI.color; GUI.color = k.Colour;
                 GUI.DrawTexture(new Rect(r.x + 6, y + 4, 9, 9), Texture2D.whiteTexture);
                 GUI.color = was;
-                GUI.Label(new Rect(r.x + 19, y, r.width - 25, 16), $"{Short(k.crystalTitle)} ×{k.multiplier:0.##}", text); y += 16;
+                GUI.Label(new Rect(r.x + 19, y, r.width - 25, 16), $"{Short(k.crystalTitle)} {(k.Cracked ? $"×{k.Now:0.0}" : k.Times)}", text); y += 16;
             }
             y = Mathf.Max(y, r.y + 72);
             Line(r, ref y, "Power", $"{c.Power:N0}");
@@ -382,7 +451,7 @@ namespace FarFutureWeaponry
                 else Sound("consoleDenied", 0.7f);
                 Event.current.Use();
             }
-            string state = c.Overheated ? "OVERHEATED" : c.Pulling ? "pulling back" : !c.On ? "off" : !c.Firing ? "starting" : c.Meeting ? "at the sphere" : "on its way";
+            string state = c.Overheated ? "OVERHEATED" : c.Pulling ? "pulling back" : !c.On ? "off" : !c.Firing ? "starting" : c.Fills != null ? (c.Meeting ? "filling " + Name(c.Fills) : "on its way") : c.Meeting ? "at the sphere" : "on its way";
             GUI.Label(new Rect(r.x, sw.yMax + 22, 80, 34), state, c.Overheated ? warn : dim);
 
             // the fader
@@ -482,7 +551,7 @@ namespace FarFutureWeaponry
             foreach (ModuleFFWCapacitor cap in ShipIndex.Of(shown).Capacitors)
                 if (cap != null) { charge += cap.Amount; chargeMax += cap.Max; }
             int on = 0, ready = 0;
-            foreach (Channel c in channels) if (c.On) { on++; if (c.Meeting) ready++; }
+            foreach (Channel c in channels) if (c.On && c.Fills == null) { on++; if (c.Meeting) ready++; }
             GUI.Box(new Rect(r.x, r.y, r.width, 40), "");
             GUI.Label(new Rect(r.x + 8, r.y + 3, r.width - 16, 16), $"Charge  {charge:N0} / {chargeMax:N0}", text);
             GUI.Label(new Rect(r.x + 8, r.y + 20, r.width - 16, 16),

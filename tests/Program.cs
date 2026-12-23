@@ -866,6 +866,60 @@ static class Program
             tr = Superlaser.Trace(gen, raised, tu);
             Check(tr.Through.Contains(72) && V3.AngleDeg(tr.ExitDir, tilt) < 0.01, "a tilted guide coil set a little off the line still turns it");
         }
+        // Accumulators, reflectors, and guide coils too weak for a beam (3.35.0)
+        {
+            V3 u = up, n45 = new V3(1, -1, 0).Normalized;      // (a mirror's face looking back down the beam and to +X)
+            BeamPart Acc(int id, double x, double y, V3 ax, double power) { var q = P(id, BeamPartKind.Accumulator, x, y, 0, ax, 4, 1.875); q.BasePower = power; return q; }
+            var store = Acc(80, 0, 6, u, 2e6);
+            var fill = new List<BeamPart> { gen, parts[1], parts[2], store };
+            tr = Superlaser.Trace(gen, fill, tu);
+            Check(tr.End == BeamEnd.Stored && tr.EndPart == 80 && Near(tr.EndAt, 3) && Near(tr.TotalPower, 38500), $"a beam into an accumulator's base is stored ({tr.End}, {tr.TotalPower:N0})");
+            tr = Superlaser.Trace(gen, new List<BeamPart> { gen, parts[1], parts[2], Acc(80, 0, 6, new V3(0, -1, 0), 0) }, tu);
+            Check(tr.End == BeamEnd.Struck, "into its top it isn't: it strikes it");
+            tr = Superlaser.Trace(store, fill, tu);
+            Check(tr.End == BeamEnd.Open && Near(tr.Power, 2e6) && !tr.Unfocused && Near(tr.FocusFactor, 1) && !tr.Aligned, "its own beam: at its output, focused without coils");
+            store.Aligned = store.Crystal = true;
+            Check(Superlaser.Trace(store, fill, tu).Aligned, "aligned if what it stored was");
+            // a mirror turning the beam 90 degrees, which no guide coil can
+            var mirror = P(81, BeamPartKind.Reflector, 0, 11, 0, n45, 0.3, 2);
+            tr = Superlaser.Trace(store, new List<BeamPart> { store, mirror }, tu);
+            Check(tr.End == BeamEnd.Open && V3.AngleDeg(tr.ExitDir, new V3(1, 0, 0)) < 1e-6 && Near(tr.PowerAt[81], 2e6), $"a mirror at 45 degrees turns it 90 ({tr.ExitDir})");
+            var second = P(82, BeamPartKind.Reflector, 5, 11, 0, new V3(-1, 1, 0), 0.3, 2);
+            tr = Superlaser.Trace(store, new List<BeamPart> { store, mirror, second }, tu);
+            Check(V3.AngleDeg(tr.ExitDir, u) < 1e-6 && Near(tr.ExitPoint.X, 5, 1e-6), "two of them step it sideways");
+            var square = P(83, BeamPartKind.Reflector, 0, 11, 0, -u, 0.3, 2);
+            tr = Superlaser.Trace(store, new List<BeamPart> { store, square }, tu);
+            Check(tr.End == BeamEnd.Returned && tr.EndPart == 83 && Near(tr.EndAt, 3), $"square on, it goes back the way it came ({tr.End} at {tr.EndAt})");
+            var lastSquare = P(84, BeamPartKind.Reflector, 5, 11, 0, new V3(-1, 0, 0), 0.3, 2);
+            Check(Superlaser.Trace(store, new List<BeamPart> { store, mirror, lastSquare }, tu).End == BeamEnd.Returned, "round a corner too");
+            Check(Superlaser.Trace(store, new List<BeamPart> { store, P(85, BeamPartKind.Reflector, 0, 11, 0, u, 0.3, 2) }, tu).End == BeamEnd.Struck, "its back isn't a mirror");
+            // guide coils: only beams under 5 million
+            var coil = P(86, BeamPartKind.GuideCoil, 0, 10, 0, new V3(Math.Sin(0.5), Math.Cos(0.5), 0), 0.5, 1);
+            foreach (double power in new[] { 4.9e6, 5e6, 40e6 })
+            {
+                store.BasePower = power;
+                tr = Superlaser.Trace(store, new List<BeamPart> { store, coil }, tu);
+                bool turned = V3.AngleDeg(tr.ExitDir, coil.Axis) < 1e-6;
+                Check(turned == power < 5e6 && tr.TooStrong.Contains(86) != turned && (turned || V3.AngleDeg(tr.ExitDir, u) < 1e-6), $"a guide coil and {power:N0} power: {(turned ? "turned" : "straight on")}");
+            }
+            // (the crystal between two coils takes it over what the second can turn, not the first)
+            store.BasePower = 1.5e6;
+            var ch2 = P(87, BeamPartKind.Chamber, 0, 10, 0, u, 2, 1.875); ch2.CrystalMultiplier = 4; ch2.CrystalMaxPower = 1e9;
+            var c1 = P(88, BeamPartKind.GuideCoil, 0, 13, 0, new V3(0.3, 1, 0).Normalized, 0.5, 1);
+            tr = Superlaser.Trace(store, new List<BeamPart> { store, ch2, c1 }, tu);
+            Check(Near(tr.Power, 6e6) && tr.TooStrong.Contains(88) && Near(tr.PowerAt[87], 1.5e6), "a crystal can take it over what the next coil can turn");
+            store.BasePower = 0;
+            // what it stores
+            Check(Near(BeamStore.Contain(10e6, 100), 1000) && BeamStore.Contain(20e6, 100) == 2 * BeamStore.Contain(10e6, 100) && BeamStore.Contain(-1, 100) == 0, "containing twice as much takes twice the charge");
+            double field = 1; for (int i = 0; i < 100; i++) field = BeamStore.Field(field, 0, 0.02, 3);
+            Check(field > 0.3 && field < 0.34 && BeamStore.Field(0.5, 0.5, 1, 3) > BeamStore.Field(0.5, 0, 1, 3) && BeamStore.Field(0.5, 1, 1, 3) > 0.99, $"its containment fails over 3 s, slower half fed, and comes back ({field:0.00})");
+            Check(BeamStore.FromSlider(1) == BeamStore.MaxOutput && BeamStore.FromSlider(0) == 0, "the output slider's ends");
+            foreach (double v in new[] { 5e5, 1.96e6, 5e6, 3.3e7 })
+                Check(Math.Abs(BeamStore.FromSlider(BeamStore.ToSlider(v)) / v - 1) < 0.005, $"the output slider goes to {v:N0} and back");
+            double lo = 99, hi = 0, sum = 0; for (int i = 0; i < 6000; i++) { double w = BeamStore.Wander(10, 14, i * 0.05, 1.7); lo = Math.Min(lo, w); hi = Math.Max(hi, w); sum += w; }
+            Check(lo >= 10 && lo < 10.2 && hi <= 14 && hi > 13.8 && Math.Abs(sum / 6000 - 12) < 0.3, $"a cracked crystal wanders between x10 and x14 ({lo:0.0}-{hi:0.0}, {sum / 6000:0.0} on average)");
+            Check(Superlaser.Damping(5e6, 2e6) == DampingState.Enough && Superlaser.Damping(1e6, 2e6) == DampingState.Short && Superlaser.Damping(0.0, 2e6) == DampingState.None, "damping by power");
+        }
         // Kerbin's fragment
         {
             var f = new ChunkField(600000, 0.3, -0.2, 0.93);

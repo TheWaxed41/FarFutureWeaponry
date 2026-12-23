@@ -53,7 +53,7 @@ def crystal_texture(out):
     streak = np.repeat(streak[n // 2:n // 2 + 1, :], n, axis=0) * 0.7 + mulib.value_noise(n, n, 10, 79) * 0.3
     alb = np.zeros((n, n, 3), np.float32)
     v = 0.72 + 0.18 * streak + 0.12 * edge
-    alb[:] = v[..., None] * np.array((0.96, 1.0, 0.97))
+    alb[:] = v[..., None] * np.array((0.96, 1.0, 0.97)) if TINT[1] == 1.0 else v[..., None]
     em = np.clip(0.45 + 0.35 * streak + 0.5 * edge, 0, 1)[..., None] * np.ones(3)
     gloss = np.full((n, n), 0.95, np.float32)
     hg = np.clip(d / 0.03, 0, 1) * 2
@@ -77,7 +77,7 @@ def crystal_material(out):
     nt.links.new(tn.outputs['Color'], mix.inputs[1]); nt.links.new(mix.outputs[0], bsdf.inputs['Base Color'])
     te = nt.nodes.new('ShaderNodeTexImage'); te.image = glow
     m2 = nt.nodes.new('ShaderNodeMixRGB'); m2.blend_type = 'MULTIPLY'; m2.inputs[0].default_value = 1
-    m2.inputs[2].default_value = (0.35, 1.0, 0.45, 1)
+    m2.inputs[2].default_value = (*[e / 0.6 for e in EMISSIVE], 1)
     nt.links.new(te.outputs['Color'], m2.inputs[1]); nt.links.new(m2.outputs[0], bsdf.inputs['Emission Color'])
     bsdf.inputs['Emission Strength'].default_value = 1.2
     bsdf.inputs['Roughness'].default_value = 0.08
@@ -164,6 +164,12 @@ def clear_lights():
     """Remove the preview lights and cameras (each render_previews call adds a sun)."""
     for ob in list(bpy.data.objects):
         if ob.type in ('LIGHT', 'CAMERA'): bpy.data.objects.remove(ob)
+
+
+def recolour(part, tint, emissive):
+    """Another colour of the same crystal, a part of its own (SuperlaserCrystalBlue, SuperlaserCrystalRed)."""
+    global PART, MOUNT, TINT, EMISSIVE
+    PART, MOUNT, TINT, EMISSIVE = part, part + 'Mount', tint, tuple(e * 0.6 for e in emissive)
 
 
 def main():

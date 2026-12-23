@@ -19,6 +19,7 @@ namespace FarFutureWeaponry
         public readonly List<ModuleFFWDish> Dishes = new List<ModuleFFWDish>();
         public readonly List<ModuleFFWTargetingArray> Arrays = new List<ModuleFFWTargetingArray>();
         public readonly List<ModuleFFWBeamGenerator> Generators = new List<ModuleFFWBeamGenerator>();
+        public readonly List<ModuleFFWAccumulator> Accumulators = new List<ModuleFFWAccumulator>();   // (among the Generators too)
         public readonly List<ModuleFFWCrystalChamber> Chambers = new List<ModuleFFWCrystalChamber>();
         public readonly List<Part> Tributaries = new List<Part>();       // tributary targeting arrays
         int epoch, count; float made;
@@ -46,7 +47,7 @@ namespace FarFutureWeaponry
         void Build(List<Part> parts)
         {
             BeamParts.Clear(); Beam.Clear(); Capacitors.Clear(); Dampeners.Clear(); Dishes.Clear(); Arrays.Clear();
-            Generators.Clear(); Chambers.Clear(); Tributaries.Clear(); TintUntil = -1;
+            Generators.Clear(); Accumulators.Clear(); Chambers.Clear(); Tributaries.Clear(); TintUntil = -1;
             foreach (Part p in parts)
             {
                 if (p == null) continue;
@@ -60,7 +61,7 @@ namespace FarFutureWeaponry
                         case ModuleFFWDampener d: Dampeners.Add(d); break;
                         case ModuleFFWDish d: Dishes.Add(d); break;
                         case ModuleFFWTargetingArray a: Arrays.Add(a); break;
-                        case ModuleFFWBeamGenerator g: Generators.Add(g); break;
+                        case ModuleFFWBeamGenerator g: Generators.Add(g); if (g is ModuleFFWAccumulator acc) Accumulators.Add(acc); break;
                         case ModuleFFWCrystalChamber ch: Chambers.Add(ch); break;
                     }
             }

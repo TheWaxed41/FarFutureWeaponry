@@ -136,6 +136,7 @@ namespace FarFutureWeaponry
     public class ModuleFFWConduit : PartModule
     {
         [KSPField] public string network = "power";      // "power" (capacitor banks to generators) or "thermal" (power modulators to ionization chambers)
+        [KSPField] public bool bends = true;               // (false: a merger of conduits: three fixed ends)
         [KSPField] public string bendTransform = "bendTransform";
         [KSPField] public Vector3 bendAxis = Vector3.right;
         [KSPField] public string bentNode = "top";
@@ -148,13 +149,21 @@ namespace FarFutureWeaponry
         AttachNode node;
         Vector3 nodeLocal, dirLocal;      // the top node in bendTransform's own space (at no bend)
         Quaternion rest;
-        bool ready;
+        bool ready, linksOnly;
         float applied = -1;
 
         public override void OnStart(StartState state)
         {
             bendT = part.FindModelTransform(bendTransform);
             node = part.FindAttachNode(bentNode);
+            if (!bends)
+            {
+                // (a merger of conduits: nothing to bend, but its free ends link up the same way)
+                Fields[nameof(bend)].guiActiveEditor = false;
+                linksOnly = true;
+                if (HighLogic.LoadedSceneIsFlight) StartCoroutine(JoinLater());
+                return;
+            }
             if (bendT == null || node == null) { Log.Warn($"{part.partInfo?.name}: conduit without {bendTransform} or node {bentNode}"); return; }
             // (its unbent pose comes from the prefab: a copy (alt-click) or a symmetry clone is made from a bent part)
             Transform pre = part.partInfo?.partPrefab != null ? part.partInfo.partPrefab.FindModelTransform(bendTransform) : null;
@@ -181,7 +190,7 @@ namespace FarFutureWeaponry
 
         void Update()
         {
-            if (!ready || Time.time < nextEnds) return;
+            if (!ready && !linksOnly || Time.time < nextEnds) return;
             nextEnds = Time.time + 0.5f;
             int open = 0, linked = 0;
             foreach (AttachNode n in part.attachNodes)
@@ -190,7 +199,7 @@ namespace FarFutureWeaponry
                 if (n.attachedPart != null) { linked++; continue; }
                 if (PowerLinks.Touching(part, n, network) != null) linked++; else open++;
             }
-            ends = open == 0 ? "both linked" : linked == 0 ? "not linked" : "one end open";
+            ends = open == 0 ? (linksOnly ? "all linked" : "both linked") : linked == 0 ? "not linked" : open == 1 ? "one end open" : $"{open} ends open";
         }
 
         System.Collections.IEnumerator JoinLater()
@@ -246,10 +255,12 @@ namespace FarFutureWeaponry
             Unjoin();
         }
 
-        public override string GetInfo() => "Carries a capacitor bank's charge to a beam generator.\nBends 0–90° in 5° steps (set in the editor).";
+        public override string GetInfo() => (network == "thermal" ? "Carries heat to ionization chambers." : "Carries a capacitor bank's charge to a beam generator.")
+            + (bends ? "\nBends 0–90° in 5° steps (set in the editor)." : "\nJoins two conduits into one.");
 
         void Changed()
         {
+            if (!bends) return;
             Apply(true);
             foreach (Part s in part.symmetryCounterparts)
             {
@@ -391,6 +402,7 @@ namespace FarFutureWeaponry
     {
         [KSPField] public string resourceName = "Graviolium";
         [KSPField] public float perSecond = 0.05f;
+        [KSPField] public float handles = 50000;       // the beam power it can handle
         [KSPField] public string ringA = "ringA";      // its gimbal rings: spin while it works (A about its X, B within A about its Y)
         [KSPField] public string ringB = "ringB";
         [KSPField] public float spinDegrees = 240;
@@ -516,7 +528,7 @@ namespace FarFutureWeaponry
         }
         public float LastEvent => -1;
 
-        public override string GetInfo() => $"Dampens a superlaser's gravitational flux: each handles {new BeamTuning().PowerPerDampener:N0} beam power.\nBurns {perSecond:0.###} {resourceName}/s while a beam is on.";
+        public override string GetInfo() => $"Dampens a superlaser's gravitational flux: each handles {handles:N0} beam power.\nBurns {perSecond:0.###} {resourceName}/s while a beam is on.";
 
         /// <summary>Burns this step's share; whether it had enough to work.</summary>
         /// <summary>Burns its Graviolium for this physics step (once a step, however many beams are on: each generator
@@ -554,12 +566,21 @@ namespace FarFutureWeaponry
         [KSPField] public string color = "90, 255, 115, 255";
         [KSPField] public string gemTransform = "crystal";
         [KSPField] public float maxHp = 1000;
+        [KSPField] public float peakMultiplier = 0;        // over multiplier: a cracked crystal, wandering between the two all the time
+        [KSPField] public float beamWidth = 1, violence = 0, fire = 0, shake = 1, fringe = 1;     // how it makes the beam look (BeamLook)
+        [KSPField] public float burstTnt = 0;              // kg: it explodes when it breaks (0: it only shatters)
         [KSPField] public float overPowerPerHp = 250;      // it loses 1 HP a second for every this much power it puts out over maxPower
         [KSPField(isPersistant = true)] public float hp = -1;
         [KSPField(guiActive = true, guiActiveEditor = true, guiName = "Crystal")] public string state = "";
         [KSPField(guiActive = true, guiActiveEditor = true, guiName = "Crystal HP")] public string hpState = "";
 
         public Color Colour { get; private set; } = new Color(0.35f, 1, 0.45f, 1);
+        public BeamLook Look => new BeamLook { Colour = Colour, Width = beamWidth, Violence = violence, Fire = fire, Shake = shake, Fringe = fringe };
+        public bool Cracked => peakMultiplier > multiplier;
+        /// <summary>What it multiplies by now, and at its most.</summary>
+        public double Now => Cracked && HighLogic.LoadedSceneIsFlight ? BeamStore.Wander(multiplier, peakMultiplier, Time.time, part.flightID % 1000) : multiplier;
+        public double Most => Math.Max(multiplier, peakMultiplier);
+        public string Times => Cracked ? $"×{multiplier:0.##}-{peakMultiplier:0.##}" : $"×{multiplier:0.##}";
         public float Lit;
         public float Activity => Lit;
         public float LastEvent => -1;
@@ -587,8 +608,8 @@ namespace FarFutureWeaponry
         void OnDestroy() { foreach (Material m in gemMats) if (m != null) Destroy(m); }
 
         public override string GetInfo() =>
-            $"Multiplies a superlaser beam's power x{multiplier:0.##}, colouring it.\nPutting out over {maxPower:N0} power it takes damage: {maxHp:0} HP, " +
-            $"losing 1 HP/s per {overPowerPerHp:0} power over; at 0 it shatters.\n" +
+            $"Multiplies a superlaser beam's power {Times}, colouring it.\n" + (Cracked ? "Cracked: its multiplier never stays still.\n" : "") + $"Putting out over {maxPower:N0} power it takes damage: {maxHp:0} HP, " +
+            $"losing 1 HP/s per {overPowerPerHp:0} power over; at 0 it {(burstTnt > 0 ? "EXPLODES" : "shatters")}.\n" +
             "Place it in an amplification chamber, on its centre node; it does nothing anywhere else.";
 
         /// <summary>The chamber it sits in (on the chamber's crystal node), if it does.</summary>
@@ -610,7 +631,7 @@ namespace FarFutureWeaponry
             if (Lit > 0) Lit = Mathf.Max(0, Lit - Time.deltaTime * 2);
             if ((HighLogic.LoadedSceneIsEditor || HighLogic.LoadedSceneIsFlight) && Time.frameCount % 15 == 0)
             {
-                state = Chamber != null ? $"in its chamber: x{multiplier:0.##}, max {maxPower:N0}" : "NOT IN A CHAMBER (place it on a chamber's centre node)";
+                state = Chamber != null ? $"in its chamber: {(HighLogic.LoadedSceneIsFlight ? $"×{Now:0.0}" : Times)}, max {maxPower:N0}" : "NOT IN A CHAMBER (place it on a chamber's centre node)";
                 hpState = $"{Mathf.Max(0, hp):0} / {maxHp:0}" + (Time.time - lastDamage < 0.5f ? $" (OVERLOADED: -{damageRate:0.#}/s)" : "");
             }
             glow = Mathf.MoveTowards(glow, 0.5f + 2.5f * Lit, Time.deltaTime * 4);
@@ -641,10 +662,19 @@ namespace FarFutureWeaponry
         public void Shatter()
         {
             Visuals.Sparkle(part.transform.position, 40, Colour, 0.5f, 25);
-            ScreenMessages.PostScreenMessage($"The {crystalTitle} is worn through: it shatters!", 5, ScreenMessageStyle.UPPER_CENTER);
+            ScreenMessages.PostScreenMessage($"The {crystalTitle} is worn through: it {(burstTnt > 0 ? "EXPLODES" : "shatters")}!", 5, ScreenMessageStyle.UPPER_CENTER);
             Log.Info($"superlaser: {part.partInfo?.name} shattered (overloaded past {maxPower:N0} until its HP ran out)");
             AudioClip clip = GameDatabase.Instance.GetAudioClip("FarFutureWeaponry/Sounds/superlaserShatter");
             if (clip != null) AudioSource.PlayClipAtPoint(clip, part.transform.position, GameSettings.SHIP_VOLUME);
+            if (burstTnt > 0)
+            {
+                // (a cracked one: everything it was holding back, at once)
+                ScreenFx.Jolt(1);
+                Visuals.Sparkle(part.transform.position, 120, Colour, 3, 60);
+                Bda.CreateExplosion(part.transform.position, burstTnt, "FarFutureWeaponry/FX/Hits/rodBlast", "FarFutureWeaponry/Sounds/superlaserImpact", vessel?.vesselName ?? "", crystalTitle);
+                part.explode();
+                return;
+            }
             part.Die();
         }
     }

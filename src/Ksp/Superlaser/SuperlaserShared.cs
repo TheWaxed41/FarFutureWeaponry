@@ -23,8 +23,9 @@ namespace FarFutureWeaponry
             if (p == null) return false;
             ModuleFFWConduit c = p.FindModuleImplementing<ModuleFFWConduit>();
             if (c != null) return c.network == net;
-            if (net == "thermal") return p.FindModuleImplementing<ModuleFFWModulator>() != null || p.FindModuleImplementing<ModuleFFWIonizer>() != null;
-            return p.FindModuleImplementing<ModuleFFWCapacitor>() != null || p.FindModuleImplementing<ModuleFFWBeamGenerator>() != null;
+            if (net == "thermal") return p.FindModuleImplementing<ModuleFFWModulator>() != null || p.FindModuleImplementing<ModuleFFWIonizer>() != null
+                                         || p.FindModuleImplementing<ModuleFFWReflector>() != null;
+            return p.FindModuleImplementing<ModuleFFWCapacitor>() != null || p.FindModuleImplementing<ModuleFFWBeamGenerator>() is ModuleFFWBeamGenerator g && !(g is ModuleFFWAccumulator);
         }
 
         public static bool IsPowerPart(Part p) => IsLinkPart(p, "power");

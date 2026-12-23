@@ -185,4 +185,5 @@ def main():
         ea.rotation_euler = (0, 0, 0); eb.rotation_euler = (0, 0, 0)
 
 
-main()
+if __name__ == '__main__':
+    main()

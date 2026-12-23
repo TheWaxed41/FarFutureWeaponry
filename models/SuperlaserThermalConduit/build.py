@@ -60,11 +60,11 @@ SPEC = {'hull': ((0.18, 0.19, 0.21), 1.55, 0.45), 'panel': ((0.23, 0.24, 0.265),
 GLOWS = {'glow': (0.92, 0.92, 0.92), 'glowdim': (0.40, 0.40, 0.40)}
 
 
-def texture(out, seed=29):
+def texture(out, seed=29, part=PART, lines=(('TB-H', 0.055, 0.66), ('THERMAL CONDUIT', 0.018, 0.28))):
     K.setup(NAMES, EXTRA)
     pl = [dict(reg=K.REG['plateH'], size=(PL['w'], PL['h']), bg=S.PLATE_BG, border=S.PLATE_BORDER,
                border_w=min(PL['w'], PL['h']) * 0.05,
-               lines=[(t, lh, mid, S.PLATE_INK) for t, lh, mid in [('TB-H', 0.055, 0.66), ('THERMAL CONDUIT', 0.018, 0.28)]],
+               lines=[(t, lh, mid, S.PLATE_INK) for t, lh, mid in lines],
                bar=(0.2, PL['h'] * 0.03, (0.78, 0.20, 0.07)))]
 
     def extra(alb, gl, hg, em):
@@ -77,7 +77,7 @@ def texture(out, seed=29):
             groove = np.clip(1 - np.abs(ph - 0.5) / 0.12, 0, 1)
             alb[y0:y1, x0:x1] *= (1 - 0.3 * groove)[..., None]
             hg[y0:y1, x0:x1] -= 0.8 * groove
-    return K.texture(PART, out, SPEC, GLOWS, pl, seed=seed, extra=extra)
+    return K.texture(part, out, SPEC, GLOWS, pl, seed=seed, extra=extra)
 
 
 def corrugate(prof, names, z0, z1, n):
@@ -195,4 +195,5 @@ def main():
         bend.rotation_euler = (0, 0, 0)
 
 
-main()
+if __name__ == '__main__':
+    main()

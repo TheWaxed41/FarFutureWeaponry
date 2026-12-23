@@ -111,6 +111,10 @@ def main():
     pkg = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / 'build' / 'GameData' / NAME
     src = '\n'.join(p.read_text() for d in ('src', 'bridge') for p in (ROOT / d).rglob('*.cs'))
     ffw_modules = set(re.findall(r'class (\w+)\s*:\s*PartModule', src))
+    while True:      # (and the modules built on those, as ModuleFFWAccumulator on ModuleFFWBeamGenerator)
+        more = {c for c, b in re.findall(r'class (\w+)\s*:\s*(\w+)', src) if b in ffw_modules} - ffw_modules
+        if not more: break
+        ffw_modules |= more
 
     configs = {p: parse(p) for p in sorted(pkg.rglob('*.cfg'))}
     bullets = {n.get('name') for root in configs.values() for n in root.walk() if n.name == 'BULLET'}

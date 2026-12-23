@@ -169,7 +169,8 @@ namespace FarFutureWeaponry
         {
             if (level <= 0) return;
             ScreenFx s = Get(); if (s == null) return;
-            s.nearLevel = s.nearFrame == Time.frameCount ? Mathf.Max(s.nearLevel, Mathf.Clamp01(level)) : Mathf.Clamp01(level);
+            level = Mathf.Min(level, 6);      // (over 1: a violent beam's)
+            s.nearLevel = s.nearFrame == Time.frameCount ? Mathf.Max(s.nearLevel, level) : level;
             s.nearFrame = Time.frameCount;
         }
 
@@ -373,13 +374,14 @@ namespace FarFutureWeaponry
         }
 
         // How hard the impact shakes the view: full through the frames and the flash, easing out over the aberration.
+        float fringe = 1, shakeBy = 1;
         float ImpactShake()
         {
             switch (stage)
             {
                 case Stage.None: return 0;
-                case Stage.Aberration: float k = step / (float)AberrationFrames; return (1 - k) * (1 - k) * 0.8f * intensity;
-                default: return (Time.frameCount - kickFrame < 2 ? 1.6f : 1) * intensity;     // (a jolt at each change)
+                case Stage.Aberration: float k = step / (float)AberrationFrames; return (1 - k) * (1 - k) * 0.8f * intensity * shakeBy;
+                default: return (Time.frameCount - kickFrame < 2 ? 1.6f : 1) * intensity * shakeBy;     // (a jolt at each change)
             }
         }
 
@@ -387,11 +389,11 @@ namespace FarFutureWeaponry
         /// (asked again each frame, as its lines may be made after this) in ink, and the main beam from
         /// <paramref name="from"/> along <paramref name="dir"/> (<paramref name="width"/> m) as a bold band with shards
         /// along it.</summary>
-        public static void Impact(Vessel v, Func<IEnumerable<Renderer>> beamRenderers, Vector3 from, Vector3 dir, float width, double power, bool burst = false)
+        public static void Impact(Vessel v, Func<IEnumerable<Renderer>> beamRenderers, Vector3 from, Vector3 dir, float width, double power, bool burst = false, float fringe = 1, float shake = 1)
         {
             if (v == null || !v.isActiveVessel) return;
             ScreenFx s = Get(); if (s == null) return;
-            s.ship = v; s.beam = beamRenderers; s.root = from; s.rootDir = dir.normalized; s.beamWidth = Mathf.Max(width, 0.5f); s.burst = burst;
+            s.ship = v; s.beam = beamRenderers; s.root = from; s.rootDir = dir.normalized; s.beamWidth = Mathf.Max(width, 0.5f); s.burst = burst; s.fringe = fringe; s.shakeBy = shake;
             s.intensity = Intensity(power);
             // (less power: the first inverted frames left out)
             s.step = 3 - Mathf.Clamp(Mathf.RoundToInt(3 * s.intensity), 0, 3);
@@ -662,7 +664,7 @@ namespace FarFutureWeaponry
                 if (grab != null) { grab.Release(); Destroy(grab); }
                 grab = new RenderTexture(iw, ih, 0, RenderTextureFormat.ARGB32) { name = "FFW impact aberration" };
             }
-            float k = step / (float)AberrationFrames, s = AberrationShare * intensity * (1 - k) * (1 - k);
+            float k = step / (float)AberrationFrames, s = AberrationShare * intensity * fringe * (1 - k) * (1 - k);
             if (s < 0.0005f) return;
             cmd.Blit(BuiltinRenderTextureType.CurrentActive, grab);
             cmd.SetRenderTarget(BuiltinRenderTextureType.CameraTarget);

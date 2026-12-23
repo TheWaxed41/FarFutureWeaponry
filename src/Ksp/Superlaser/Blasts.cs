@@ -64,6 +64,35 @@ namespace FarFutureWeaponry
             instance.Add(b, v, at, power);
         }
 
+        // ---- A beam accumulator going off ----
+
+        /// <summary>Everything an accumulator held (power x seconds) at once: a blast as big as the beam it could have kept up for
+        /// BeamStore.BlastSeconds would make, unaligned. Near the ground, it's on the ground: it leaves a scar.</summary>
+        public static void Stored(Vessel v, Vector3 at, Vector3 axis, double stored, BeamLook look)
+        {
+            double power = Core.BeamStore.Worth(stored), tnt = power * UnalignedTntPerPower;
+            CelestialBody body = v != null ? v.mainBody : FlightGlobals.currentMainBody;
+            Log.Info($"superlaser: an accumulator went off on {v?.vesselName}: {stored:N0} power-seconds, a {tnt / 1e9:N3} Mt blast");
+            if (v == FlightGlobals.ActiveVessel)
+                ScreenMessages.PostScreenMessage($"A beam accumulator goes off: {(tnt >= 1e8 ? $"a {tnt / 1e9:N1} megaton" : tnt >= 1e6 ? $"a {tnt / 1e6:N1} kiloton" : $"a {tnt / 1e3:N1} ton")} blast!", 6, ScreenMessageStyle.UPPER_CENTER);
+            Visuals.Sparkle(at, 120, look.Colour, 6, 90);
+            Damage(at, tnt, v != null ? v.vesselName : "", "beam accumulator");
+            if (instance == null || body == null) return;
+            float R = FireballRadius(tnt);
+            body.GetLatLonAlt(at, out double lat, out double lon, out double alt);
+            double ground = body.pqsController != null ? Math.Max(body.TerrainAltitude(lat, lon), body.ocean ? 0 : double.MinValue) : 0;
+            if (alt - ground < R)
+            {
+                scars.Add(new Scar { Body = body.bodyName, Lat = lat, Lon = lon, Radius = R * 8, At = Planetarium.GetUniversalTime() });
+                if (R > 50) fars.Add(new Far(body, lat, lon, alt, R));
+                if (body.atmosphere && R > 50) AirHoles.Pierce(body, ((Vector3)body.transform.InverseTransformDirection((Vector3)((Vector3d)at - body.position))).normalized, ScreenFx.Intensity(power), 3, false);
+                instance.Add(new Boom(body, tnt, Vector3.zero) { Surface = true, Lat = lat, Lon = lon, Alt = alt }, v, at, power);
+                return;
+            }
+            Vector3d vel = v != null ? (FlightGlobals.RefFrameIsRotating ? v.srf_velocity : v.obt_velocity) : Vector3d.zero;
+            instance.Add(new Boom(body, tnt, axis) { Rel = (Vector3d)at - body.position, Vel = vel }, v, at, power);
+        }
+
         // ---- The main beam on a body it can't destroy ----
 
         sealed class Strike { public float First, Last; public bool Done; }

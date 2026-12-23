@@ -1,5 +1,27 @@
 # Changelog
 
+## 3.35.0
+
+New Starkiller parts:
+
+- **Blue, Red and Cracked Amplification Crystals.** Blue: x2, up to 2 million power, 5000 HP, a clean beam with no colour
+  fringes. Red: x6, up to 600,000, 1000 HP, a wider, more violent beam. Cracked: x10 to x14, never still, up to 1 million,
+  500 HP, a burning orange beam that shakes the view hard, and it explodes when it breaks.
+- **TB-B Beam Accumulator.** Stores a beam as power x seconds, without limit, and gives it back as a beam of up to 50 million
+  power. The firing console lists each one, with what it holds, its output and a button. Containing it takes electric charge;
+  if that runs out, or it's destroyed, it explodes with everything it holds.
+- **TB-L Beam Reflector.** A real mirror that turns a beam at any angle. Over 500,000 power it needs cooling through its thermal
+  port; over 10 million it's destroyed. Square on, the beam goes back and destroys what it came from.
+- **TB-D5 Heavy Gravitational Flux Dampener.** Handles 5 million power.
+- **TB-PY Power Conduit Merger and TB-HY Thermal Conduit Merger.** Two conduits into one.
+
+Changed:
+
+- **Guide coils can't turn a beam of 5 million power or more.** It goes straight on.
+- Flux dampening goes by the beams' power against what each dampener handles.
+- The power modulator's limit goes up to 2 million.
+- New shader (BeamFire): rebuild the shader bundle.
+
 ## 3.34.0
 
 - **A low choir hums, very quietly, from Jool's burst until the Kraken goes.** It fills the gaps between the Kraken's calls and
