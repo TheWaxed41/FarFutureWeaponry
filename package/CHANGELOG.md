@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.40.0
+
+- **Focusing coils: the first now multiplies the power x4** (was x1.5), then x4.5 with two, x4.93 with three and x5.29 with four.
+  **Any more than four add nothing** (they went on adding, to x3.27 with seven).
+- **The green Amplification Crystal's limit is 425,000 power** (was 250,000), so four coils don't overload it.
+- With more power, the same ship draws more charge, makes more heat and needs more flux dampening: the firing console's warnings
+  say what's short. The red crystal (600,000) is overloaded by four coils without a power modulator.
+- No shader changed.
+
 ## 3.39.0
 
 - **The cracked and red crystals' flames stay inside the rings.** In the ship, the beam and its flames now fit the rings' opening,

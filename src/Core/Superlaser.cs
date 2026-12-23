@@ -62,8 +62,10 @@ namespace FarFutureWeaponry.Core
     /// <summary>The numbers the beam model runs on.</summary>
     public sealed class BeamTuning
     {
-        public double FocusFirst = 0.5;       // the first focusing coil adds this much (x1.5) ...
-        public double FocusRatio = 0.85;      // ... and each one after it this share of the one before (at most x4.33)
+        public double FocusFirst = 3;         // the first focusing coil adds this much (x4) ...
+        public double FocusMore = 0.5;        // ... the second this (x4.5) ...
+        public int FocusMost = 4;             // ... up to this many; any more add nothing (x5.29)
+        public double FocusRatio = 0.85;      // ... and each one after that this share of the one before ...
         public double FocusGap = 1;           // focusing coils count in an unbroken run from the muzzle: each within this
                                               // many metres of the one before (or of the muzzle)
         public double AlignDeg = 2;           // a part the beam goes straight through must face within this of it
@@ -200,7 +202,7 @@ namespace FarFutureWeaponry.Core
         public static double FocusFactor(int coils, BeamTuning tu)
         {
             if (coils <= 0) return 1;
-            return 1 + tu.FocusFirst * (1 - Math.Pow(tu.FocusRatio, coils)) / (1 - tu.FocusRatio);
+            return 1 + tu.FocusFirst + tu.FocusMore * (1 - Math.Pow(tu.FocusRatio, Math.Min(coils, tu.FocusMost) - 1)) / (1 - tu.FocusRatio);
         }
 
         /// <summary>How much faster than with none it cools, with this many kW of working radiators on the ship.</summary>

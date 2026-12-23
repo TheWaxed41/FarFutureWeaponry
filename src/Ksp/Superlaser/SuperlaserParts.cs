@@ -576,7 +576,7 @@ namespace FarFutureWeaponry
     {
         [KSPField] public string crystalTitle = "Amplification Crystal";
         [KSPField] public double multiplier = 4;
-        [KSPField] public double maxPower = 250000;
+        [KSPField] public double maxPower = 425000;
         [KSPField] public string color = "90, 255, 115, 255";
         [KSPField] public string gemTransform = "crystal";
         [KSPField] public float maxHp = 1000;
