@@ -83,3 +83,9 @@ whose files are open to all. So it's made here.
   over before the earliest roar), a rush at each stroke (`KrakenShow.Rush`: louder within 4 lengths). `tools/kraken_voice_sound.py`.
 - It's drawn whole from the burst on (no Light/There/Eyes): the flash (`Shroud` in GasBody.cginc) hides it and thins in under a second.
 - `GasBurst.Swollen` (1.113 of Jool's radius): the burst's ball starts there; `Least`, `Fresh` keep it from ever drawing in.
+
+## The choir and the jump's sound (3.34.0)
+
+- `krakenDrone.ogg` (24 s loop, stereo) at `GasGiant.HumGain`, down to `Under` of that while a call, the roar or the jump is loud.
+- The jump is two sounds: `krakenWindUp.ogg` from `KrakenShow.WindUp` (1.2 s) before it gathers itself, cut as it goes;
+  `krakenJump.ogg`, set off by its going. All three made by `tools/kraken_jump_sound.py`.

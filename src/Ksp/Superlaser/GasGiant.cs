@@ -126,7 +126,7 @@ namespace FarFutureWeaponry
         }
         static readonly Dictionary<string, Strike> strikes = new Dictionary<string, Strike>();
         static readonly Vector4[] waves = new Vector4[GasBurst.Waves];
-        static readonly SuperlaserVoice[] voices = new SuperlaserVoice[3]; static readonly HashSet<string> roared = new HashSet<string>();
+        static readonly SuperlaserVoice[] voices = new SuperlaserVoice[6]; static readonly HashSet<string> roared = new HashSet<string>();
         /// <summary>It's no longer struck (it has burst, or the game went back).</summary>
         internal static void Quiet() { roared.Clear(); Kraken.Quiet(); }
 
@@ -134,17 +134,46 @@ namespace FarFutureWeaponry
         internal static double Deep(CelestialBody b) => Is(b) && strikes.TryGetValue(b.bodyName, out Strike s) ? GasBurst.Depth(s.K) * b.Radius : 0;
 
         /// <summary>One of the Kraken's sounds, from there (quieter further off, but never lost), and the view shaking with it
-        /// (voice: 0 its roars, 1 its calls, 2 its strokes; each only cuts short its own).</summary>
+        /// (voice: 0 its roars, 1 its calls, 2 its strokes, 3 its winding up, 4 its going, 5 the choir; each only cuts short its own).</summary>
         internal static void Sound(string clip, Vector3d at, double size, float gain, float pitch, float shake, int voice = 0)
         {
             SuperlaserVoice roar = voices[voice];
             if (roar == null || !roar.Alive) roar = voices[voice] = new SuperlaserVoice("FFW voice in Jool " + voice);
-            float near = 1;
-            if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel != null)
-                near = Mathf.Clamp(1.4f - 0.3f * (float)Math.Log10(Math.Max(1, (FlightGlobals.ActiveVessel.CoMD - at).magnitude / size)), 0.6f, 1);
+            float near = Nearness(at, size);
             roar.Play(clip, false, gain * near, pitch);
             if (shake > 0) ScreenFx.Roar(near * shake);
         }
+
+        static float Nearness(Vector3d at, double size) => !HighLogic.LoadedSceneIsFlight || FlightGlobals.ActiveVessel == null ? 1 :
+            Mathf.Clamp(1.4f - 0.3f * (float)Math.Log10(Math.Max(1, (FlightGlobals.ActiveVessel.CoMD - at).magnitude / size)), 0.6f, 1);
+
+        // A low choir, very quiet, between its other sounds: under a call or a roar there's next to none of it.
+        internal const int Winding = 3; const int Choir = 5;
+        const float HumGain = 0.30f, Under = 0.3f;
+        static float hum, cut = 1;
+        /// <summary>Every frame: how much of the choir there should be (0-1); and what's been cut short dies away.</summary>
+        internal static void Hum(float want, Vector3d at, double size)
+        {
+            float dt = Time.unscaledDeltaTime; SuperlaserVoice v = voices[Choir];
+            if (cut < 1 && voices[Winding] != null)
+            {
+                cut = Mathf.Max(0, cut - dt / 0.15f); voices[Winding].Fade = cut;
+                if (cut <= 0) { voices[Winding].Stop(); cut = 1; }
+            }
+            if (Time.timeScale <= 0) want = 0;       // (paused)
+            if (want > 0) { want *= Nearness(at, size); foreach (int i in new[] { 0, 1, Winding, 4 }) if (Loud(voices[i])) { want *= Under; break; } }
+            hum = Mathf.MoveTowards(hum, want, dt / (want > hum ? 1.8f : 0.7f));
+            if (hum <= 0) { if (v != null && v.Alive && v.Playing) v.Stop(); return; }
+            if (v == null || !v.Alive) v = voices[Choir] = new SuperlaserVoice("FFW voice in Jool " + Choir);
+            if (!v.Playing) v.Play("krakenDrone", true, HumGain);
+            v.Fade = hum;
+        }
+        // (not as it dies away: the choir comes up under that)
+        static bool Loud(SuperlaserVoice v) { if (v == null || !v.Alive) return false; float at = v.Elapsed; return at >= 0 && at < v.Length - 2.2f; }
+        /// <summary>The winding up is over: it's gone.</summary>
+        internal static void Cut() { if (voices[Winding] != null && voices[Winding].Alive && voices[Winding].Playing) cut = 0.999f; }
+        /// <summary>The Kraken's no more (the game went back): none of its sounds.</summary>
+        internal static void Hush() { hum = 0; cut = 1; foreach (SuperlaserVoice v in voices) if (v != null && v.Alive) v.Stop(); }
 
         const double RoarAt = 2;        // s after the hit: the glow has just begun to spread
         /// <summary>Every frame while it's struck: something in there is woken.</summary>

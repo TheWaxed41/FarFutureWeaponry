@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.34.0
+
+- **A low choir hums, very quietly, from Jool's burst until the Kraken goes.** It fills the gaps between the Kraken's calls and
+  sinks almost to nothing under its calls, its roar and its jump.
+- **The jump's chime now comes exactly as the Kraken disappears.** Its going sets the chime off, so they can't come apart, and the
+  chime is clearer.
+- The wind-up before it is longer (3.8 s, was 2.6): it starts a little before the Kraken gathers itself and lasts until it's gone.
+
 ## 3.33.0
 
 - **The Kraken has a voice.** Between Jool's burst and its second roar it calls three times, long and low like a whale, and

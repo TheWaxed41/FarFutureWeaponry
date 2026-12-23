@@ -488,6 +488,12 @@ namespace FarFutureWeaponry.Core
         public static double Ripple(double j) => Math.Max(0, j - Snap) * 3.4;
         public static double Rippling(double j) => j < Snap ? 0 : Math.Min(1, (j - Snap) / 0.08) * Math.Pow(1 - Smooth((j - Snap) / (Over - Snap)), 1.5);
 
+        /// <summary>What's heard of it: space drawn in from this long (s) before it begins to gather itself, till it's gone; then the
+        /// chime, set off by its going (so much before: a sound takes that long to start).</summary>
+        public const double WindUp = 1.2, Soon = 0.05;
+        /// <summary>The choir under it all, from soon after the burst till it goes: how loud (0-1), t s after the burst.</summary>
+        public static double Hum(double t, double j) => t < 1 || j >= Snap - Soon ? 0 : 1;
+
         // ---- Its trail (s since it went) ----
 
         /// <summary>How long it lasts (s), and reaches (Krakens: 4 times as far as Eeloo is from Kerbol at the most).</summary>

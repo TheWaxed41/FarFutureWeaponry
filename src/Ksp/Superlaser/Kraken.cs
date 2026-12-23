@@ -130,7 +130,7 @@ namespace FarFutureWeaponry
         Vector3d at; Quaternion rot; float[] now; Vector3 lookL = Vector3.forward, lookR = Vector3.forward;
         double stroke;
         KrakenRoute route; double wentAt = double.NaN; Vector3d went;       // (how it leaves; when it did (s after the burst), and from where (Krakens, its path's frame))
-        bool roared, jumped, snapped, gone; GameObject lens, trail; Material lensMat, trailMat;
+        bool roared, jumped, rang, snapped, gone; GameObject lens, trail; Material lensMat, trailMat;
 
         public Kraken(CelestialBody b, Quaternion frame, Vector3 hitLocal)
         {
@@ -146,7 +146,7 @@ namespace FarFutureWeaponry
         {
             shell.SetActive(false);
             if (lens != null) lens.SetActive(false); if (trail != null) trail.SetActive(false);
-            if (failed) return;
+            if (failed) { GasGiant.Hum(0, at, Unit); return; }
             try
             {
                 Quaternion way = (Quaternion)Planetarium.Rotation * turned;
@@ -157,6 +157,7 @@ namespace FarFutureWeaponry
                 }
                 if (!gone) Show(t, cam, cloudRot, cloudSize, inGas); else { own += Math.Max(0, t - last); last = t; }
                 Jump(way, cam); Trail(t, way, cam);
+                GasGiant.Hum(gone || swim == null ? 0 : (float)KrakenShow.Hum(own - KrakenShow.Own(0), own - route.Jumps), at, Unit);
             }
             catch (Exception e) { failed = true; Log.Warn("superlaser: the Kraken can't be drawn: " + e); }
         }
@@ -250,7 +251,9 @@ namespace FarFutureWeaponry
         void Moments(double j)
         {
             if (!roared && own >= route.Roars) { roared = true; if (own < route.Roars + 1) { GasGiant.Sound("joolRoar", at, Unit, 1.6f, 0.86f, 1); Log.Info("superlaser: the Kraken roars and leaves Jool"); } }
-            if (!jumped && j >= 0) { jumped = true; if (j < 0.5) GasGiant.Sound("krakenJump", at, Unit, 1.5f, 1, 0); }
+            if (!jumped && j >= -KrakenShow.WindUp) { jumped = true; if (j < 0) GasGiant.Sound("krakenWindUp", at, Unit, 1.5f, 1, 0, GasGiant.Winding); }
+            // (the chime's set off by its going itself, not timed from the start: they can't come apart)
+            if (!rang && j >= KrakenShow.Snap - KrakenShow.Soon) { rang = true; if (j < KrakenShow.Snap + 0.5) { GasGiant.Cut(); GasGiant.Sound("krakenJump", at, Unit, 1.5f, 1, 0, 4); } }
             if (j > 0 && j < KrakenShow.Snap && HighLogic.LoadedSceneIsFlight && !MapView.MapIsEnabled && FlightGlobals.ActiveVessel is Vessel v) ScreenFx.Rumble(v, (float)KrakenShow.Tremble(j) * Near(v));
             if (!snapped && j >= KrakenShow.Snap) { snapped = true; Shake(); }
         }
@@ -416,7 +419,7 @@ namespace FarFutureWeaponry
         }
         public void Kill()
         {
-            swim?.Stop(); Free(); cmd?.Release(); cmd = null;
+            GasGiant.Hush(); swim?.Stop(); Free(); cmd?.Release(); cmd = null;
             if (shell != null) { shell.SetActive(false); UnityEngine.Object.Destroy(shell); }
             foreach (GameObject g in new[] { lens, trail }) if (g != null) { g.SetActive(false); UnityEngine.Object.Destroy(g); }
             foreach (UnityEngine.Object o in new UnityEngine.Object[] { flesh, gas, nodes, lensMat, trailMat }) if (o != null) UnityEngine.Object.Destroy(o);
