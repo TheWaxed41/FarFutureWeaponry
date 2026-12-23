@@ -260,7 +260,9 @@ is destroyed. It's too light to hold the moons, which go into orbit round the Su
 
 **The Kraken** comes out of it: a dark shape and two red eyes beside the core as the gas thins, then 6,000 km of clear, glowing
 green squid that opens out and swims round the core in wide loops. It watches your ship. Within about 6,000 km it shakes the ship
-and pushes it, but never breaks it. (It circles for a Kerbin day for now; how it leaves is still to come.)
+and pushes it, but never breaks it. After about three loops it roars again, swims off straight away from Kerbol, folds itself up,
+bends space round it and jumps, faster than light. Its trail, a glowing cord of threads and sparks out past the edge of the
+system, fades over ten minutes. It shows on the map too.
 
 **Kerbin** breaks the same way as the rest, but into pieces that are left:
 

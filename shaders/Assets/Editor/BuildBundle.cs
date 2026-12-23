@@ -34,6 +34,8 @@ public static class BuildBundle
         "Assets/Shaders/MoltenCore.shader",
         "Assets/Shaders/Kraken.shader",
         "Assets/Shaders/KrakenGas.shader",
+        "Assets/Shaders/KrakenJump.shader",
+        "Assets/Shaders/KrakenTrail.shader",
     };
 
     public static void Build()

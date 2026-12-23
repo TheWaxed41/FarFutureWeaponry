@@ -83,6 +83,8 @@ namespace FarFutureWeaponry.Core
 
         /// <summary>How far from the middle of its way any of it may be, at a moment of its own time (null: anywhere).</summary>
         public Func<double, double> Within;
+        /// <summary>How it leaves (may come later, but well before it does; null: it never does).</summary>
+        public volatile KrakenRoute Route;
 
         double t, s, bx, by; V3 p, ex, ey, ez;
         readonly V3[] x, old, next, want, mine;             // (limb by limb)
@@ -100,8 +102,9 @@ namespace FarFutureWeaponry.Core
         static double Smooth(double v) { v = Clamp(v); return v * v * (3 - 2 * v); }
         static V3 Unit(V3 v) { double l = v.Length + 1e-12; return new V3(v.X / l, v.Y / l, v.Z / l); }
 
-        public KrakenSwim(KrakenModel m, Func<double, V3> way, double start, double along)
+        public KrakenSwim(KrakenModel m, Func<double, V3> way, double start, double along, KrakenRoute route = null)
         {
+            Route = route;
             model = m; this.way = way; L = m.Limbs.Length; N = m.Nodes;
             x = new V3[L * N]; old = new V3[L * N]; next = new V3[L * N]; want = new V3[L * N]; mine = new V3[L * N]; seg = new double[L * N]; hold = new double[L * N];
             arms = Array.FindAll(System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Range(0, L)), i => m.Limbs[i].Kind == KrakenModel.Arm);
@@ -149,6 +152,7 @@ namespace FarFutureWeaponry.Core
         /// <summary>How far its arms are spread: 1 wide, -1 shut. They open slowly and shut in about a quarter of a second.</summary>
         public double Opened(double at)
         {
+            KrakenRoute r = Route; double held = r == null ? double.NaN : r.Arms(at); if (!double.IsNaN(held)) return held;
             double c = Part(at), o = c < 0.10 ? 1 - 2 * Smooth(c / 0.10) : -1 + 2 * Smooth((c - 0.10) / 0.86);
             return -1 + (o + 1) * Awake(at);
         }
@@ -158,15 +162,17 @@ namespace FarFutureWeaponry.Core
         /// <summary>Its speed on the whole.</summary>
         public static readonly double Drift = Mean();
         static double Mean() { double q = 0; for (int i = 0; i < 4000; i++) q += Pace((i + 0.5) / 4000 * Burst); return q / 4000; }
-        double Speed(double at) => Pace(at) * (0.35 + 0.65 * Awake(at));
+        double Speed(double at) => (Route?.Pace(at) ?? Pace(at)) * (0.35 + 0.65 * Awake(at));
         double Breath(double at) { double o = Opened(at); return o > 0 ? 0.10 * o : 0.085 * o; }
 
         // ---- Where it is ----
 
+        V3 Way(double at) => Route?.Way(at) ?? way(at);
         V3 ToWay(V3 v) => p + ex * v.X + ey * v.Y + ez * v.Z;
         void Frame(double at, out V3 here, out V3 fx, out V3 fy, out V3 fz)
         {
-            here = way(at); fz = Unit(way(at + 0.03) - way(at - 0.03)); V3 o = Unit(new V3(here.X, here.Y, here.Z * 0.4));
+            here = Way(at); fz = Unit(Way(at + 0.03) - Way(at - 0.03)); V3 o = Unit(new V3(here.X, here.Y, here.Z * 0.4));
+            KrakenRoute r = Route; if (r != null && at > r.Turns) o = r.Side(at);     // (going straight away from the middle, out's no side)
             fx = Unit(o - fz * V3.Dot(o, fz)); fy = V3.Cross(fz, fx);
         }
 
@@ -220,7 +226,7 @@ namespace FarFutureWeaponry.Core
             for (int sub = 0; sub < Sub; sub++)
             {
                 t += dt; double v = Speed(t); s += v * dt; Frame(s, out p, out ex, out ey, out ez);
-                V3 k1 = Unit(way(s + 0.13) - way(s + 0.07)), k0 = Unit(way(s - 0.07) - way(s - 0.13)), turn = (k1 - k0) * (1 / 0.2);
+                V3 k1 = Unit(Way(s + 0.13) - Way(s + 0.07)), k0 = Unit(Way(s - 0.07) - Way(s - 0.13)), turn = (k1 - k0) * (1 / 0.2);
                 double ease = Math.Min(1, dt * 3); bx += (V3.Dot(turn, ex) - bx) * ease; by += (V3.Dot(turn, ey) - by) * ease;
                 double most = Within == null ? 1e9 : Within(t);
                 // the ropes
@@ -317,6 +323,85 @@ namespace FarFutureWeaponry.Core
         static void Put(float[] f, int i, V3 v) { f[i * 3] = (float)v.X; f[i * 3 + 1] = (float)v.Y; f[i * 3 + 2] = (float)v.Z; }
     }
 
+    /// <summary>
+    /// How the Kraken leaves. At the end of its third loop or so it glides one stroke long, its arms spread wide (it roars), then
+    /// swims off, harder and harder, turning till it goes a given way; there it folds up and jumps. Which stroke, and how wide the
+    /// turn: whichever bends least and stays clear of the core.
+    /// </summary>
+    public sealed class KrakenRoute
+    {
+        const double B = KrakenSwim.Burst, Step = 0.02, Fast = 1.9, Near = 0.8;
+        const int Strokes = 4, Points = 1500;      // (strokes from the roar to the jump; the table: 30 Krakens)
+        /// <summary>When (its own time) it roars and when it begins to jump; and how far along its way it leaves its loops.</summary>
+        public readonly double Roars, Jumps, Turns;
+        /// <summary>The way it goes in the end.</summary>
+        public readonly V3 Ahead;
+        /// <summary>How sharply it turns at most (radians a Kraken), and how near the core that takes it.</summary>
+        public readonly double Sharpest, Nearest;
+        readonly V3[] at, to, side;
+
+        static double Smooth(double v) { v = Math.Max(0, Math.Min(1, v)); return v * v * (3 - 2 * v); }
+        static V3 Unit(V3 v) => v * (1 / (v.Length + 1e-12));
+        // (which way its loops go, looked up: there's no time to work it out as Jool bursts)
+        static readonly V3[] heads = Heads();
+        static V3[] Heads() { var h = new V3[4000]; for (int i = 0; i < h.Length; i++) h[i] = Unit(KrakenShow.Way(i * Step + 0.01) - KrakenShow.Way(i * Step - 0.01)); return h; }
+        static V3 Heading(double s) { double x = Math.Max(0, Math.Min(heads.Length - 1.001, s / Step)); int i = (int)x; return Unit(heads[i] + (heads[i + 1] - heads[i]) * (x - i)); }
+        /// <summary>Gets that done beforehand, away from the game's own thread.</summary>
+        public static void Prepare() { new KrakenRoute(new V3(1, 0, 0)); }
+
+        public KrakenRoute(V3 ahead)
+        {
+            Ahead = ahead = Unit(ahead); double best = 1e9; at = new V3[Points]; to = new V3[Points]; side = new V3[Points]; var p = new V3[Points]; var d = new V3[Points];
+            for (int n = 13; n <= 16; n++)
+            {
+                double gone = KrakenShow.Gone(n * B, null);
+                foreach (double late in new[] { 0, 0.4, 0.8, 1.3, 1.8 })
+                    foreach (double wide in new[] { 2.5, 3.5, 4.5, 6.0 })
+                    {
+                        double from = gone + late, sharp = 0, near = 9; V3 q = KrakenShow.Way(from), was = Heading(from);
+                        for (int i = 0; i < Points; i++)
+                        {
+                            double s = i * Step, k = Smooth(s / wide); V3 h = Unit(k >= 1 ? ahead : Heading(from + s) * (1 - k) + ahead * k);
+                            if (i > 0) { q += (h + was) * (Step / 2); sharp = Math.Max(sharp, (h - was).Length / Step); }
+                            was = h; p[i] = q; d[i] = h; near = Math.Min(near, q.Length);
+                        }
+                        double cost = sharp + 12 * Math.Max(0, Near - near) + 0.03 * wide + 0.03 * Math.Abs(n - 14);
+                        if (cost >= best) continue;
+                        best = cost; Sharpest = sharp; Nearest = near; Roars = n * B; Turns = from; Array.Copy(p, at, Points); Array.Copy(d, to, Points);
+                    }
+            }
+            Jumps = Roars + B * (1 + Strokes);
+            // (which way is up, carried along it without a twist)
+            V3 w = at[0], a = new V3(w.X, w.Y, w.Z * 0.4);
+            for (int i = 0; i < Points; i++) { a = Unit(a - to[i] * V3.Dot(a, to[i])); side[i] = a; }
+        }
+
+        V3 Read(V3[] v, double s, out double over)
+        {
+            double x = (s - Turns) / Step; over = Math.Max(0, x - (Points - 1)) * Step; x = Math.Max(0, Math.Min(Points - 1.000001, x)); int i = (int)x; return v[i] + (v[i + 1] - v[i]) * (x - i);
+        }
+        public V3 Way(double s)
+        {
+            if (s <= Turns) return KrakenShow.Way(s);
+            V3 q = Read(at, s, out double over); return q + Ahead * over;
+        }
+        public V3 Side(double s) => Read(side, s, out _);
+
+        /// <summary>How fast it goes: as ever, but for the stroke it leaves out; then harder, and it slows to jump.</summary>
+        public double Pace(double own)
+        {
+            if (own < Roars) return KrakenSwim.Pace(own);
+            double on = Roars + B;
+            if (own < on) return Glide(own);
+            if (own >= Jumps) { double v = KrakenSwim.Pace(Jumps - 1e-6) * Fast; return v + (0.12 - v) * Smooth((own - Jumps) / 1.2); }
+            double e = (own - on) / (0.06 * B); if (e < 1) return Glide(on) + (0.26 + 1.05 - Glide(on)) * e;
+            return KrakenSwim.Pace(own) * (1 + (Fast - 1) * Smooth((own - on - 0.06 * B) / (2 * B)));
+        }
+        double Glide(double own) => 0.26 + 1.05 * Math.Exp(-(own - Roars + 0.94 * B) / 1.15);
+        /// <summary>How far its arms are spread, where that isn't as ever (else not a number).</summary>
+        public double Arms(double own) => own < Roars ? double.NaN : own < Roars + B ? 1 : own < Jumps ? double.NaN : 1 - 2 * Smooth((own - Jumps) / 0.8);
+    }
+
     /// <summary>What the Kraken does once Jool has burst. Its own time runs from the burst (s); lengths in Krakens.</summary>
     public static class KrakenShow
     {
@@ -343,18 +428,19 @@ namespace FarFutureWeaponry.Core
         public const double Curled = 0.97;
         static double Within(double own) => own < 0 ? Curled : own > 4 ? 1e9 : Curled + 0.75 * own * own;
         // How far it has gone by then: as KrakenSwim adds it up.
-        static double Gone(double t)
+        /// <summary>How far along its way it has got by then.</summary>
+        public static double Gone(double own, KrakenRoute r)
         {
-            double own = Own(t), whole = Math.Max(0, Math.Floor(own / KrakenSwim.Burst) - 1), upTo = own - whole * KrakenSwim.Burst, sum = whole * KrakenSwim.Burst * KrakenSwim.Drift;
+            double whole = r != null ? 0 : Math.Max(0, Math.Floor(own / KrakenSwim.Burst) - 1), upTo = own - whole * KrakenSwim.Burst, sum = whole * KrakenSwim.Burst * KrakenSwim.Drift;
             double from = Own(0), step = (upTo - from) / Math.Max(1, Math.Ceiling(Math.Abs(upTo - from) * 240));
-            for (double a = from + step / 2; step > 0 ? a < upTo : step < 0 && a > upTo; a += step) sum += step * KrakenSwim.Pace(a) * (0.35 + 0.65 * Smooth((a - Wakes) / 1.4));
+            for (double a = from + step / 2; step > 0 ? a < upTo : step < 0 && a > upTo; a += step) sum += step * (r?.Pace(a) ?? KrakenSwim.Pace(a)) * (0.35 + 0.65 * Smooth((a - Wakes) / 1.4));
             return sum;
         }
         /// <summary>Its swimming, as it is this long (s) after the burst.</summary>
-        public static KrakenSwim Start(KrakenModel m, double t)
+        public static KrakenSwim Start(KrakenModel m, double t, KrakenRoute route = null)
         {
             const double Lead = 5; double from = t - Lead;
-            var k = new KrakenSwim(m, Way, Own(from), Gone(from)) { Wakes = Wakes, Within = Within };
+            var k = new KrakenSwim(m, Way, Own(from), Gone(Own(from), route), route) { Wakes = Wakes, Within = Within };
             for (int i = 0; i < Lead * KrakenSwim.PerSecond; i++) k.Step();
             return k;
         }
@@ -367,6 +453,40 @@ namespace FarFutureWeaponry.Core
         public static double There(double t) => Smooth((t - 0.5) / 1.2);
         /// <summary>Its eyes: first of all.</summary>
         public static double Eyes(double t) => Smooth((t - 0.9) / 0.9);
+
+        // ---- Its jump (all of these: s since it began) ----
+
+        /// <summary>When it's gone, and when the last of the flash and the ripple is.</summary>
+        public const double Snap = 2.6, Over = 6;
+        /// <summary>How long after its burst it's gone from there (s), if nothing held it up.</summary>
+        public static double Left(KrakenRoute r) => r.Jumps + Snap + First;
+        /// <summary>Its own light as it gathers itself: this much more.</summary>
+        public static double Surge(double j) => 0.8 * Smooth(j / 1.2) + 0.9 * Smooth((j - 1.2) / 1.3);
+        /// <summary>How many times its length it is drawn out to, and (thin) what's left of its width.</summary>
+        public static double Stretch(double j)
+        {
+            double pull = 1 + 1.1 * Math.Pow(Math.Max(0, Math.Min(1, (j - 1.1) / (Snap - 0.12 - 1.1))), 2.2), off = Math.Max(0, (j - (Snap - 0.12)) / 0.12); return pull + 45 * off * off;
+        }
+        public static double Thin(double j) => Math.Max(0.12, Math.Pow(Stretch(j), -0.5));
+        /// <summary>How much of it is still there.</summary>
+        public static double Stays(double j) => 1 - Smooth((j - (Snap - 0.08)) / 0.16);
+        /// <summary>How hard space is bent round it (0-1): more and more, then let go.</summary>
+        public static double Bend(double j) => j < Snap ? Math.Pow(Smooth(j / Snap), 1.3) : Math.Exp(-(j - Snap) / 0.16);
+        /// <summary>The green flash as it goes.</summary>
+        public static double Flash(double j) => j < Snap - 0.12 ? 0 : j < Snap ? (j - Snap + 0.12) / 0.12 : Math.Exp(-(j - Snap) / 0.42);
+        /// <summary>The ripple it leaves: how far out (Krakens), and how strong (0-1).</summary>
+        public static double Ripple(double j) => Math.Max(0, j - Snap) * 3.4;
+        public static double Rippling(double j) => j < Snap ? 0 : Math.Min(1, (j - Snap) / 0.08) * Math.Pow(1 - Smooth((j - Snap) / (Over - Snap)), 1.5);
+
+        // ---- Its trail (s since it went) ----
+
+        /// <summary>How long it lasts (s), and reaches (Krakens: 4 times as far as Eeloo is from Kerbol at the most).</summary>
+        public const double TrailSeconds = 600, TrailLength = 8e4;
+        public static double Trail(double age) => age < 0 || age >= TrailSeconds ? 0 : (0.62 + 0.38 * Math.Exp(-age / 4)) * (1 - age / TrailSeconds);
+        /// <summary>The white heat of it at first.</summary>
+        public static double TrailWhite(double age) => Math.Exp(-Math.Max(0, age) / 2.5);
+        /// <summary>How far it has spread (Krakens, from its middle).</summary>
+        public static double TrailWide(double age) => 0.09 + 0.05 * (1 - Math.Exp(-Math.Max(0, age) / 6)) + 0.22 * Math.Sqrt(Math.Max(0, Math.Min(1, age / TrailSeconds)));
 
         // ---- Close to a ship ----
 

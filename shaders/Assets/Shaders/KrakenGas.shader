@@ -36,7 +36,7 @@ Shader "FarFutureWeaponry/KrakenGas"
                 v2f o; float4 w = mul(unity_ObjectToWorld, vertex);
                 o.pos = UnityObjectToClipPos(vertex); o.clip = mul(_ToPicture, w); o.at = w.xyz; return o;
             }
-            float3 Lit(float2 uv, float level) { return tex2Dlod(_Kraken, float4(uv, 0, level)).rgb; }
+            float3 Lit(float2 uv, float level) { return min(tex2Dlod(_Kraken, float4(uv, 0, level)).rgb, 1.5); }
             float Far(float2 uv) { return tex2Dlod(_KrakenFar, float4(uv, 0, 0)).r; }
             float4 frag(v2f i) : SV_Target
             {

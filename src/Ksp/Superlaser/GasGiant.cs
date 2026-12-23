@@ -133,6 +133,17 @@ namespace FarFutureWeaponry
         /// <summary>How far past its cloud tops (m) the beam goes, down its hole.</summary>
         internal static double Deep(CelestialBody b) => Is(b) && strikes.TryGetValue(b.bodyName, out Strike s) ? GasBurst.Depth(s.K) * b.Radius : 0;
 
+        /// <summary>One of the Kraken's sounds, from there (quieter further off, but never lost), and the view shaking with it.</summary>
+        internal static void Sound(string clip, Vector3d at, double size, float gain, float pitch, float shake)
+        {
+            if (roar == null || !roar.Alive) roar = new SuperlaserVoice("FFW roar in Jool");
+            float near = 1;
+            if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel != null)
+                near = Mathf.Clamp(1.4f - 0.3f * (float)Math.Log10(Math.Max(1, (FlightGlobals.ActiveVessel.CoMD - at).magnitude / size)), 0.6f, 1);
+            roar.Play(clip, false, gain * near, pitch);
+            if (shake > 0) ScreenFx.Roar(near * shake);
+        }
+
         const double RoarAt = 2;        // s after the hit: the glow has just begun to spread
         /// <summary>Every frame while it's struck: something in there is woken.</summary>
         internal static void Roar(CelestialBody b, double life)
@@ -140,12 +151,7 @@ namespace FarFutureWeaponry
             if (!Is(b)) return;
             Kraken.Ahead();
             if (life < RoarAt || !roared.Add(b.bodyName)) return;
-            if (roar == null || !roar.Alive) roar = new SuperlaserVoice("FFW roar in Jool");
-            float near = 1;
-            if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel != null)
-                near = Mathf.Clamp(1.4f - 0.3f * (float)Math.Log10(Math.Max(1, (FlightGlobals.ActiveVessel.CoMD - b.position).magnitude / b.Radius)), 0.6f, 1);
-            roar.Play("joolRoar", false, 1.6f * near);
-            ScreenFx.Roar(near);
+            Sound("joolRoar", b.position, b.Radius, 1.6f, 1, 1);
             Log.Info("superlaser: something roars in Jool");
         }
 

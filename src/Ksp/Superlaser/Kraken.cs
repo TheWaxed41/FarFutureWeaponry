@@ -9,7 +9,8 @@ using UnityEngine.Rendering;
 namespace FarFutureWeaponry
 {
     /// <summary>
-    /// The Kraken in Jool: out of the bursting gas, curled round the core; it opens out and swims round it in wide loops.
+    /// The Kraken in Jool: out of the bursting gas, curled round the core; it opens out and swims round it in wide loops; it
+    /// roars, swims off straight away from Kerbol, and jumps; its trail glows for ten minutes.
     /// <para>How it moves: <see cref="KrakenSwim"/>, on another thread, a few steps ahead; what it does and when:
     /// <see cref="KrakenShow"/>. Its limbs' points go to the graphics card in a small texture, which bends the one mesh
     /// (Kraken.shader). It's drawn into a picture of its own just before scaled space is, and that is put into the nebula at
@@ -19,8 +20,6 @@ namespace FarFutureWeaponry
     internal sealed class Kraken
     {
         const double Unit = KrakenShow.Length;
-        const double Stays = 21600;             // s after the burst (it doesn't leave yet: that's still to come)
-
         internal static bool Ready => FfwShaders.Kraken != null && FfwShaders.KrakenGas != null && File_ != null;
         static string file; static bool looked;
         static string File_
@@ -44,7 +43,7 @@ namespace FarFutureWeaponry
         {
             if (!Ready) return;
             if (reading == null) { string p = File_; reading = Task.Run(() => Read(p)); }
-            if (first == null) { Task<Built> r = reading; first = Task.Run(() => new Swimmer(r.Result.Model, 0)); }
+            if (first == null) { Task<Built> r = reading; first = Task.Run(() => { KrakenRoute.Prepare(); return new Swimmer(r.Result.Model, 0); }); }
         }
         internal static void Quiet() { first = null; }
 
@@ -82,9 +81,10 @@ namespace FarFutureWeaponry
             readonly List<KrakenSwim.Shape> steps = new List<KrakenSwim.Shape>(); readonly Stack<KrakenSwim.Shape> spare = new Stack<KrakenSwim.Shape>();
             Task task; volatile bool stopped; public volatile Exception Failed;
 
-            public Swimmer(KrakenModel m, double t)
+            public void Leave(KrakenRoute r) { if (swim.Route == null) swim.Route = r; }
+            public Swimmer(KrakenModel m, double t, KrakenRoute r = null)
             {
-                Model = m; swim = KrakenShow.Start(m, t); steps.Add(swim.Now()); Fill();
+                Model = m; swim = KrakenShow.Start(m, t, r); steps.Add(swim.Now()); Fill();
             }
             public void Stop() { stopped = true; }
             void Fill()
@@ -129,6 +129,8 @@ namespace FarFutureWeaponry
         RenderTexture sharp, lit, far; int shownFrame = -10; bool said, failed;
         Vector3d at; Quaternion rot; float[] now; Vector3 lookL = Vector3.forward, lookR = Vector3.forward;
         double stroke;
+        KrakenRoute route; double wentAt = double.NaN; Vector3d went;       // (how it leaves; when it did (s after the burst), and from where (Krakens, its path's frame))
+        bool roared, jumped, snapped, gone; GameObject lens, trail; Material lensMat, trailMat;
 
         public Kraken(CelestialBody b, Quaternion frame, Vector3 hitLocal)
         {
@@ -143,8 +145,19 @@ namespace FarFutureWeaponry
         public void Draw(double t, Camera cam, Quaternion cloudRot, double cloudSize, bool inGas)
         {
             shell.SetActive(false);
-            if (failed || t > Stays) return;
-            try { Show(t, cam, cloudRot, cloudSize, inGas); }
+            if (lens != null) lens.SetActive(false); if (trail != null) trail.SetActive(false);
+            if (failed) return;
+            try
+            {
+                Quaternion way = (Quaternion)Planetarium.Rotation * turned;
+                if (route == null)
+                {
+                    route = new KrakenRoute(FromVector(Quaternion.Inverse(way) * -PlanetKill.SunFrom(body.position)));
+                    if (t > KrakenShow.Left(route) - 0.5) { Gone(KrakenShow.Left(route), route.Way(KrakenShow.Gone(KrakenShow.Own(KrakenShow.Left(route)), route))); own = KrakenShow.Own(t); last = t; }
+                }
+                if (!gone) Show(t, cam, cloudRot, cloudSize, inGas); else { own += Math.Max(0, t - last); last = t; }
+                Jump(way, cam); Trail(t, way, cam);
+            }
             catch (Exception e) { failed = true; Log.Warn("superlaser: the Kraken can't be drawn: " + e); }
         }
 
@@ -155,29 +168,34 @@ namespace FarFutureWeaponry
                 if (coming == null)
                 {
                     Ahead();
-                    if (t < 1 && first != null) coming = first; else { Task<Built> r = reading; double when = t; coming = Task.Run(() => new Swimmer(r.Result.Model, when)); }
+                    if (t < 1 && first != null) coming = first; else { Task<Built> r = reading; double when = t; KrakenRoute leave = route; coming = Task.Run(() => new Swimmer(r.Result.Model, when, leave)); }
                     first = null; own = KrakenShow.Own(t); last = t; lastReal = Time.realtimeSinceStartup;
                 }
                 if (!coming.IsCompleted) return;
                 if (coming.IsFaulted) { failed = true; Log.Warn("superlaser: the Kraken's model can't be used: " + coming.Exception); return; }
-                swim = coming.Result; Shape(reading.Result);
+                swim = coming.Result; swim.Leave(route); Shape(reading.Result);
             }
             if (swim.Failed != null) { failed = true; Log.Warn("superlaser: the Kraken stopped swimming: " + swim.Failed); return; }
             // (on fast time it swims at most 4 times as fast)
             float real = Time.realtimeSinceStartup; double dt = t - last; last = t;
             own += Math.Max(0, Math.Min(dt, 4 * Math.Min(real - lastReal, 0.1f))); lastReal = real;
             if (!swim.At(ref own, out KrakenSwim.Shape a, out KrakenSwim.Shape b, out float part)) return;
-            double since = own - KrakenShow.Own(0); stroke = KrakenShow.Stroke(own);
+            double since = own - KrakenShow.Own(0), j = own - route.Jumps; stroke = j > 0 ? 1 : KrakenShow.Stroke(own);
+            Moments(j);
 
             Quaternion way = (Quaternion)Planetarium.Rotation * turned;
             V3 p = a.At + (b.At - a.At) * part, z = (a.Z + (b.Z - a.Z) * part).Normalized, y = (a.Y + (b.Y - a.Y) * part).Normalized;
             at = body.position + (Vector3d)(way * ToVector(p)) * Unit; rot = Quaternion.LookRotation(way * ToVector(z), way * ToVector(y));
             Points(a, b, part);
+            if (j >= KrakenShow.Snap + 0.1) { Gone(t - (j - KrakenShow.Snap), p); return; }
+            float drawn = j > 0 ? (float)KrakenShow.Stretch(j) : 1, there = (float)KrakenShow.There(since) * (j > 0 ? (float)KrakenShow.Stays(j) : 1);
+            double roar = (own - route.Roars) / KrakenSwim.Burst;       // (it lights up as it roars, and as it gathers itself)
+            float more = j > 0 ? (float)KrakenShow.Surge(j) : roar > 0 && roar < 1.3 ? 0.9f * (float)Math.Sin(Math.PI * roar / 1.3) : 0;
 
             Vector3 here = ScaledSpace.LocalToScaledSpace(at), eye = cam.transform.position; float size = (float)(Unit * ScaledSpace.InverseScaleFactor), away = (here - eye).magnitude;
             shownFrame = Time.frameCount;
             // (out of sight, or too small to see)
-            if (away > 2 * size && (Vector3.Angle(here - eye, cam.transform.forward) - Mathf.Asin(1.7f * size / away) * Mathf.Rad2Deg > cam.fieldOfView * 0.5f * Mathf.Sqrt(1 + cam.aspect * cam.aspect) || size / away < GasGiant.PixelOf(cam))) return;
+            if (away > 2 * drawn * size && (Vector3.Angle(here - eye, cam.transform.forward) - Mathf.Asin(Mathf.Min(1, 1.7f * drawn * size / away)) * Mathf.Rad2Deg > cam.fieldOfView * 0.5f * Mathf.Sqrt(1 + cam.aspect * cam.aspect) || size / away < GasGiant.PixelOf(cam))) return;
 
             Quaternion back = Quaternion.Inverse(rot); Vector3 from = back * (eye - here) / size;
             Matrix4x4 view = cam.worldToCameraMatrix, proj = cam.projectionMatrix;
@@ -186,7 +204,7 @@ namespace FarFutureWeaponry
             flesh.SetVector("_Body", new Vector4(Mathf.Lerp(a.Breath, b.Breath, part), Mathf.Lerp(a.BendX, b.BendX, part), Mathf.Lerp(a.BendY, b.BendY, part), b.Beat < a.Beat ? b.Beat : Mathf.Lerp(a.Beat, b.Beat, part)));
             flesh.SetVector("_Pulse", new Vector4(Mathf.Lerp(a.Heart, b.Heart, part), b.Pulse < a.Pulse ? b.Pulse : Mathf.Lerp(a.Pulse, b.Pulse, part), (float)(own % 1000), 0));
             flesh.SetVector("_From", from); flesh.SetVector("_SunDir", back * PlanetKill.SunFrom(at));
-            flesh.SetFloat("_Light", (float)KrakenShow.Light(since)); flesh.SetFloat("_There", (float)KrakenShow.There(since)); flesh.SetFloat("_Eyes", (float)KrakenShow.Eyes(since));
+            flesh.SetFloat("_Light", (float)KrakenShow.Light(since)); flesh.SetFloat("_There", there); flesh.SetVector("_Stretch", new Vector4(drawn, j > 0 ? (float)KrakenShow.Thin(j) : 1, more, 0)); flesh.SetFloat("_Eyes", (float)KrakenShow.Eyes(since));
             // it watches the ship (or whoever looks on)
             Vessel ship = HighLogic.LoadedSceneIsFlight ? FlightGlobals.ActiveVessel : null;
             Vector3 seen = ship != null ? back * (Vector3)((ship.CoMD - at) / Unit) : from;
@@ -197,7 +215,7 @@ namespace FarFutureWeaponry
 
             Paint(cam);
 
-            shell.transform.SetPositionAndRotation(here, Quaternion.identity); shell.transform.localScale = Vector3.one * size * 2.2f;
+            shell.transform.SetPositionAndRotation(here, Quaternion.identity); shell.transform.localScale = Vector3.one * size * 2.2f * drawn;
             gas.SetTexture("_Kraken", lit); gas.SetTexture("_KrakenFar", far); gas.SetMatrix("_ToPicture", proj * view);
             gas.SetVector("_Texel", new Vector4(1f / lit.width, 1f / lit.height, from.magnitude, 0));
             gas.SetFloat("_InGas", inGas ? 1 : 0);
@@ -210,6 +228,74 @@ namespace FarFutureWeaponry
         /// <summary>What its nebula's drawn with (GasGiant sets both alike).</summary>
         internal Material Gas => gas;
 
+        // ---- It leaves ----
+
+        // What happens once each, as it comes to it (not if the game was loaded later).
+        void Moments(double j)
+        {
+            if (!roared && own >= route.Roars) { roared = true; if (own < route.Roars + 1) { GasGiant.Sound("joolRoar", at, Unit, 1.6f, 0.86f, 1); Log.Info("superlaser: the Kraken roars and leaves Jool"); } }
+            if (!jumped && j >= 0) { jumped = true; if (j < 0.5) GasGiant.Sound("krakenJump", at, Unit, 1.5f, 1, 0); }
+            if (!snapped && j >= KrakenShow.Snap) { snapped = true; Shake(); }
+        }
+        void Shake()
+        {
+            Vessel v = HighLogic.LoadedSceneIsFlight ? FlightGlobals.ActiveVessel : null; if (v == null) return;
+            ScreenFx.Roar(Mathf.Clamp01(1.2f - (float)((v.CoMD - at).magnitude / Unit) / 15));
+        }
+        // It's gone: nothing of it is kept but the place it went from.
+        void Gone(double when, V3 from)
+        {
+            gone = true; wentAt = when; went = new Vector3d(from.X, from.Y, from.Z);
+            swim?.Stop(); swim = null; now = null; Free(); shell.SetActive(false);
+            Log.Info($"superlaser: the Kraken has jumped ({when:0} s after the burst, {from.Length:0.0} of its lengths from the core)");
+        }
+
+        // Space bent round it; the flash; the ripple.
+        void Jump(Quaternion way, Camera cam)
+        {
+            if (route == null || double.IsNaN(own) || !gone && now == null || FfwShaders.KrakenJump == null) return;
+            double j = own - route.Jumps; if (j <= 0 || j >= KrakenShow.Over) return;
+            Vector3d mid = gone ? body.position + Spun(way) * Unit : at; float size = (float)(Unit * ScaledSpace.InverseScaleFactor);
+            Vector3 here = ScaledSpace.LocalToScaledSpace(mid);
+            if (Lens * size / Mathf.Max((here - cam.transform.position).magnitude, 1e-3f) < 2 * GasGiant.PixelOf(cam)) return;
+            if (lens == null) { lensMat = new Material(FfwShaders.KrakenJump) { renderQueue = 3010 }; lens = GasGiant.Sphere("FFW Kraken's jump", 10, lensMat); }
+            lens.transform.SetPositionAndRotation(here, Quaternion.identity); lens.transform.localScale = Vector3.one * size * Lens;
+            lensMat.SetVector("_Bend", new Vector4((float)KrakenShow.Bend(j), (float)KrakenShow.Ripple(j), (float)KrakenShow.Rippling(j), (float)KrakenShow.Flash(j)));
+            lensMat.SetFloat("_Unit", size); lensMat.SetFloat("_Pixel", GasGiant.PixelOf(cam));
+            lens.SetActive(true);
+        }
+        const float Lens = 9;                       // (Krakens: how far round it the picture's bent)
+        Vector3d Spun(Quaternion way) => (Vector3d)(way * (Vector3)went);
+
+        void Trail(double t, Quaternion way, Camera cam)
+        {
+            double j = own - route.Jumps, age = gone ? t - wentAt : j - KrakenShow.Snap + 0.12;
+            if (double.IsNaN(age) || age <= 0 || !gone && now == null || FfwShaders.KrakenTrail == null) return;
+            float bright = (float)KrakenShow.Trail(age); if (bright < 0.002f) return;
+            if (trail == null) { trailMat = new Material(FfwShaders.KrakenTrail) { renderQueue = 2998 }; trail = GasGiant.Sphere("FFW Kraken's trail", 10, trailMat, Cord); }
+            trail.transform.SetPositionAndRotation(ScaledSpace.LocalToScaledSpace(gone ? body.position + Spun(way) * Unit : at), Quaternion.LookRotation(way * ToVector(route.Ahead)));
+            trail.transform.localScale = Vector3.one * (float)(Unit * ScaledSpace.InverseScaleFactor);
+            trailMat.SetVector("_Trail", new Vector4(bright, (float)KrakenShow.TrailWhite(age), (float)KrakenShow.TrailWide(age), (float)age));
+            trailMat.SetFloat("_Pixel", GasGiant.PixelOf(cam)); trailMat.SetFloat("_Length", (float)KrakenShow.TrailLength);
+            trail.SetActive(true);
+        }
+        // A ribbon, in ever longer stretches; the shader turns it to face whoever looks.
+        static Mesh cord;
+        static Mesh Cord
+        {
+            get
+            {
+                if (cord != null) return cord;
+                const int N = 256; var v = new Vector3[N * 2]; var q = new int[(N - 1) * 6];
+                for (int i = 0; i < N; i++) { float s = (float)(0.3 * (Math.Pow(KrakenShow.TrailLength / 0.3 + 1, i / (N - 1.0)) - 1)); v[i * 2] = new Vector3(0, -1, s); v[i * 2 + 1] = new Vector3(0, 1, s); }
+                for (int i = 0; i < N - 1; i++) { int o = i * 6, k = i * 2; q[o] = k; q[o + 1] = k + 1; q[o + 2] = k + 2; q[o + 3] = k + 1; q[o + 4] = k + 3; q[o + 5] = k + 2; }
+                cord = new Mesh { name = "FFW Kraken's trail", hideFlags = HideFlags.HideAndDontSave, vertices = v, triangles = q };
+                cord.bounds = new Bounds(new Vector3(0, 0, (float)KrakenShow.TrailLength / 2), new Vector3(2e4f, 2e4f, (float)KrakenShow.TrailLength));     // (from far off it's drawn wider than it is)
+                return cord;
+            }
+        }
+
+        static V3 FromVector(Vector3 v) => new V3(v.x, v.y, v.z);
         static Vector3 ToVector(V3 v) => new Vector3((float)v.X, (float)v.Y, (float)v.Z);
 
         // Where an eye's pupil goes (in the eye's own frame, as it was modelled) to look there: as far round as it can.
@@ -269,7 +355,7 @@ namespace FarFutureWeaponry
         /// <summary>Each physics step: a ship it passes close to is shaken, and pushed along.</summary>
         public void Feel()
         {
-            if (now == null || shownFrame < Time.frameCount - 3 || KrakenShow.There(own - KrakenShow.Own(0)) < 0.5) return;
+            if (gone || now == null || shownFrame < Time.frameCount - 3 || KrakenShow.There(own - KrakenShow.Own(0)) < 0.5) return;
             foreach (Vessel v in FlightGlobals.VesselsLoaded)
             {
                 if (v == null || v.packed || v.vesselType == VesselType.SpaceObject) continue;
@@ -313,7 +399,8 @@ namespace FarFutureWeaponry
         {
             swim?.Stop(); Free(); cmd?.Release(); cmd = null;
             if (shell != null) { shell.SetActive(false); UnityEngine.Object.Destroy(shell); }
-            foreach (UnityEngine.Object o in new UnityEngine.Object[] { flesh, gas, nodes }) if (o != null) UnityEngine.Object.Destroy(o);
+            foreach (GameObject g in new[] { lens, trail }) if (g != null) { g.SetActive(false); UnityEngine.Object.Destroy(g); }
+            foreach (UnityEngine.Object o in new UnityEngine.Object[] { flesh, gas, nodes, lensMat, trailMat }) if (o != null) UnityEngine.Object.Destroy(o);
         }
     }
 }

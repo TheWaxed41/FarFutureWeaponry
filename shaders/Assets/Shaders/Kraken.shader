@@ -21,6 +21,7 @@ Shader "FarFutureWeaponry/Kraken"
     float4 _SunDir;
     float4 _LookL, _LookR;  // (where its eyes look, each in its own frame)
     float _Light, _There, _Eyes;
+    float4 _Stretch;        // (as it jumps: drawn out this much longer, and this much thinner; its light: this much more)
 
     struct app { float4 vertex : POSITION; float3 normal : NORMAL; float4 how : TEXCOORD0; float4 rest : TEXCOORD1; float2 mat : TEXCOORD2; };
     struct v2f { float4 pos : SV_POSITION; float3 at : TEXCOORD0; float3 n : TEXCOORD1; float4 rest : TEXCOORD2; float3 mat : TEXCOORD3; };
@@ -76,6 +77,7 @@ Shader "FarFutureWeaponry/Kraken"
             if (kind > 3.5 && kind < 4.5) p = (p - float3(0, 0, 0.155)) * (1 + _Pulse.x) + float3(0, 0, 0.155);
             p = Warp(p);
         }
+        p = float3(p.xy * _Stretch.y, (p.z + 0.5) * _Stretch.x - 0.5);
         o.pos = mul(_ToClip, float4(p, 1)); o.at = p; o.n = n; o.rest = v.rest; o.mat = float3(v.mat, v.how.y);
         return o;
     }
@@ -153,7 +155,7 @@ Shader "FarFutureWeaponry/Kraken"
         float3 half_ = to + _SunDir.xyz; half_ /= max(length(half_), 1e-9);
         if (side > 0) c += float3(0.55, 1, 0.70) * b.w * edge * 2.0 * pow(saturate(dot(n, half_)), 90) * saturate(dot(n, _SunDir.xyz) * 4);
         float through = lerp(1, b.y * 0.94 * lerp(0.62, 1, _Light), edge * _There);
-        return float4(c * _There * lerp(0.03, 1, _Light), through);
+        return float4(c * _There * lerp(0.03, 1, _Light) * (1 + _Stretch.z), through);
     }
     float4 back(v2f i) : SV_Target { return Flesh(i, -1); }
     float4 front(v2f i) : SV_Target { return Flesh(i, 1); }
@@ -165,7 +167,7 @@ Shader "FarFutureWeaponry/Kraken"
         float w = (i.rest.w - _Pulse.y) / 0.16, wave = 1 + 2.6 * exp(-w * w);
         if (i.mat.y < 0.5) { c = f < 0.35 ? lerp(float3(0, 0.10, 0.04), float3(0.03, 0.42, 0.16), f / 0.35) : f < 0.72 ? lerp(float3(0.03, 0.42, 0.16), float3(0.22, 0.90, 0.42), (f - 0.35) / 0.37) : lerp(float3(0.22, 0.90, 0.42), float3(0.85, 1, 0.72), (f - 0.72) / 0.28); add_ = 0.25; }
         else { c = 0.75 * (f < 0.6 ? lerp(float3(0, 0.10, 0.04), float3(0.04, 0.55, 0.22), f / 0.6) : lerp(float3(0.04, 0.55, 0.22), float3(0.40, 1, 0.55), (f - 0.6) / 0.4)); add_ = 0.8; }
-        return float4(c * wave * _There * lerp(0.10, 1, _Light) * i.mat.x, lerp(1, add_, _There));
+        return float4(c * wave * _There * lerp(0.10, 1, _Light) * (1 + _Stretch.z) * i.mat.x, lerp(1, add_, _There));
     }
 
     float4 eyes(v2f i) : SV_Target

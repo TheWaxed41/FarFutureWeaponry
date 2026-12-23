@@ -57,10 +57,17 @@ whose files are open to all. So it's made here.
 - `src/Ksp/Superlaser/Kraken.cs`: swims on another thread, a few steps ahead; draws it into its own picture before scaled space.
 - `Kraken.shader` (the flesh, moved on the graphics card), `KrakenGas.shader` (puts it in the nebula at its depth), `GasBody.cginc`
   (the gas itself, shared with `GasCloud.shader`).
-- Still to do: second roar, leaving away from Kerbol, the jump, the trail (map too).
 
 ## After the first test (3.30.0)
 
 - Starts nearer the core, every limb held within 0.97 radii (Jool's air ended at 1.033) until the first stroke.
 - Felt within 1 Kraken (was 0.35), up to 15 m/s² (was 5), with a slow turn; logged as it goes by.
 - Dimmer eyes. The burst's rays, ring and flash cut down so it can be seen; the 3.27 nebula is back.
+
+## Leaving (3.31.0)
+
+- `KrakenRoute` (KrakenSwim.cs): which stroke it leaves on (13th to 16th) and how wide it turns, chosen to bend least and stay clear
+  of the core. One stroke left out, arms wide: the roar. Four strokes, up to 1.9 times as fast. Then the jump.
+- `KrakenShow`: the jump's timing (gather 0 to 1.2 s, drawn out from 1.1, gone at 2.6), its flash and ripple, the trail's fading.
+- `KrakenJump.shader`: the lens, flash and ripple, on a sphere 9 Krakens in radius, from a copy of the screen.
+  `KrakenTrail.shader`: the ribbon. `krakenJump.ogg`: `tools/kraken_jump_sound.py`, all worked out, nothing recorded.

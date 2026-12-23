@@ -1243,6 +1243,29 @@ static class Program
         Check(Math.Abs(g.Opened(KrakenShow.Own(1)) + 1) < 1e-9 && g.Opened(KrakenShow.Own(4.15)) > 0.7, "folded up at first; it opens out just before its first stroke");
         Console.WriteLine($"  (a step takes {watch.Elapsed.TotalMilliseconds / steps:0.00} ms)");
         KrakenSwim late = KrakenShow.Start(m, 20); Check((late.Now().At - g.Now().At).Length < 0.25, "loading a game a while after puts it about where it would be (" + (late.Now().At - g.Now().At).Length.ToString("0.00") + ")");
+        // how it leaves, whichever way Kerbol lies
+        double sharpest = 0, nearest = 9, off = 0; var rr = new Random(5);
+        for (int i = 0; i < 40; i++)
+        {
+            double z = rr.NextDouble() * 2 - 1, an = rr.NextDouble() * 2 * Math.PI, q = Math.Sqrt(1 - z * z); var to = new V3(q * Math.Cos(an), q * Math.Sin(an), z); var r = new KrakenRoute(to);
+            sharpest = Math.Max(sharpest, r.Sharpest); nearest = Math.Min(nearest, r.Nearest);
+            for (double s = r.Turns - 1; s < r.Turns + 35; s += 0.05) off = Math.Max(off, Math.Abs((r.Way(s + 0.05) - r.Way(s)).Length / 0.05 - 1) - (s < r.Turns ? 1 : 0));
+            double end = KrakenShow.Gone(r.Jumps, r); V3 h = r.Way(end + 0.1) - r.Way(end); if (V3.Dot(h, to) < 0.09999 || r.Way(end).Length < 6) off = 9;
+        }
+        Check(sharpest < 2.2 && nearest > 0.7, $"it turns away smoothly, clear of the core ({sharpest:0.00} a Kraken, {nearest:0.00} off)"); Check(off < 0.03, "and goes off straight away from Kerbol, well out before it jumps (" + off.ToString("0.000") + ")");
+        var quick = System.Diagnostics.Stopwatch.StartNew(); for (int i = 0; i < 20; i++) new KrakenRoute(new V3(1, i, 2)); double took = quick.Elapsed.TotalMilliseconds / 20; Console.WriteLine($"    (the Kraken's way out: {took:0.0} ms)"); Check(took < 60, "choosing its way out takes no time to speak of");
+        var route = new KrakenRoute(new V3(0.3, -0.8, 0.5)); KrakenSwim e = KrakenShow.Start(m, 30, route); KrakenSwim.Shape e0 = e.Now(); double jerk = 0, spin = 0; bool wide = false;
+        while (e.Time < route.Jumps + KrakenShow.Snap)
+        {
+            e.Step(); KrakenSwim.Shape b = e.Now(); jerk = Math.Max(jerk, (b.At - e0.At).Length * 30); spin = Math.Max(spin, Math.Acos(Math.Min(1, V3.Dot(b.X, e0.X))) * 30);
+            foreach (float f in b.Points) if (float.IsNaN(f) || Math.Abs(f) > 1.6) jerk = 99;
+            if (e.Time > route.Roars && e.Time < route.Roars + 2.7) wide |= e.Opened(e.Time) == 1; e0 = b;
+        }
+        Check(jerk < 2.8 && spin < 3 && wide, $"it swims off without a jolt, its arms wide as it roars ({jerk:0.00} Krakens a second at most, {spin:0.00} radians)");
+        KrakenSwim e2 = KrakenShow.Start(m, KrakenShow.Left(route) - 4, route); while (e2.Time < e.Time - 1e-6) e2.Step(); Check((e2.Now().At - e.Now().At).Length < 0.1, "loading a game as it leaves puts it where it would be");
+        Check(KrakenShow.Left(route) > 50 && KrakenShow.Left(route) < 75, "it's gone about a minute after the burst (" + KrakenShow.Left(route).ToString("0") + " s)");
+        Check(KrakenShow.Stretch(0) == 1 && KrakenShow.Stretch(KrakenShow.Snap) > 40 && KrakenShow.Stays(KrakenShow.Snap + 0.1) == 0 && KrakenShow.Bend(0) == 0 && KrakenShow.Bend(2.5) > 0.9 && KrakenShow.Bend(4) < 0.01, "it gathers, space bends, it's drawn out and gone");
+        Check(KrakenShow.Trail(300) > 0.2 && KrakenShow.Trail(300) < 0.5 * KrakenShow.Trail(0) && KrakenShow.Trail(600) == 0, "its trail fades over ten minutes");
         Check(KrakenShow.Eyes(1.8) > KrakenShow.Light(1.8) + 0.5 && KrakenShow.Light(5) == 1, "its eyes show first, then all of it");
         Check(KrakenShow.Felt(1.1) == 0 && KrakenShow.Felt(0) == 1 && KrakenShow.Felt(0.1) > KrakenShow.Felt(0.2), "it's felt only close by");
     }

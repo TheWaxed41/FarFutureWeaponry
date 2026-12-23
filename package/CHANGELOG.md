@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.31.0
+
+The Kraken leaves (its second half):
+- After about three loops round the core it spreads its arms wide and roars again, deeper than before, glowing brighter, then
+  swims off straight away from Kerbol with ever stronger strokes.
+- About a minute after the burst it jumps, in under 3 seconds: it folds up and lights up, space bends round it with its colours
+  drawn apart, it stretches, and it's gone with a green flash. A ripple runs out through everything behind it. The view shakes if
+  you're near. It has its own sound.
+- **Its trail:** green threads twisting round one another, and sparks, in one straight line out past the edge of the system. It
+  fades over ten minutes of game time, and shows from anywhere, and on the map. It's still there if you save and load.
+- New shaders: rebuild the shader bundle.
+
 ## 3.30.0
 
 Jool and the Kraken, after their first test:
