@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.37.1
+
+- **Fixed: a ship put in orbit round the Mun was round Kerbin a few seconds later.** Making the Mun's pieces as KSP started took the
+  Mun itself off KSP's list of Kerbin's moons, so nothing could stay in its gravity.
+- No shader changed.
+
 ## 3.37.0
 
 - **Every stock planet and moon now breaks into pieces.** Small ones (Moho, Eeloo, Dres, the Mun, Minmus, Ike, Gilly, Bop, Pol)

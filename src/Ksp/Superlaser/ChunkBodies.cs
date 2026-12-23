@@ -149,7 +149,9 @@ namespace FarFutureWeaponry
             from.orbit.referenceBody = parent;          // (it adds itself to this one's moons as it's made)
             try { cb = UnityEngine.Object.Instantiate(like.celestialBody); }
             finally { from.orbit.referenceBody = was; }
-            parent.orbitingBodies.Remove(cb);
+            // (by reference: KSP's bodies are equal if their names are, and this one's still called what it was copied from. Remove(cb)
+            // took the real Mun off Kerbin's moons, and KSP then had no ship stay round it)
+            parent.orbitingBodies.RemoveAll(c => ReferenceEquals(c, cb));
             GameObject go = cb.gameObject;
             go.name = p.Name;
             go.transform.parent = home.transform.parent;
