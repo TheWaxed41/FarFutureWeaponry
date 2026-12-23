@@ -78,7 +78,7 @@ namespace FarFutureWeaponry
     public class ModuleFFWCapacitor : PartModule, IFFWActivity
     {
         [KSPField] public string resourceName = "BeamCharge";
-        [KSPField] public float chargeRate = 20;
+        [KSPField] public float chargeRate = 500;
         [KSPField] public float ecPerUnit = 100;
         [KSPField(isPersistant = true, guiActive = true, guiName = "Charging"),
          UI_Toggle(disabledText = "Off", enabledText = "On", scene = UI_Scene.All)]
@@ -103,17 +103,31 @@ namespace FarFutureWeaponry
             if (charging && res.amount < res.maxAmount - 1e-6 && Time.fixedTime - lastDrain > 0.1f)
             {
                 double want = Math.Min(chargeRate * TimeWarp.fixedDeltaTime, res.maxAmount - res.amount);
-                double ec = part.RequestResource("ElectricCharge", want * ecPerUnit);
+                double ec = part.RequestResource("ElectricCharge", Math.Min(want * ecPerUnit, Spare()));
                 res.amount = Math.Min(res.maxAmount, res.amount + ec / ecPerUnit);
             }
             status = $"{res.amount:0}/{res.maxAmount:0}";
         }
 
-        /// <summary>Takes up to this much charge; returns what it gave.</summary>
+        // The ElectricCharge it may take: with full accumulators aboard, not the last few seconds' worth of what contains them (banks
+        // charging this fast would empty the ship, and the accumulators would go off).
+        double Spare()
+        {
+            if (CheatOptions.InfiniteElectricity) return double.MaxValue;
+            double keep = 0;
+            foreach (ModuleFFWAccumulator a in ShipIndex.Of(vessel).Accumulators) if (a != null) keep += a.ContainEC * KeepSeconds;
+            if (keep <= 0) return double.MaxValue;
+            part.GetConnectedResourceTotals(PartResourceLibrary.ElectricityHashcode, out double has, out double max);
+            return Math.Max(0, has - Math.Min(keep, max * 0.5));
+        }
+        const double KeepSeconds = 10;
+
+        /// <summary>Takes up to this much charge; returns what it gave. (None of it goes with KSP's Infinite Electricity cheat on.)</summary>
         float lastDrain = -10;
         public double Drain(double want)
         {
             if (res == null || want <= 0) return 0;
+            if (CheatOptions.InfiniteElectricity) return res.amount > 0 ? want : 0;
             double got = Math.Min(want, res.amount);
             res.amount -= got;
             lastDrain = Time.fixedTime;

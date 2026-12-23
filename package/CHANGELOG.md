@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.39.0
+
+- **The cracked and red crystals' flames stay inside the rings.** In the ship, the beam and its flames now fit the rings' opening,
+  round bends too. Out of the ship it widens to its full size over the first 15 m.
+- **Capacitor banks charge at up to 500 Beam Charge a second** (was 20), from 50,000 EC/s, or whatever the ship can give. They
+  leave 10 seconds' worth of ElectricCharge for containing accumulators.
+- **With the Infinite Electricity cheat on, firing doesn't drain capacitor banks.** (An empty one still has to charge first.)
+- No shader changed.
+
 ## 3.38.0
 
 - **The firing console is far less cluttered with accumulators on the ship: one switch turns them all on or off.** The list of

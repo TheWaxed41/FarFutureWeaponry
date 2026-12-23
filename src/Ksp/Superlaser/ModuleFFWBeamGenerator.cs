@@ -1251,6 +1251,7 @@ namespace FarFutureWeaponry
                     }
                     pts.Add(p);
                 }
+                int inShip = pts.Count;      // (the rest of them are out of it)
                 if (f != null && f.Out && all) { if ((pts[pts.Count - 1] - f.From).sqrMagnitude > 0.01f) pts.Add(f.From); pts.Add(f.To); }
                 else if (f != null && collapsing && all && f.Had)
                 {
@@ -1264,33 +1265,28 @@ namespace FarFutureWeaponry
                 }
                 if (f != null) f.Out = false;
                 if (pts.Count < 2) continue;
-                if (k >= inners.Count) MakeLines();
-                LineRenderer inner = inners[k], outer = outers[k]; k++;
                 BeamLook look = NodeLook(n, Own);
-                Color c = look.Colour;
                 float w = Mathf.Clamp((float)n.Power * widthPerPower, 0.3f, maxWidth) * look.Width;
                 if (n.End == BeamEnd.Returned && front > n.EndAt) w *= 1.7f;      // (coming back on itself)
-                inner.positionCount = pts.Count; inner.SetPositions(pts.ToArray());
-                inner.startWidth = inner.endWidth = w * 0.35f;
-                inner.startColor = inner.endColor = Color.Lerp(c, Color.white, 0.6f);
-                inner.enabled = true;
-                outer.positionCount = pts.Count; outer.SetPositions(pts.ToArray());
-                outer.startWidth = outer.endWidth = w * 0.9f * look.Flicker(k);
-                outer.startColor = outer.endColor = new Color(c.r, c.g, c.b, 0.8f);
-                outer.enabled = true;
-                // a violent one's flames, and the view trembling near it
-                LineRenderer flame = flames[k - 1];
-                flame.enabled = BeamFire.Shows(look);
-                if (flame.enabled)
+                // (a violent one's flames, wider than it is: kept within the rings while it's in the ship)
+                float slim = w, fire = w * BeamFire.Wider;
+                bool burns = BeamFire.Shows(look);
+                if (burns && fire > BeamFire.InShip)
                 {
-                    float len = 0; for (int i = 1; i < pts.Count; i++) len += Vector3.Distance(pts[i - 1], pts[i]);
-                    flame.sharedMaterial = BeamFire.Mat;
-                    flame.positionCount = pts.Count; flame.SetPositions(pts.ToArray());
-                    flame.startWidth = flame.endWidth = w * BeamFire.Wider;
-                    if (block == null) block = new MaterialPropertyBlock();
-                    BeamFire.Set(block, look, len, w * BeamFire.Wider, 1);
-                    flame.SetPropertyBlock(block);
+                    slim = Mathf.Min(w, BeamFire.BeamInShip);
+                    if (inShip < pts.Count)
+                    {
+                        // (its last point in the ship is where the rest starts)
+                        int turn = pts.Count - 2;
+                        Vector3 from = pts[turn], to = pts[turn + 1];
+                        float len = Vector3.Distance(from, to), at = Mathf.Min(BeamFire.WidensOver, len * 0.5f);
+                        if (len > 0.05f)
+                            Strand(k++, new List<Vector3> { from, Vector3.Lerp(from, to, at / len), to }, look, slim, w, BeamFire.InShip, fire, at / len);
+                        if (turn > 0) Strand(k++, pts.GetRange(0, turn + 1), look, slim, slim, BeamFire.InShip, BeamFire.InShip, 0);
+                    }
+                    else Strand(k++, pts, look, slim, slim, BeamFire.InShip, BeamFire.InShip, 0);
                 }
+                else Strand(k++, pts, look, w, w, fire, fire, 0);
                 if (look.Shake > 1.01f && FlightCamera.fetch != null && FlightCamera.fetch.mainCamera != null)
                 {
                     Vector3 eye = FlightCamera.fetch.mainCamera.transform.position; float near = float.MaxValue;
@@ -1300,6 +1296,39 @@ namespace FarFutureWeaponry
             }
             HideLines(k);
             HideCones(cones);
+        }
+
+        // One stretch of a beam: its core, its glow, and a violent one's flames; as wide as the first of each pair where it starts,
+        // the second from so far along it on (0-1; 0: all along it).
+        void Strand(int i, List<Vector3> pts, BeamLook look, float w0, float w1, float fire0, float fire1, float widens)
+        {
+            while (i >= inners.Count) MakeLines();
+            LineRenderer inner = inners[i], outer = outers[i], flame = flames[i];
+            Color c = look.Colour;
+            Vector3[] at = pts.ToArray();
+            inner.positionCount = at.Length; inner.SetPositions(at);
+            Wide(inner, w0, w1, widens, 0.35f);
+            inner.startColor = inner.endColor = Color.Lerp(c, Color.white, 0.6f);
+            inner.enabled = true;
+            outer.positionCount = at.Length; outer.SetPositions(at);
+            Wide(outer, w0, w1, widens, 0.9f * look.Flicker(i));
+            outer.startColor = outer.endColor = new Color(c.r, c.g, c.b, 0.8f);
+            outer.enabled = true;
+            flame.enabled = BeamFire.Shows(look);
+            if (!flame.enabled) return;
+            float len = 0; for (int j = 1; j < at.Length; j++) len += Vector3.Distance(at[j - 1], at[j]);
+            flame.sharedMaterial = BeamFire.Mat;
+            flame.positionCount = at.Length; flame.SetPositions(at);
+            Wide(flame, fire0, fire1, widens, 1);
+            if (block == null) block = new MaterialPropertyBlock();
+            BeamFire.Set(block, look, len, fire1, 1);
+            flame.SetPropertyBlock(block);
+        }
+        static readonly AnimationCurve even = AnimationCurve.Constant(0, 1, 1);
+        static void Wide(LineRenderer l, float w0, float w1, float widens, float times)
+        {
+            l.widthCurve = widens <= 0 ? even : new AnimationCurve(new Keyframe(0, w0 / w1), new Keyframe(widens, 1), new Keyframe(1, 1));
+            l.widthMultiplier = w1 * times;
         }
 
         void MakeLines()
