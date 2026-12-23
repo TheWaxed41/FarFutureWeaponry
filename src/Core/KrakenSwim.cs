@@ -324,14 +324,14 @@ namespace FarFutureWeaponry.Core
     }
 
     /// <summary>
-    /// How the Kraken leaves. At the end of its third loop or so it glides one stroke long, its arms spread wide (it roars), then
+    /// How the Kraken leaves. At the end of its second loop or so it glides one stroke long, its arms spread wide (it roars), then
     /// swims off, harder and harder, turning till it goes a given way; there it folds up and jumps. Which stroke, and how wide the
     /// turn: whichever bends least and stays clear of the core.
     /// </summary>
     public sealed class KrakenRoute
     {
-        const double B = KrakenSwim.Burst, Step = 0.02, Fast = 1.9, Near = 0.8;
-        const int Strokes = 4, Points = 1500;      // (strokes from the roar to the jump; the table: 30 Krakens)
+        const double B = KrakenSwim.Burst, Step = 0.02, Fast = 1.45, Near = 0.8, Loops = 2, Off = 6.1;     // (Off: how far from the core it jumps)
+        const int Points = 1500;                    // (the table: 30 Krakens)
         /// <summary>When (its own time) it roars and when it begins to jump; and how far along its way it leaves its loops.</summary>
         public readonly double Roars, Jumps, Turns;
         /// <summary>The way it goes in the end.</summary>
@@ -351,12 +351,15 @@ namespace FarFutureWeaponry.Core
 
         public KrakenRoute(V3 ahead)
         {
-            Ahead = ahead = Unit(ahead); double best = 1e9; at = new V3[Points]; to = new V3[Points]; side = new V3[Points]; var p = new V3[Points]; var d = new V3[Points];
-            for (int n = 13; n <= 16; n++)
+            Ahead = ahead = Unit(ahead); double best = 1e9; at = new V3[Points]; to = new V3[Points]; side = new V3[Points]; var p = new V3[Points]; var d = new V3[Points]; int strokes = 2;
+            // (how far it gets from its roar to its jump, with two strokes between them or three: the same whenever it roars)
+            var far = new double[4]; Roars = 8 * B;
+            for (int k = 2; k <= 3; k++) { Jumps = Roars + B * (1 + k); double end = Jumps + KrakenShow.Snap - Roars; for (int i = 0; i < 600; i++) far[k] += Pace(Roars + end * (i + 0.5) / 600) * end / 600; }
+            for (int n = 7; n <= 9; n++)
             {
                 double gone = KrakenShow.Gone(n * B, null);
                 foreach (double late in new[] { 0, 0.4, 0.8, 1.3, 1.8 })
-                    foreach (double wide in new[] { 2.5, 3.5, 4.5, 6.0 })
+                    foreach (double wide in new[] { 2.0, 2.6, 3.2, 3.8 })
                     {
                         double from = gone + late, sharp = 0, near = 9; V3 q = KrakenShow.Way(from), was = Heading(from);
                         for (int i = 0; i < Points; i++)
@@ -365,12 +368,14 @@ namespace FarFutureWeaponry.Core
                             if (i > 0) { q += (h + was) * (Step / 2); sharp = Math.Max(sharp, (h - was).Length / Step); }
                             was = h; p[i] = q; d[i] = h; near = Math.Min(near, q.Length);
                         }
-                        double cost = sharp + 12 * Math.Max(0, Near - near) + 0.03 * wide + 0.03 * Math.Abs(n - 14);
+                        double cost = sharp + 12 * Math.Max(0, Near - near) + 0.03 * wide + 0.9 * Math.Abs(from / (1.42 * 2 * Math.PI) - Loops);
+                        int took = 2; double miss = 9; for (int k = 2; k <= 3; k++) { double m = Math.Abs(p[(int)((far[k] - late) / Step)].Length - Off); if (m < miss) { miss = m; took = k; } }
+                        cost += 0.35 * miss;
                         if (cost >= best) continue;
-                        best = cost; Sharpest = sharp; Nearest = near; Roars = n * B; Turns = from; Array.Copy(p, at, Points); Array.Copy(d, to, Points);
+                        best = cost; strokes = took; Sharpest = sharp; Nearest = near; Roars = n * B; Turns = from; Array.Copy(p, at, Points); Array.Copy(d, to, Points);
                     }
             }
-            Jumps = Roars + B * (1 + Strokes);
+            Jumps = Roars + B * (1 + strokes);
             // (which way is up, carried along it without a twist)
             V3 w = at[0], a = new V3(w.X, w.Y, w.Z * 0.4);
             for (int i = 0; i < Points; i++) { a = Unit(a - to[i] * V3.Dot(a, to[i])); side[i] = a; }
@@ -472,6 +477,8 @@ namespace FarFutureWeaponry.Core
         public static double Stays(double j) => 1 - Smooth((j - (Snap - 0.08)) / 0.16);
         /// <summary>How hard space is bent round it (0-1): more and more, then let go.</summary>
         public static double Bend(double j) => j < Snap ? Math.Pow(Smooth(j / Snap), 1.3) : Math.Exp(-(j - Snap) / 0.16);
+        /// <summary>How hard the view shakes as space gives way to it, before it goes (0-1).</summary>
+        public static double Tremble(double j) => j < 0 || j > Snap ? 0 : 0.7 * Math.Pow(j / Snap, 1.8);
         /// <summary>The green flash as it goes.</summary>
         public static double Flash(double j) => j < Snap - 0.12 ? 0 : j < Snap ? (j - Snap + 0.12) / 0.12 : Math.Exp(-(j - Snap) / 0.42);
         /// <summary>The ripple it leaves: how far out (Krakens), and how strong (0-1).</summary>

@@ -198,9 +198,9 @@ namespace FarFutureWeaponry
 
         sealed class Shot
         {
-            public Vector3 Dir; public float Until, NextBlast; public LineRenderer Inner, Outer;
+            public Vector3 Dir; public float Until, NextBlast; public Strip Inner, Outer;
             public Vector3 A, B; public bool On; public float Width; public Color Colour;
-            public LineRenderer Far;                    // past the near scene: drawn in scaled space (the planets' view)
+            public Strip Far;                    // past the near scene: drawn in scaled space (the planets' view)
             public Vector3 B0;                          // where it reached as it shut off (it pulls back from there)
             public float BodyAt = -10; public CelestialBody Body; public double BodyDist; public Vector3d BodyPoint;
             public CelestialBody Told;                  // the body it last said it could destroy
@@ -512,7 +512,7 @@ namespace FarFutureWeaponry
         {
             if (m.Ball != null) foreach (Renderer r in m.Ball.GetComponentsInChildren<Renderer>()) yield return r;
             if (m.Core != null) foreach (Renderer r in m.Core.GetComponentsInChildren<Renderer>()) yield return r;
-            foreach (Shot s in m.Shots) { if (s.Inner != null) yield return s.Inner; if (s.Outer != null) yield return s.Outer; }
+            foreach (Shot s in m.Shots) { if (s.Inner != null) yield return s.Inner.Look; if (s.Outer != null) yield return s.Outer.Look; }
             foreach (ModuleFFWBeamGenerator g in gens) if (g != null) foreach (Renderer r in g.BeamRenderers()) yield return r;
         }
 
@@ -733,9 +733,7 @@ namespace FarFutureWeaponry
 
         void Kill(Shot s)
         {
-            if (s.Inner != null) Destroy(s.Inner.gameObject);
-            if (s.Outer != null) Destroy(s.Outer.gameObject);
-            if (s.Far != null) Destroy(s.Far.gameObject);
+            s.Inner?.Kill(); s.Outer?.Kill(); s.Far?.Kill();
             s.Inner = s.Outer = null; s.Far = null;
         }
 
@@ -768,20 +766,16 @@ namespace FarFutureWeaponry
                     if (s.Inner == null)
                     {
                         if (mat == null) mat = Visuals.Additive(Visuals.Ribbon, Color.white);
-                        s.Inner = Line("FFW superlaser meeting core"); s.Outer = Line("FFW superlaser meeting beam");
+                        s.Inner = new Strip("FFW superlaser meeting core", mat, 0); s.Outer = new Strip("FFW superlaser meeting beam", mat, 0);
                     }
                     // (shutting off: it thins away, all along it at once)
                     float thin = 1;
                     if (m.EndAt >= 0) thin = 1 - Mathf.SmoothStep(0, 1, (Time.time - m.EndAt) / (CollapseAll * 0.8f));
                     else if (m.CollapseAt >= 0) thin = 1 - Mathf.SmoothStep(0, 1, (Time.time - m.CollapseAt) / CollapseBeam);
-                    if (thin <= 0.001f) { s.Inner.enabled = s.Outer.enabled = false; if (s.Far != null) s.Far.enabled = false; continue; }
-                    float outer = s.Width * (0.9f + 0.15f * Mathf.Sin(Time.time * 37)) * thin;
-                    Widen(s.Outer, s.A, s.B, outer, MinPixels * thin);
-                    Widen(s.Inner, s.A, s.B, s.Width * 0.35f * thin, MinPixels * 0.35f * thin);
-                    s.Inner.startColor = s.Inner.endColor = Color.Lerp(s.Colour, Color.white, 0.6f);
-                    s.Outer.startColor = s.Outer.endColor = new Color(s.Colour.r, s.Colour.g, s.Colour.b, 0.8f);
-                    s.Inner.enabled = s.Outer.enabled = true;
-                    DrawFar(s);
+                    if (thin <= 0.001f) { s.Inner.On = s.Outer.On = false; if (s.Far != null) s.Far.On = false; continue; }
+                    s.Inner.Is(s.A, s.B, s.Width * 0.35f, MinPixels * 0.35f, thin, Color.Lerp(s.Colour, Color.white, 0.6f));
+                    s.Outer.Is(s.A, s.B, s.Width * (0.9f + 0.15f * Mathf.Sin(Time.time * 37)), MinPixels, thin, new Color(s.Colour.r, s.Colour.g, s.Colour.b, 0.8f));
+                    DrawFar(s, thin);
                 }
         }
 
@@ -820,7 +814,7 @@ namespace FarFutureWeaponry
             // the main beam
             foreach (Shot s in m.Shots)
             {
-                if (!s.On || m.Now != Superlaser.MeetOutcome.Combine && m.EndAt < 0 || s.Inner == null || !s.Inner.enabled) continue;
+                if (!s.On || m.Now != Superlaser.MeetOutcome.Combine && m.EndAt < 0 || s.Inner == null || !s.Inner.On) continue;
                 float thin = m.EndAt >= 0 ? 1 - Mathf.SmoothStep(0, 1, (Time.time - m.EndAt) / (CollapseAll * 0.8f)) : 1;
                 if (thin <= 0.01f) continue;
                 float w = s.Width * thin;
@@ -840,85 +834,66 @@ namespace FarFutureWeaponry
 
         // A beam reaching far past the loaded scene (out to a planet or moon) is drawn again in scaled space, where the
         // planets are drawn, a few pixels wide however far it reaches.
-        void DrawFar(Shot s)
+        void DrawFar(Shot s, float thin)
         {
-            bool far = (s.B - s.A).magnitude > 50000 && ScaledCamera.Instance != null && ScaledCamera.Instance.cam != null;
-            if (!far) { if (s.Far != null) s.Far.enabled = false; return; }
-            if (s.Far == null)
-            {
-                s.Far = Line("FFW superlaser beam (scaled space)");
-                s.Far.gameObject.layer = 10;     // scaled scenery
-                s.Far.positionCount = FarPoints;
-                s.Far.numCapVertices = 0;
-            }
-            Camera cam = ScaledCamera.Instance.cam;
-            Vector3 a = ScaledSpace.LocalToScaledSpace((Vector3d)s.A), b = ScaledSpace.LocalToScaledSpace((Vector3d)s.B);
-            float perPixel = 2 * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad) / Mathf.Max(1, cam.pixelHeight);
-            var curve = new AnimationCurve(); var pts = new Vector3[FarPoints];
-            float widest = 0; var w = new float[FarPoints];
-            for (int i = 0; i < FarPoints; i++)
-            {
-                // the points closer together near the ship (the far end is a long way off)
-                float u = i / (float)(FarPoints - 1), f = u * u * u;
-                pts[i] = Vector3.Lerp(a, b, f);
-                w[i] = Mathf.Max((pts[i] - cam.transform.position).magnitude * perPixel * MinPixels, 1e-5f);
-                widest = Mathf.Max(widest, w[i]);
-            }
-            for (int i = 0; i < FarPoints; i++) curve.AddKey(new Keyframe(Mathf.Pow(i / (float)(FarPoints - 1), 3), w[i] / widest));
-            s.Far.SetPositions(pts);
-            s.Far.widthCurve = curve; s.Far.widthMultiplier = widest;
-            s.Far.startColor = s.Far.endColor = new Color(s.Colour.r, s.Colour.g, s.Colour.b, 0.9f);
-            s.Far.enabled = true;
+            if ((s.B - s.A).magnitude <= 50000 || ScaledCamera.Instance == null || ScaledCamera.Instance.cam == null) { if (s.Far != null) s.Far.On = false; return; }
+            if (s.Far == null) s.Far = new Strip("FFW superlaser beam (scaled space)", mat, 10);     // (10: scaled scenery)
+            s.Far.Is(s.A, s.B, s.Width, MinPixels, thin, new Color(s.Colour.r, s.Colour.g, s.Colour.b, 0.9f));
         }
-        const int FarPoints = 24;
-        const float MinPixels = 10;       // the main beam is never drawn thinner than this on screen, however far off
+        const float MinPixels = 10;       // the main beam is never drawn thinner than this on screen, however far off (but it is as it thins away)
 
-        // A beam from a to b this wide, but never under minPx pixels on screen: points along it packed closest where it
-        // passes nearest the camera, each as wide as it must be at its distance (a width curve along the line).
-        static void Widen(LineRenderer lr, Vector3 a, Vector3 b, float width, float minPx)
+        void OnEnable() { Camera.onPreCull += Shape; }
+        void OnDisable() { Camera.onPreCull -= Shape; }
+        // Just before a camera draws, so where it is now: worked out any earlier, the beam lagged behind a moving camera and
+        // shook.
+        void Shape(Camera c)
         {
-            Camera cam = FlightCamera.fetch != null ? FlightCamera.fetch.mainCamera : Camera.main;
-            Vector3 ab = b - a; float len = ab.magnitude;
-            if (cam == null || len < 0.01f || minPx <= 0)
-            {
-                lr.positionCount = 2; lr.SetPositions(new[] { a, b });
-                lr.widthMultiplier = 1; lr.widthCurve = AnimationCurve.Constant(0, 1, width);
-                return;
-            }
-            Vector3 eye = cam.transform.position, dir = ab / len;
-            float perPixel = 2 * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad) / Mathf.Max(1, cam.pixelHeight);
-            float near = Mathf.Clamp(Vector3.Dot(eye - a, dir), 0, len), off = Mathf.Max(Vector3.Distance(eye, a + dir * near), 1);
-            // distances along it: the nearest point, then out each way in growing steps
-            var ts = new List<float> { 0, near, len };
-            foreach (int side in new[] { -1, 1 })
-                for (float step = Mathf.Max(off * 0.4f, width); ; step *= 1.7f)
-                {
-                    float t = near + side * step;
-                    if (t <= 0 || t >= len || ts.Count > 40) break;
-                    ts.Add(t);
-                }
-            ts.Sort();
-            var pts = new List<Vector3>(); var ws = new List<float>(); float widest = 0, last = -1;
-            foreach (float t in ts)
-            {
-                if (t - last < 1e-3f) continue;
-                last = t;
-                Vector3 p = a + dir * t;
-                float w = Mathf.Max(width, minPx * perPixel * Vector3.Distance(eye, p));
-                pts.Add(p); ws.Add(w); widest = Mathf.Max(widest, w);
-            }
-            var curve = new AnimationCurve();
-            for (int i = 0; i < pts.Count; i++) curve.AddKey(new Keyframe(Vector3.Distance(a, pts[i]) / len, ws[i] / widest));
-            lr.positionCount = pts.Count; lr.SetPositions(pts.ToArray());
-            lr.widthCurve = curve; lr.widthMultiplier = widest;
+            bool far = ScaledCamera.Instance != null && c == ScaledCamera.Instance.cam;
+            if (!far && (FlightCamera.fetch == null || Array.IndexOf(FlightCamera.fetch.cameras, c) < 0)) return;
+            foreach (Meet m in meets.Values)
+                foreach (Shot s in m.Shots) { if (far) s.Far?.Shape(c, true); else { s.Outer?.Shape(c, false); s.Inner?.Shape(c, false); } }
         }
 
-        LineRenderer Line(string name)
+        // One straight glowing strip, turned to face the camera.
+        sealed class Strip
         {
-            var lr = new GameObject(name).AddComponent<LineRenderer>();
-            lr.useWorldSpace = true; lr.material = mat; lr.numCapVertices = 4; lr.positionCount = 2;
-            lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; lr.receiveShadows = false;
-            return lr;
+            public readonly MeshRenderer Look; readonly Mesh mesh; readonly GameObject go;
+            Vector3 a, b; float wide, pixels, thin; Color colour;
+            static readonly V3[] at = new V3[BeamRibbon.Most * 2]; static readonly Vector2[] uv = Uvs(); static readonly int[] tris = Tris();
+            readonly Vector3[] v = new Vector3[BeamRibbon.Most * 2]; readonly Color[] c = new Color[BeamRibbon.Most * 2];
+
+            public Strip(string name, Material mat, int layer)
+            {
+                go = new GameObject(name) { layer = layer }; mesh = new Mesh { name = name, hideFlags = HideFlags.HideAndDontSave }; mesh.MarkDynamic();
+                mesh.vertices = v; mesh.uv = uv; mesh.triangles = tris;
+                go.AddComponent<MeshFilter>().sharedMesh = mesh; Look = go.AddComponent<MeshRenderer>(); Look.sharedMaterial = mat;
+                Look.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; Look.receiveShadows = false;
+            }
+            static Vector2[] Uvs() { var q = new Vector2[BeamRibbon.Most * 2]; for (int i = 0; i < q.Length; i++) q[i] = new Vector2(0.5f, i % 2); return q; }
+            static int[] Tris()
+            {
+                var q = new int[(BeamRibbon.Most - 1) * 12];     // (both sides)
+                for (int i = 0; i < BeamRibbon.Most - 1; i++) { int k = i * 2, o = i * 12; int[] t = { k, k + 1, k + 2, k + 1, k + 3, k + 2, k, k + 2, k + 1, k + 1, k + 2, k + 3 }; Array.Copy(t, 0, q, o, 12); }
+                return q;
+            }
+            public bool On { get => Look != null && Look.enabled; set { if (Look != null) Look.enabled = value; } }
+            public void Is(Vector3 from, Vector3 to, float width, float least, float thinned, Color col) { a = from; b = to; wide = width; pixels = least; thin = thinned; colour = col; On = true; }
+
+            static V3 From(Vector3d p) => new V3(p.x, p.y, p.z);
+            public void Shape(Camera cam, bool scaled)
+            {
+                if (!On) return;
+                Vector3 eye = cam.transform.position; double size = scaled ? ScaledSpace.InverseScaleFactor : 1;
+                V3 p = From(scaled ? ScaledSpace.LocalToScaledSpace((Vector3d)a) - (Vector3d)eye : (Vector3d)a - eye), q = From(scaled ? ScaledSpace.LocalToScaledSpace((Vector3d)b) - (Vector3d)eye : (Vector3d)b - eye);
+                int n = BeamRibbon.Corners(p, q, wide * size, pixels * GasGiant.PixelOf(cam), thin, scaled ? 1e12 : cam.farClipPlane * 1.5, at);
+                // (measured from the camera: exact however far the beam goes)
+                go.transform.position = eye;
+                Vector3 last = n > 0 ? To(at[n * 2 - 1]) : Vector3.zero;
+                for (int i = 0; i < v.Length; i++) { v[i] = i < n * 2 ? To(at[i]) : last; c[i] = colour; }
+                mesh.vertices = v; mesh.colors = c; mesh.RecalculateBounds();
+            }
+            static Vector3 To(V3 w) => new Vector3((float)w.X, (float)w.Y, (float)w.Z);
+            public void Kill() { if (go != null) Destroy(go); if (mesh != null) Destroy(mesh); }
         }
 
         void OnDestroy()

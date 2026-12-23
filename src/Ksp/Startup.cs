@@ -29,6 +29,7 @@ namespace FarFutureWeaponry
             TimeStop.InstallSavePatch();
             Targets.InstallCommPatch();
             ChunkBodies.InstallPatch();
+            PlanetKill.InstallPatch();
             ModuleFFWTractor.InstallPatch();
             IconGlass.Fix();
             var missing = new List<string>();

@@ -71,3 +71,9 @@ whose files are open to all. So it's made here.
 - `KrakenShow`: the jump's timing (gather 0 to 1.2 s, drawn out from 1.1, gone at 2.6), its flash and ripple, the trail's fading.
 - `KrakenJump.shader`: the lens, flash and ripple, on a sphere 9 Krakens in radius, from a copy of the screen.
   `KrakenTrail.shader`: the ribbon. `krakenJump.ogg`: `tools/kraken_jump_sound.py`, all worked out, nothing recorded.
+
+## After its test (3.32.0)
+
+- Two loops (`KrakenRoute.Loops`), strokes 7 to 9; two or three strokes to the jump, about 6.1 Krakens from the core (`Off`; 12.3 before).
+- `ScreenFx.Jolt` as it jumps, `KrakenShow.Tremble` before. `GasBurst.Green`: how far the orange has gone.
+- Still to come: a sound between the burst and the second roar (the user picks which).

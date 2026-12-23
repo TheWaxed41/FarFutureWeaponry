@@ -235,12 +235,15 @@ namespace FarFutureWeaponry
         {
             if (!roared && own >= route.Roars) { roared = true; if (own < route.Roars + 1) { GasGiant.Sound("joolRoar", at, Unit, 1.6f, 0.86f, 1); Log.Info("superlaser: the Kraken roars and leaves Jool"); } }
             if (!jumped && j >= 0) { jumped = true; if (j < 0.5) GasGiant.Sound("krakenJump", at, Unit, 1.5f, 1, 0); }
+            if (j > 0 && j < KrakenShow.Snap && HighLogic.LoadedSceneIsFlight && !MapView.MapIsEnabled && FlightGlobals.ActiveVessel is Vessel v) ScreenFx.Rumble(v, (float)KrakenShow.Tremble(j) * Near(v));
             if (!snapped && j >= KrakenShow.Snap) { snapped = true; Shake(); }
         }
+        // (all of it out to 12 of its lengths, then less and less)
+        float Near(Vessel v) => Mathf.Clamp01(12 / Mathf.Max(0.01f, (float)((v.CoMD - at).magnitude / Unit)));
         void Shake()
         {
             Vessel v = HighLogic.LoadedSceneIsFlight ? FlightGlobals.ActiveVessel : null; if (v == null) return;
-            ScreenFx.Roar(Mathf.Clamp01(1.2f - (float)((v.CoMD - at).magnitude / Unit) / 15));
+            ScreenFx.Jolt(Near(v));
         }
         // It's gone: nothing of it is kept but the place it went from.
         void Gone(double when, V3 from)

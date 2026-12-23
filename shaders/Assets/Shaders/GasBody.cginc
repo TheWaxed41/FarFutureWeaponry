@@ -3,7 +3,7 @@
 #define FFW_GASBODY
 #include "Gas.cginc"
 float4 _Axis, _Sun;
-float _Burst, _Heat, _Thick, _Bright, _Life, _Flash;
+float _Burst, _Heat, _Thick, _Bright, _Life, _Flash, _Green;
 
 // How much gas is here, and (hot) how much of it is orange.
 float Gas(float3 p, out float hot)
@@ -60,7 +60,8 @@ float3 GasAlong(float3 eye, float3 ray, float limit, float2 pixel, out float lef
         // green, yellower where it's thick; orange where it's hot; lit by the core within and the sun outside
         float3 green = lerp(float3(0.07, 0.62, 0.26), float3(0.48, 1.0, 0.30), saturate(gas * 0.9));
         float3 fire = lerp(float3(0.95, 0.30, 0.05), float3(1.0, 0.72, 0.30), saturate(gas * 0.6 * (0.4 + _Heat)));
-        float3 c = lerp(green, fire, saturate(hot * (0.55 + 0.75 * _Heat)));
+        // (only the hottest of it stays orange for long)
+        float3 c = lerp(green, fire, saturate(hot * (0.55 + 0.75 * _Heat)) * lerp(1, smoothstep(0.62, 0.92, hot), _Green));
         float light = 0.50 + 0.9 * _Heat * exp(-r * 1.5) + 0.35 * exp(-r * 5) + 0.22 * dot(p, _Sun.xyz);
         c = c * light + float3(0.80, 1, 0.78) * 0.5 * _Flash * exp(-r * 2.5);
         sum += left * some * c; left *= 1 - some;

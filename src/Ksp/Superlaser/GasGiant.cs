@@ -286,7 +286,7 @@ namespace FarFutureWeaponry
                 {
                     m.SetVector("_Sun", Quaternion.Inverse(rot) * sun);
                     m.SetFloat("_Burst", (float)GasBurst.Burst(t)); m.SetFloat("_Heat", heat);
-                    m.SetFloat("_Flash", (float)GasBurst.Flash(t));
+                    m.SetFloat("_Flash", (float)GasBurst.Flash(t)); m.SetFloat("_Green", (float)GasBurst.Green(t));
                     m.SetFloat("_Thick", 2.2f + 1.6f * Mathf.Exp(-(float)Math.Min(t, 1e6) / 200)); m.SetFloat("_Bright", bright * (0.7f + 0.3f * heat));
                     m.SetFloat("_Life", (float)Math.Min(t / 60, 1e4));      // (it drifts too slowly to see, but not on fast time)
                     m.SetFloat("_Pixel", PixelOf(cam) * Mathf.Max(away / (float)(big * sc), 0.2f));

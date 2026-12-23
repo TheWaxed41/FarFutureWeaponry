@@ -67,6 +67,7 @@ namespace FarFutureWeaponry
             float shock = quake * quake * quakeMost;
             // (the roar's: up fast, then as the roar dies away)
             shock = Mathf.Max(shock, roarMost * Mathf.Clamp01((1 - roar) * 14) * Mathf.Pow(roar, 1.3f) * RoarDeg / QuakeDeg);
+            shock = Mathf.Max(shock, joltMost * Mathf.Clamp01((1 - jolt) * 25) * jolt * JoltDeg / QuakeDeg);
             if (shakeLevel <= 0 && hit <= 0 && shock <= 0.01f && !(nearFrame >= Time.frameCount - 1 && nearLevel > 0)) return Vector3.zero;
             shakeTime += Time.deltaTime;
             float near = nearFrame >= Time.frameCount - 1 ? nearLevel : 0;
@@ -84,6 +85,15 @@ namespace FarFutureWeaponry
         float blaze, quake, blazeMost, quakeMost; int blazeFrame;
         const float RoarSeconds = 6.5f, RoarDeg = 3.5f;
         float roar, roarMost;
+        const float JoltSeconds = 2.8f, JoltDeg = 2 * MaxShakeDeg;     // (twice as hard as the Kraken's passing at its closest)
+        float jolt, joltMost;
+
+        /// <summary>One hard shake, dying away: the Kraken jumping (0-1: how hard).</summary>
+        public static void Jolt(float level)
+        {
+            ScreenFx s = Get(); if (s == null || !HighLogic.LoadedSceneIsFlight || MapView.MapIsEnabled) return;
+            s.jolt = 1; s.joltMost = Mathf.Clamp01(level);
+        }
 
         /// <summary>The view shakes for as long as the roar out of Jool lasts (0-1: how hard).</summary>
         public static void Roar(float level)
@@ -113,7 +123,7 @@ namespace FarFutureWeaponry
         {
             if (Time.timeScale <= 0 || Time.frameCount <= blazeFrame + 1) return;
             float dt = Mathf.Min(Time.unscaledDeltaTime, 0.06f);
-            blaze = Mathf.Max(0, blaze - dt / BlazeSeconds); quake = Mathf.Max(0, quake - dt / QuakeSeconds); roar = Mathf.Max(0, roar - dt / RoarSeconds);
+            blaze = Mathf.Max(0, blaze - dt / BlazeSeconds); quake = Mathf.Max(0, quake - dt / QuakeSeconds); roar = Mathf.Max(0, roar - dt / RoarSeconds); jolt = Mathf.Max(0, jolt - dt / JoltSeconds);
         }
         bool Blazing => blaze > 0 && blazeMost > 0.01f;
 

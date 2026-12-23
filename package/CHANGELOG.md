@@ -1,5 +1,21 @@
 # Changelog
 
+## 3.32.0
+
+- **Fixed: a ship put in orbit round Kerbin-02, Kerbin-03 or Kerbin's fragment with KSP's Set Orbit cheat crashed at once** if the
+  piece was still flying out (the first 5 minutes). KSP allows no orbit beyond a body's reach, and the pieces had almost none
+  then, so the ship was put in the middle of it. The orbit asked for is kept now, and the ship goes along with the piece.
+- **Fixed: the main beam no longer jitters as the camera moves or zooms.** It's shaped just before each camera draws, not before
+  the camera has moved.
+- **Fixed: the beam thins away evenly as it shuts off,** its far end too.
+
+The Kraken:
+- It circles the core about twice, not three times, before it roars and leaves.
+- It jumps about half as far from Jool: about 37,000 km from the core, so it's easier to see.
+- A hard shake as it jumps, twice as strong as when it passes close, with a tremble building up to it.
+- Jool's gas turns green sooner: about four fifths of it is green by the time the Kraken leaves.
+- Changed shaders: rebuild the shader bundle.
+
 ## 3.31.0
 
 The Kraken leaves (its second half):

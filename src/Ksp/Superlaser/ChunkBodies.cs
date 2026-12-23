@@ -71,6 +71,8 @@ namespace FarFutureWeaponry
         static readonly List<Piece> all = new List<Piece>();
         const float MeshRadius = 1000;
 
+        /// <summary>It's one of them, still on its way out.</summary>
+        internal static bool Flying(CelestialBody b) => all.Exists(p => p.Shown && p.Body == b && p.Now != null && !p.Now.Landed);
         /// <summary>They were made when KSP started.</summary>
         internal static bool Loaded => all.Count > 0;
         internal static CelestialBody BodyOf(string name) => all.Find(p => p.Shown && p.P.Name == name)?.Body;
@@ -468,7 +470,7 @@ namespace FarFutureWeaponry
             if (t < ChunkLaunch.Fast + ChunkLaunch.Slow)
             {
                 // (no reach yet: nothing's carried off by it as it goes)
-                s.Landed = false; b.sphereOfInfluence = 1; b.hillSphere = 1;
+                s.Landed = false; b.sphereOfInfluence = b.hillSphere = PlanetKill.Held(b, 1, 1e12);     // (but whoever's put round it goes with it)
                 Vector3d p = s.End.getRelativePositionAtUT(now) - PlanetKill.Turned(s.Kick) * (ChunkLaunch.Lead(1e9, x.P.Leaves, x.P.Kick) - ChunkLaunch.Lead(t, x.P.Leaves, x.P.Kick));
                 d.orbit.UpdateFromStateVectors(p, s.End.getOrbitalVelocityAtUT(now), parent, now);
                 d.updateFromParameters();

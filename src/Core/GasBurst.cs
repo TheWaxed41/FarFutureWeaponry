@@ -62,6 +62,8 @@ namespace FarFutureWeaponry.Core
         /// <summary>How hot its gas still is (1: just blown, orange; 0: green).</summary>
         public static double Heat(double t) => Math.Exp(-Math.Max(0, t) / 260);
 
+        /// <summary>How far its orange has gone from all but its hottest gas (1: about a fifth's left): by the time the Kraken leaves.</summary>
+        public static double Green(double t) => Smooth((t - 3) / 25);
         /// <summary>The white of the burst itself (1: just gone; under a second of it).</summary>
         public static double Flash(double t) => Math.Exp(-Math.Max(0, t) / 0.45);
 

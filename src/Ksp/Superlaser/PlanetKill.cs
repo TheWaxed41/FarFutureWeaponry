@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using FarFutureWeaponry.Core;
 using UnityEngine;
 using Random = System.Random;
@@ -160,11 +161,43 @@ namespace FarFutureWeaponry
         // How far the fragment holds craft on its way: just far enough for those round it (else it'd sweep up any it passes).
         static double Bubble(CelestialBody b, Wreck w)
         {
-            double r = originals.TryGetValue(w.Name, out Original o) ? o.Radius : b.Radius, far = r;
+            double r = originals.TryGetValue(w.Name, out Original o) ? o.Radius : b.Radius;
+            return Held(b, r, settled.TryGetValue(b.bodyName, out double far) ? Math.Max(far, r * CarryRadii) : r * CarryRadii);
+        }
+        /// <summary>Far enough to hold the craft round it (at least and at most so far, m).</summary>
+        internal static double Held(CelestialBody b, double least, double most)
+        {
+            double far = least;
             foreach (Vessel v in FlightGlobals.Vessels)
                 if (v != null && v.orbitDriver != null && v.orbit != null && v.orbit.referenceBody == b)
-                    far = Math.Max(far, (v.GetWorldPos3D() - b.position).magnitude * 1.1 + 20000);
-            return Math.Min(far, r * CarryRadii);
+                {
+                    // (its orbit's furthest point, if it has one: it may still be on its way there)
+                    double top = v.orbit.eccentricity < 1 ? v.orbit.ApR : 0; if (double.IsNaN(top) || double.IsInfinity(top)) top = 0;
+                    far = Math.Max(far, Math.Max((v.GetWorldPos3D() - b.position).magnitude, top) * 1.1 + 20000);
+                }
+            return Math.Min(far, most);
+        }
+
+        // ---- KSP's Set Orbit cheat ----
+
+        // It allows no orbit further out than the body's reach. A piece still flying out has next to none, so a ship set round
+        // it was put in the middle of it. For that moment it has the reach it'll have in the end; from then on it holds the ship.
+        static readonly Dictionary<string, double> settled = new Dictionary<string, double>();
+        internal static void InstallPatch() =>
+            HarmonyBridge.Prefix(typeof(FlightGlobals).GetMethod("SetShipOrbit"), typeof(PlanetKill).GetMethod(nameof(BeforeSetOrbit), BindingFlags.Static | BindingFlags.NonPublic));
+        static void BeforeSetOrbit(int selBodyIndex, double ecc, double sma)
+        {
+            try
+            {
+                if (selBodyIndex < 0 || selBodyIndex >= FlightGlobals.Bodies.Count) return;
+                CelestialBody b = FlightGlobals.Bodies[selBodyIndex];
+                bool flying = ChunkBodies.Flying(b); foreach (Wreck w in wrecks) flying |= w.Fragment && !w.Landed && w.Name == b.bodyName;
+                if (!flying || b.referenceBody == null || b.orbit == null) return;
+                double reach = Full(b, b.referenceBody); if (double.IsNaN(reach) || reach <= b.sphereOfInfluence) return;
+                b.sphereOfInfluence = b.hillSphere = settled[b.bodyName] = reach;
+                Log.Info($"superlaser: an orbit set round {b.bodyName} as it flies out ({sma / 1000:N0} km, e {ecc:0.###}): its reach is {reach / 1000:N0} km for it");
+            }
+            catch (Exception e) { Log.Warn($"superlaser: before an orbit is set: {e.Message}"); }
         }
 
         // The moons let go, the fragment and the pieces: near each other at first, so each one's gravity only reaches its share of
