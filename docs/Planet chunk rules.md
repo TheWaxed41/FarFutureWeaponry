@@ -7,6 +7,7 @@ For every chunk of every planet or moon the superlaser breaks. They come from th
 1. A chunk is called **(Planet)-0(Number)**, on the map, in the save and in every file made for it: `Kerbin-01`, `Duna-02`.
 2. 01 is the piece the planet's own KSP body becomes, if one does; the others count up from there, biggest first.
    Only Kerbin's is. All the others' pieces are bodies of ours, 01 the biggest, and the planet's own goes.
+   Their orbit lines are the colour of the planet's own, which goes (unless its body stays as 01).
 3. A chunk is a real celestial body, made as KSP loads and hidden until its planet breaks. With the setting off, it isn't made.
 
 ## How many

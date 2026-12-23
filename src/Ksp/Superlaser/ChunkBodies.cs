@@ -166,11 +166,7 @@ namespace FarFutureWeaponry
             OrbitDriver drive = cb.orbitDriver;
             drive.orbit = new Orbit(0, 0, home.orbit.semiMajorAxis, 0, 0, 0, 0, parent);
             drive.celestialBody = cb;
-            double[] own = ChunkPlan.Of(p.Planet)?.Rock;
-            var rock = own == null ? new Color(0.78f, 0.45f, 0.25f, 1) : Color.Lerp(new Color(0.78f, 0.45f, 0.25f, 1), new Color(0.8f * (float)own[0], 0.8f * (float)own[1], 0.8f * (float)own[2], 1), 0.6f);
-            var data = new OrbitRendererData(cb) { orbitColor = rock * 0.5f, lowerCamVsSmaRatio = drive.lowerCamVsSmaRatio, upperCamVsSmaRatio = drive.upperCamVsSmaRatio };
-            typeof(OrbitRendererData).GetField("nodeColor", Any)?.SetValue(data, rock);
-            PSystemManager.OrbitRendererDataCache[cb] = data;
+            LineLike(cb, home);
 
             // its terrain: KSP's, with none of the body's own it was made from
             PQS pqs = UnityEngine.Object.Instantiate(like.pqsVersion);
@@ -213,6 +209,22 @@ namespace FarFutureWeaponry
             // (put away before anything of it starts)
             go.SetActive(false); far.SetActive(false);
             return x;
+        }
+
+        // Its orbit line and icon in its planet's own colours, seen from as far off. (KSP takes them from here as a line's made.)
+        static void LineLike(CelestialBody b, CelestialBody home)
+        {
+            var data = new OrbitRendererData(b) { orbitColor = Color.grey * 0.5f, lowerCamVsSmaRatio = 0.03f, upperCamVsSmaRatio = 25f };
+            FieldInfo node = typeof(OrbitRendererData).GetField("nodeColor", Any);
+            object its = Color.grey;
+            if (PSystemManager.OrbitRendererDataCache.TryGetValue(home, out OrbitRendererData of) && of != null)
+            {
+                data.orbitColor = of.orbitColor; data.lowerCamVsSmaRatio = of.lowerCamVsSmaRatio; data.upperCamVsSmaRatio = of.upperCamVsSmaRatio;
+                its = node?.GetValue(of) ?? its;
+            }
+            else Log.Info($"superlaser: {home.bodyName}'s orbit line's colour isn't known: its pieces' are grey");
+            node?.SetValue(data, its);
+            PSystemManager.OrbitRendererDataCache[b] = data;
         }
         const BindingFlags Any = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
 
@@ -415,6 +427,7 @@ namespace FarFutureWeaponry
                 CelestialBody was = b.orbitDriver.referenceBody;
                 b.orbitDriver.orbit = Same(s.End, parent); b.orbitDriver.referenceBody = parent;
                 bool first = !x.Shown;
+                if (first) LineLike(b, home);      // (again: other mods may have set its planet's since KSP started)
                 // (round something else than where it was: another save's)
                 if (!first && was != null && was != parent) { was.orbitingBodies.Remove(b); if (!parent.orbitingBodies.Contains(b)) parent.orbitingBodies.Add(b); }
                 if (first)

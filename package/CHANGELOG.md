@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.37.2
+
+- **A destroyed planet's or moon's orbit line is gone from the map for good.** KSP turned it on again each time the map was opened.
+- **Its pieces' orbit lines and icons are the same colour as its own were**, Kerbin's pieces' too.
+- No shader changed.
+
 ## 3.37.1
 
 - **Fixed: a ship put in orbit round the Mun was round Kerbin a few seconds later.** Making the Mun's pieces as KSP started took the

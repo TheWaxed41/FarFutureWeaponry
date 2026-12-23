@@ -187,8 +187,20 @@ namespace FarFutureWeaponry
         // It allows no orbit further out than the body's reach. A piece still flying out has next to none, so a ship set round
         // it was put in the middle of it. For that moment it has the reach it'll have in the end; from then on it holds the ship.
         static readonly Dictionary<string, double> settled = new Dictionary<string, double>();
-        internal static void InstallPatch() =>
+        internal static void InstallPatch()
+        {
             HarmonyBridge.Prefix(typeof(FlightGlobals).GetMethod("SetShipOrbit"), typeof(PlanetKill).GetMethod(nameof(BeforeSetOrbit), BindingFlags.Static | BindingFlags.NonPublic));
+            HarmonyBridge.Prefix(typeof(OrbitRenderer).GetMethod("DrawOrbit", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public), typeof(PlanetKill).GetMethod(nameof(BeforeDrawOrbit), BindingFlags.Static | BindingFlags.NonPublic));
+        }
+
+        // A body that's gone has no orbit line. (Turning it off once isn't enough: KSP turns them all on again each time the map
+        // opens, and makes new ones for each scene.)
+        static void BeforeDrawOrbit(OrbitRenderer __instance, ref OrbitRendererBase.DrawMode mode)
+        {
+            if (wrecks.Count == 0 || __instance.celestialBody is null || !IsGone(__instance.celestialBody)) return;
+            mode = OrbitRendererBase.DrawMode.OFF; __instance.drawIcons = OrbitRendererBase.DrawIcons.NONE;
+        }
+
         static void BeforeSetOrbit(int selBodyIndex, double ecc, double sma)
         {
             try
@@ -654,7 +666,7 @@ namespace FarFutureWeaponry
         {
             public double Soi, Hill, Mu, Mass, Radius, Gee, GMag, HeatShare = 1; public bool Atmosphere, Ocean, Fragment, Core; public double AirDepth;
             public Orbit OwnOrbit;
-            public bool PqsOn, ScaledOn; public OrbitRendererBase.DrawMode Draw; public OrbitRendererBase.DrawIcons Icons;
+            public bool PqsOn, ScaledOn; public OrbitRendererBase.DrawMode Draw = OrbitRendererBase.DrawMode.REDRAW_AND_RECALCULATE; public OrbitRendererBase.DrawIcons Icons = OrbitRendererBase.DrawIcons.OBJ;
             public readonly Dictionary<string, KeyValuePair<Orbit, CelestialBody>> MoonOrbits = new Dictionary<string, KeyValuePair<Orbit, CelestialBody>>();
             public readonly Dictionary<string, KeyValuePair<double, double>> MoonSoi = new Dictionary<string, KeyValuePair<double, double>>();
         }
