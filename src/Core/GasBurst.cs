@@ -47,14 +47,23 @@ namespace FarFutureWeaponry.Core
         public const double Pace = 22;
         /// <summary>How long (s) its nebula lasts: a Kerbin year.</summary>
         public const double NebulaSeconds = 426 * 21600.0;
+        /// <summary>Its cloud tops (of its radius).</summary>
+        public const double Top = 1.012;
+        /// <summary>How far out its clouds are as it bursts, swollen as it is (of its radius): the burst starts from there.</summary>
+        public const double Swollen = Top * (1 + SwellMost);
+        const double First = Swollen * 1.08;      // (its cloud's own edge, a little further out)
         const double Spread = 25, Drift = 15;     // (radii: out to this in the first hour, and this much further over the year)
 
         /// <summary>How big its cloud is (m), this long (s) after.</summary>
         public static double CloudRadius(double radius, double t)
         {
             t = Math.Max(0, t);
-            return radius * (1 + (Spread - 1) * (1 - Math.Exp(-t / (Pace * (Spread - 1) / 1.25))) + Drift * Math.Sqrt(Clamp(t / NebulaSeconds)));
+            return radius * (First + (Spread - First) * (1 - Math.Exp(-t / (Pace * (Spread - 1) / 1.25))) + Drift * Math.Sqrt(Clamp(t / NebulaSeconds)));
         }
+        /// <summary>Its gas reaches at least this far all round (of its cloud): where its clouds were. So it never draws in.</summary>
+        public static double Least(double t) => Swollen / CloudRadius(1, t);
+        /// <summary>How much it's still one ball of gas, with an edge (1), not streamers (0).</summary>
+        public static double Fresh(double t) => 1 - Smooth(t / 7);
         /// <summary>How bright its nebula is (0-1): all of it for most of the year, then fading.</summary>
         public static double Nebula(double t) => 1 - Smooth((t / NebulaSeconds - 0.6) / 0.4);
         /// <summary>How much of it is still streamers and rings (1), not yet the nebula (0).</summary>

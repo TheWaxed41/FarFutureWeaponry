@@ -57,7 +57,8 @@ Shader "FarFutureWeaponry/KrakenGas"
                     float3 eye = mul(_ToCloud, float4(_Seen.xyz, 1)).xyz, ray = mul(_ToCloud, float4(i.at, 1)).xyz - eye; ray /= max(length(ray), 1e-9);
                     float left; float3 gas = GasAlong(eye, ray, far_ * _Seen.w, i.pos.xy, left) * _Bright * 1.25;
                     // (veiled only half as much as it should be, and hiding what's behind it more: or it'd be lost in the glare)
-                    float show = 1 - saturate((1 - left) * 0.45 * _Bright); through *= through;
+                    float show = 1 - saturate((1 - left) * lerp(0.45 - 0.2 * _First.y, 1, saturate(4 * Shroud())) * _Bright);      // (the flash hides all of it)
+                    through = pow(through, 2 + 3 * _First.y);     // (most of all at first, in the thick of it)
                     return float4(c * show + gas * (1 - through), through);
                 }
                 return float4(c, through);

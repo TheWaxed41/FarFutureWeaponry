@@ -181,6 +181,7 @@ namespace FarFutureWeaponry
             own += Math.Max(0, Math.Min(dt, 4 * Math.Min(real - lastReal, 0.1f))); lastReal = real;
             if (!swim.At(ref own, out KrakenSwim.Shape a, out KrakenSwim.Shape b, out float part)) return;
             double since = own - KrakenShow.Own(0), j = own - route.Jumps; stroke = j > 0 ? 1 : KrakenShow.Stroke(own);
+            Voice(since, j);
             Moments(j);
 
             Quaternion way = (Quaternion)Planetarium.Rotation * turned;
@@ -188,7 +189,7 @@ namespace FarFutureWeaponry
             at = body.position + (Vector3d)(way * ToVector(p)) * Unit; rot = Quaternion.LookRotation(way * ToVector(z), way * ToVector(y));
             Points(a, b, part);
             if (j >= KrakenShow.Snap + 0.1) { Gone(t - (j - KrakenShow.Snap), p); return; }
-            float drawn = j > 0 ? (float)KrakenShow.Stretch(j) : 1, there = (float)KrakenShow.There(since) * (j > 0 ? (float)KrakenShow.Stays(j) : 1);
+            float drawn = j > 0 ? (float)KrakenShow.Stretch(j) : 1, there = j > 0 ? (float)KrakenShow.Stays(j) : 1;
             double roar = (own - route.Roars) / KrakenSwim.Burst;       // (it lights up as it roars, and as it gathers itself)
             float more = j > 0 ? (float)KrakenShow.Surge(j) : roar > 0 && roar < 1.3 ? 0.9f * (float)Math.Sin(Math.PI * roar / 1.3) : 0;
 
@@ -204,7 +205,7 @@ namespace FarFutureWeaponry
             flesh.SetVector("_Body", new Vector4(Mathf.Lerp(a.Breath, b.Breath, part), Mathf.Lerp(a.BendX, b.BendX, part), Mathf.Lerp(a.BendY, b.BendY, part), b.Beat < a.Beat ? b.Beat : Mathf.Lerp(a.Beat, b.Beat, part)));
             flesh.SetVector("_Pulse", new Vector4(Mathf.Lerp(a.Heart, b.Heart, part), b.Pulse < a.Pulse ? b.Pulse : Mathf.Lerp(a.Pulse, b.Pulse, part), (float)(own % 1000), 0));
             flesh.SetVector("_From", from); flesh.SetVector("_SunDir", back * PlanetKill.SunFrom(at));
-            flesh.SetFloat("_Light", (float)KrakenShow.Light(since)); flesh.SetFloat("_There", there); flesh.SetVector("_Stretch", new Vector4(drawn, j > 0 ? (float)KrakenShow.Thin(j) : 1, more, 0)); flesh.SetFloat("_Eyes", (float)KrakenShow.Eyes(since));
+            flesh.SetFloat("_Light", 1); flesh.SetFloat("_There", there); flesh.SetVector("_Stretch", new Vector4(drawn, j > 0 ? (float)KrakenShow.Thin(j) : 1, more, 0)); flesh.SetFloat("_Eyes", 1);
             // it watches the ship (or whoever looks on)
             Vessel ship = HighLogic.LoadedSceneIsFlight ? FlightGlobals.ActiveVessel : null;
             Vector3 seen = ship != null ? back * (Vector3)((ship.CoMD - at) / Unit) : from;
@@ -229,6 +230,21 @@ namespace FarFutureWeaponry
         internal Material Gas => gas;
 
         // ---- It leaves ----
+
+        // Before it leaves: it calls, long and low; and every stroke is a rush of water, louder close to.
+        double heard = double.NaN;
+        void Voice(double since, double j)
+        {
+            double from = heard; heard = since;
+            if (double.IsNaN(from) || since - from > 1 || j >= 0) return;       // (nothing's caught up with)
+            for (int i = 0; i < KrakenShow.Calls.Length; i++)
+                if (from < KrakenShow.Calls[i] && since >= KrakenShow.Calls[i]) GasGiant.Sound("krakenCall" + (i + 1), at, Unit, 1.1f, 1, 0, 1);
+            double b = KrakenSwim.Burst;
+            if (Math.Floor(KrakenShow.Own(from) / b) == Math.Floor(own / b)) return;
+            Vessel v = HighLogic.LoadedSceneIsFlight ? FlightGlobals.ActiveVessel : null;
+            float near = v != null ? (float)KrakenShow.Rush((v.CoMD - at).magnitude / Unit) : 0.3f; int n = (int)Math.Abs(Math.Floor(own / b)) % 3;
+            GasGiant.Sound("krakenStroke", at, Unit, 0.9f * near, n == 0 ? 1 : n == 1 ? 0.92f : 1.06f, 0, 2);
+        }
 
         // What happens once each, as it comes to it (not if the game was loaded later).
         void Moments(double j)
@@ -358,7 +374,7 @@ namespace FarFutureWeaponry
         /// <summary>Each physics step: a ship it passes close to is shaken, and pushed along.</summary>
         public void Feel()
         {
-            if (gone || now == null || shownFrame < Time.frameCount - 3 || KrakenShow.There(own - KrakenShow.Own(0)) < 0.5) return;
+            if (gone || now == null || shownFrame < Time.frameCount - 3) return;
             foreach (Vessel v in FlightGlobals.VesselsLoaded)
             {
                 if (v == null || v.packed || v.vesselType == VesselType.SpaceObject) continue;

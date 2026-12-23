@@ -452,12 +452,15 @@ namespace FarFutureWeaponry.Core
         /// <summary>From the time after the burst to its own (a stroke at every whole number of bursts).</summary>
         public static double Own(double t) => t - First;
 
-        /// <summary>How much of its light shows (0: a dark shape in the gas).</summary>
-        public static double Light(double t) => Smooth((t - 1.6) / 3.0);
-        /// <summary>How much of it is there at all: it comes out of the flash.</summary>
-        public static double There(double t) => Smooth((t - 0.5) / 1.2);
-        /// <summary>Its eyes: first of all.</summary>
-        public static double Eyes(double t) => Smooth((t - 0.9) / 0.9);
+        // (It's there, all of it and lit, from the moment Jool bursts: the flash hides it, and it's there as the flash goes.)
+
+        // ---- Its calls, and the rush of its strokes ----
+
+        /// <summary>When it calls (s after the burst): till it roars.</summary>
+        public static readonly double[] Calls = { 2.2, 9.4, 16.6 };
+        public const double CallSeconds = 7;
+        /// <summary>How loud a stroke is (0-1), this near (Krakens): quiet, but not close to.</summary>
+        public static double Rush(double near) => 0.30 + 0.70 * Math.Pow(Math.Max(0, Math.Min(1, (4 - near) / 3)), 1.5);
 
         // ---- Its jump (all of these: s since it began) ----
 

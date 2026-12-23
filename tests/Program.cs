@@ -1181,7 +1181,7 @@ static class Program
         // the burst
         bool grows = true; double last = 0;
         for (double t = 0; t < GasBurst.NebulaSeconds; t += 200 + t * 0.05) { double c = GasBurst.CloudRadius(R, t); grows &= c > last; last = c; }
-        Check(grows && GasBurst.CloudRadius(R, 0) == R && GasBurst.CloudRadius(R, 22) / R > 2, "its gas starts at its surface, goes its radius in 20 s or so, and only spreads");
+        Check(grows && GasBurst.CloudRadius(R, 0) > GasBurst.Swollen * R && GasBurst.CloudRadius(R, 0) < 1.25 * R && Math.Abs(GasBurst.Least(0) * GasBurst.CloudRadius(R, 0) / R - 1.012 * 1.1) < 1e-9 && GasBurst.CloudRadius(R, 22) / R > 2, "its gas starts at its swollen clouds, goes its radius in 20 s or so, and only spreads");
         Check(last < 41 * R && last > 38 * R, "its nebula ends up 40 times its radius");
         Check(GasBurst.Nebula(GasBurst.NebulaSeconds / 2) == 1 && GasBurst.Nebula(GasBurst.NebulaSeconds) == 0, "it's there in full for half a year, and gone after one");
         Check(GasBurst.Burst(60) == 1 && GasBurst.Burst(3600) == 0, "streamers at first, a nebula within the hour");
@@ -1292,7 +1292,9 @@ static class Program
         Check(KrakenShow.Left(route) > 30 && KrakenShow.Left(route) < 45, "it's gone about 38 s after the burst (" + KrakenShow.Left(route).ToString("0") + " s)");
         Check(KrakenShow.Stretch(0) == 1 && KrakenShow.Stretch(KrakenShow.Snap) > 40 && KrakenShow.Stays(KrakenShow.Snap + 0.1) == 0 && KrakenShow.Bend(0) == 0 && KrakenShow.Bend(2.5) > 0.9 && KrakenShow.Bend(4) < 0.01, "it gathers, space bends, it's drawn out and gone");
         Check(KrakenShow.Trail(300) > 0.2 && KrakenShow.Trail(300) < 0.5 * KrakenShow.Trail(0) && KrakenShow.Trail(600) == 0, "its trail fades over ten minutes");
-        Check(KrakenShow.Eyes(1.8) > KrakenShow.Light(1.8) + 0.5 && KrakenShow.Light(5) == 1, "its eyes show first, then all of it");
+        double soonest = 99; for (int i = 0; i < 30; i++) { double z = i / 14.5 - 1, an = i * 2.4, q = Math.Sqrt(1 - z * z); soonest = Math.Min(soonest, KrakenShow.Left(new KrakenRoute(new V3(q * Math.Cos(an), q * Math.Sin(an), z))) - KrakenShow.Snap - 3 * KrakenSwim.Burst); }
+        bool apart = KrakenShow.Calls[0] > 1; for (int i = 1; i < KrakenShow.Calls.Length; i++) apart &= KrakenShow.Calls[i] >= KrakenShow.Calls[i - 1] + KrakenShow.CallSeconds;
+        Check(apart && KrakenShow.Calls[KrakenShow.Calls.Length - 1] + KrakenShow.CallSeconds < soonest + 2.8, "its calls are over before it roars (" + soonest.ToString("0.0") + " s)"); Check(KrakenShow.Rush(9) == 0.3 && KrakenShow.Rush(0.5) == 1, "its strokes are quiet, but not close to");
         Check(KrakenShow.Felt(1.1) == 0 && KrakenShow.Felt(0) == 1 && KrakenShow.Felt(0.1) > KrakenShow.Felt(0.2), "it's felt only close by");
     }
 }

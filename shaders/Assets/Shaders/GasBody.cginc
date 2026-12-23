@@ -4,6 +4,11 @@
 #include "Gas.cginc"
 float4 _Axis, _Sun;
 float _Burst, _Heat, _Thick, _Bright, _Life, _Flash, _Green;
+float4 _First;      // (as it bursts: how far out it is all round at least; how much it's still one ball)
+
+// The flash: the whole ball of it, white and thick at first, then thin.
+float Shroud() { return _Flash * _Flash; }
+float Ball(float r) { return smoothstep(_First.x + 0.02, _First.x - 0.03, r); }
 
 // How much gas is here, and (hot) how much of it is orange.
 float Gas(float3 p, out float hot)
@@ -14,9 +19,12 @@ float Gas(float3 p, out float hot)
     {
         // streamers: some reach far further than others, each a ragged ray of gas
         float4 far_ = GasNoise(d + _Life * 0.02, 4.6), ray = GasNoise(d * (1 + 0.10 * r) + 3.1, 13);
-        float reach = 0.34 + 1.7 * saturate(far_.r - 0.36) + 0.45 * (ray.g - 0.5);
-        float body = smoothstep(reach, reach - 0.30, r) * (0.16 + 3.2 * pow(ray.a, 2.5));
-        body *= (0.35 + 0.65 * smoothstep(0, 0.25, r)) * smoothstep(1.0, 0.70, r);
+        float reach = 0.34 + 1.7 * saturate(far_.r - 0.36) + 0.45 * (ray.g - 0.5); reach = max(reach, _First.x + 0.03 * _First.y);
+        float body = smoothstep(reach, reach - lerp(0.30, 0.06, _First.y), r) * (0.16 + 3.2 * pow(ray.a, 2.5));
+        body *= (0.35 + 0.65 * smoothstep(0, 0.25, r)) * smoothstep(1.0, lerp(0.70, 0.95, _First.y), r);
+        // (blown outwards: a shell of it at first, thin within, so what's in there shows as soon as the flash has gone)
+        body *= 1 - 0.94 * _First.y * smoothstep(_First.x, _First.x * 0.80, r);
+        body += 12 * Shroud() * Ball(r);
         // rings: one round its equator, one across the beam
         float uneven = 0.10 * (far_.g - 0.5) + 0.05 * (ray.b - 0.5);
         float e1 = (p.y + 0.035 * (far_.r - 0.5)) / 0.022, w1 = (r - 0.86 - uneven) / 0.045, e2 = (dot(p, _Axis.xyz) + 0.05 * (far_.b - 0.5)) / 0.028, w2 = (r - 0.64 - 1.3 * uneven) / 0.045;
@@ -63,7 +71,7 @@ float3 GasAlong(float3 eye, float3 ray, float limit, float2 pixel, out float lef
         // (only the hottest of it stays orange for long)
         float3 c = lerp(green, fire, saturate(hot * (0.55 + 0.75 * _Heat)) * lerp(1, smoothstep(0.62, 0.92, hot), _Green));
         float light = 0.50 + 0.9 * _Heat * exp(-r * 1.5) + 0.35 * exp(-r * 5) + 0.22 * dot(p, _Sun.xyz);
-        c = c * light + float3(0.80, 1, 0.78) * 0.5 * _Flash * exp(-r * 2.5);
+        c = c * light + float3(0.80, 1, 0.78) * _Flash * (0.5 * exp(-r * 2.5) + 0.85 * Ball(r));
         sum += left * some * c; left *= 1 - some;
         if (left < 0.02) break;
     }

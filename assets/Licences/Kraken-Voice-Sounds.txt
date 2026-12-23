@@ -1,0 +1,10 @@
+The Kraken's calls and strokes (Sounds/krakenCall1.ogg, krakenCall2.ogg, krakenCall3.ogg, krakenStroke.ogg) are mixed from:
+- "Humpbackwhale2" (song of humpback whales) by Spyrogumas: Creative Commons Zero (CC0),
+  http://creativecommons.org/publicdomain/zero/1.0/ https://commons.wikimedia.org/wiki/File:Humpbackwhale2.ogg
+- "Humpback whale moo" and "Humpback whale wheezeblow", recorded by the US National Park Service in Glacier Bay, Alaska:
+  public domain. https://commons.wikimedia.org/wiki/File:Humpback_whale_moo.ogg
+  https://commons.wikimedia.org/wiki/File:Humpback_whale_wheezeblow.ogg
+- loop_water_02 from "40 CC0 water / splash / slime SFX" by rubberduck: Creative Commons Zero (CC0),
+  https://opengameart.org/content/40-cc0-water-splash-slime-sfx
+  (fetched from https://github.com/lavenderdotpet/CC0-Public-Domain-Sounds)
+Mixed with tools/kraken_voice_sound.py (run in Blender; see the top of it).

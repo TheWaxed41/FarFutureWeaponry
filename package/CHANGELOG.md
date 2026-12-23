@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.33.0
+
+- **The Kraken has a voice.** Between Jool's burst and its second roar it calls three times, long and low like a whale, and
+  each stroke it swims is a quiet rush of deep water, louder when it's close to you. (Made from public-domain and CC0
+  recordings: see Licences/Kraken-Voice-Sounds.txt.)
+- **The Kraken is there from the start.** It no longer fades in after Jool bursts: the flash hides it, and it's already there,
+  lit, as the flash clears.
+- **Jool's burst starts at the size of the swollen Jool.** The flash fills the whole planet as it was, and the gas bursts out
+  from there; it used to start from a smaller ball in the middle.
+- Changed shaders: rebuild the shader bundle.
+
 ## 3.32.0
 
 - **Fixed: a ship put in orbit round Kerbin-02, Kerbin-03 or Kerbin's fragment with KSP's Set Orbit cheat crashed at once** if the

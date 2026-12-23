@@ -1115,7 +1115,7 @@ namespace FarFutureWeaponry
                     {
                         bool ring = i >= Streaks + Jet + Back;
                         if (gas && !ring && i % 5 != 0) continue;       // (Jool: few, thin and faint, or what comes out of it can't be seen)
-                        float k = speed[i], r = ring ? 1 + Er * k : 0.6f + 0.35f * Mathf.Min(k, 1) + E * k;
+                        float k = speed[i], r = (ring ? 1 + Er * k : 0.6f + 0.35f * Mathf.Min(k, 1) + E * k) + (gas ? (float)GasBurst.Swollen - 1 : 0);
                         Vector3 d = rot * dir[i];
                         // white-hot rock vapour cooling to a dull red; the ring hotter and shorter-lived
                         float temp = Mathf.Lerp(1300, ring ? 9000 : 6500, Mathf.Exp(-E / ((ring ? 1.2f : 2.5f) * heat[i])));
@@ -1142,7 +1142,8 @@ namespace FarFutureWeaponry
                 if (gas) flash *= 0.35f;
                 if (flash > 0.01f)
                 {
-                    gp[g++] = Glow(c, Rs * (2 + 1.6f * (1 - Mathf.Exp(-tf / 1.2f))), new Color(1, 0.97f, 0.92f, 1) * flash);
+                    // (Jool's own flash fills it: GasBody.cginc. This is only the glare round it)
+                    gp[g++] = Glow(c, Rs * ((gas ? 5.5f : 2) + 1.6f * (1 - Mathf.Exp(-tf / 1.2f))), new Color(1, 0.97f, 0.92f, 1) * flash);
                     gp[g++] = Glow(c, Rs * Mathf.Lerp(2, 9, grown), new Color(1, 0.9f, 0.8f, 1) * flash * (0.1f + 0.3f * grown));
                 }
                 float fire = (gas ? 0.12f * Mathf.Exp(-tf / 1.5f) : Mathf.Exp(-E / 6)) * Mathf.Clamp01(0.1f + tf / 0.8f);

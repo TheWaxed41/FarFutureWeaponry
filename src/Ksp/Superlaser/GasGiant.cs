@@ -23,7 +23,7 @@ namespace FarFutureWeaponry
         /// <summary>The shaders for its strike are there.</summary>
         internal static bool CanStrike => FfwShaders.GasStrike != null && Noise != null;
 
-        const float Top = 1.012f, Mesh_ = 1.45f;       // its cloud tops, and the sphere the strike's drawn on (its radii)
+        const float Top = (float)GasBurst.Top, Mesh_ = 1.45f;       // its cloud tops, and the sphere the strike's drawn on (its radii)
         const int After = 3060, AfterClouds = 2999;     // (as AirHoles)
 
         // ---- Shared: the noise, a sphere ----
@@ -126,17 +126,19 @@ namespace FarFutureWeaponry
         }
         static readonly Dictionary<string, Strike> strikes = new Dictionary<string, Strike>();
         static readonly Vector4[] waves = new Vector4[GasBurst.Waves];
-        static SuperlaserVoice roar; static readonly HashSet<string> roared = new HashSet<string>();
+        static readonly SuperlaserVoice[] voices = new SuperlaserVoice[3]; static readonly HashSet<string> roared = new HashSet<string>();
         /// <summary>It's no longer struck (it has burst, or the game went back).</summary>
         internal static void Quiet() { roared.Clear(); Kraken.Quiet(); }
 
         /// <summary>How far past its cloud tops (m) the beam goes, down its hole.</summary>
         internal static double Deep(CelestialBody b) => Is(b) && strikes.TryGetValue(b.bodyName, out Strike s) ? GasBurst.Depth(s.K) * b.Radius : 0;
 
-        /// <summary>One of the Kraken's sounds, from there (quieter further off, but never lost), and the view shaking with it.</summary>
-        internal static void Sound(string clip, Vector3d at, double size, float gain, float pitch, float shake)
+        /// <summary>One of the Kraken's sounds, from there (quieter further off, but never lost), and the view shaking with it
+        /// (voice: 0 its roars, 1 its calls, 2 its strokes; each only cuts short its own).</summary>
+        internal static void Sound(string clip, Vector3d at, double size, float gain, float pitch, float shake, int voice = 0)
         {
-            if (roar == null || !roar.Alive) roar = new SuperlaserVoice("FFW roar in Jool");
+            SuperlaserVoice roar = voices[voice];
+            if (roar == null || !roar.Alive) roar = voices[voice] = new SuperlaserVoice("FFW voice in Jool " + voice);
             float near = 1;
             if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel != null)
                 near = Mathf.Clamp(1.4f - 0.3f * (float)Math.Log10(Math.Max(1, (FlightGlobals.ActiveVessel.CoMD - at).magnitude / size)), 0.6f, 1);
@@ -287,6 +289,7 @@ namespace FarFutureWeaponry
                     m.SetVector("_Sun", Quaternion.Inverse(rot) * sun);
                     m.SetFloat("_Burst", (float)GasBurst.Burst(t)); m.SetFloat("_Heat", heat);
                     m.SetFloat("_Flash", (float)GasBurst.Flash(t)); m.SetFloat("_Green", (float)GasBurst.Green(t));
+                    m.SetVector("_First", new Vector4((float)GasBurst.Least(t), (float)GasBurst.Fresh(t), 0, 0));
                     m.SetFloat("_Thick", 2.2f + 1.6f * Mathf.Exp(-(float)Math.Min(t, 1e6) / 200)); m.SetFloat("_Bright", bright * (0.7f + 0.3f * heat));
                     m.SetFloat("_Life", (float)Math.Min(t / 60, 1e4));      // (it drifts too slowly to see, but not on fast time)
                     m.SetFloat("_Pixel", PixelOf(cam) * Mathf.Max(away / (float)(big * sc), 0.2f));

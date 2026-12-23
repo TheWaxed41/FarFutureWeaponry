@@ -76,4 +76,10 @@ whose files are open to all. So it's made here.
 
 - Two loops (`KrakenRoute.Loops`), strokes 7 to 9; two or three strokes to the jump, about 6.1 Krakens from the core (`Off`; 12.3 before).
 - `ScreenFx.Jolt` as it jumps, `KrakenShow.Tremble` before. `GasBurst.Green`: how far the orange has gone.
-- Still to come: a sound between the burst and the second roar (the user picks which).
+
+## Its voice, and the start of it (3.33.0)
+
+- The user picked whale-like calls with quiet underwater rushes. `KrakenShow.Calls` (2.2, 9.4, 16.6 s after the burst; 7 s each,
+  over before the earliest roar), a rush at each stroke (`KrakenShow.Rush`: louder within 4 lengths). `tools/kraken_voice_sound.py`.
+- It's drawn whole from the burst on (no Light/There/Eyes): the flash (`Shroud` in GasBody.cginc) hides it and thins in under a second.
+- `GasBurst.Swollen` (1.113 of Jool's radius): the burst's ball starts there; `Least`, `Fresh` keep it from ever drawing in.
