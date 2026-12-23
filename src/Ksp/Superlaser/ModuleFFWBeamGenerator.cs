@@ -294,7 +294,7 @@ namespace FarFutureWeaponry
         {
             var list = new List<string>(); crystalSafe = 1;
             if (trace == null) return list;
-            double worstShaft = 1; bool unaligned = false, cone = false, open = false;
+            double worstShaft = 1; bool unaligned = false, fills = false, cone = false, open = false;
             foreach (BeamTrace n in trace.All())
             {
                 foreach (var kv in n.CrystalOver)
@@ -307,10 +307,13 @@ namespace FarFutureWeaponry
             foreach (BeamTrace l in trace.Leaves())
             {
                 if (l.End == BeamEnd.TributaryArray && !l.Aligned) unaligned = true;
+                if (l.End == BeamEnd.Stored && !l.Aligned && PartOf(l.EndPart)?.FindModuleImplementing<ModuleFFWAccumulator>()?.GivesAsItGot == true) fills = true;
                 if (l.Unfocused) cone = true;
                 if (l.Unguided) open = true;
             }
-            if (unaligned) list.Add("no Resonance Alignment Lens after its crystal: unaligned, the beams EXPLODE where they meet");
+            if (unaligned) list.Add(HoldsUnaligned ? "what they hold went in unaligned: the beams EXPLODE where they meet (a crystal and a Resonance Alignment Lens after them align it)"
+                                                   : "no Resonance Alignment Lens after its crystal: unaligned, the beams EXPLODE where they meet");
+            if (fills) list.Add("no Resonance Alignment Lens after its crystal: the accumulator it fills gives an unaligned beam, which EXPLODES where the beams meet");
             if (cone) list.Add("no focusing coil by the generator: the beam sprays out as a cone");
             if (open) list.Add("too much open air without a guide coil: the beam sprays out");
             if (worstShaft < 0.999) list.Add($"a shaft only {worstShaft * 100:0}% contained: add containment coils (a ring of {tu.CoilsPerRing} round it)");
@@ -342,6 +345,9 @@ namespace FarFutureWeaponry
             return have;
         }
 
+        /// <summary>It's what it runs on that isn't aligned (an accumulator's).</summary>
+        protected virtual bool HoldsUnaligned => false;
+
         protected virtual void SourceProblems(List<string> list)
         {
             Linked(out List<ModuleFFWCapacitor> all);
@@ -350,8 +356,8 @@ namespace FarFutureWeaponry
         }
 
         /// <summary>
-        /// Its power with no power modulator holding it back, and for each modulator on its path what the crystal after it
-        /// would put out unheld (the console's fader sets each to a share of that).
+        /// Its power with the console's faders all the way up (power modulators still hold it to the limits in their menus),
+        /// and for each modulator on its path what the crystal after it would put out then (the fader sets each to a share of that).
         /// </summary>
         public double Unheld(Dictionary<ModuleFFWModulator, double> each)
         {
@@ -364,7 +370,8 @@ namespace FarFutureWeaponry
             foreach (var kv in chambers) if (kv.Value.Holds != null) models[kv.Key].CrystalMultiplier = kv.Value.Holds.Most;     // (a cracked one, at its most)
             try
             {
-                for (int i = 0; i < models.Count; i++) models[i].CapPower = 0;
+                var menu = new double[models.Count];
+                for (int i = 0; i < models.Count; i++) models[i].CapPower = menu[i] = models[i].Kind == BeamPartKind.Modulator ? PartOf(i)?.FindModuleImplementing<ModuleFFWModulator>()?.MenuCap ?? 0 : 0;
                 BeamTrace open = Superlaser.Trace(models[me], models, tu);
                 double all = open != null ? open.TotalPower : ownPower;
                 if (each != null)
@@ -375,10 +382,10 @@ namespace FarFutureWeaponry
                         if (m == null) continue;
                         models[i].CapPower = 1;
                         BeamTrace t = Superlaser.Trace(models[me], models, tu);
-                        models[i].CapPower = 0;
+                        models[i].CapPower = menu[i];
                         double held = 0;
                         if (t != null) foreach (BeamTrace n in t.All()) if (n.Throttled.TryGetValue(i, out double h)) held += h;
-                        if (held > 0) each[m] = held + 1;
+                        if (held > 0) each[m] = menu[i] > 0 ? Math.Min(held + 1, menu[i]) : held + 1;
                     }
                 return all;
             }
@@ -1270,7 +1277,9 @@ namespace FarFutureWeaponry
                 if (n.End == BeamEnd.Returned && front > n.EndAt) w *= 1.7f;      // (coming back on itself)
                 // (a violent one's flames, wider than it is: kept within the rings while it's in the ship)
                 float slim = w, fire = w * BeamFire.Wider;
-                bool burns = BeamFire.Shows(look);
+                bool burns = BeamFire.Shows(look), meets = n.End == BeamEnd.TributaryArray;
+                float full = w;
+                if (burns && meets) { fire = Mathf.Min(fire, BeamFire.Tributary); full = Mathf.Min(w, fire * 0.6f); }
                 if (burns && fire > BeamFire.InShip)
                 {
                     slim = Mathf.Min(w, BeamFire.BeamInShip);
@@ -1281,7 +1290,14 @@ namespace FarFutureWeaponry
                         Vector3 from = pts[turn], to = pts[turn + 1];
                         float len = Vector3.Distance(from, to), at = Mathf.Min(BeamFire.WidensOver, len * 0.5f);
                         if (len > 0.05f)
-                            Strand(k++, new List<Vector3> { from, Vector3.Lerp(from, to, at / len), to }, look, slim, w, BeamFire.InShip, fire, at / len);
+                        {
+                            // (into the sphere where the tributaries meet, it draws in again)
+                            float draws = meets && f != null && all ? 1 - Mathf.Min(6, len * 0.35f) / len : 1;
+                            var o = new List<Vector3> { from, Vector3.Lerp(from, to, at / len) };
+                            if (draws < 1) o.Add(Vector3.Lerp(from, to, draws));
+                            o.Add(to);
+                            Strand(k++, o, look, slim, full, BeamFire.InShip, fire, at / len, draws);
+                        }
                         if (turn > 0) Strand(k++, pts.GetRange(0, turn + 1), look, slim, slim, BeamFire.InShip, BeamFire.InShip, 0);
                     }
                     else Strand(k++, pts, look, slim, slim, BeamFire.InShip, BeamFire.InShip, 0);
@@ -1299,19 +1315,19 @@ namespace FarFutureWeaponry
         }
 
         // One stretch of a beam: its core, its glow, and a violent one's flames; as wide as the first of each pair where it starts,
-        // the second from so far along it on (0-1; 0: all along it).
-        void Strand(int i, List<Vector3> pts, BeamLook look, float w0, float w1, float fire0, float fire1, float widens)
+        // the second from so far along it on (0-1; 0: all along it), and drawing in from so far along to its end (1: it doesn't).
+        void Strand(int i, List<Vector3> pts, BeamLook look, float w0, float w1, float fire0, float fire1, float widens, float draws = 1)
         {
             while (i >= inners.Count) MakeLines();
             LineRenderer inner = inners[i], outer = outers[i], flame = flames[i];
             Color c = look.Colour;
             Vector3[] at = pts.ToArray();
             inner.positionCount = at.Length; inner.SetPositions(at);
-            Wide(inner, w0, w1, widens, 0.35f);
+            Wide(inner, w0, w1, widens, 0.35f, draws);
             inner.startColor = inner.endColor = Color.Lerp(c, Color.white, 0.6f);
             inner.enabled = true;
             outer.positionCount = at.Length; outer.SetPositions(at);
-            Wide(outer, w0, w1, widens, 0.9f * look.Flicker(i));
+            Wide(outer, w0, w1, widens, 0.9f * look.Flicker(i), draws);
             outer.startColor = outer.endColor = new Color(c.r, c.g, c.b, 0.8f);
             outer.enabled = true;
             flame.enabled = BeamFire.Shows(look);
@@ -1319,15 +1335,15 @@ namespace FarFutureWeaponry
             float len = 0; for (int j = 1; j < at.Length; j++) len += Vector3.Distance(at[j - 1], at[j]);
             flame.sharedMaterial = BeamFire.Mat;
             flame.positionCount = at.Length; flame.SetPositions(at);
-            Wide(flame, fire0, fire1, widens, 1);
+            Wide(flame, fire0, fire1, widens, 1, draws);
             if (block == null) block = new MaterialPropertyBlock();
             BeamFire.Set(block, look, len, fire1, 1);
             flame.SetPropertyBlock(block);
         }
         static readonly AnimationCurve even = AnimationCurve.Constant(0, 1, 1);
-        static void Wide(LineRenderer l, float w0, float w1, float widens, float times)
+        static void Wide(LineRenderer l, float w0, float w1, float widens, float times, float draws)
         {
-            l.widthCurve = widens <= 0 ? even : new AnimationCurve(new Keyframe(0, w0 / w1), new Keyframe(widens, 1), new Keyframe(1, 1));
+            l.widthCurve = widens <= 0 ? even : draws < 1 ? new AnimationCurve(new Keyframe(0, w0 / w1), new Keyframe(widens, 1), new Keyframe(draws, 1), new Keyframe(1, 0.3f)) : new AnimationCurve(new Keyframe(0, w0 / w1), new Keyframe(widens, 1), new Keyframe(1, 1));
             l.widthMultiplier = w1 * times;
         }
 

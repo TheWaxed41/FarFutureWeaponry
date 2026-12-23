@@ -44,7 +44,7 @@ namespace FarFutureWeaponry
         {
             public readonly List<ModuleFFWBeamGenerator> Gens = new List<ModuleFFWBeamGenerator>();
             public readonly List<ModuleFFWCrystal> Crystals = new List<ModuleFFWCrystal>();
-            public readonly Dictionary<ModuleFFWModulator, double> Open = new Dictionary<ModuleFFWModulator, double>();   // modulator -> what it would let through unheld
+            public readonly Dictionary<ModuleFFWModulator, double> Open = new Dictionary<ModuleFFWModulator, double>();   // modulator -> what it would let through with the fader up
             public readonly List<ModuleFFWModulator> Mods = new List<ModuleFFWModulator>();
             public double Power, Unheld, Draw, HeatMW;
             public bool On, WasOn, Meeting, Overheated, Pulling, Firing;
@@ -166,7 +166,7 @@ namespace FarFutureWeaponry
                 // (a cracked crystal's power never stays still: its fader is where it was set, not where its power is)
                 if (c.Crystals.Exists(k => k.Cracked) && c.Open.Count > 0)
                 {
-                    float sum = 0; foreach (var kv in c.Open) sum += kv.Key.maxPower <= 0 ? 1 : Mathf.Clamp01((float)(kv.Key.maxPower / kv.Value));
+                    float sum = 0; foreach (var kv in c.Open) sum += kv.Key.Cap <= 0 ? 1 : Mathf.Clamp01((float)(kv.Key.Cap / kv.Value));
                     c.Fader = sum / c.Open.Count;
                 }
                 if (dragging == -1) c.ShownFader = c.Fader;
@@ -226,11 +226,12 @@ namespace FarFutureWeaponry
             if (safe < 0.999) warnings.Add($"Accumulators: too much power for a crystal: it wears out. Safe at {100 * safe:0}% of their output");
         }
 
-        // The fader moved: each of the beam's modulators lets through this share of what it would unheld.
+        // The fader moved: each of the beam's modulators lets through this share of what it would with the fader up (so never over
+        // the limit in its own menu, which the console leaves alone).
         void SetPower(Channel c, float share)
         {
             foreach (var kv in c.Open)
-                kv.Key.maxPower = share >= 0.995f ? 0 : Mathf.Max(1, (float)(kv.Value * share));
+                kv.Key.consolePower = share >= 0.995f ? 0 : Mathf.Max(1, (float)(kv.Value * share));
         }
 
         // ---- Drawing ----

@@ -665,12 +665,12 @@ static class Program
         parts.Add(P(20, BeamPartKind.TargetingArray, arr.X, arr.Y, arr.Z, bent, 1, 1));
         var tr = Superlaser.Trace(gen, parts, tu);
         Check(tr.End == BeamEnd.TargetingArray && tr.EndPart == 20 && tr.Aimable, "a whole tributary leaves through its targeting array, aimable (" + tr.End + " " + tr.EndPart + ")");
-        Check(tr.FocusCoils == 2 && Near(tr.FocusFactor, 4.5), "two focusing coils by the generator: x4.5 (" + tr.FocusFactor + ")");
-        Check(Near(tr.Power, 20000 * 4.5 * 4), "the crystal multiplies the focused power by 4 (" + tr.Power + ")");
+        Check(tr.FocusCoils == 2 && Near(tr.FocusFactor, 3.5), "two focusing coils by the generator: x3.5 (" + tr.FocusFactor + ")");
+        Check(Near(tr.Power, 20000 * 3.5 * 4), "the crystal multiplies the focused power by 4 (" + tr.Power + ")");
         Check(V3.AngleDeg(tr.ExitDir, bent) < 0.01, "the tilted guide coil turned it 10 degrees");
         Check(tr.Shafts.Count == 1 && tr.Containment(5, tu) == 1, "its shaft has its ring of four containment coils");
-        Check(Superlaser.DampenersNeeded(tr.Power, tu) == 8 && Superlaser.Damping(4, 8) == DampingState.Short && Superlaser.Damping(0, 8) == DampingState.None
-            && Superlaser.Damping(8, 8) == DampingState.Enough, "360,000 power needs eight flux dampeners");
+        Check(Superlaser.DampenersNeeded(tr.Power, tu) == 6 && Superlaser.Damping(3, 6) == DampingState.Short && Superlaser.Damping(0, 6) == DampingState.None
+            && Superlaser.Damping(6, 6) == DampingState.Enough, "280,000 power needs six flux dampeners");
 
         var noFocus = parts.FindAll(p => p.Kind != BeamPartKind.FocusCoil);
         tr = Superlaser.Trace(gen, noFocus, tu);
@@ -683,20 +683,20 @@ static class Program
 
         var empty = parts.ConvertAll(p => p); empty[3] = P(3, BeamPartKind.Chamber, 0, 4.5, 0, up, 2, 1);
         tr = Superlaser.Trace(gen, empty, tu);
-        Check(Near(tr.Power, 20000 * 4.5) && tr.End == BeamEnd.TargetingArray, "an empty chamber: through, but no x4");
+        Check(Near(tr.Power, 20000 * 3.5) && tr.End == BeamEnd.TargetingArray, "an empty chamber: through, but no x4");
         var noChamber = parts.FindAll(p => p.Kind != BeamPartKind.Chamber);
-        Check(Near(Superlaser.Trace(gen, noChamber, tu).Power, 20000 * 4.5), "no chamber at all: focused base power");
+        Check(Near(Superlaser.Trace(gen, noChamber, tu).Power, 20000 * 3.5), "no chamber at all: focused base power");
 
         var weak = parts.ConvertAll(p => p); weak[3] = P(3, BeamPartKind.Chamber, 0, 4.5, 0, up, 2, 1); weak[3].CrystalMultiplier = 4; weak[3].CrystalMaxPower = 30000;
         tr = Superlaser.Trace(gen, weak, tu);
-        Check(tr.CrystalOver.Count == 1 && Near(tr.CrystalOver[3], 360000 - 30000) && Near(tr.Power, 360000), "a crystal too weak for the beam still multiplies it, overloaded by what it puts out over its limit");
+        Check(tr.CrystalOver.Count == 1 && Near(tr.CrystalOver[3], 280000 - 30000) && Near(tr.Power, 280000), "a crystal too weak for the beam still multiplies it, overloaded by what it puts out over its limit");
 
         var noGuide = parts.FindAll(p => p.Kind != BeamPartKind.GuideCoil);
         tr = Superlaser.Trace(gen, noGuide, tu);
         Check(tr.End == BeamEnd.Struck && tr.EndPart == 5, "no guide coil: it goes straight on into the bent shaft (" + tr.End + " " + tr.EndPart + ")");
         var lone = new List<BeamPart> { gen, parts[1], parts[2], parts[3] };
         tr = Superlaser.Trace(gen, lone, tu);
-        Check(tr.End == BeamEnd.Open && V3.AngleDeg(tr.ExitDir, up) < 0.01 && Near(tr.Power, 360000), "nothing after the chamber: straight out of the ship");
+        Check(tr.End == BeamEnd.Open && V3.AngleDeg(tr.ExitDir, up) < 0.01 && Near(tr.Power, 280000), "nothing after the chamber: straight out of the ship");
 
         var steep = parts.ConvertAll(p => p); double s = 50 * Math.PI / 180;
         steep[4] = P(4, BeamPartKind.GuideCoil, 0, 7, 0, new V3(Math.Sin(s), Math.Cos(s), 0), 0.5, 1);
@@ -718,7 +718,7 @@ static class Program
             var chamber = P(3, BeamPartKind.Chamber, ch.X, ch.Y, ch.Z, bent, 2, 1); chamber.CrystalMultiplier = 4; chamber.CrystalMaxPower = 1e6;
             early.Add(chamber); early.Add(P(20, BeamPartKind.TargetingArray, ar.X, ar.Y, ar.Z, bent, 1, 1));
             tr = Superlaser.Trace(gen, early, tu);
-            Check(tr.End == BeamEnd.TargetingArray && Near(tr.Power, 360000) && V3.AngleDeg(tr.ExitDir, bent) < 0.01,
+            Check(tr.End == BeamEnd.TargetingArray && Near(tr.Power, 280000) && V3.AngleDeg(tr.ExitDir, bent) < 0.01,
                 "a guide coil before the chamber (after the focusing coils) bends the beam into it (" + tr.End + " " + tr.Power + ")");
             // before any focusing coil it doesn't bend it: tilted, it's struck; straight, the beam goes through it
             var first = new List<BeamPart> { gen, P(4, BeamPartKind.GuideCoil, 0, 1.25, 0, bent, 0.5, 1), P(1, BeamPartKind.FocusCoil, 0, 2.0, 0, up, 1, 0.8) };
@@ -733,13 +733,13 @@ static class Program
         {
             var nine = new List<BeamPart> { gen };
             for (int i = 0; i < 9; i++) nine.Add(P(100 + i, BeamPartKind.FocusCoil, 0, 1.625 + 1.25 * i, 0, up, 1.25, 0.8));
-            var c9 = P(3, BeamPartKind.Chamber, 0, 1 + 11.25 + 1.5, 0, up, 3, 1); c9.CrystalMultiplier = 4; c9.CrystalMaxPower = 425000;
+            var c9 = P(3, BeamPartKind.Chamber, 0, 1 + 11.25 + 1.5, 0, up, 3, 1); c9.CrystalMultiplier = 4; c9.CrystalMaxPower = 345000;
             nine.Add(c9);
             tr = Superlaser.Trace(gen, nine, tu);
-            Check(tr.FocusCoils == 9 && !tr.CrystalOver.ContainsKey(3) && Near(tr.FocusFactor, Superlaser.FocusFactor(4, tu)), "nine stacked focusing coils give what four do, and don't overload the 425,000 crystal (" + tr.FocusCoils + ", x" + tr.FocusFactor + ")");
+            Check(tr.FocusCoils == 9 && !tr.CrystalOver.ContainsKey(3) && Near(tr.FocusFactor, Superlaser.FocusFactor(4, tu)), "nine stacked focusing coils give what four do, and don't overload the 345,000 crystal (" + tr.FocusCoils + ", x" + tr.FocusFactor + ")");
             nine.RemoveAll(p => p.Id >= 104 && p.Id < 109); nine.Remove(c9);
             tr = Superlaser.Trace(gen, nine, tu);
-            Check(tr.FocusCoils == 4 && 20000 * tr.FocusFactor * 4 < 425000, "nor do four (" + 20000 * tr.FocusFactor * 4 + ")");
+            Check(tr.FocusCoils == 4 && 20000 * tr.FocusFactor * 4 < 345000, "nor do four (" + 20000 * tr.FocusFactor * 4 + ")");
             var afterChamber = new List<BeamPart> { gen, P(1, BeamPartKind.FocusCoil, 0, 1.5, 0, up, 1, 0.8), P(3, BeamPartKind.Chamber, 0, 3, 0, up, 2, 1), P(2, BeamPartKind.FocusCoil, 0, 4.5, 0, up, 1, 0.8) };
             Check(Superlaser.Trace(gen, afterChamber, tu).FocusCoils == 1, "a focusing coil past the chamber is out of the run: it doesn't count");
         }
@@ -762,7 +762,7 @@ static class Program
             var basic = new List<BeamPart> { gen, parts[1], parts[2], sp };
             tr = Superlaser.Trace(gen, basic, tu);
             Check(tr.End == BeamEnd.Split && tr.EndPart == 40 && tr.Branches.Count == 2 && tr.BeamCount == 2, "a splitter: the beam ends in it as two (" + tr.End + ")");
-            Check(Near(tr.Power, 90000) && Near(tr.Branches[0].Power, 45000) && Near(tr.Branches[1].Power, 45000) && Near(tr.TotalPower, 90000), "each has half the power");
+            Check(Near(tr.Power, 70000) && Near(tr.Branches[0].Power, 35000) && Near(tr.Branches[1].Power, 35000) && Near(tr.TotalPower, 70000), "each has half the power");
             var d0 = tr.Branches[0].ExitDir; var d1 = tr.Branches[1].ExitDir;
             Check(Near(V3.AngleDeg(d0, up), 45, 1e-6) && Near(V3.AngleDeg(d1, up), 45, 1e-6) && Near(V3.AngleDeg(d0, d1), 90, 1e-6) && Math.Abs(d0.Z) < 1e-9 && d0.X * d1.X < 0,
                   "45 degrees either side, in the plane of its side axis (" + d0 + " " + d1 + ")");
@@ -775,12 +775,12 @@ static class Program
             tr = Superlaser.Trace(gen, withGuide, tu);
             BeamTrace L = tr.Branches.Find(b => b.ExitDir.X < 1e-6 && b.Through.Contains(41)), R = tr.Branches.Find(b => b.Through.Contains(42));
             Check(L != null && V3.AngleDeg(L.ExitDir, up) < 0.01, "a guide coil turns a branch 45 degrees back to straight up");
-            Check(R != null && Near(R.Power, 45000 * 4) && Near(tr.TotalPower, 45000 * 5), "a crystal on one branch multiplies only that one (" + (R?.Power ?? 0) + ")");
+            Check(R != null && Near(R.Power, 35000 * 4) && Near(tr.TotalPower, 35000 * 5), "a crystal on one branch multiplies only that one (" + (R?.Power ?? 0) + ")");
             // a splitter on a branch splits it again; tilted, or before any focusing coil, it's struck
             V3 s2 = new V3(0, 4, 0) + right * 4;
             var twice = new List<BeamPart>(basic) { P(43, BeamPartKind.Splitter, s2.X, s2.Y, s2.Z, right, 1.5, 1) };
             tr = Superlaser.Trace(gen, twice, tu);
-            Check(tr.BeamCount == 3 && Near(tr.TotalPower, 90000), "a splitter on a branch: three beams, a half and two quarters (" + tr.BeamCount + ")");
+            Check(tr.BeamCount == 3 && Near(tr.TotalPower, 70000), "a splitter on a branch: three beams, a half and two quarters (" + tr.BeamCount + ")");
             var tilted = new List<BeamPart> { gen, parts[1], parts[2], P(40, BeamPartKind.Splitter, 0, 4, 0, bent, 1.5, 1) };
             Check(Superlaser.Trace(gen, tilted, tu).End == BeamEnd.Struck, "a splitter tilted off the beam: struck");
             var noCoil = new List<BeamPart> { gen, P(40, BeamPartKind.Splitter, 0, 2, 0, up, 1.5, 1) };
@@ -798,15 +798,15 @@ static class Program
                 P(53, BeamPartKind.GuideCoil, gl2.X, gl2.Y, gl2.Z, r1, 0.5, 1), P(54, BeamPartKind.GuideCoil, gr2.X, gr2.Y, gr2.Z, l1, 0.5, 1) };
             var mg = P(52, BeamPartKind.Merger, mc.X, mc.Y, mc.Z, up, 1.5, 1.875); mg.Side = new V3(1, 0, 0); rejoin.Add(mg);
             tr = Superlaser.Trace(gen, rejoin, tu);
-            Check(tr.BeamCount == 1 && Near(tr.TotalPower, 90000), "split and merged again: one beam with the whole power (" + tr.BeamCount + ", " + tr.TotalPower + ")");
+            Check(tr.BeamCount == 1 && Near(tr.TotalPower, 70000), "split and merged again: one beam with the whole power (" + tr.BeamCount + ", " + tr.TotalPower + ")");
             BeamTrace outBeam = null; foreach (BeamTrace l in tr.Leaves()) outBeam = l;
             Check(outBeam != null && outBeam.FromMerger == 52 && V3.AngleDeg(outBeam.ExitDir, up) < 0.01 && outBeam.Joined.Count == 1, "it leaves the merger along its axis");
-            Check(Near(Superlaser.Trace(gen, rejoin, tu, id => id == 52 ? 100000 : 0).TotalPower, 190000), "another generator's beam into the merger adds its power");
+            Check(Near(Superlaser.Trace(gen, rejoin, tu, id => id == 52 ? 100000 : 0).TotalPower, 170000), "another generator's beam into the merger adds its power");
             // only one beam into it: it goes through at its own power
             var half = rejoin.FindAll(p => p.Id != 54);
             tr = Superlaser.Trace(gen, half, tu);
             int outs = 0; double outP = 0; foreach (BeamTrace l in tr.Leaves()) if (l.FromMerger == 52) { outs++; outP = l.Power; }
-            Check(outs == 1 && Near(outP, 45000), "one beam into a merger: through at its own power");
+            Check(outs == 1 && Near(outP, 35000), "one beam into a merger: through at its own power");
             // coming in straight along its axis (not into an arm): struck
             var straight = new List<BeamPart> { gen, parts[1], parts[2], P(52, BeamPartKind.Merger, 0, 5, 0, up, 1.5, 1.875) };
             Check(Superlaser.Trace(gen, straight, tu).End == BeamEnd.Struck, "a beam straight into a merger's base: struck");
@@ -818,7 +818,7 @@ static class Program
             var ch = P(3, BeamPartKind.Chamber, 0, 4.5, 0, u, 2, 1); ch.CrystalMultiplier = 4; ch.CrystalMaxPower = 1e6;
             var lensAfter = new List<BeamPart> { gen, parts[1], parts[2], ch, P(60, BeamPartKind.AlignLens, 0, 6.5, 0, u, 1.5, 1.875) };
             tr = Superlaser.Trace(gen, lensAfter, tu);
-            Check(tr.Through.Contains(60) && tr.Aligned && tr.End == BeamEnd.Open && Near(tr.Power, 360000), "a lens after the crystal: through, and the beam is aligned");
+            Check(tr.Through.Contains(60) && tr.Aligned && tr.End == BeamEnd.Open && Near(tr.Power, 280000), "a lens after the crystal: through, and the beam is aligned");
             var lensBefore = new List<BeamPart> { gen, parts[1], parts[2], P(60, BeamPartKind.AlignLens, 0, 3.8, 0, u, 1.2, 1.875), P(3, BeamPartKind.Chamber, 0, 5.6, 0, u, 2, 1) };
             lensBefore[4].CrystalMultiplier = 4; lensBefore[4].CrystalMaxPower = 1e6;
             tr = Superlaser.Trace(gen, lensBefore, tu);
@@ -873,7 +873,7 @@ static class Program
             var store = Acc(80, 0, 6, u, 2e6);
             var fill = new List<BeamPart> { gen, parts[1], parts[2], store };
             tr = Superlaser.Trace(gen, fill, tu);
-            Check(tr.End == BeamEnd.Stored && tr.EndPart == 80 && Near(tr.EndAt, 3) && Near(tr.TotalPower, 90000), $"a beam into an accumulator's base is stored ({tr.End}, {tr.TotalPower:N0})");
+            Check(tr.End == BeamEnd.Stored && tr.EndPart == 80 && Near(tr.EndAt, 3) && Near(tr.TotalPower, 70000), $"a beam into an accumulator's base is stored ({tr.End}, {tr.TotalPower:N0})");
             tr = Superlaser.Trace(gen, new List<BeamPart> { gen, parts[1], parts[2], Acc(80, 0, 6, new V3(0, -1, 0), 0) }, tu);
             Check(tr.End == BeamEnd.Struck, "into its top it isn't: it strikes it");
             tr = Superlaser.Trace(store, fill, tu);
@@ -922,8 +922,8 @@ static class Program
             Check(BeamStore.FromSlider(1) == BeamStore.MaxOutput && BeamStore.FromSlider(0) == 0, "the output slider's ends");
             foreach (double v in new[] { 5e5, 1.96e6, 5e6, 3.3e7 })
                 Check(Math.Abs(BeamStore.FromSlider(BeamStore.ToSlider(v)) / v - 1) < 0.005, $"the output slider goes to {v:N0} and back");
-            double lo = 99, hi = 0, sum = 0; for (int i = 0; i < 6000; i++) { double w = BeamStore.Wander(10, 14, i * 0.05, 1.7); lo = Math.Min(lo, w); hi = Math.Max(hi, w); sum += w; }
-            Check(lo >= 10 && lo < 10.2 && hi <= 14 && hi > 13.8 && Math.Abs(sum / 6000 - 12) < 0.3, $"a cracked crystal wanders between x10 and x14 ({lo:0.0}-{hi:0.0}, {sum / 6000:0.0} on average)");
+            double lo = 99, hi = 0, sum = 0; for (int i = 0; i < 6000; i++) { double w = BeamStore.Wander(10, 20, i * 0.05, 1.7); lo = Math.Min(lo, w); hi = Math.Max(hi, w); sum += w; }
+            Check(lo >= 10 && lo < 10.5 && hi <= 20 && hi > 19.5 && Math.Abs(sum / 6000 - 15) < 0.75, $"a cracked crystal wanders between x10 and x20 ({lo:0.0}-{hi:0.0}, {sum / 6000:0.0} on average)");
             Check(Superlaser.Damping(5e6, 2e6) == DampingState.Enough && Superlaser.Damping(1e6, 2e6) == DampingState.Short && Superlaser.Damping(0.0, 2e6) == DampingState.None, "damping by power");
         }
         // Kerbin's fragment
@@ -1166,7 +1166,7 @@ static class Program
             V3 u = new V3(0, 1, 0);
             var gap = new List<BeamPart> { gen, parts[1], parts[2], P(73, BeamPartKind.Shaft, 0, 14, 0, u, 4, 0.8) };
             tr = Superlaser.Trace(gen, gap, tu);
-            Check(tr.End == BeamEnd.Cone && tr.Unguided && Near(tr.ExitPoint.Y, 3) && Near(tr.Power, 90000), "9 m of open air before the shaft: a cone at the last coil, at its focused power (" + tr.End + " " + tr.ExitPoint + ")");
+            Check(tr.End == BeamEnd.Cone && tr.Unguided && Near(tr.ExitPoint.Y, 3) && Near(tr.Power, 70000), "9 m of open air before the shaft: a cone at the last coil, at its focused power (" + tr.End + " " + tr.ExitPoint + ")");
             var bridged = new List<BeamPart>(gap) { P(74, BeamPartKind.GuideCoil, 0, 7.5, 0, u, 0.5, 1) };
             tr = Superlaser.Trace(gen, bridged, tu);
             Check(tr.End != BeamEnd.Cone && tr.Through.Contains(73), "a guide coil in the gap carries it across (" + tr.End + ")");
@@ -1178,10 +1178,10 @@ static class Program
             var ch = P(3, BeamPartKind.Chamber, 0, 6, 0, u, 2, 1); ch.CrystalMultiplier = 4; ch.CrystalMaxPower = 120000;
             var m = new List<BeamPart> { gen, parts[1], parts[2], mod, ch };
             tr = Superlaser.Trace(gen, m, tu);
-            Check(Near(tr.Power, 100000) && Near(tr.Throttled[80], 260000) && tr.CrystalOver.Count == 0, "set to 100,000: the crystal puts out 100,000, not 360,000 (260,000 held back), and isn't overloaded");
+            Check(Near(tr.Power, 100000) && Near(tr.Throttled[80], 180000) && tr.CrystalOver.Count == 0, "set to 100,000: the crystal puts out 100,000, not 280,000 (180,000 held back), and isn't overloaded");
             mod.CapPower = 400000;
             tr = Superlaser.Trace(gen, m, tu);
-            Check(Near(tr.Power, 360000) && !tr.Throttled.ContainsKey(80) && tr.CrystalOver.ContainsKey(3), "set above what it makes: no effect");
+            Check(Near(tr.Power, 280000) && !tr.Throttled.ContainsKey(80) && tr.CrystalOver.ContainsKey(3), "set above what it makes: no effect");
         }
 
         var bare = parts.FindAll(p => p.Kind != BeamPartKind.ContainmentCoil);
@@ -1202,7 +1202,7 @@ static class Program
 
         var blocked = new List<BeamPart>(parts) { P(30, BeamPartKind.Generator, 0, 3.6, 0, up, 0.3, 1) };
         Check(Superlaser.Trace(gen, blocked, tu).End == BeamEnd.Struck, "another generator in the way: struck");
-        Check(Near(Superlaser.FocusFactor(200, tu), Superlaser.FocusFactor(4, tu), 1e-9) && Near(Superlaser.FocusFactor(1, tu), 4) && Near(Superlaser.FocusFactor(4, tu), 5.28625, 1e-6), "focusing coils: x4 with one, x5.29 with four, and no more after that");
+        Check(Near(Superlaser.FocusFactor(200, tu), Superlaser.FocusFactor(4, tu), 1e-9) && Near(Superlaser.FocusFactor(1, tu), 3) && Near(Superlaser.FocusFactor(4, tu), 4.28625, 1e-6), "focusing coils: x3 with one, x4.29 with four, and no more after that");
         tr = Superlaser.Trace(gen, parts, tu);
         int ci = tr.Through.IndexOf(3), gi = tr.Through.IndexOf(4);
         Check(Near(tr.ThroughAt[ci], 3.5) && Near(tr.ThroughAt[gi], 6) && Near(tr.EndAt, 6 + 6), "how far along the beam each part is: chamber 3.5 m, guide coil 6 m, out through the array at 12 m (" + tr.EndAt + ")");

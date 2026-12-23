@@ -289,7 +289,7 @@ namespace FarFutureWeaponry
                     PlayMeet(m, at);
                 }
                 // the glowing sphere where they meet: growing as it builds up, then pulsing
-                float t = Time.time - m.Since, full = Mathf.Clamp(0.6f + Mathf.Pow((float)total, 1 / 3f) * 0.03f, 1, 5);
+                float t = Time.time - m.Since, full = Mathf.Max(Full(total), Cover(live) * 1.9f);
                 m.At = at; m.Colour = c; m.Show = true;
                 m.Radius = full * (t < ChargeSeconds ? Mathf.SmoothStep(0.05f, 1, t / ChargeSeconds) * (1 + 0.08f * Mathf.Sin(t * 30)) : 0.85f + 0.1f * Mathf.Sin(Time.time * 23));
                 if (o == Superlaser.MeetOutcome.Explode) { Blow(v, m, live, at, total, c); continue; }
@@ -324,6 +324,15 @@ namespace FarFutureWeaponry
         }
 
         float Full(double total) => Mathf.Clamp(0.6f + Mathf.Pow((float)total, 1 / 3f) * 0.03f, 1, 5);
+        // How far out the widest burning tributary's flames show (0: none burn).
+        static float Cover(List<Rep> live)
+        {
+            float most = 0;
+            foreach (Rep r in live)
+                if (BeamFire.Shows(r.Look))
+                    most = Mathf.Max(most, Mathf.Min(Mathf.Clamp((float)r.Power * r.Gen.widthPerPower, 0.3f, r.Gen.maxWidth) * r.Look.Width * BeamFire.Wider, BeamFire.Tributary) * 0.36f);
+            return most;
+        }
         const float Standby = 0.3f;     // the sphere's size on standby, of its full size
 
         // Combining at a dish: a small sphere on standby until the console's fire button; then it builds up, the main
@@ -339,7 +348,8 @@ namespace FarFutureWeaponry
                 if (Time.time - m.EndAt >= CollapseAll) Ended(m);
                 return;
             }
-            float full = Full(total);
+            // (wide enough to hide where burning tributaries run into it, on standby too)
+            float cover = Cover(live), full = Mathf.Max(Full(total), cover * 1.9f), standby = Mathf.Max(Standby, cover * 1.25f / full);
             m.At = at; m.Colour = c; m.Show = true;
             if (m.Last != Superlaser.MeetOutcome.Combine)
             {
@@ -350,14 +360,14 @@ namespace FarFutureWeaponry
             if (m.Since < 0)
             {
                 // on standby: small, gently pulsing
-                m.Radius = full * Standby * (1 + 0.06f * Mathf.Sin(Time.time * 9));
+                m.Radius = full * standby * (1 + 0.06f * Mathf.Sin(Time.time * 9));
                 Shots(m, 0, false);
                 if (!m.FireAsked) return;
                 m.FireAsked = false; m.Since = Time.time; m.Charge = 0;
                 PlayMeet(m, at);
             }
             float t = ChargeAt(m);
-            m.Radius = full * (t < ChargeSeconds ? Mathf.Lerp(Standby, 1, Mathf.SmoothStep(0, 1, t / ChargeSeconds)) * (1 + 0.08f * Mathf.Sin(t * 30)) : 0.85f + 0.1f * Mathf.Sin(Time.time * 23));
+            m.Radius = full * (t < ChargeSeconds ? Mathf.Lerp(standby, 1, Mathf.SmoothStep(0, 1, t / ChargeSeconds)) * (1 + 0.08f * Mathf.Sin(t * 30)) : 0.85f + 0.1f * Mathf.Sin(Time.time * 23));
             if (t < ChargeSeconds) { Shots(m, 0, false); return; }
             float width = Mathf.Clamp((float)total * g.widthPerPower, 0.4f, g.maxWidth * 2);
             if (!m.Fired)
@@ -702,7 +712,7 @@ namespace FarFutureWeaponry
         // The glowing sphere where they meet: VFX Reconfigured's glow if it can, else an additive shell round a white core.
         void DrawBall(Meet m)
         {
-            bool vfx = m.Show && Vfxr.Glow(m.At, m.Radius * 1.6f, 2.5f, 0.35f, m.Colour, Color.white);
+            bool vfx = m.Show && Vfxr.Glow(m.At, m.Radius * 1.6f, BeamFire.Shows(m.Look) ? 3.5f : 2.5f, 0.35f, m.Colour, Color.white);
             if (m.Ball == null && m.Show)
             {
                 m.BallMat = Visuals.Additive(Visuals.Glow, Color.white);
@@ -716,7 +726,7 @@ namespace FarFutureWeaponry
             float flick = 0.9f + 0.1f * Mathf.Sin(Time.time * 41);
             m.Ball.transform.position = m.Core.transform.position = m.At;
             m.Ball.transform.localScale = Vector3.one * m.Radius * 2;
-            m.Core.transform.localScale = Vector3.one * m.Radius * 0.9f;
+            m.Core.transform.localScale = Vector3.one * m.Radius * (BeamFire.Shows(m.Look) ? 1.3f : 0.9f);     // (against flames, more of it white)
             float a = vfx ? 0.35f : 0.8f;
             m.BallMat.SetColor("_TintColor", new Color(m.Colour.r * a * flick, m.Colour.g * a * flick, m.Colour.b * a * flick, 0.6f));
             m.CoreMat.SetColor("_TintColor", new Color(flick, flick, flick, 0.8f));

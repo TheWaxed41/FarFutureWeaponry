@@ -1,5 +1,19 @@
 # Changelog
 
+## 3.41.0
+
+- **Focusing coils: x3 with one**, x3.5 with two, x3.93 with three, x4.29 with four; still no more after four. The green
+  crystal's limit is 345,000 to match.
+- **A power modulator's own menu now has the last word.** Its slider and the firing console's fader were one setting, so the
+  fader wrote over the slider (at 100% it took the limit off). Now the fader only turns the power down from the slider's limit, and
+  moving the slider puts the fader back to 100%.
+- **Cracked crystals wander between x10 and x20** (was x14).
+- **The sphere where burning tributaries meet is bigger and brighter**, on standby too, and their flames are slimmer on the way
+  and draw in as they reach it, so it covers where they meet.
+- **Fixed: a warning about no alignment lens for accumulators with nothing in them yet.** They warn only if what they hold went in
+  unaligned; a generator filling one with an unaligned beam says so itself.
+- No shader changed.
+
 ## 3.40.0
 
 - **Focusing coils: the first now multiplies the power x4** (was x1.5), then x4.5 with two, x4.93 with three and x5.29 with four.

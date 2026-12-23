@@ -52,7 +52,25 @@ namespace FarFutureWeaponry
         public override double HeatMW => 0;
         public override float Activity => Mathf.Max(Fullness, active ? 0.4f : 0);
 
-        protected override void Source(BeamPart m) { m.BasePower = Output; m.Aligned = storedAligned; m.Crystal = storedCrystal; }
+        // (empty, there's nothing in it to be unaligned: what will go in is the generator's business, see Problems)
+        protected override void Source(BeamPart m) { bool empty = stored < 1; m.BasePower = Output; m.Aligned = empty || storedAligned; m.Crystal = empty || storedCrystal; }
+        protected override bool HoldsUnaligned => stored >= 1 && !storedAligned;
+        /// <summary>One of its beams goes to where the tributaries meet with no alignment lens on the way: it has to be aligned already.</summary>
+        public bool GivesAsItGot
+        {
+            get
+            {
+                if (trace == null) return false;
+                foreach (BeamTrace l in trace.Leaves())
+                {
+                    if (l.End != BeamEnd.TributaryArray) continue;
+                    bool lens = false;
+                    for (BeamTrace t = l; t != null; t = t.Parent) foreach (int id in t.Through) if (t.Parts?.Find(q => q.Id == id)?.Kind == BeamPartKind.AlignLens) lens = true;
+                    if (!lens) return true;
+                }
+                return false;
+            }
+        }
 
         public override string GetInfo() =>
             $"Stores a beam that goes into its base, with no limit, and gives it back as a beam of up to {BeamStore.MaxOutput / 1e6:0} million power out of its top.\n" +

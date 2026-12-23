@@ -69,6 +69,7 @@ namespace FarFutureWeaponry
         // ... but in the ship they and the beam keep within the rings it goes through (their opening's 2.4 m across; the strip
         // fades out before its edges)
         public const float InShip = 2.9f, BeamInShip = 2.1f;
+        public const float Tributary = 6.5f;    // ... and a tributary's, from its array to the sphere, at most this wide
         public const float WidensOver = 15;     // m from where it leaves the ship to its full width
         static readonly int Tint = Shader.PropertyToID("_Tint"), Fire = Shader.PropertyToID("_Fire"), Wild = Shader.PropertyToID("_Wild"),
                             Len = Shader.PropertyToID("_Len"), Across = Shader.PropertyToID("_Across"), Level = Shader.PropertyToID("_Level");

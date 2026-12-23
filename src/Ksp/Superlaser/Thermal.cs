@@ -15,7 +15,9 @@ namespace FarFutureWeaponry
     {
         [KSPField(isPersistant = true, guiActive = true, guiActiveEditor = true, guiName = "Max beam power", guiFormat = "N0"),
          UI_FloatRange(minValue = 0, maxValue = 2000000, stepIncrement = 10000, scene = UI_Scene.All)]
-        public float maxPower = 0;
+        public float maxPower = 0;                         // (set in its menu: the console never changes it, and can only go lower)
+        [KSPField(isPersistant = true)] public float consolePower = 0;    // the firing console's fader (0: all the way up)
+        float seen = -1;
         [KSPField] public float kwPerPower = 1;            // kW of heat per unit of power held back
         [KSPField] public float capacityMJ = 2000;         // heat it holds before the beam stops
         [KSPField] public float passiveKW = 1000;          // what it sheds by itself
@@ -27,8 +29,10 @@ namespace FarFutureWeaponry
         List<ModuleFFWIonizer> chambers = new List<ModuleFFWIonizer>();
         float nextLook;
 
-        /// <summary>Its limit (0: none).</summary>
-        public double Cap => maxPower;
+        /// <summary>Its limit (0: none): its menu's, or the console's if that's lower.</summary>
+        public double Cap => maxPower <= 0 ? consolePower : consolePower <= 0 ? maxPower : Math.Min(maxPower, consolePower);
+        /// <summary>The limit set in its menu (0: none).</summary>
+        public double MenuCap => maxPower;
         public float HeatShare => capacityMJ > 0 ? heatMJ / capacityMJ : 0;
         public bool Overheated => locked;
         public float HeatLevel => Mathf.Clamp01((HeatShare - 0.05f) / 0.95f);
@@ -65,8 +69,10 @@ namespace FarFutureWeaponry
 
         void Update()
         {
+            // (its slider moved: that's its limit now, whatever the console's fader was at)
+            if (maxPower != seen) { if (seen >= 0) consolePower = 0; seen = maxPower; }
             if (Time.frameCount % 10 != 0) return;
-            string limit = maxPower <= 0 ? "no limit" : $"limit {maxPower:N0}";
+            string limit = Cap <= 0 ? "no limit" : $"limit {Cap:N0}" + (consolePower > 0 && Cap < (maxPower > 0 ? maxPower : float.MaxValue) ? " (console fader)" : "");
             if (!HighLogic.LoadedSceneIsFlight) { state = limit; return; }
             int n = 0; foreach (ModuleFFWIonizer c in chambers) if (c != null) n++;
             state = $"{limit}; heat {HeatShare:P0}" + (heldKW > 0 ? $", +{heldKW / 1000:N1} MW" : "") + $", -{outKW / 1000:N1} MW ({n} chamber{(n == 1 ? "" : "s")})" + (locked ? " OVERHEATED" : "");
