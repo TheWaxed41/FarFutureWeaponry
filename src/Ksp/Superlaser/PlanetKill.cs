@@ -316,7 +316,7 @@ namespace FarFutureWeaponry
                     }
                     // the flash first, a frame before: taking a planet away stops the game for a moment, and that's what stays on
                     // the screen meanwhile (not the gaps)
-                    if (b != null && flashed.Add(n)) { ScreenFx.Blaze(b.position, b.Radius); continue; }
+                    if (b != null && flashed.Add(n)) { ScreenFx.Blaze(b.position, b.Radius, GasGiant.Is(b) ? 0.4f : 1); continue; }
                     flashed.Remove(n);
                     splitting = 0;
                     pending.Remove(n); pendingHit.Remove(n);
@@ -1075,24 +1075,25 @@ namespace FarFutureWeaponry
                 // the explosion: the debris and its streaks, the jets, the ring (minutes). Each bit goes straight out at its own
                 // speed and never slows. (E: how far, in the body's radii, one at the usual speed is: Kerbin's do one in 19 s)
                 float E = (float)(t / (gas ? GasBurst.Pace : DebrisSpeed.Time(orig.Mu, orig.Radius))), Er = 1.6f * E;
-                float streakLife = Mathf.Exp(-E / 10), ringLife = Mathf.Exp(-E / 6);
+                float streakLife = Mathf.Exp(-E / (gas ? 1.2f : 10)), ringLife = Mathf.Exp(-E / 6);
                 int live = 0;
                 if (streakLife > 0.01f)
                     for (int i = 0; i < sp.Length; i++)
                     {
                         bool ring = i >= Streaks + Jet + Back;
+                        if (gas && !ring && i % 5 != 0) continue;       // (Jool: few, thin and faint, or what comes out of it can't be seen)
                         float k = speed[i], r = ring ? 1 + Er * k : 0.6f + 0.35f * Mathf.Min(k, 1) + E * k;
                         Vector3 d = rot * dir[i];
                         // white-hot rock vapour cooling to a dull red; the ring hotter and shorter-lived
                         float temp = Mathf.Lerp(1300, ring ? 9000 : 6500, Mathf.Exp(-E / ((ring ? 1.2f : 2.5f) * heat[i])));
                         float bright = (ring ? ringLife * 1.3f : streakLife) * Mathf.Clamp01(0.1f + tf / 0.6f);
                         if (bright < 0.01f) continue;
-                        Color col = (gas ? Burning(E * 5 / heat[i], ring || i % 5 < 4) * 0.7f : Blackbody(temp)) * bright;
+                        Color col = (gas ? Burning(E * 5 / heat[i], ring || i % 25 < 20) * (ring ? 0.25f : 0.18f) : Blackbody(temp)) * bright;
                         var p = new ParticleSystem.Particle
                         {
                             position = c + d * (r * Rs),
-                            velocity = d * (Rs * (gas ? 0.8f : ring ? 0.25f : 0.3f) * k * (0.3f + 0.7f * Mathf.Exp(-E / 3)) * (0.25f + 0.75f * grown)),   // (stretched along it: a streak)
-                            startSize = Rs * (ring ? 0.035f : gas ? 0.09f : 0.05f) * size[i] * (1 + Mathf.Min(E, 8) * 0.1f),
+                            velocity = d * (Rs * (ring ? 0.25f : gas ? 0.2f : 0.3f) * k * (0.3f + 0.7f * Mathf.Exp(-E / 3)) * (0.25f + 0.75f * grown)),   // (stretched along it: a streak)
+                            startSize = Rs * (ring ? 0.035f : gas ? 0.03f : 0.05f) * size[i] * (1 + Mathf.Min(E, 8) * 0.1f),
                             startColor = new Color(col.r, col.g, col.b, Mathf.Clamp01(bright)),
                             remainingLifetime = 1e6f, startLifetime = 1e6f
                         };
@@ -1105,12 +1106,13 @@ namespace FarFutureWeaponry
                 // (a body with pieces left shows them through it; one with none is gone under it, so it's bright at once)
                 float first = wreck.Fragment ? 0.2f : 0.6f, peak = wreck.Fragment ? 0.6f : 0.15f;
                 float flash = tf < peak ? Mathf.Lerp(first, 1, tf / peak) : Mathf.Exp(-(tf - peak) / (gas ? 0.3f : 1.3f));      // (Jool: what was in it must be seen)
+                if (gas) flash *= 0.35f;
                 if (flash > 0.01f)
                 {
                     gp[g++] = Glow(c, Rs * (2 + 1.6f * (1 - Mathf.Exp(-tf / 1.2f))), new Color(1, 0.97f, 0.92f, 1) * flash);
                     gp[g++] = Glow(c, Rs * Mathf.Lerp(2, 9, grown), new Color(1, 0.9f, 0.8f, 1) * flash * (0.1f + 0.3f * grown));
                 }
-                float fire = (gas ? 0.5f * Mathf.Exp(-tf / 2.5f) : Mathf.Exp(-E / 6)) * Mathf.Clamp01(0.1f + tf / 0.8f);
+                float fire = (gas ? 0.12f * Mathf.Exp(-tf / 1.5f) : Mathf.Exp(-E / 6)) * Mathf.Clamp01(0.1f + tf / 0.8f);
                 if (fire > 0.01f)
                 {
                     Color fc = (gas ? Burning(E * 5, true) * 0.6f : Blackbody(Mathf.Lerp(1500, 5500, Mathf.Exp(-E / 1.8f)))) * fire;
@@ -1648,7 +1650,7 @@ namespace FarFutureWeaponry
                 if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel != null)
                 {
                     double R = originals.TryGetValue(b.bodyName, out Original was) ? was.Radius : b.Radius;
-                    ScreenFx.Blaze(CloudCentre(b), R);
+                    ScreenFx.Blaze(CloudCentre(b), R, GasGiant.Is(b) ? 0.4f : 1);
                     double d = (FlightGlobals.ActiveVessel.CoMD - b.position).magnitude;
                     g = Mathf.Clamp(1.3f - 0.25f * (float)Math.Log10(Math.Max(1, d / R)), 0.35f, 1.4f);
                 }

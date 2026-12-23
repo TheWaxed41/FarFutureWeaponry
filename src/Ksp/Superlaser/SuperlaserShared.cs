@@ -384,7 +384,7 @@ namespace FarFutureWeaponry
             if (instance == null)
             {
                 instance = new GameObject("FFW superlaser scorches").AddComponent<Scorches>();
-                if (!hooked) { hooked = true; GameEvents.onGameSceneLoadRequested.Add(OnScene); }   // (once: it's static)
+                if (!hooked) { hooked = true; GameEvents.onGameSceneLoadRequested.Add(s => OnScene(s)); }   // (once: it's static; KSP takes no static method itself)
             }
             instance.Add(key, at, normal, width, tint, body);
         }

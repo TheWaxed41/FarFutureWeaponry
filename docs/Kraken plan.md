@@ -58,3 +58,9 @@ whose files are open to all. So it's made here.
 - `Kraken.shader` (the flesh, moved on the graphics card), `KrakenGas.shader` (puts it in the nebula at its depth), `GasBody.cginc`
   (the gas itself, shared with `GasCloud.shader`).
 - Still to do: second roar, leaving away from Kerbol, the jump, the trail (map too).
+
+## After the first test (3.30.0)
+
+- Starts nearer the core, every limb held within 0.97 radii (Jool's air ended at 1.033) until the first stroke.
+- Felt within 1 Kraken (was 0.35), up to 15 m/s² (was 5), with a slow turn; logged as it goes by.
+- Dimmer eyes. The burst's rays, ring and flash cut down so it can be seen; the 3.27 nebula is back.

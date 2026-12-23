@@ -210,7 +210,7 @@ from a distance, not on the terrain close up).
 
 **Destroying planets.** The stock planets and moons can be destroyed (Kerbin breaks, leaving a fragment: see below; not the Sun). Where the
 combined beam strikes a body it has the power for, for 10 seconds: darkness sweeps over the whole surface from the strike
-(the crust scorched to grey ash and fracturing), then an orange glow spreads after it, a mesh of fine molten cracks, hottest round
+(the crust burnt to dark charcoal and fracturing), then an orange glow spreads after it, a mesh of fine molten cracks, hottest round
 the strike, until the whole body glows; at its front, big jagged cracks split outwards evenly all round, molten orange. All of it is seen through the planet's atmosphere and clouds. Where the beam goes through the air it pushes it
 aside: a hole in the haze and clouds with a faint white edge, spreading while the beam's on. On a planet it can't destroy, the hole closes again
 afterwards; on one it can, it spreads over the whole planet until there's no air left. Once the 10 seconds are up, Kerbin
@@ -259,7 +259,7 @@ Jool's mass (4 times Kerbin's), so 4 g at its surface, on Jool's old orbit, and 
 is destroyed. It's too light to hold the moons, which go into orbit round the Sun.
 
 **The Kraken** comes out of it: a dark shape and two red eyes beside the core as the gas thins, then 6,000 km of clear, glowing
-green squid that opens out and swims round the core in wide loops. It watches your ship. Within about 2,000 km it shakes the ship
+green squid that opens out and swims round the core in wide loops. It watches your ship. Within about 6,000 km it shakes the ship
 and pushes it, but never breaks it. (It circles for a Kerbin day for now; how it leaves is still to come.)
 
 **Kerbin** breaks the same way as the rest, but into pieces that are left:

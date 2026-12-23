@@ -55,6 +55,7 @@ Shader "FarFutureWeaponry/PlanetStrike"
             #pragma fragment frag
             #pragma target 3.0
             #include "UnityCG.cginc"
+            #include "Noise.cginc"
             sampler2D _Cracks, _Edges;
             float4 _Hit, _Piece, _Sun;
             float4x4 _ToField;      // the body's frame to its terrain's (the edges')
@@ -62,6 +63,13 @@ Shader "FarFutureWeaponry/PlanetStrike"
             struct v2f { float4 pos : SV_POSITION; float3 dir : TEXCOORD0; };
             v2f vert(float4 vertex : POSITION) { v2f o; o.pos = UnityObjectToClipPos(vertex); o.dir = vertex.xyz; return o; }
 
+            // Soot and slag: soft, uneven blotches with finer ones in them, turned from size to size so that no grid shows.
+            float Burnt(float3 p)
+            {
+                float a = 0.5, s = 0; p = float3(0.36 * p.x + 0.48 * p.y - 0.80 * p.z, -0.80 * p.x + 0.60 * p.y, 0.48 * p.x + 0.64 * p.y + 0.60 * p.z) * 6.5;
+                for (int k = 0; k < 6; k++) { s += a * FfwNoise(p); a *= 0.56; p = float3(0.36 * p.x + 0.48 * p.y - 0.80 * p.z, -0.80 * p.x + 0.60 * p.y, 0.48 * p.x + 0.64 * p.y + 0.60 * p.z) * 2.17 + 11.3; }
+                return saturate((s - 0.28) / 0.62);
+            }
             float3 tri(float3 d, float scale)
             {
                 float3 w = pow(abs(d), 12); w /= w.x + w.y + w.z;
@@ -73,20 +81,20 @@ Shader "FarFutureWeaponry/PlanetStrike"
                 float3 d = normalize(i.dir);
                 float a = acos(clamp(dot(d, _Hit.xyz), -1, 1));
                 float3 c = tri(d, 1.1), f = tri(d, 3.7);
-                float ragged = a + (c.b - 0.5) * 0.30 + (f.b - 0.5) * 0.10;
+                float soot = Burnt(d), ragged = a + (soot - 0.5) * 0.30;
                 float dark = saturate((_Dark - ragged) / 0.30);
                 float lit = saturate((_Glow - ragged) / 0.30);
                 float close = exp(-a / 0.5), front = lit * exp(-max(_Glow - ragged, 0) / 0.22);
                 // wide cracks first, finer ones filling in behind the front
                 float web = max(c.r, max(c.g * 0.6, f.g * 0.5) * saturate((_Glow - ragged - 0.12) / 0.5));
                 web = saturate((web - 0.5 * _Cool) / (1 - 0.5 * _Cool));        // (cooling: from the cracks' sides in)
-                float heat = web * (0.75 + 0.9 * close + 0.9 * front) + 0.10 * lit * (0.6 + c.b) + 0.35 * close * close;
+                float heat = web * (0.75 + 0.9 * close + 0.9 * front) + 0.13 * lit * soot * exp(-max(_Glow - ragged, 0) / 0.35) + 0.35 * close * close;
                 heat *= pow(saturate(1 - _Cool), 1.3);
                 float3 col = float3(1.0, 0.36, 0.06) * heat + float3(1.0, 0.75, 0.35) * pow(saturate(heat), 3) * 0.8;
-                float4 skin = float4(col * lit * _Bright, dark * (0.64 + 0.14 * c.b) * (1 - _Cool));
-                // the scorched crust is grey ash and rock in the sunlight, not black
+                float4 skin = float4(col * lit * _Bright, dark * (0.95 - 0.07 * soot) * (1 - _Cool));
+                // the burnt crust: charcoal, a little brighter than the sky behind it even at night
                 float sun = pow(saturate(dot(d, _Sun.xyz)), 0.75);
-                skin.rgb += float3(0.46, 0.41, 0.36) * (0.62 + 0.45 * c.b + 0.25 * (f.b - 0.5)) * sun * skin.a;
+                skin.rgb += float3(0.135, 0.118, 0.106) * (0.45 + 0.95 * soot * soot) * (0.22 + 0.78 * sun) * skin.a;
 
                 float3 q = mul((float3x3)_ToField, d);
                 float3 e = tex2Dlod(_Edges, float4(atan2(q.z, q.x) * 0.15915494 + 0.5, asin(clamp(q.y, -1, 1)) * 0.31830989 + 0.5, 0, 0)).rgb;
@@ -103,7 +111,7 @@ Shader "FarFutureWeaponry/PlanetStrike"
                 if (_Piece.w > 0.5) return skin * on;
                 // the gaps: from their edges in, till all that isn't a piece's face is light
                 float reach = _Split * (0.25 + 0.75 * _Split) * 0.64;
-                float gap = (1 - on) * saturate((reach * (0.75 + 0.5 * c.b) + one) / 0.02) * saturate(_Split * 20);
+                float gap = (1 - on) * saturate((reach * (0.75 + 0.5 * soot) + one) / 0.02) * saturate(_Split * 20);
                 return float4(lerp(skin.rgb, float3(1.5, 1.32, 1.05), gap), max(skin.a, gap));
             }
             ENDCG

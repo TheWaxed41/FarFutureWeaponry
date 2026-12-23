@@ -1184,8 +1184,7 @@ static class Program
         Check(last < 41 * R && last > 38 * R, "its nebula ends up 40 times its radius");
         Check(GasBurst.Nebula(GasBurst.NebulaSeconds / 2) == 1 && GasBurst.Nebula(GasBurst.NebulaSeconds) == 0, "it's there in full for half a year, and gone after one");
         Check(GasBurst.Burst(60) == 1 && GasBurst.Burst(3600) == 0, "streamers at first, a nebula within the hour");
-        Check(GasBurst.Flash(1) < 0.12 && GasBurst.Hollow(0) == 0, "its flash is over in a second");
-        Check(GasBurst.Hollow(3) * GasBurst.CloudRadius(R, 3) > 1.4 * R, "and in 3 s there's room to see round the core");
+        Check(GasBurst.Flash(1) < 0.12, "its flash is over in a second");
         // the core
         double pull = GasBurst.CorePull(mu, R);
         Check(pull > 35 && pull < 45, "4 g at the core's surface (" + pull / 9.80665 + ")");
@@ -1228,21 +1227,23 @@ static class Program
         for (double s = 6; s < 400; s += 0.05) { V3 w = KrakenShow.Way(s); double r = w.Length; least = Math.Min(least, r); most = Math.Max(most, r); fastest = Math.Max(fastest, (w - was).Length / 0.05); was = w; }
         Check(least > 1.1 && most < 1.9 && fastest < 1.7, "its loops keep clear of the core and never jump (" + least.ToString("0.00") + "-" + most.ToString("0.00") + ")");
         double turns = KrakenSwim.Drift * 40 / 1.42 / (2 * Math.PI); Check(turns > 2.2 && turns < 3.5, "about three loops in 40 s (" + turns.ToString("0.0") + ")");
-        Check(KrakenShow.Way(-2).Length > 0.35, "it starts close round the core, not in it");
+        Check(KrakenShow.Way(-2).Length > 0.3, "it starts close round the core, not in it");
         // from the burst: no jump anywhere, and picked up later on it's in the same place
-        KrakenSwim g = KrakenShow.Start(m, 0); KrakenSwim.Shape a0 = null; double jump = 0, leap = 0;
+        KrakenSwim g = KrakenShow.Start(m, 0); KrakenSwim.Shape a0 = null; double jump = 0, leap = 0, outMost = 0;
         var watch = System.Diagnostics.Stopwatch.StartNew(); int steps = 0;
         while (g.Time < KrakenShow.Own(20))
         {
             g.Step(); steps++; KrakenSwim.Shape b = g.Now();
             if (a0 != null) { leap = Math.Max(leap, (b.At - a0.At).Length); for (int i = 0; i < b.Points.Length; i++) jump = Math.Max(jump, Math.Abs(b.Points[i] - a0.Points[i])); }
             a0 = b;
+            if (g.Time < KrakenShow.Own(4)) for (int i = 0; i < b.Points.Length; i += 3) outMost = Math.Max(outMost, (b.At + b.X * b.Points[i] + b.Y * b.Points[i + 1] + b.Z * b.Points[i + 2]).Length);
         }
+        Check(outMost < 1.033 && outMost > 0.6, "at first none of it reaches past where Jool's air ended (" + outMost.ToString("0.00") + " radii)");
         Check(leap < 0.09 && jump < 0.12, "from the burst on it never jumps (" + leap.ToString("0.000") + ", " + jump.ToString("0.000") + ")");
         Check(Math.Abs(g.Opened(KrakenShow.Own(1)) + 1) < 1e-9 && g.Opened(KrakenShow.Own(4.15)) > 0.7, "folded up at first; it opens out just before its first stroke");
         Console.WriteLine($"  (a step takes {watch.Elapsed.TotalMilliseconds / steps:0.00} ms)");
         KrakenSwim late = KrakenShow.Start(m, 20); Check((late.Now().At - g.Now().At).Length < 0.25, "loading a game a while after puts it about where it would be (" + (late.Now().At - g.Now().At).Length.ToString("0.00") + ")");
         Check(KrakenShow.Eyes(1.8) > KrakenShow.Light(1.8) + 0.5 && KrakenShow.Light(5) == 1, "its eyes show first, then all of it");
-        Check(KrakenShow.Felt(0.4) == 0 && KrakenShow.Felt(0) == 1 && KrakenShow.Felt(0.1) > KrakenShow.Felt(0.2), "it's felt only close by");
+        Check(KrakenShow.Felt(1.1) == 0 && KrakenShow.Felt(0) == 1 && KrakenShow.Felt(0.1) > KrakenShow.Felt(0.2), "it's felt only close by");
     }
 }

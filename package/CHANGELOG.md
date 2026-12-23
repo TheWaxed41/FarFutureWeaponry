@@ -1,5 +1,24 @@
 # Changelog
 
+## 3.30.0
+
+Jool and the Kraken, after their first test:
+- Jool's nebula looks as it did in 3.27 again: its colours, and its gas all the way in to the core.
+- **The start of Jool's burst no longer whites out the screen.** Far fewer rays, thinner, shorter and much fainter, and gone in
+  about two minutes; a fainter ring, flash and fireball. Other planets' explosions are unchanged.
+- The Kraken starts curled up closer to the core, with no part of it beyond where the edge of Jool's air was, until its first stroke.
+- Being near the Kraken is much stronger: it reaches 6,000 km instead of 2,100, pushes up to three times as hard, and turns the
+  ship slowly too. The log says how near it came.
+- The red glow round its eyes is less than half as strong, and its eyes are a little dimmer.
+
+Struck rocky planets:
+- The burn spreading over the ground is dark charcoal again, a little brighter than the sky behind it, without the brown
+  cross-hatching.
+
+Also:
+- Fixed: an error in the log the first time tributary beams met.
+- Changed shaders: rebuild the shader bundle.
+
 ## 3.29.0
 
 The Kraken in Jool (its first half: it doesn't leave yet):

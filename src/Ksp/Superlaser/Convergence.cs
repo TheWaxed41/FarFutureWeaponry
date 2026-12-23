@@ -236,7 +236,7 @@ namespace FarFutureWeaponry
             if (instance == null)
             {
                 instance = new GameObject("FFW superlaser convergence").AddComponent<Convergence>();
-                GameEvents.onGameSceneLoadRequested.Add(OnScene);
+                GameEvents.onGameSceneLoadRequested.Add(instance.OnScene);       // (KSP takes no static method)
             }
             if (!instance.meets.TryGetValue(v, out Meet m)) instance.meets[v] = m = new Meet();
             if (!m.Reps.TryGetValue(key, out Rep r)) m.Reps[key] = r = new Rep();
@@ -246,11 +246,11 @@ namespace FarFutureWeaponry
         /// <summary>1 while the ship's tributaries are meeting (its dish glows), else 0.</summary>
         public static float Lit(Vessel v) => instance != null && v != null && instance.meets.TryGetValue(v, out Meet m) && Time.time - m.LitAt < 0.3f ? 1 : 0;
 
-        static void OnScene(GameScenes s)
+        void OnScene(GameScenes s)
         {
             GameEvents.onGameSceneLoadRequested.Remove(OnScene);
-            if (instance != null) Destroy(instance.gameObject);
-            instance = null;
+            Destroy(gameObject);
+            if (instance == this) instance = null;
         }
 
         void FixedUpdate()

@@ -47,14 +47,13 @@ namespace FarFutureWeaponry.Core
         public const double Pace = 22;
         /// <summary>How long (s) its nebula lasts: a Kerbin year.</summary>
         public const double NebulaSeconds = 426 * 21600.0;
-        const double Leap = 1.6;            // (radii: thrown off in the first few seconds)
         const double Spread = 25, Drift = 15;     // (radii: out to this in the first hour, and this much further over the year)
 
         /// <summary>How big its cloud is (m), this long (s) after.</summary>
         public static double CloudRadius(double radius, double t)
         {
             t = Math.Max(0, t);
-            return radius * (1 + Leap * (1 - Math.Exp(-t / 2)) + (Spread - 1 - Leap) * (1 - Math.Exp(-t / (Pace * (Spread - 1) / 1.25))) + Drift * Math.Sqrt(Clamp(t / NebulaSeconds)));
+            return radius * (1 + (Spread - 1) * (1 - Math.Exp(-t / (Pace * (Spread - 1) / 1.25))) + Drift * Math.Sqrt(Clamp(t / NebulaSeconds)));
         }
         /// <summary>How bright its nebula is (0-1): all of it for most of the year, then fading.</summary>
         public static double Nebula(double t) => 1 - Smooth((t / NebulaSeconds - 0.6) / 0.4);
@@ -65,8 +64,6 @@ namespace FarFutureWeaponry.Core
 
         /// <summary>The white of the burst itself (1: just gone; under a second of it).</summary>
         public static double Flash(double t) => Math.Exp(-Math.Max(0, t) / 0.45);
-        /// <summary>How far out from the core it has blown itself clear (of its cloud's radius): in about 3 s.</summary>
-        public static double Hollow(double t) => 0.62 * Smooth(t / 3) * (1 - 0.6 * Smooth((t - 90) / 400));
 
         // ---- What's left: its core ----
 

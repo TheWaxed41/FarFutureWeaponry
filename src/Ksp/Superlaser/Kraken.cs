@@ -273,19 +273,35 @@ namespace FarFutureWeaponry
             foreach (Vessel v in FlightGlobals.VesselsLoaded)
             {
                 if (v == null || v.packed || v.vesselType == VesselType.SpaceObject) continue;
-                Vector3d to = (v.CoMD - at) / Unit; if (to.sqrMagnitude > 4) continue;
+                Vector3d to = (v.CoMD - at) / Unit; if (to.sqrMagnitude > 9) continue;
                 Vector3 p = Quaternion.Inverse(rot) * (Vector3)to, near = Vector3.zero; float least = float.MaxValue;
                 for (int i = 0; i <= 10; i++) { var q = new Vector3(0, 0, -0.05f + 0.051f * i); float d = (p - q).magnitude - 0.06f; if (d < least) { least = d; near = q; } }
                 int arms = 10 * swim.Model.Nodes * 3;       // (its arms and two long ones; its tendrils are too thin to feel)
                 for (int i = 0; i < arms; i += 6) { var q = new Vector3(now[i], now[i + 1], now[i + 2]); float d = (p - q).magnitude - 0.02f; if (d < least) { least = d; near = q; } }
                 float felt = (float)KrakenShow.Felt(Mathf.Max(0, least));
+                if (v.isActiveVessel) Tell(least, felt);
                 if (felt <= 0.001f) continue;
-                float hard = felt * (0.3f + 0.7f * (float)stroke);
-                ScreenFx.Rumble(v, hard);
-                // (away from it, and along with it: every part alike, so nothing breaks)
+                float hard = felt * (0.35f + 0.65f * (float)stroke);
+                if (!MapView.MapIsEnabled) ScreenFx.Rumble(v, felt * (0.5f + 0.5f * (float)stroke));
+                // (away from it, and along with it, turning slowly over: the ship moves as one, so nothing breaks)
                 Vector3 push = rot * ((p - near).normalized * 0.6f + Vector3.forward * 0.4f) * (float)(KrakenShow.PushMost * hard);
-                foreach (Part part in v.parts) if (part != null && part.rb != null) part.rb.AddForce(push, ForceMode.Acceleration);
+                Vector3 roll = Vector3.Cross(rot * Vector3.forward, push).normalized * (TurnMost * hard), mid = v.CoM;
+                foreach (Part part in v.parts)
+                    if (part != null && part.rb != null)
+                    {
+                        part.rb.AddForce(push + Vector3.Cross(roll, part.rb.worldCenterOfMass - mid), ForceMode.Acceleration);
+                        part.rb.AddTorque(roll, ForceMode.Acceleration);
+                    }
             }
+        }
+
+        const float TurnMost = 0.06f;       // rad/s²
+        // In the log: how near it came each time it went by.
+        float nearest = float.MaxValue, hardest; bool by;
+        void Tell(float near, float felt)
+        {
+            if (felt > 0.001f) { by = true; nearest = Mathf.Min(nearest, near); hardest = Mathf.Max(hardest, felt); }
+            else if (by) { by = false; Log.Info($"superlaser: the Kraken went by the ship, {Mathf.Max(0, nearest) * Unit / 1000:N0} km off at the nearest (felt {hardest * 100:0}%)"); nearest = float.MaxValue; hardest = 0; }
         }
 
         void Free()

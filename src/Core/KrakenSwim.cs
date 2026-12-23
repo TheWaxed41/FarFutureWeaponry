@@ -81,6 +81,9 @@ namespace FarFutureWeaponry.Core
         /// <summary>When (its own time) it begins to wake: before, it's folded up and drifting. Then it takes this long.</summary>
         public double Wakes = double.NegativeInfinity, Waking = 1.4;
 
+        /// <summary>How far from the middle of its way any of it may be, at a moment of its own time (null: anywhere).</summary>
+        public Func<double, double> Within;
+
         double t, s, bx, by; V3 p, ex, ey, ez;
         readonly V3[] x, old, next, want, mine;             // (limb by limb)
         readonly double[] seg, hold; readonly V3[] d, go;   // (d, go: the arms' only)
@@ -219,6 +222,7 @@ namespace FarFutureWeaponry.Core
                 t += dt; double v = Speed(t); s += v * dt; Frame(s, out p, out ex, out ey, out ez);
                 V3 k1 = Unit(way(s + 0.13) - way(s + 0.07)), k0 = Unit(way(s - 0.07) - way(s - 0.13)), turn = (k1 - k0) * (1 / 0.2);
                 double ease = Math.Min(1, dt * 3); bx += (V3.Dot(turn, ex) - bx) * ease; by += (V3.Dot(turn, ey) - by) * ease;
+                double most = Within == null ? 1e9 : Within(t);
                 // the ropes
                 for (int i = 0; i < x.Length; i++) { want[i] = ToWay(mine[i]); V3 q = x[i] + (x[i] - old[i]) * 0.905; old[i] = x[i]; next[i] = q + (want[i] - q) * hold[i]; }
                 for (int i = 0; i < L; i++)
@@ -227,7 +231,7 @@ namespace FarFutureWeaponry.Core
                     int o = i * N; V3 before = next[o];
                     for (int k = 1; k < M; k++) { V3 q = next[o + k]; next[o + k] = q + ((before + next[o + k + 1]) * 0.5 - q) * 0.10; before = q; }
                     x[o] = want[o];
-                    for (int k = 1; k < N; k++) { V3 q = next[o + k] - x[o + k - 1]; x[o + k] = x[o + k - 1] + q * (seg[o + k - 1] / (q.Length + 1e-12)); }
+                    for (int k = 1; k < N; k++) { V3 q = next[o + k] - x[o + k - 1]; x[o + k] = Held(x[o + k - 1], q, seg[o + k - 1], most); }
                 }
                 // the arms
                 for (int a = 0; a < arms.Length; a++)
@@ -242,17 +246,29 @@ namespace FarFutureWeaponry.Core
                         V3 q = Unit(m[k] - ez * (v * swept[k]));
                         if (k > Mid)            // (how far this stretch lags the one before, many times over, eased off towards the most)
                         {
-                            V3 g0 = go[g + k - Mid - 1], g1 = go[g + k - Mid], w = V3.Cross(g0, g1); double n = w.Length, most = Most * more[k - Mid - 1];
-                            lag += w * (most * Math.Tanh(Loose * Math.Atan2(n, V3.Dot(g0, g1)) / Most) / (n + 1e-9));
+                            V3 g0 = go[g + k - Mid - 1], g1 = go[g + k - Mid], w = V3.Cross(g0, g1); double n = w.Length;
+                            lag += w * (Most * more[k - Mid - 1] * Math.Tanh(Loose * Math.Atan2(n, V3.Dot(g0, g1)) / Most) / (n + 1e-9));
                         }
                         to[k] = Unit(q + (About(Turned(m[k], m[Mid], d[D + Mid]), lag) - q) * end[k]);
                     }
                     Ease(to, tmp);
                     for (int k = 0; k < M; k++) tmp[k] = Unit(d[D + k] + (to[k] - d[D + k]) * (1 - Math.Exp(-quick[k] * dt)));
                     x[o] = want[o];
-                    for (int k = 0; k < M; k++) { d[D + k] = tmp[k]; x[o + k + 1] = x[o + k] + tmp[k] * seg[o + k]; }
+                    for (int k = 0; k < M; k++) { x[o + k + 1] = Held(x[o + k], tmp[k], seg[o + k], most); d[D + k] = most > 1e8 ? tmp[k] : Unit(x[o + k + 1] - x[o + k]); }
                 }
             }
+        }
+
+        // The next point of a limb, so far on that way; no further from the middle than it may be: turned along the edge instead.
+        static V3 Held(V3 a, V3 way, double far, double most)
+        {
+            V3 q = a + way * (far / (way.Length + 1e-12));
+            for (int i = 0; i < 6; i++)
+            {
+                double r = q.Length; if (r <= most) break;
+                V3 w = q * (most / r * 0.999) - a; q = a + w * (far / (w.Length + 1e-12));
+            }
+            return q;
         }
 
         // The same arm, its bends spread along it, and none too sharp.
@@ -317,12 +333,15 @@ namespace FarFutureWeaponry.Core
         /// <summary>Round the core: close in at first, curled round it; then out into wide loops, no two alike.</summary>
         public static V3 Way(double s)
         {
-            V3 c = ClipWay(s); double a = s / 1.42, k = (0.36 + 0.64 * Smooth(s / 4.2)) * (1 + 0.07 * Math.Sin(0.61 * a) * Smooth(s / 8)), tilt = 0.42 * Math.Sin(0.43 * a) * Smooth(s / 8);
+            V3 c = ClipWay(s); double a = s / 1.42, k = (0.27 + 0.73 * Smooth(s / 4.6)) * (1 + 0.07 * Math.Sin(0.61 * a) * Smooth(s / 8)), tilt = 0.42 * Math.Sin(0.43 * a) * Smooth(s / 8);
             double y = c.Y * k, z = c.Z * k; return new V3(c.X * k, y * Math.Cos(tilt) - z * Math.Sin(tilt), y * Math.Sin(tilt) + z * Math.Cos(tilt));
         }
 
         const double First = 4.2;                   // s: its first stroke
         const double Wakes = -KrakenSwim.Burst / 2;
+        /// <summary>Curled up inside where Jool's air was (its edge: 1.033) till it strikes off; then free.</summary>
+        public const double Curled = 0.97;
+        static double Within(double own) => own < 0 ? Curled : own > 4 ? 1e9 : Curled + 0.75 * own * own;
         // How far it has gone by then: as KrakenSwim adds it up.
         static double Gone(double t)
         {
@@ -335,7 +354,7 @@ namespace FarFutureWeaponry.Core
         public static KrakenSwim Start(KrakenModel m, double t)
         {
             const double Lead = 5; double from = t - Lead;
-            var k = new KrakenSwim(m, Way, Own(from), Gone(from)) { Wakes = Wakes };
+            var k = new KrakenSwim(m, Way, Own(from), Gone(from)) { Wakes = Wakes, Within = Within };
             for (int i = 0; i < Lead * KrakenSwim.PerSecond; i++) k.Step();
             return k;
         }
@@ -352,9 +371,9 @@ namespace FarFutureWeaponry.Core
         // ---- Close to a ship ----
 
         /// <summary>From how near (Krakens) it's felt, and how hard it can push (m/s²).</summary>
-        public const double Reach = 0.35, PushMost = 5;
+        public const double Reach = 1.0, PushMost = 15;
         /// <summary>How much it's felt, this near to any of it (0-1).</summary>
-        public static double Felt(double near) => Math.Pow(Math.Max(0, 1 - near / Reach), 1.5);
+        public static double Felt(double near) => Math.Pow(Math.Max(0, Math.Min(1, 1.15 * (1 - near / Reach))), 1.3);
         /// <summary>How hard its stroke is just now (0-1): what it pushes with, on top of its passing.</summary>
         public static double Stroke(double own) => Math.Max(0, Math.Min(1, (KrakenSwim.Pace(own) - 0.26) / 1.05));
     }

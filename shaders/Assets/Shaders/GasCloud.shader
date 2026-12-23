@@ -14,7 +14,6 @@ Shader "FarFutureWeaponry/GasCloud"
         _Bright ("Brightness", Float) = 1
         _Life ("Drift", Float) = 0
         _Flash ("Just burst", Float) = 0
-        _Hollow ("Blown clear round the core, to here", Float) = 0
     }
     SubShader
     {

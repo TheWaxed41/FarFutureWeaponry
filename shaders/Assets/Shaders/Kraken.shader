@@ -177,13 +177,13 @@ Shader "FarFutureWeaponry/Kraken"
         float rays = 0.5 + 0.16 * Waves(float3(cos(ang) * 6, sin(ang) * 6, r * 1.2)), iris = smoothstep(0.30, 0.42, slit) * (1 - smoothstep(0.55, 1.0, r));
         float v = iris * (0.45 + rays * 0.95), front_ = smoothstep(-0.1, 0.15, q.z);
         float3 c = v < 0.35 ? lerp(float3(0.02, 0, 0), float3(0.22, 0, 0.001), v / 0.35) : v < 0.75 ? lerp(float3(0.22, 0, 0.001), float3(0.85, 0.002, 0.003), (v - 0.35) / 0.4) : lerp(float3(0.85, 0.002, 0.003), float3(1, 0.055, 0.02), saturate((v - 0.75) / 0.25));
-        return float4(c * (0.5 + v * 3.2) * front_ * _Eyes, 1 - _There);
+        return float4(c * (0.4 + v * 2.2) * front_ * _Eyes, 1 - _There);
     }
     float4 halo(v2f i) : SV_Target
     {
         float3 to = _From.xyz - i.at; to /= max(length(to), 1e-9); float up = dot(i.n / max(length(i.n), 1e-9), to); clip(up);
         Clear(i.at);
-        return float4(float3(1, 0.01, 0.01) * 0.32 * up * up * up * _Eyes * (1 + 1.5 * (1 - _Light)), 1);
+        return float4(float3(1, 0.01, 0.01) * 0.14 * up * up * up * _Eyes * (1 + 1.0 * (1 - _Light)), 1);
     }
     float4 distance_(v2f i) : SV_Target { Clear(i.at); return length(i.at - _From.xyz); }
     ENDCG
