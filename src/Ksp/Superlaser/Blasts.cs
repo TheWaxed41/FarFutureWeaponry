@@ -77,6 +77,7 @@ namespace FarFutureWeaponry
                 ScreenMessages.PostScreenMessage($"A beam accumulator goes off: {(tnt >= 1e8 ? $"a {tnt / 1e9:N1} megaton" : tnt >= 1e6 ? $"a {tnt / 1e6:N1} kiloton" : $"a {tnt / 1e3:N1} ton")} blast!", 6, ScreenMessageStyle.UPPER_CENTER);
             Visuals.Sparkle(at, 120, look.Colour, 6, 90);
             Damage(at, tnt, v != null ? v.vesselName : "", "beam accumulator");
+            bool ends = PlanetKill.Bomb(body, at, stored);      // (enough to destroy the planet)
             if (instance == null || body == null) return;
             float R = FireballRadius(tnt);
             body.GetLatLonAlt(at, out double lat, out double lon, out double alt);
@@ -85,7 +86,7 @@ namespace FarFutureWeaponry
             {
                 scars.Add(new Scar { Body = body.bodyName, Lat = lat, Lon = lon, Radius = R * 8, At = Planetarium.GetUniversalTime() });
                 if (R > 50) fars.Add(new Far(body, lat, lon, alt, R));
-                if (body.atmosphere && R > 50) AirHoles.Pierce(body, ((Vector3)body.transform.InverseTransformDirection((Vector3)((Vector3d)at - body.position))).normalized, ScreenFx.Intensity(power), 3, false);
+                if (!ends && body.atmosphere && R > 50 && !GasGiant.Is(body)) AirHoles.Pierce(body, ((Vector3)body.transform.InverseTransformDirection((Vector3)((Vector3d)at - body.position))).normalized, ScreenFx.Intensity(power), 3, false);
                 instance.Add(new Boom(body, tnt, Vector3.zero) { Surface = true, Lat = lat, Lon = lon, Alt = alt }, v, at, power);
                 return;
             }

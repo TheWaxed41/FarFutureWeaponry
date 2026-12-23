@@ -327,6 +327,13 @@ namespace FarFutureWeaponry
             if (bar) GUI.EndScrollView(); else GUI.EndGroup();
         }
 
+        // (going off on the body it's at, it'd destroy it)
+        static string Bomb(ModuleFFWAccumulator a)
+        {
+            CelestialBody b = a.vessel != null ? a.vessel.mainBody : null;
+            return b != null && PlanetKill.CanDestroy(b, out _) && a.Stored >= Core.BombBurst.Needs(Core.Superlaser.PowerToDestroy(b.Mass)) ? $"; a bomb for {b.displayName.LocalizeRemoveGender()}" : "";
+        }
+
         void Store(int i, ModuleFFWAccumulator a, Rect r, int count)
         {
             GUI.Box(r, "");
@@ -337,7 +344,7 @@ namespace FarFutureWeaponry
             float mid = r.width - 104;
             GUI.Label(new Rect(r.x + 21, r.y + 4, mid - 24, 16), (count > 1 ? $"{i + 1}.  " : "") + $"Stored  {ModuleFFWAccumulator.Amount(a.Stored)} power·s" + (a.Filling ? $"  (+{ModuleFFWAccumulator.Amount(a.FillRate)}/s)" : ""), text);
             GUI.Label(new Rect(r.x + 21, r.y + 19, mid - 24, 16),
-                      failing ? $"CONTAINMENT {a.Contained:P0}: it needs {a.ContainEC:N0} EC/s" : a.Stored > 1 ? $"containing it takes {a.ContainEC:N0} EC/s" : "empty", failing ? warnLeft : dim);
+                      failing ? $"CONTAINMENT {a.Contained:P0}: it needs {a.ContainEC:N0} EC/s" : a.Stored > 1 ? $"containing it takes {a.ContainEC:N0} EC/s" + Bomb(a) : "empty", failing ? warnLeft : dim);
             // what it's set to give
             GUI.Label(new Rect(r.x + 21, r.y + 35, 190, 16), $"Output  {ModuleFFWAccumulator.Amount(a.Output)}" + (a.Stored > 1 && a.Output > 0 ? $"  ({a.Stored / a.Output:0.#} s)" : ""), text);
             Rect slide = new Rect(r.x + 214, r.y + 38, Mathf.Max(60, mid - 222), 14);

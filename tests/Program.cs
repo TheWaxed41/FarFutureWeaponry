@@ -913,6 +913,12 @@ static class Program
             Check(Near(BeamStore.Contain(10e6, 100), 1000) && BeamStore.Contain(20e6, 100) == 2 * BeamStore.Contain(10e6, 100) && BeamStore.Contain(-1, 100) == 0, "containing twice as much takes twice the charge");
             double field = 1; for (int i = 0; i < 100; i++) field = BeamStore.Field(field, 0, 0.02, 3);
             Check(field > 0.3 && field < 0.34 && BeamStore.Field(0.5, 0.5, 1, 3) > BeamStore.Field(0.5, 0, 1, 3) && BeamStore.Field(0.5, 1, 1, 3) > 0.99, $"its containment fails over 3 s, slower half fed, and comes back ({field:0.00})");
+            // a planet destroyed by an accumulator going off on it (3.36.0)
+            Check(BombBurst.Needs(2e6) == 10e6, "a bomb needs 5 s of the beam that would destroy it");
+            Check(BombBurst.Placed(false, 1500, 1200) && !BombBurst.Placed(false, 5000, 1200) && BombBurst.Placed(true, 9000, 0) && !BombBurst.Placed(true, 11000, 0), "on the ground, or under 10 km in a gas giant");
+            bool more = true; double cr = -1, pl = -1; for (double life = 0; life <= 10; life += 0.1) { more &= BombBurst.Crater(life) > cr && BombBurst.Plume(life) > pl; cr = BombBurst.Crater(life); pl = BombBurst.Plume(life); }
+            Check(more && cr > 0.2 && cr < 0.3 && pl > 0.7 && pl < 1.1, $"its crater and the air it throws out only grow ({cr:0.00} rad, {pl:0.00} radii)");
+            Check(BombBurst.Flash(0) == 1 && BombBurst.Flash(3) < 0.01 && BombBurst.FrontBright(0) == 0 && BombBurst.FrontBright(8) < 0.02, "the flash and the front are gone well before it blows");
             Check(BeamStore.FromSlider(1) == BeamStore.MaxOutput && BeamStore.FromSlider(0) == 0, "the output slider's ends");
             foreach (double v in new[] { 5e5, 1.96e6, 5e6, 3.3e7 })
                 Check(Math.Abs(BeamStore.FromSlider(BeamStore.ToSlider(v)) / v - 1) < 0.005, $"the output slider goes to {v:N0} and back");

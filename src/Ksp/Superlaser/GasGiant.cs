@@ -122,6 +122,8 @@ namespace FarFutureWeaponry
 
         sealed class Strike
         {
+            public GameObject PlumeNear, PlumeFar; public Material PlumeNearMat, PlumeFarMat;      // (a bomb's: its air thrown out)
+            public bool Bomb;
             public GameObject Near, Far; public Material NearMat, FarMat; public Vector3 Hit; public float K, Life; public int Frame;
         }
         static readonly Dictionary<string, Strike> strikes = new Dictionary<string, Strike>();
@@ -131,7 +133,7 @@ namespace FarFutureWeaponry
         internal static void Quiet() { roared.Clear(); Kraken.Quiet(); }
 
         /// <summary>How far past its cloud tops (m) the beam goes, down its hole.</summary>
-        internal static double Deep(CelestialBody b) => Is(b) && strikes.TryGetValue(b.bodyName, out Strike s) ? GasBurst.Depth(s.K) * b.Radius : 0;
+        internal static double Deep(CelestialBody b) => Is(b) && strikes.TryGetValue(b.bodyName, out Strike s) && !s.Bomb ? GasBurst.Depth(s.K) * b.Radius : 0;
 
         /// <summary>One of the Kraken's sounds, from there (quieter further off, but never lost), and the view shaking with it
         /// (voice: 0 its roars, 1 its calls, 2 its strokes, 3 its winding up, 4 its going, 5 the choir; each only cuts short its own).</summary>
@@ -187,23 +189,50 @@ namespace FarFutureWeaponry
         }
 
         /// <summary>Before scaled space is drawn, each frame it's struck: k from 0 (the hit) to 1 (it bursts), life in s.</summary>
-        internal static void Draw(CelestialBody b, Vector3 hit, float k, float life, Camera cam)
+        internal static void Draw(CelestialBody b, Vector3 hit, float k, float life, Camera cam, bool bomb = false)
         {
             if (b == null) return;
             if (!strikes.TryGetValue(b.bodyName, out Strike s))
             {
-                strikes[b.bodyName] = s = new Strike { Hit = hit.normalized };
+                strikes[b.bodyName] = s = new Strike { Hit = hit.normalized, Bomb = bomb };
                 s.FarMat = StrikeMat(s.Hit, After); s.NearMat = StrikeMat(s.Hit, AfterClouds);
                 s.Far = Sphere("FFW gas strike", 10, s.FarMat, BigBall); s.Near = Sphere("FFW gas strike (near)", 15, s.NearMat, BigBall);
+                if (bomb && FfwShaders.GasPlume != null)
+                {
+                    s.PlumeFarMat = PlumeMat(s.Hit, After + 1, UnityEngine.Rendering.CompareFunction.Always); s.PlumeNearMat = PlumeMat(s.Hit, AfterClouds + 2, UnityEngine.Rendering.CompareFunction.LessEqual);
+                    s.PlumeFar = Sphere("FFW gas thrown out", 10, s.PlumeFarMat); s.PlumeNear = Sphere("FFW gas thrown out (near)", 15, s.PlumeNearMat);
+                }
             }
             s.K = Mathf.Clamp01(k); s.Life = life; s.Frame = Time.frameCount;
             bool near = HighLogic.LoadedSceneIsFlight && !MapView.MapIsEnabled;
             s.Far.SetActive(!near); s.Near.SetActive(false);        // (the near one: as that camera draws)
+            if (s.PlumeFar != null) { s.PlumeFar.SetActive(!near); s.PlumeNear.SetActive(false); }
             if (near) return;
             float sc = (float)(b.Radius * ScaledSpace.InverseScaleFactor);
             Vector3 at = ScaledSpace.LocalToScaledSpace(b.position);
             s.Far.transform.SetPositionAndRotation(at, b.transform.rotation); s.Far.transform.localScale = Vector3.one * sc;
             Set(s, s.FarMat, b, cam, ScaledSpace.ScaledToLocalSpace(cam.transform.position), (cam.transform.position - at).magnitude / sc, false);
+            if (s.PlumeFar == null) return;
+            s.PlumeFar.transform.SetPositionAndRotation(at, b.transform.rotation); s.PlumeFar.transform.localScale = Vector3.one * (sc * PlumeBall);
+            Plume(s, s.PlumeFarMat, b, cam, ScaledSpace.ScaledToLocalSpace(cam.transform.position), (cam.transform.position - at).magnitude / sc);
+        }
+
+        const float PlumeBall = 2.6f;      // (the ball it's drawn on, round the planet: its radii)
+        static Material PlumeMat(Vector3 hit, int queue, UnityEngine.Rendering.CompareFunction z)
+        {
+            var m = new Material(FfwShaders.GasPlume) { renderQueue = queue };
+            m.SetTexture("_Noise", Noise); m.SetVector("_Hit", hit); m.SetFloat("_ZTest", (float)z);
+            return m;
+        }
+
+        static void Plume(Strike s, Material m, CelestialBody b, Camera cam, Vector3d eye, float away)
+        {
+            m.SetFloat("_Unit", PlumeBall);
+            m.SetFloat("_Top", Top * (1 + (float)GasBurst.Swell(s.K))); m.SetFloat("_Reach", (float)BombBurst.Plume(s.Life)); m.SetFloat("_Heat", (float)BombBurst.PlumeHeat(s.Life));
+            m.SetFloat("_Thick", Mathf.Clamp01(s.Life / 0.4f)); m.SetFloat("_Flash", (float)BombBurst.Flash(s.Life)); m.SetFloat("_Life", s.Life);
+            m.SetVector("_Sun", Quaternion.Inverse(b.transform.rotation) * PlanetKill.SunFrom(b.position));
+            m.SetFloat("_Pixel", PixelOf(cam) * away);
+            Balls(m, b, false, b.position, b.transform.rotation, b.Radius, eye);
         }
 
         /// <summary>Just before the ship's own camera draws: drawn small and near, within its reach.</summary>
@@ -214,12 +243,18 @@ namespace FarFutureWeaponry
                 Strike s = kv.Value; CelestialBody b = FlightGlobals.GetBodyByName(kv.Key);
                 bool on = b != null && !MapView.MapIsEnabled && s.Frame >= Time.frameCount - 1 && s.Near != null;
                 if (s.Near != null) s.Near.SetActive(on);
+                if (s.PlumeNear != null) s.PlumeNear.SetActive(on);
                 if (!on) continue;
                 Vector3d eye = cam.transform.position, to = b.position - eye;
                 double small = Math.Min(1, 0.8 * cam.farClipPlane / (to.magnitude + b.Radius * Mesh_));
                 s.Near.transform.SetPositionAndRotation((Vector3)(eye + to * small), b.transform.rotation);
                 s.Near.transform.localScale = Vector3.one * (float)(b.Radius * small);
                 Set(s, s.NearMat, b, cam, eye, (float)(to.magnitude / b.Radius), true);
+                if (s.PlumeNear == null) continue;
+                small = Math.Min(1, 0.8 * cam.farClipPlane / (to.magnitude + b.Radius * PlumeBall));
+                s.PlumeNear.transform.SetPositionAndRotation((Vector3)(eye + to * small), b.transform.rotation);
+                s.PlumeNear.transform.localScale = Vector3.one * (float)(b.Radius * small * PlumeBall);
+                Plume(s, s.PlumeNearMat, b, cam, eye, (float)(to.magnitude / b.Radius));
             }
         }
 
@@ -240,7 +275,7 @@ namespace FarFutureWeaponry
                 waves[i] = new Vector4((float)at, (float)push, (float)width, 0);
             }
             m.SetVectorArray("_Wave", waves);
-            m.SetFloat("_Hole", (float)GasBurst.Hole(s.K)); m.SetFloat("_Depth", (float)GasBurst.Depth(s.K)); m.SetFloat("_Glow", (float)GasBurst.Glow(s.K));
+            m.SetFloat("_Hole", s.Bomb ? 0 : (float)GasBurst.Hole(s.K)); m.SetFloat("_Depth", s.Bomb ? 0 : (float)GasBurst.Depth(s.K)); m.SetFloat("_Wound", s.Bomb ? (float)BombBurst.Wound(s.Life) : 0); m.SetFloat("_Glow", (float)GasBurst.Glow(s.K));
             m.SetFloat("_Swell", (float)GasBurst.Swell(s.K)); m.SetFloat("_Flare", (float)GasBurst.Flare(s.K)); m.SetFloat("_Life", s.Life);
             m.SetVector("_Sun", Quaternion.Inverse(b.transform.rotation) * PlanetKill.SunFrom(b.position));
             m.SetFloat("_Pixel", PixelOf(cam) * away);
@@ -261,8 +296,8 @@ namespace FarFutureWeaponry
             foreach (string n in gone)
             {
                 Strike s = strikes[n]; strikes.Remove(n);
-                foreach (GameObject g in new[] { s.Near, s.Far }) if (g != null) { g.SetActive(false); UnityEngine.Object.Destroy(g); }
-                foreach (Material m in new[] { s.NearMat, s.FarMat }) if (m != null) UnityEngine.Object.Destroy(m);
+                foreach (GameObject g in new[] { s.Near, s.Far, s.PlumeNear, s.PlumeFar }) if (g != null) { g.SetActive(false); UnityEngine.Object.Destroy(g); }
+                foreach (Material m in new[] { s.NearMat, s.FarMat, s.PlumeNearMat, s.PlumeFarMat }) if (m != null) UnityEngine.Object.Destroy(m);
             }
         }
 

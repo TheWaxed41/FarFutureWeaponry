@@ -37,6 +37,7 @@ public static class BuildBundle
         "Assets/Shaders/KrakenJump.shader",
         "Assets/Shaders/KrakenTrail.shader",
         "Assets/Shaders/BeamFire.shader",
+        "Assets/Shaders/GasPlume.shader",
     };
 
     public static void Build()

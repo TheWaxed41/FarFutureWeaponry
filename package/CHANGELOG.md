@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.36.0
+
+- **Bombs: a beam accumulator can destroy a planet.** If one goes off within 1 km of a body's ground (or under 10 km on Jool)
+  holding enough to keep up, for 5 seconds, a beam that could destroy it, the planet goes. Kerbin takes about 10 million power x
+  seconds, Jool about 785 million. The firing console says when an accumulator holds enough for the body it's at. An easy way to
+  set one off: a beam reflector square in front of its output.
+- **It looks different from the beam.** On rock: a blinding flash, a front of fire racing over the ground, and a huge glowing
+  crater, with no big cracks; the crater stays on the pieces. On Jool: a flash, and a great mass of its air thrown out into
+  space, with no hole bored in it; then it heats up, swells and bursts as before.
+- New shader (GasPlume), PlanetStrike and GasStrike changed: rebuild the shader bundle.
+
 ## 3.35.0
 
 New Starkiller parts:

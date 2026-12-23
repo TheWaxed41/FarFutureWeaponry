@@ -71,10 +71,13 @@ namespace FarFutureWeaponry
             public readonly List<ConfigNode> Moons = new List<ConfigNode>();   // the orbits its moons were put on
             public readonly List<ChunkBodies.State> Pieces = new List<ChunkBodies.State>();   // (Kerbin: its other pieces)
             public int Asteroids;                             // still to be left round it
+            public bool Bomb;                                 // (by a bomb, not the beam)
         }
         internal static readonly List<Wreck> wrecks = new List<Wreck>();
         static readonly Dictionary<string, double> pending = new Dictionary<string, double>();   // body -> UT it explodes
         static readonly Dictionary<string, Vector3> pendingHit = new Dictionary<string, Vector3>();
+        static readonly HashSet<string> bombed = new HashSet<string>();      // (those of them hit by a bomb)
+        static bool exploding;      // (one's blowing now: what goes off with the craft on it is no new bomb)
 
         public static bool IsDestroyed(CelestialBody b) { if (b == null) return false; foreach (Wreck w in wrecks) if (w.Name == b.bodyName) return true; return false; }
         /// <summary>Where a destroyed body's debris cloud is (world): where the body is, but for Kerbin, whose fragment was
@@ -307,14 +310,44 @@ namespace FarFutureWeaponry
                 { lastWhy = Time.time; ScreenMessages.PostScreenMessage($"The superlaser has the power, but {why}.", 5, ScreenMessageStyle.UPPER_CENTER); }
                 return;
             }
-            pending[b.bodyName] = UT + GlowSeconds;
-            pendingHit[b.bodyName] = ((Vector3)b.transform.InverseTransformDirection((Vector3)(point - b.position))).normalized;
-            if (b.bodyName == Home) KerbinChunk.Prepare(b);     // (its fragment's look, made while it breaks)
-            GasGiant.Quiet();
-            if (!Boils(b)) AirHoles.Pierce(b, pendingHit[b.bodyName], 1, GlowSeconds, true);
+            Begin(b, point, false);
             Log.Info($"superlaser: {b.bodyName} hit by {by?.vesselName}'s beam: it explodes in {GlowSeconds} s");
             if (by != null && by.isActiveVessel)
                 ScreenMessages.PostScreenMessage($"{b.displayName.LocalizeRemoveGender()} is breaking apart!", 3, ScreenMessageStyle.UPPER_CENTER);
+        }
+
+        /// <summary>An accumulator goes off here (world), with this much in it (power x seconds). On (or just over) the ground of a
+        /// body, or low in a gas giant's air, with enough to have kept up for 5 s a beam that destroys it: it does. True if so.</summary>
+        public static bool Bomb(CelestialBody b, Vector3d at, double stored)
+        {
+            if (b == null || exploding || IsDestroyed(b)) return false;
+            double needs = BombBurst.Needs(Superlaser.PowerToDestroy(b.Mass));
+            b.GetLatLonAlt(at, out double lat, out double lon, out double alt);
+            bool gas = GasGiant.Is(b);
+            double ground = gas || b.pqsController == null ? 0 : Math.Max(b.TerrainAltitude(lat, lon, true), b.ocean ? 0 : double.MinValue);
+            if (!BombBurst.Placed(gas, alt, ground) || pending.ContainsKey(b.bodyName)) return false;
+            string name = b.displayName.LocalizeRemoveGender();
+            if (stored < needs || !CanDestroy(b, out string why))
+            {
+                Log.Info($"superlaser: a bomb on {b.bodyName}, {stored:N0} power-seconds of the {needs:N0} it takes to destroy it");
+                return false;
+            }
+            Begin(b, at, true);
+            // (the flash where it went off, on the screen)
+            ScreenFx.Blaze(at, b.Radius * 0.35, 1);
+            Log.Info($"superlaser: {b.bodyName} struck by a bomb of {stored:N0} power-seconds (it takes {needs:N0}), {alt - ground:N0} m up at {lat:0.00}, {lon:0.00}: it explodes in {GlowSeconds} s");
+            ScreenMessages.PostScreenMessage($"{name} is breaking apart!", 4, ScreenMessageStyle.UPPER_CENTER);
+            return true;
+        }
+
+        static void Begin(CelestialBody b, Vector3d point, bool bomb)
+        {
+            pending[b.bodyName] = UT + GlowSeconds;
+            pendingHit[b.bodyName] = ((Vector3)b.transform.InverseTransformDirection((Vector3)(point - b.position))).normalized;
+            if (bomb) bombed.Add(b.bodyName); else bombed.Remove(b.bodyName);
+            if (b.bodyName == Home) KerbinChunk.Prepare(b);     // (its fragment's look, made while it breaks)
+            GasGiant.Quiet();
+            if (!Boils(b)) AirHoles.Pierce(b, pendingHit[b.bodyName], 1, GlowSeconds, true);
         }
         // Jool: its clouds bored through and lit from below, not cracked (its look does without the hole in the air).
         static bool Boils(CelestialBody b) => GasGiant.Is(b) && GasGiant.CanStrike;
@@ -353,7 +386,10 @@ namespace FarFutureWeaponry
                     flashed.Remove(n);
                     splitting = 0;
                     pending.Remove(n); pendingHit.Remove(n);
-                    if (b != null) Explode(b, hit, now);
+                    bool bomb = bombed.Remove(n);
+                    if (b == null) continue;
+                    exploding = true;
+                    try { Explode(b, hit, now, bomb); } finally { exploding = false; }
                 }
             }
             // (its air all pushed off it: nothing need draw it any more)
@@ -509,8 +545,8 @@ namespace FarFutureWeaponry
             foreach (var kv in pending)
             {
                 CelestialBody b = FlightGlobals.GetBodyByName(kv.Key); float left = (float)(kv.Value - now);
-                if (Boils(b)) GasGiant.Draw(b, pendingHit[kv.Key], 1 - left / (float)GlowSeconds, (float)GlowSeconds - left, cam);
-                else Blast.Glow(b, pendingHit[kv.Key], 1 - left / (float)GlowSeconds);
+                if (Boils(b)) GasGiant.Draw(b, pendingHit[kv.Key], 1 - left / (float)GlowSeconds, (float)GlowSeconds - left, cam, bombed.Contains(kv.Key));
+                else Blast.Glow(b, pendingHit[kv.Key], 1 - left / (float)GlowSeconds, bombed.Contains(kv.Key));
             }
             GasGiant.EndStrikes();
             // the explosions and clouds
@@ -598,11 +634,11 @@ namespace FarFutureWeaponry
         }
         internal static readonly Dictionary<string, Original> originals = new Dictionary<string, Original>();
 
-        static void Explode(CelestialBody b, Vector3 hitLocal, double at)
+        static void Explode(CelestialBody b, Vector3 hitLocal, double at, bool bomb)
         {
             if (IsDestroyed(b)) return;
             Log.Info($"superlaser: {b.bodyName} destroyed at UT {at:0.0}");
-            var w = new Wreck { Name = b.bodyName, At = at, HitLocal = hitLocal, Asteroids = FfwOptions.Asteroids && !GasGiant.Is(b) ? DebrisAsteroids.Count(b.Radius) : 0 };     // (Jool: no rock in it)
+            var w = new Wreck { Name = b.bodyName, At = at, HitLocal = hitLocal, Bomb = bomb, Asteroids = FfwOptions.Asteroids && !GasGiant.Is(b) ? DebrisAsteroids.Count(b.Radius) : 0 };     // (Jool: no rock in it)
             if (w.Asteroids > 0) Log.Info($"superlaser: {w.Asteroids} asteroids to be left round {b.bodyName}");
             if (w.Fragment)
             {
@@ -924,7 +960,7 @@ namespace FarFutureWeaponry
                 w.Look?.Kill(); w.Look = null;
             }
             GasGiant.Quiet();
-            pending.Clear(); pendingHit.Clear(); splitting = 0; flashed.Clear();
+            pending.Clear(); pendingHit.Clear(); bombed.Clear(); splitting = 0; flashed.Clear();
             OtherMods.AirOnUnlessGone();
             if (!wrecks.Exists(x => x.Fragment)) BreakLook.Clear();
         }
@@ -1044,7 +1080,8 @@ namespace FarFutureWeaponry
                         // the shell: all round, a little flattened towards the equator (the spin)
                         d = Sphere(rnd); d.y *= 0.75f; d.Normalize(); k = 0.15f + 1.1f * Mathf.Pow((float)rnd.NextDouble(), 0.5f);
                     }
-                    else if (i < Streaks + Jet) { d = Cone(rnd, -hit, 22); k = R(rnd, 1.4f, 2.4f); }    // out of the far side
+                    // (a bomb's: out of its crater)
+                    else if (i < Streaks + Jet) { d = Cone(rnd, w.Bomb ? hit : -hit, w.Bomb ? 38 : 22); k = R(rnd, 1.4f, 2.4f); }    // out of the far side
                     else if (i < Streaks + Jet + Back) { d = Cone(rnd, hit, 35); k = R(rnd, 0.8f, 1.5f); } // blown back out of the strike
                     else
                     {
@@ -1294,6 +1331,8 @@ namespace FarFutureWeaponry
                 public List<float> TFromM = new List<float>();   // the big cracks' vertices: how far from the strike
                 public Color32[] MoltenC;
                 public float Seed, HitLift = 1;
+                public bool Bomb;                            // (no big cracks, but a crater, and rock flung out of it)
+                public ParticleSystem Spray; public Vector3[] Out; public float[] Fast; public ParticleSystem.Particle[] Bits;
             }
             static readonly Dictionary<string, Strike> strikes = new Dictionary<string, Strike>();
             static readonly HashSet<string> drawn = new HashSet<string>();
@@ -1336,12 +1375,12 @@ namespace FarFutureWeaponry
                 moltenMat = Visuals.Additive(MoltenTex, Color.white); moltenMat.renderQueue = Under + 3;
             }
 
-            static Strike Make(CelestialBody b, Vector3 hitLocal)
+            static Strike Make(CelestialBody b, Vector3 hitLocal, bool bomb)
             {
                 Materials();
                 bool skin = FfwShaders.Strike != null;     // (its own shader: darkness and glow worked out per pixel)
                 if (skin && skinMat == null) { skinMat = new Material(FfwShaders.Strike) { renderQueue = Under }; skinMat.SetTexture("_Cracks", WebTex); }
-                var s = new Strike { Go = new GameObject("FFW strike " + b.bodyName) };
+                var s = new Strike { Go = new GameObject("FFW strike " + b.bodyName), Bomb = bomb };
                 s.Shell = new GameObject("shell") { layer = 10 }; s.Shell.transform.SetParent(s.Go.transform, false);
                 s.Glow = Small(s.Go, "glow", ParticleSystemRenderMode.Billboard, 3);
                 if (skin) { s.SkinMat = new Material(skinMat); s.Skin = Part(s.Shell, "skin", s.SkinMat); s.SkinMat.SetVector("_Hit", hitLocal.normalized); }
@@ -1406,12 +1445,27 @@ namespace FarFutureWeaponry
                 var lines = new List<List<Vector3>>(); var froms = new List<List<float>>();
                 Vector3 t0 = Vector3.Cross(h, Mathf.Abs(h.y) < 0.9f ? Vector3.up : Vector3.right).normalized;
                 Vector3 t1 = Vector3.Cross(h, t0);
-                CrackLines.Lay(rnd.Next(), (r, f) => h * Mathf.Cos(r) + (t0 * Mathf.Cos(f) + t1 * Mathf.Sin(f)) * Mathf.Sin(r), lines, froms);
+                if (!bomb) CrackLines.Lay(rnd.Next(), (r, f) => h * Mathf.Cos(r) + (t0 * Mathf.Cos(f) + t1 * Mathf.Sin(f)) * Mathf.Sin(r), lines, froms);
                 var lifts = new List<List<float>>();
                 foreach (List<Vector3> l in lines) { var lf = new List<float>(); foreach (Vector3 p in l) lf.Add(ground.Lift(p) + 0.004f); lifts.Add(lf); }
                 Ribbons(s, lines, froms, lifts, s.Molten, s.TFromM, 1f, out s.MoltenC);
+                if (bomb)
+                {
+                    s.Spray = Small(s.Go, "spray", ParticleSystemRenderMode.Stretch, SprayN);
+                    var sr = s.Spray.GetComponent<ParticleSystemRenderer>(); sr.lengthScale = 1.5f; sr.velocityScale = 1;
+                    s.Out = new Vector3[SprayN]; s.Fast = new float[SprayN]; s.Bits = new ParticleSystem.Particle[SprayN];
+                    for (int i = 0; i < SprayN; i++)
+                    {
+                        // (a curtain of it, most at 45 degrees, a few straight up)
+                        float f = R(rnd, 0, Mathf.PI * 2), up = (i % 6 == 0 ? R(rnd, 60, 88) : R(rnd, 28, 58)) * Mathf.Deg2Rad;
+                        s.Out[i] = h * Mathf.Sin(up) + (t0 * Mathf.Cos(f) + t1 * Mathf.Sin(f)) * Mathf.Cos(up);
+                        s.Fast[i] = 0.25f + 0.75f * Mathf.Pow((float)rnd.NextDouble(), 1.6f);
+                    }
+                }
                 return s;
             }
+
+            const int SprayN = 700;
 
             // Ribbons lying on the sphere along each line, wide at the strike and narrowing to a point at the end.
             static void Ribbons(Strike s, List<List<Vector3>> lines, List<List<float>> froms, List<List<float>> lifts, Mesh mesh, List<float> from, float widen, out Color32[] cols)
@@ -1467,11 +1521,11 @@ namespace FarFutureWeaponry
 
             static Color32 C(Color c, float a = 1) => new Color32((byte)(Mathf.Clamp01(c.r) * 255), (byte)(Mathf.Clamp01(c.g) * 255), (byte)(Mathf.Clamp01(c.b) * 255), (byte)(Mathf.Clamp01(a) * 255));
 
-            public static void Glow(CelestialBody b, Vector3 hitLocal, float k)
+            public static void Glow(CelestialBody b, Vector3 hitLocal, float k, bool bomb)
             {
                 if (b == null) return;
                 drawn.Add(b.bodyName);
-                if (!strikes.TryGetValue(b.bodyName, out Strike s)) strikes[b.bodyName] = s = Make(b, hitLocal);
+                if (!strikes.TryGetValue(b.bodyName, out Strike s)) strikes[b.bodyName] = s = Make(b, hitLocal, bomb);
                 k = Mathf.Clamp01(k);
                 float sc = (float)ScaledSpace.InverseScaleFactor, Rs = (float)b.Radius * sc;
                 Quaternion rot = b.transform.rotation;
@@ -1490,6 +1544,8 @@ namespace FarFutureWeaponry
                     BreakLook.Split(b, s.SkinMat, splitting / BreakLook.SplitSeconds);
                     s.SkinMat.SetVector("_Sun", s.Shell.transform.InverseTransformDirection(SunFrom(b.position)));
                     s.SkinMat.SetFloat("_Bare", AirHoles.Bare(b.bodyName));
+                    float now = k * GlowSeconds;
+                    if (s.Bomb) s.SkinMat.SetVector("_Crater", new Vector4((float)BombBurst.Crater(now), (float)BombBurst.CraterDepth(now), (float)BombBurst.Front(now), 1.6f * (float)BombBurst.FrontBright(now)));
                     s.SkinMat.SetFloat("_Dark", dark); s.SkinMat.SetFloat("_Glow", glow); s.SkinMat.SetFloat("_Bright", rise * flick);
                 }
                 else for (int i = 0; i < s.V.Length; i++)
@@ -1516,12 +1572,41 @@ namespace FarFutureWeaponry
                 // the strike itself: a yellow-orange glare, growing (not a white blot)
                 Vector3 at = centre + n0 * Rs * (s.HitLift + 0.006f);
                 float spread = k * k * (3 - 2 * k);
+                if (s.Bomb) { Bombed(s, k * GlowSeconds, centre, rot, at, Rs, flick); return; }
                 var gl = new[]
                 {
                     Glow(at, Rs * Mathf.Lerp(0.05f, 0.3f, spread), Blackbody(Mathf.Lerp(3200, 4200, k)) * (0.8f * flick)),
                     Glow(at, Rs * Mathf.Lerp(0.15f, 0.9f, spread), Blackbody(2200) * (0.3f * k)),
                 };
                 s.Glow.SetParticles(gl, gl.Length);
+            }
+
+            // A bomb's: a blinding flash, a glow left over the crater, and molten rock flung out of it, falling back.
+            static void Bombed(Strike s, float life, Vector3 centre, Quaternion rot, Vector3 at, float Rs, float flick)
+            {
+                float flash = (float)BombBurst.Flash(life), wide = (float)BombBurst.Crater(life), cool = Mathf.Exp(-life / 5);
+                s.Glow.SetParticles(new[]
+                {
+                    Glow(at, Rs * (0.12f + 2.4f * flash), Color.white * flash),
+                    Glow(at, Rs * (0.3f + 0.9f * flash), new Color(1, 0.9f, 0.7f) * flash),
+                    Glow(at, Rs * (0.1f + 3.4f * wide), Blackbody(2300) * (0.32f * flick)),
+                }, 3);
+                int n = 0;
+                Vector3 up = (at - centre).normalized;
+                for (int i = 0; i < s.Out.Length; i++)
+                {
+                    // (out and back down: some still climbing as the planet goes)
+                    float v = 0.16f * s.Fast[i], g = 0.012f;
+                    Vector3 d = rot * s.Out[i], p = at + (d * (v * life) - up * (0.5f * g * life * life)) * Rs, vel = (d * v - up * (g * life)) * Rs;
+                    if ((p - centre).sqrMagnitude < Rs * Rs * s.HitLift * s.HitLift) continue;
+                    Color c = Blackbody(Mathf.Lerp(1350, 4200, Mathf.Exp(-life / (2.2f + 2 * s.Fast[i])))) * (0.35f + 0.65f * cool);
+                    s.Bits[n++] = new ParticleSystem.Particle
+                    {
+                        position = p, velocity = vel * 0.35f, startSize = Rs * 0.011f * (0.6f + 0.8f * ((i * 7919) % 97) / 97f),
+                        startColor = new Color(c.r, c.g, c.b, 1), remainingLifetime = 1e6f, startLifetime = 1e6f
+                    };
+                }
+                s.Spray.SetParticles(s.Bits, n);
             }
 
             /// <summary>Close by, in the flight scene: a glow at the strike too (VFX Reconfigured's, drawn this frame).</summary>
@@ -1712,6 +1797,7 @@ namespace FarFutureWeaponry
                 foreach (ConfigNode m in w.Moons) n.AddNode(m);
                 if (w.Kick != null) { n.AddValue("kick", $"{w.Kick.Value.x:R},{w.Kick.Value.y:R},{w.Kick.Value.z:R}"); n.AddValue("kickAt", w.KickAt.ToString("R")); }
                 if (w.Asteroids > 0) n.AddValue("asteroids", w.Asteroids);
+                if (w.Bomb) n.AddValue("bomb", true);
                 foreach (ChunkBodies.State p in w.Pieces) n.AddNode(p.Save());
                 if (w.OldOrbit != null) n.AddNode(w.OldOrbit);
                 if (w.NewOrbit != null) n.AddNode(w.NewOrbit);
@@ -1736,7 +1822,7 @@ namespace FarFutureWeaponry
                 double D(string s) => double.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double r) ? r : 0;
                 if (q.Length == 3) { w.Kick = new Vector3d(D(q[0]), D(q[1]), D(q[2])); w.KickAt = D(n.GetValue("kickAt") ?? ""); }
                 w.Moons.AddRange(n.GetNodes("MOON"));
-                int.TryParse(n.GetValue("asteroids"), out w.Asteroids);
+                int.TryParse(n.GetValue("asteroids"), out w.Asteroids); bool.TryParse(n.GetValue("bomb"), out w.Bomb);
                 CelestialBody sun = FlightGlobals.GetBodyByName(w.Name)?.referenceBody;
                 if (sun != null) foreach (ConfigNode p in n.GetNodes("PIECE")) { ChunkBodies.State st = ChunkBodies.State.Load(p, sun); if (st != null) w.Pieces.Add(st); }
                 w.OldOrbit = n.GetNode("OLD_ORBIT"); w.NewOrbit = n.GetNode("NEW_ORBIT");

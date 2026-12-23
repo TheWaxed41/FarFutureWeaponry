@@ -18,6 +18,7 @@ Shader "FarFutureWeaponry/GasStrike"
         _Swell ("Swollen", Float) = 0
         _Flare ("Blazing", Float) = 0
         _Life ("Seconds", Float) = 0
+        _Wound ("Struck by a bomb: its air torn out this far round (rad)", Float) = 0
         _HasDepth ("The camera keeps a depth picture", Float) = 0
         _Cull ("Cull", Float) = 2
         _ZTest ("ZTest", Float) = 4
@@ -41,7 +42,7 @@ Shader "FarFutureWeaponry/GasStrike"
             sampler2D _GrabTexture, _CameraDepthTexture;
             float4 _Hit, _AxisX, _AxisY, _Sun;
             float4 _Wave[4];        // each ring's: how far round, how far it moves the clouds, its width (rad)
-            float _Top, _Hole, _Depth, _Glow, _Swell, _Flare, _Life, _HasDepth;
+            float _Top, _Hole, _Depth, _Glow, _Swell, _Flare, _Life, _HasDepth, _Wound;
             struct v2f { float4 pos : SV_POSITION; float3 dir : TEXCOORD0; };
             v2f vert(float4 vertex : POSITION) { v2f o; o.pos = UnityObjectToClipPos(vertex); o.dir = vertex.xyz; return o; }
 
@@ -192,11 +193,18 @@ Shader "FarFutureWeaponry/GasStrike"
                 float lip = (a - edge * 1.06) / (0.10 * edge + 0.004); lip = exp(-lip * lip) * (0.3 + 0.7 * streak.r);
                 col += float3(0.85, 0.98, 0.78) * 0.22 * sun * lip;
                 heat += 1.3 * exp(-a / (0.02 + 0.10 * _Hole)) * saturate(1 - _Hole * 4);       // (as it goes in)
+                if (_Wound > 0)
+                {
+                    // a bomb's: no hole, but the clouds torn away in rags all round it, and the fire under them bare
+                    float w = a / (_Wound * (0.72 + 0.45 * n.r + 0.35 * m.g)), bare = smoothstep(1.05, 0.35, w), rags = saturate(bare * 1.5 - 0.75 * m.r * (1 - bare) - 0.25);
+                    col *= 1 - 0.75 * rags;
+                    heat += rags * beat * (0.30 + 1.1 * m.a * m.a + 0.9 * exp(-w * w * 6)) + 0.35 * bare * tear;
+                }
                 col += GasHot(1.25 * (1 - exp(-heat)));
                 // (the clouds go over its edge in rags, thinner and thinner)
                 float in_ = saturate((edge - a) / max(edge * 0.42, 1e-3)), inside = smoothstep(0, 1, saturate(in_ * 1.9 - (1 - in_) * 0.9 * saturate(streak.r * 0.8 + streak.a * 0.5)));
                 if (inside > 0) col = lerp(col, Funnel(p, ray, S, max(edge, 0.002)), inside);
-                col += Bolts(a, edge, atan2(dot(d, _AxisY.xyz), dot(d, _AxisX.xyz)));
+                col += Bolts(a, max(edge, 0.6 * _Wound), atan2(dot(d, _AxisY.xyz), dot(d, _AxisX.xyz)));
 
                 // about to burst: light coming out everywhere, most at its bands' gaps, then all over
                 float rim = pow(b / S, 6);
