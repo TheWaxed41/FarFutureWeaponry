@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.47.0
+
+- **The superlaser's numbers in the editor.** There, FFW's toolbar button shows the power of each tributary and of all of them, the dampening
+  it has and needs, how long it can fire, its heat (with SystemHeat), and the first thing wrong along the beam's path. Point at a tributary
+  to light it up on the ship.
+- **A quarter of the heat** from beam generators, power modulators and reflectors. Without SystemHeat, a generator fires for 40 s, not 10.
+- **Planets take half the power for their mass** (Kerbin 980,000; Jool 78 million). The least, 500,000, is as it was.
+- **Beams change where something changes them.** They leave the generator plain and thin, get stronger at each focusing coil, and take a
+  crystal's colour, width and flames from that crystal on.
+- **Beams shut off from the source**, and end last where they meet, instead of pulling back.
+- **Beams hit mirrors.** They run onto the mirror's face and off it, instead of bending in front of it.
+
 ## 3.46.0
 
 - **Planets changed by other mods are left alone.** If a planet or moon is missing, or another mod (such as RSS) has given it another size,

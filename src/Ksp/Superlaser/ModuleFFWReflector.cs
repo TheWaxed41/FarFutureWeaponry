@@ -14,7 +14,7 @@ namespace FarFutureWeaponry
     {
         [KSPField] public float safePower = 500000;
         [KSPField] public float hardMax = 1e7f;
-        [KSPField] public float kwPerPower = 0.1f;         // kW of heat for each unit of power over safePower
+        [KSPField] public float kwPerPower = 0.025f;         // kW of heat for each unit of power over safePower
         [KSPField] public float capacityMJ = 2000;         // the heat it melts at
         [KSPField] public float passiveKW = 1000;
         [KSPField] public string mirrorMaterial = "SuperlaserReflectorMirror";

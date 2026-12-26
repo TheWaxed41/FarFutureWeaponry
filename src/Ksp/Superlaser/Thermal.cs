@@ -18,7 +18,7 @@ namespace FarFutureWeaponry
         public float maxPower = 0;                         // (set in its menu: the console never changes it, and can only go lower)
         [KSPField(isPersistant = true)] public float consolePower = 0;    // the firing console's fader (0: all the way up)
         float seen = -1;
-        [KSPField] public float kwPerPower = 1;            // kW of heat per unit of power held back
+        [KSPField] public float kwPerPower = 0.25f;            // kW of heat per unit of power held back
         [KSPField] public float capacityMJ = 2000;         // heat it holds before the beam stops
         [KSPField] public float passiveKW = 1000;          // what it sheds by itself
         [KSPField(isPersistant = true)] public float heatMJ;

@@ -195,7 +195,7 @@ namespace FarFutureWeaponry
 
         // ---- What the generators bring ----
 
-        sealed class Rep { public ModuleFFWBeamGenerator Gen; public Vector3 From, Dir; public double Power; public bool Aligned; public BeamLook Look; public float At; }
+        sealed class Rep { public ModuleFFWBeamGenerator Gen; public Vector3 From, Dir; public double Power; public bool Aligned; public BeamLook Look; public float At; public bool Last; }      // (Last: shut off, the last of it still coming in)
 
         sealed class Shot
         {
@@ -220,7 +220,7 @@ namespace FarFutureWeaponry
             public float FiredAt = -1, EndAt = -1;      // the main beam fired; its shot is over (thinning away, then the tributaries shut down)
             public bool Done;                           // the shot is over and its tributaries shut down: nothing more until they've stopped
             public int Beams; public Superlaser.MeetOutcome Now = Superlaser.MeetOutcome.None;   // the last physics step's
-            public float CollapseAt = -1, CollapseRadius; // shut off: its beam pulls back into the meeting point, then the sphere shrinks away
+            public float SmallRadius, DoneAt; public float CollapseAt = -1, CollapseRadius; // shut off: its beam pulls back into the meeting point, then the sphere shrinks away
             public Superlaser.MeetOutcome Last = Superlaser.MeetOutcome.None;
             public BeamLook Look = BeamLook.Plain(Color.white);
             public Transform Ship; public Vector3 ShipAt; public Quaternion ShipTurn;      // the part it keeps to, and where that was (Carry)
@@ -233,7 +233,7 @@ namespace FarFutureWeaponry
         Material mat;
 
         /// <summary>A generator's beam has got from a tributary array to the meeting point this physics step.</summary>
-        public static void Report(Vessel v, object key, ModuleFFWBeamGenerator gen, Vector3 from, Vector3 dir, double power, bool aligned, BeamLook look)
+        public static void Report(Vessel v, object key, ModuleFFWBeamGenerator gen, Vector3 from, Vector3 dir, double power, bool aligned, BeamLook look, bool last = false)
         {
             if (v == null || !HighLogic.LoadedSceneIsFlight) return;
             if (instance == null)
@@ -243,7 +243,7 @@ namespace FarFutureWeaponry
             }
             if (!instance.meets.TryGetValue(v, out Meet m)) instance.meets[v] = m = new Meet();
             if (!m.Reps.TryGetValue(key, out Rep r)) m.Reps[key] = r = new Rep();
-            r.Gen = gen; r.From = from; r.Dir = dir; r.Power = power; r.Aligned = aligned; r.Look = look; r.At = Time.fixedTime;
+            r.Gen = gen; r.From = from; r.Dir = dir; r.Power = power; r.Aligned = aligned; r.Look = look; r.At = Time.fixedTime; r.Last = last;
         }
 
         /// <summary>1 while the ship's tributaries are meeting (its dish glows), else 0.</summary>
@@ -336,6 +336,7 @@ namespace FarFutureWeaponry
             return most;
         }
         const float Standby = 0.3f;     // the sphere's size on standby, of its full size
+        float Small(List<Rep> live, double total) { float cover = Cover(live), full = Mathf.Max(Full(total), cover * 1.9f); return full * Mathf.Max(Standby, cover * 1.25f / full); }
 
         // Combining at a dish: a small sphere on standby until the console's fire button; then it builds up, the main
         // beam fires for ShotSeconds, it thins away as the sphere shrinks, and only then are the tributaries shut down.
@@ -343,7 +344,16 @@ namespace FarFutureWeaponry
         {
             Color c = look.Colour; c.a = 1;
             m.CollapseAt = -1;
-            if (m.Done) { m.Show = false; Shots(m, 0, false); return; }      // (shut down: waiting for them to pull back)
+            // (one switched on again while the rest of them are still coming in)
+            if (m.Done && Time.time - m.DoneAt > 0.3f && live.Exists(r => !r.Last && r.At > m.DoneAt + 0.2f)) m.Done = false;
+            if (m.Done)
+            {
+                // (shut down: small again, till the last of the tributaries has come in)
+                m.At = at; m.Colour = c; m.Show = true; m.FireAsked = false; Shots(m, 0, false);
+                m.Radius = Small(live, total) * (1 + 0.06f * Mathf.Sin(Time.time * 9));
+                return;
+            }
+            if (m.Since < 0 && live.TrueForAll(r => r.Last)) m.FireAsked = false;      // (all being shut off: too late)
             if (m.EndAt >= 0)
             {
                 // the shot is over: the beam thins and the sphere shrinks (Update), then every tributary is shut down
@@ -351,6 +361,7 @@ namespace FarFutureWeaponry
                 return;
             }
             // (wide enough to hide where burning tributaries run into it, on standby too)
+            m.SmallRadius = Small(live, total);
             float cover = Cover(live), full = Mathf.Max(Full(total), cover * 1.9f), standby = Mathf.Max(Standby, cover * 1.25f / full);
             m.At = at; m.Colour = c; m.Show = true;
             if (m.Last != Superlaser.MeetOutcome.Combine)
@@ -410,15 +421,15 @@ namespace FarFutureWeaponry
             if (!m.Fired) m.Sound?.Stop();
         }
 
-        // ... and once they've gone, every tributary shuts down (they pull back into their generators).
+        // ... and once they've gone, every tributary shuts down (from their generators on: Off, once the last of them is in).
         void Ended(Meet m)
         {
             var stopped = new HashSet<ModuleFFWBeamGenerator>();
             foreach (Rep r in m.Reps.Values) if (r.Gen != null && stopped.Add(r.Gen)) r.Gen.Shutdown("");
             foreach (Shot s in m.Shots) Kill(s);
             m.Shots.Clear();
-            m.EndAt = -1; m.Since = -1; m.Fired = false; m.FiredAt = -1; m.FireAsked = false; m.Show = false;
-            m.Last = Superlaser.MeetOutcome.None; m.Done = true;
+            m.EndAt = -1; m.Since = -1; m.Fired = false; m.FiredAt = -1; m.FireAsked = false;
+            m.Last = Superlaser.MeetOutcome.None; m.Done = true; m.DoneAt = Time.time;
         }
 
         /// <summary>What a ship's superlaser is doing, for its firing console.</summary>
@@ -791,8 +802,8 @@ namespace FarFutureWeaponry
                 if (m.EndAt >= 0)
                 {
                     float k = Mathf.Clamp01((Time.time - m.EndAt) / CollapseAll);
-                    m.Radius = m.CollapseRadius * (1 - Mathf.SmoothStep(0, 1, k)) * (1 + 0.12f * Mathf.Sin(Time.time * 40));
-                    if (k >= 1) m.Show = false;
+                    // (down to its size on standby: it goes when the last of the tributaries has come in)
+                    m.Radius = Mathf.Lerp(m.CollapseRadius, Mathf.Min(m.SmallRadius, m.CollapseRadius), Mathf.SmoothStep(0, 1, k)) * (1 + 0.12f * (1 - k) * Mathf.Sin(Time.time * 40));
                 }
                 else if (m.CollapseAt >= 0)
                 {

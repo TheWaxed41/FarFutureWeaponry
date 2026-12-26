@@ -756,8 +756,8 @@ static class Program
             Check(bends ? tr.End == BeamEnd.Open && V3.AngleDeg(tr.ExitDir, up) > deg - 0.1 : tr.End == BeamEnd.Struck, $"a guide coil at {deg} degrees {(bends ? "bends it" : "is too steep")} ({tr.End})");
         }
         Check(Near(Superlaser.CoolingFactor(0, tu), 1) && Near(Superlaser.CoolingFactor(500, tu), 2) && Near(Superlaser.CoolingFactor(-5, tu), 1), "500 kW of radiators cools it twice as fast");
-        Check(Near(Superlaser.HeatKW(20000, 1, tu), 5000) && Near(Superlaser.HeatKW(200000, 1, tu), 50000) && Near(Superlaser.HeatKW(200000, 4, tu), 100000),
-              "SystemHeat: the base 20,000 power is 5 MW, 200,000 is 50 MW; as one of four tributaries, twice that");
+        Check(Near(Superlaser.HeatKW(20000, 1, tu), 1250) && Near(Superlaser.HeatKW(200000, 1, tu), 12500) && Near(Superlaser.HeatKW(200000, 4, tu), 25000),
+              "SystemHeat: the base 20,000 power is 1.25 MW, 200,000 is 12.5 MW; as one of four tributaries, twice that");
 
         // a splitter forks the beam: two beams of half the power, 45 degrees either side, each followed on its own
         {
@@ -837,6 +837,24 @@ static class Program
             bool both = tr.BeamCount == 2; foreach (BeamTrace l in tr.Leaves()) both &= l.Aligned;
             Check(both, "split after the lens: both halves aligned");
         }
+        // what it's like along its way, and the first thing wrong on it
+        {
+            V3 u = new V3(0, 1, 0);
+            BeamPart Chamber(int id, double y, double times) { BeamPart c = P(id, BeamPartKind.Chamber, 0, y, 0, u, 1, 1); c.CrystalMultiplier = times; c.CrystalMaxPower = 1e9; return c; }
+            BeamTrace way = Superlaser.Trace(gen, new List<BeamPart> { gen, parts[1], parts[2], Chamber(80, 4.2, 5), Chamber(81, 6.2, 2) }, tu);
+            List<BeamPlan.Change> ways = BeamPlan.Changes(way, tu);
+            Check(ways.Count == 5 && Near(ways[0].Power, gen.BasePower) && ways[0].At == 0 && ways[0].Crystal < 0, "it comes out of the generator at its base power");
+            Check(ways.Count == 5 && Near(ways[1].Power, gen.BasePower * 3) && Near(ways[2].Power, gen.BasePower * 3.5), "stronger after each focusing coil");
+            Check(ways.Count == 5 && ways[3].Crystal == 80 && Near(ways[3].Power, gen.BasePower * 17.5) && ways[4].Crystal == 81 && Near(ways[4].Power, way.Power) && ways[4].At > ways[3].At, "and changed by each crystal, where it is");
+            BeamFault Fault(bool meets, params BeamPart[] more) { var all = new List<BeamPart> { gen }; all.AddRange(more); return BeamPlan.First(Superlaser.Trace(gen, all, tu), tu, meets, out _, out _); }
+            BeamPart lens = P(82, BeamPartKind.AlignLens, 0, 6.2, 0, u, 1, 1), exit = P(83, BeamPartKind.TributaryArray, 0, 8.2, 0, u, 1, 1);
+            Check(Fault(true, Chamber(80, 4.2, 5)) == BeamFault.NoFocus, "no focusing coil comes first, whatever else is missing");
+            Check(Fault(true, parts[1], parts[2]) == BeamFault.NoCrystal, "then a crystal");
+            Check(Fault(true, parts[1], parts[2], Chamber(80, 4.2, 0), lens, exit) == BeamFault.EmptyChamber, "(or an empty chamber)");
+            Check(Fault(true, parts[1], parts[2], Chamber(80, 4.2, 5)) == BeamFault.NoLens && Fault(true, parts[1], parts[2], Chamber(80, 4.2, 5), exit) == BeamFault.NoLens, "then a lens, if the beams are to meet");
+            Check(Fault(false, parts[1], parts[2], Chamber(80, 4.2, 5)) == BeamFault.NoArray && Fault(true, parts[1], parts[2], Chamber(80, 4.2, 5), lens) == BeamFault.NoArray, "then an array");
+            Check(Fault(true, parts[1], parts[2], Chamber(80, 4.2, 5), lens, exit) == BeamFault.None, "and then nothing");
+        }
         // where tributaries meet with no dish, and what happens there
         {
             var from = new List<V3> { new V3(-10, 0, 0), new V3(10, 0, 0), new V3(0, 0, -10) };
@@ -859,8 +877,8 @@ static class Program
             Check(Superlaser.Trace(gen, wide, tu).Through.Contains(70), "up to 15 degrees: a coil 1 m off over 4 m (14 degrees)");
             var far = new List<BeamPart> { gen, parts[1], parts[2], P(70, BeamPartKind.GuideCoil, 1.2, 7, 0, u, 0.5, 1) };
             Check(!Superlaser.Trace(gen, far, tu).Through.Contains(70), "not more than 15 degrees (a coil 1.2 m off over 4 m)");
-            Check(Superlaser.PowerToDestroy(5.2915158e22) > 1.9e6 && Superlaser.PowerToDestroy(5.2915158e22) < 2e6,
-                  "Kerbin takes just under 2 million power to destroy (" + Superlaser.PowerToDestroy(5.2915158e22).ToString("N0") + ")");
+            Check(Superlaser.PowerToDestroy(5.2915158e22) > 0.95e6 && Superlaser.PowerToDestroy(5.2915158e22) < 1e6,
+                  "Kerbin takes just under a million power to destroy (" + Superlaser.PowerToDestroy(5.2915158e22).ToString("N0") + ")");
             Check(Superlaser.PowerToDestroy(9.7599066e20) == 500000 && Superlaser.PowerToDestroy(3e15) == 500000,
                   "the Mun and Gilly take the minimum, 500,000 power");
             // a guide coil raised a little above where the tilted one would sit: still reached
@@ -1112,9 +1130,9 @@ static class Program
         // asteroids left round a destroyed body, and the power it takes as set
         {
             Check(DebrisAsteroids.Count(13000) == 3 && DebrisAsteroids.Count(200000) == 7 && DebrisAsteroids.Count(600000) == 15 && DebrisAsteroids.Count(6e6) == 50 && DebrisAsteroids.Count(1e12) == 50, "a few asteroids for a small moon, 15 for Kerbin, never over 50");
-            Check(Superlaser.PowerToDestroy(5.2915158e22, 5e5, 2e8, 2) > 3.9e6 && Superlaser.PowerToDestroy(5.2915158e22, 5e5, 1e6, 1) == 1e6 && Superlaser.PowerToDestroy(1e15, 3e6, 2e8, 1) == 3e6, "the power to destroy a planet, between the least and most set, at the rate set");
+            Check(Superlaser.PowerToDestroy(5.2915158e22, 5e5, 2e8, 2) > 1.95e6 && Superlaser.PowerToDestroy(5.2915158e22, 5e5, 9e5, 1) == 9e5 && Superlaser.PowerToDestroy(1e15, 3e6, 2e8, 1) == 3e6, "the power to destroy a planet, between the least and most set, at the rate set");
             Check(Superlaser.PowerToDestroy(5e22, 5e6, 1e6, 1) == 5e6, "a most under the least: the least");
-            Check(Superlaser.PowerToDestroy(4.2332635e24) > 1.5e8 && Superlaser.PowerToDestroy(4.2332635e24) < 1.6e8, "Jool takes what it did");
+            Check(Superlaser.PowerToDestroy(4.2332635e24) > 7.5e7 && Superlaser.PowerToDestroy(4.2332635e24) < 8e7, "Jool takes half what it did");
         }
         // the fragment's map: what the shader draws matches the ground it's drawn on
         {

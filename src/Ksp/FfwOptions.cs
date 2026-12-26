@@ -94,7 +94,7 @@ namespace FarFutureWeaponry
 
         void Close()
         {
-            open = false; sure = null;
+            open = false; sure = null; Light(new Part[0]); stats = null; nextStats = 0;
             if (changed) { changed = false; FfwOptions.Save(); }
             if (locked) { locked = false; InputLockManager.RemoveControlLock(Lock); }
         }
@@ -137,7 +137,10 @@ namespace FarFutureWeaponry
             if (!open) return;
             GUI.skin = HighLogic.Skin;
             if (rect.x < 0) rect = new Rect(Screen.width - 460, 60, 400, 100);
-            rect = GUILayout.Window(0x46465753, rect, Draw, "Far Future Weaponry");
+            // (in the editor: the superlaser being built, not the settings)
+            bool build = HighLogic.LoadedSceneIsEditor;
+            if (build != built) { built = build; rect = new Rect(Screen.width - (build ? 340 : 460), 60, build ? 280 : 400, 100); }
+            rect = GUILayout.Window(0x46465753, rect, build ? (GUI.WindowFunction)Stats : Draw, build ? "Superlaser" : "Far Future Weaponry");
             rect.x = Mathf.Clamp(rect.x, 0, Mathf.Max(0, Screen.width - rect.width)); rect.y = Mathf.Clamp(rect.y, 0, Mathf.Max(0, Screen.height - rect.height));
             bool over = rect.Contains(Event.current.mousePosition);
             if (over != locked)
@@ -146,6 +149,56 @@ namespace FarFutureWeaponry
                 if (over) InputLockManager.SetControlLock(ControlTypes.ALLBUTCAMERAS, Lock); else InputLockManager.RemoveControlLock(Lock);
             }
         }
+
+        bool built; LaserStats stats; float nextStats; Part[] lit = new Part[0];
+
+        void Stats(int id)
+        {
+            if (right == null) { right = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleRight }; wrap = new GUIStyle(GUI.skin.label) { wordWrap = true }; wrap.normal.textColor = new Color(1, 0.7f, 0.25f); }
+            // (worked out between layouts, not between a layout and its drawing)
+            if (Event.current.type == EventType.Layout && Time.unscaledTime >= nextStats)
+            {
+                nextStats = Time.unscaledTime + 0.3f;
+                stats = LaserStats.Of(EditorLogic.fetch != null && EditorLogic.fetch.ship != null ? EditorLogic.fetch.ship.parts : null);
+            }
+            LaserStats s = stats; Part[] over = new Part[0];
+            if (s == null || s.Rows.Count == 0) GUILayout.Label(s?.Issue ?? "No beam generator", s?.Issue != null ? wrap : GUI.skin.label);
+            else
+            {
+                foreach (LaserStats.Row r in s.Rows)
+                {
+                    Line(r.Name, r.Power.ToString("N0"));
+                    if (Event.current.type == EventType.Repaint && GUILayoutUtility.GetLastRect().Contains(Event.current.mousePosition)) over = new[] { r.Source, r.Out };
+                }
+                if (s.Rows.Count > 1) Line("Total", s.Total.ToString("N0"));
+                GUILayout.Space(6);
+                Line("Dampening", $"{s.Have:N0} / {s.Need:N0}", s.Have < s.Need * (1 - 1e-9));
+                if (s.Seconds > 0) Line("Firing time", s.Seconds < 10 ? $"{s.Seconds:0.0} s" : $"{s.Seconds:N0} s");
+                if (s.HeatMW > 0) Line("Heat", $"{s.HeatMW:N1} MW");
+                if (s.Issue != null) { GUILayout.Space(6); GUILayout.Label(s.Issue, wrap); }
+            }
+            if (Event.current.type == EventType.Repaint) Light(over);
+            GUI.DragWindow();
+        }
+
+        // The tributary under the mouse lit up on the ship: where it starts, and where it leaves.
+        void Light(Part[] now)
+        {
+            foreach (Part p in lit) if (p != null && Array.IndexOf(now, p) < 0) p.SetHighlight(false, false);
+            foreach (Part p in now) if (p != null) p.SetHighlight(true, false);
+            lit = now;
+        }
+
+        static void Line(string what, string much, bool bad = false)
+        {
+            GUILayout.BeginHorizontal();
+            GUILayout.Label(what); GUILayout.FlexibleSpace();
+            Color was = GUI.color; if (bad) GUI.color = new Color(1, 0.45f, 0.35f);
+            GUILayout.Label(much, right);
+            GUI.color = was;
+            GUILayout.EndHorizontal();
+        }
+        static GUIStyle right, wrap;
 
         GUIStyle head, note;
         static readonly string[] Shown = { "Gilly", "Mun", "Kerbin", "Jool" };

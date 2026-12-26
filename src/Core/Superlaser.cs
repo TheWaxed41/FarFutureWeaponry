@@ -85,10 +85,10 @@ namespace FarFutureWeaponry.Core
         public double CoilReach = 2;          // a containment coil counts within this many shaft radii of its axis
         public double MaxRange = 2000;        // how far through the ship the beam is followed (m)
         public double BeamSpeed = 10;         // how fast the beam's front moves through the ship (m/s)
-        public double MaxFireSeconds = 10;    // the longest it can be held before it overheats ...
+        public double MaxFireSeconds = 40;    // the longest it can be held before it overheats ...
         public double CooldownSeconds = 100;  // ... and then how long it takes to cool (with no radiators)
         public double RadiatorKW = 500;       // each this many kW of working radiators on the ship cools it that much faster again
-        public double HeatKWPerPower = 0.25;  // with SystemHeat: kW of heat into its loop per unit of beam power ...
+        public double HeatKWPerPower = 0.0625;  // with SystemHeat: kW of heat into its loop per unit of beam power ...
         public double CombineHeatExponent = 1.5;    // ... and n tributaries combined make n^this times one's heat (stage 2)
         public double GravioliumPerSecond = 0.05;   // each dampener's, while the beam is on
     }
@@ -213,8 +213,8 @@ namespace FarFutureWeaponry.Core
             power * tu.HeatKWPerPower * Math.Pow(Math.Max(1, tributaries), tu.CombineHeatExponent - 1);
 
         /// <summary>Kilograms of a planet or moon per unit of power it takes to destroy it: Kerbin (5.29e22 kg) takes
-        /// just under 2 million, the most 8 green crystals at their limit can carry.</summary>
-        public const double KgPerDestroyPower = 2.7e16;
+        /// just under a million.</summary>
+        public const double KgPerDestroyPower = 5.4e16;
         /// <summary>The combined beam's reach (m) when it hasn't the power to destroy the body it's aimed at.</summary>
         public const double MainRange = 500000;
 
