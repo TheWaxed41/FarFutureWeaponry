@@ -369,7 +369,7 @@ the energy of one firing (power x seconds), its heat with SystemHeat, and the fi
 superlaser, and a bomb.
 
 **Example craft.** An Accumulator Bomb and a Tributary Super Laser, of FFW and stock parts only, are in the SPH with the stock craft (from the zip: put
-its `Ships` folder in KSP's own folder; the save must allow stock craft). They carry batteries but no generators: set how full their capacitor banks start with the banks' Beam Charge slider in the editor, add power, or turn on Infinite Electricity.
+its `Ships` folder in KSP's own folder; the save must allow stock craft). Their capacitor banks start full, for the first firing (the banks' Beam Charge slider in the editor). They carry batteries but no generators: to charge the banks again, add power, or turn on Infinite Electricity.
 
 **Settings.** Everywhere else, FFW's toolbar button opens them; they're for all saves, kept in
 `GameData/FarFutureWeaponry/PluginData/Settings.cfg`:

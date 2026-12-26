@@ -2946,10 +2946,10 @@ PART
 	RESOURCE
 	{
 		name = BeamCharge
-		amount = 0
+		amount = 1000
 		maxAmount = 1000
 		flowState = True
-		isTweakable = False
+		isTweakable = True
 		hideFlow = False
 		isVisible = True
 		flowMode = Both
@@ -3103,10 +3103,10 @@ PART
 	RESOURCE
 	{
 		name = BeamCharge
-		amount = 0
+		amount = 1000
 		maxAmount = 1000
 		flowState = True
-		isTweakable = False
+		isTweakable = True
 		hideFlow = False
 		isVisible = True
 		flowMode = Both
@@ -3260,10 +3260,10 @@ PART
 	RESOURCE
 	{
 		name = BeamCharge
-		amount = 0
+		amount = 1000
 		maxAmount = 1000
 		flowState = True
-		isTweakable = False
+		isTweakable = True
 		hideFlow = False
 		isVisible = True
 		flowMode = Both
@@ -3413,10 +3413,10 @@ PART
 	RESOURCE
 	{
 		name = BeamCharge
-		amount = 0
+		amount = 1000
 		maxAmount = 1000
 		flowState = True
-		isTweakable = False
+		isTweakable = True
 		hideFlow = False
 		isVisible = True
 		flowMode = Both

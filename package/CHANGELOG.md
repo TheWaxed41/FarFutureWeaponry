@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.52.1
+
+- The two example craft start with their capacitor banks full.
+
 ## 3.52.0
 
 - **Capacitor banks have a slider in the editor for how much charge they start with** (none by default), so a superlaser or a bomb needn't carry power for its first shot.
