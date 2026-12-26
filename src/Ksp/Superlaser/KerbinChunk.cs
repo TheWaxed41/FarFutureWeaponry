@@ -183,6 +183,19 @@ namespace FarFutureWeaponry
             return Field.At(d.x, d.y, d.z).Height - Field.Base;
         }
 
+        /// <summary>Where a craft down on the fragment here is on the whole of Kerbin: as far over the ground (wet: that's under
+        /// the sea again, so it floats there).</summary>
+        internal static void WholeAgain(CelestialBody b, double lat, double lon, double alt, out double lat2, out double lon2, out double alt2, out bool wet)
+        {
+            lat2 = lat; lon2 = lon; alt2 = alt; wet = false;
+            if (!Active || b != body) return;
+            Vector3d d = b.GetRelSurfaceNVector(lat, lon), n = (d * (Field.Base + alt) + axis * Field.Shift).normalized;
+            ChunkField.Sample s = Field.At(d.x, d.y, d.z);
+            lat2 = Math.Asin(Math.Max(-1, Math.Min(1, n.y))) * 180 / Math.PI; lon2 = Math.Atan2(n.z, n.x) * 180 / Math.PI;
+            alt2 = s.Ground + Math.Max(0, alt - (s.Height - Field.Base));
+            if (alt2 < 0) { alt2 = 0; wet = true; }
+        }
+
         /// <summary>The direction (the terrain's frame) from Kerbin's old centre to this place (world).</summary>
         internal static Vector3d OldDirection(CelestialBody b, Vector3d world)
         {

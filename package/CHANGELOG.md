@@ -1,5 +1,21 @@
 # Changelog
 
+## 3.43.0
+
+- **Reset one planet at a time.** FFW's toolbar window lists every destroyed or cratered planet and moon, each with a Reset button.
+  Craters are filled in at once. A destroyed one is put back whole, without its craters, by loading the scene again: craft landed
+  on the KSC's piece stay there, those at its pieces are put in orbit round it. The game as it was is kept as the
+  save "FFW before reset".
+- **Fixed: up close, a blast's mark for seeing from afar hung in the air** as a burning pattern in the sky. It fades out as the real
+  terrain takes over. Lava is no longer drawn over the KSC's own ground either.
+- **The hole a blast makes in the air** (when the planet survives) is a third as wide, and works from any side: the ground
+  clears just as much as the sky over it, from inside the hole you still see the air all round it, and it closes by drawing in and
+  hazing over instead of fading out as a disc.
+- **Planets' pieces: old sea beds are dark grey**, not blue.
+- **Planets' pieces are sharper from further off**: outcrops, boulders, small old craters and cracked plates, so it no longer goes
+  smooth beyond the closest ground.
+- Shaders changed: the shader bundle has to be built again.
+
 ## 3.42.0
 
 - **Blasts that don't destroy a planet leave real craters.** The terrain itself is dug out: a bowl, a raised rim, and burnt ground

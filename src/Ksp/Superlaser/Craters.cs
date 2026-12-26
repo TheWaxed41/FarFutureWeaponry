@@ -133,6 +133,7 @@ namespace FarFutureWeaponry
                     if (x * x + y * y < Math.Pow(2.6 * 1.1 * d.Shape.Radius + 3 * kv.Value, 2))
                         d.Level.Add(new Vector4((float)x, (float)y, (float)kv.Value, (float)(kv.Value * 2.2)));
                 }
+                d.Level.Sort((p, q) => (Math.Sqrt(p.x * p.x + p.y * p.y) - p.w).CompareTo(Math.Sqrt(q.x * q.x + q.y * q.y) - q.w));      // (nearest first: the shader has room for a dozen)
                 deepest = Math.Max(deepest, d.Shape.Depth * 1.1); highest += d.Shape.Rim * 1.6;
                 dug.Add(d);
             }
@@ -200,7 +201,8 @@ namespace FarFutureWeaponry
         public override void OnQuadDestroy(PQ quad) { quads.Remove(quad); }
         public override void OnSphereReset() { quads.Clear(); }
 
-        static readonly int Centre = Shader.PropertyToID("_Centre"), UId = Shader.PropertyToID("_U"), VId = Shader.PropertyToID("_V"), RadiusId = Shader.PropertyToID("_Radius"), MoltenId = Shader.PropertyToID("_Molten");
+        static readonly int Centre = Shader.PropertyToID("_Centre"), UId = Shader.PropertyToID("_U"), VId = Shader.PropertyToID("_V"), RadiusId = Shader.PropertyToID("_Radius"), MoltenId = Shader.PropertyToID("_Molten"), LevelId = Shader.PropertyToID("_Level"), LevelsId = Shader.PropertyToID("_Levels");
+        static readonly Vector4[] levels = new Vector4[12];
         internal void Glow(CelestialBody b, Camera cam)
         {
             if (FfwShaders.CraterGlow == null || quads.Count == 0 || sphere == null || !sphere.isActive) return;
@@ -217,6 +219,10 @@ namespace FarFutureWeaponry
                 d.Glow.SetVector(Centre, (Vector3)b.GetWorldSurfacePosition(Holds[d.Of].Lat, Holds[d.Of].Lon, 0));
                 d.Glow.SetVector(UId, t.TransformDirection((Vector3)d.U) / (float)d.Shape.Radius); d.Glow.SetVector(VId, t.TransformDirection((Vector3)d.V) / (float)d.Shape.Radius);
                 d.Glow.SetFloat(RadiusId, (float)d.Shape.Radius); d.Glow.SetFloat(MoltenId, molten);
+                // (none where the ground's kept as it is: it's not dug there, and the KSC's own lies over it in slabs)
+                int n = Math.Min(d.Level.Count, levels.Length);
+                for (int i = 0; i < n; i++) levels[i] = d.Level[i];
+                d.Glow.SetVectorArray(LevelId, levels); d.Glow.SetFloat(LevelsId, n);
                 double reach = 1.3 * d.Shape.Radius / sphere.radius;
                 foreach (PQ q in quads)
                 {

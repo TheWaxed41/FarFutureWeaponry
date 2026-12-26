@@ -215,13 +215,13 @@ and impact frames (an ink burst; on the ground, only within 100 km of where the 
 further and it would freeze the game), and comes once the impact frames are over. A surface blast also glows from orbit and on the map (never smaller than a few
 pixels), and leaves a crater for good (kept in the save): the terrain itself is dug out, with a raised
 rim, burnt ground and rays round it, and molten rock in the middle that cools over about an hour. The ground stays level under
-the KSC and other bases; at sea only the sea floor is dug. A blast on a planet's piece leaves only a mark seen from afar.
+the KSC and other bases (and has no molten rock); at sea only the sea floor is dug. A blast on a planet's piece leaves only a mark seen from afar.
 
 **Destroying planets.** The stock planets and moons can be destroyed (Kerbin breaks, leaving a fragment: see below; not the Sun). Where the
 combined beam strikes a body it has the power for, for 10 seconds: darkness sweeps over the whole surface from the strike
 (the crust burnt to dark charcoal and fracturing), then an orange glow spreads after it, a mesh of fine molten cracks, hottest round
 the strike, until the whole body glows; at its front, big jagged cracks split outwards evenly all round, molten orange. All of it is seen through the planet's atmosphere and clouds. Where the beam goes through the air it pushes it
-aside: a hole in the haze and clouds with a faint white edge, spreading while the beam's on. On a planet it can't destroy, the hole closes again
+aside: a hole in the haze and clouds with a faint white edge, spreading while the beam's on. On a planet it can't destroy, the hole is up to about 110 km from its middle to its edge (less for a small blast), and closes again
 afterwards; on one it can, it spreads over the whole planet until there's no air left. Once the 10 seconds are up, Kerbin
 splits along the edges of its pieces, white light filling the gaps in 0.3 seconds, and as soon as they're full it
 explodes. (Other bodies explode at 10 seconds.) That happens even if the shot has ended. (Close enough that its terrain is drawn in full, these
@@ -302,7 +302,7 @@ out at 3 km/s on orbits round the Sun, and craft can't come into their gravity f
 first 5 minutes. If a save has craft at one and KSP is started with the setting off, those craft are put in orbit round
 the Sun where it would be. They look like the KSC's piece, without the KSC. About that one (about 600 km across its KSC
 face):
-- The KSC's face is Kerbin's own ground, dry, grey and black, with craters like the Mun's (up to about 65 km across), split by
+- The KSC's face is Kerbin's own ground, dry and grey, much darker where there was sea, with craters like the Mun's (up to about 65 km across), split by
   a network of big jagged cracks glowing molten orange (by night too, for ever). None come within about 20 km of the KSC.
 - Its other sides are where it broke: split rock in flat faces and layers, tapering in to a blunt end where
   the core was, still molten between darker plates. Its outline is jagged, with
@@ -328,6 +328,12 @@ face):
   without the glow up close.)
 
 This is kept in the save; reverting a flight to before the shot brings the body back (Kerbin whole again).
+
+**Resetting one planet.** FFW's toolbar window lists the destroyed and cratered planets and moons (in flight, at the space centre and in the
+tracking station), each with a **Reset** button. Craters are filled in at once. A destroyed body is put back whole, without its
+craters, by loading the scene again (it asks first). Craft landed on the KSC's piece of Kerbin stay where they are; those in an orbit that
+misses the whole planet keep it; those at its pieces are put in a round orbit of it. The game as it was is kept as the save "FFW before
+reset" (load it with Alt+F9).
 
 **Settings.** FFW's toolbar button (every scene with a toolbar) opens them; they're for all saves, kept in
 `GameData/FarFutureWeaponry/PluginData/Settings.cfg`:

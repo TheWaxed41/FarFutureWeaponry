@@ -618,6 +618,8 @@ static class Program
         if (args.Length == 2 && args[0] == "--export-tubes") { ExportTubes(args[1]); return 0; }
         TubeTests();
         Craters();
+        AirGaps();
+        PuttingBack();
         TrackingTests();
         TrackerDisplayTests();
         MinefieldTests();
@@ -1453,6 +1455,33 @@ static class Program
         bool apart = KrakenShow.Calls[0] > 1; for (int i = 1; i < KrakenShow.Calls.Length; i++) apart &= KrakenShow.Calls[i] >= KrakenShow.Calls[i - 1] + KrakenShow.CallSeconds;
         Check(apart && KrakenShow.Calls[KrakenShow.Calls.Length - 1] + KrakenShow.CallSeconds < soonest + 2.8, "its calls are over before it roars (" + soonest.ToString("0.0") + " s)"); Check(KrakenShow.Hum(0.5, -30) == 0 && KrakenShow.Hum(12, -20) == 1 && KrakenShow.Hum(38, KrakenShow.Snap) == 0 && KrakenShow.Stays(KrakenShow.Snap - KrakenShow.Soon) > 0.5 && KrakenShow.Stays(KrakenShow.Snap + KrakenShow.Soon) < 0.3, "the choir hums till it goes, and the chime comes as it does"); Check(KrakenShow.WindUp + KrakenShow.Snap - 3.8 < 1e-9 && KrakenShow.WindUp < 2 * KrakenSwim.Burst, "its winding up lasts till then"); Check(KrakenShow.Rush(9) == 0.3 && KrakenShow.Rush(0.5) == 1, "its strokes are quiet, but not close to");
         Check(KrakenShow.Felt(1.1) == 0 && KrakenShow.Felt(0) == 1 && KrakenShow.Felt(0.1) > KrakenShow.Felt(0.2), "it's felt only close by");
+    }
+
+    static void AirGaps()
+    {
+        Console.WriteLine("Holes in the air:");
+        Check(AirGap.Widest(1, 0, 600000) * 600000 < 110000 && AirGap.Widest(1, 0, 600000) * 600000 > 90000, $"a full-strength hole over Kerbin is {AirGap.Widest(1, 0, 600000) * 600:0} km from its middle to its edge (it was 324)");
+        Check(AirGap.Widest(0.5f, 50, 600000) * 600000 < 3001 && AirGap.Widest(1, 9800, 600000) == AirGap.Widest(1, 0, 600000), "a small bomb's is small, a huge blast's as wide as it gets");
+        float was = 2, wide = 2; bool on = true;
+        for (float s = 0; s <= 1; s += 0.01f) { on &= AirGap.Empty(s) <= was && AirGap.Width(s) <= wide && was - AirGap.Empty(s) < (s == 0 ? 2 : 0.02f); was = AirGap.Empty(s); wide = AirGap.Width(s); }
+        Check(on && AirGap.Empty(0) == 1 && AirGap.Width(0) == 1 && AirGap.Empty(1) == 0 && AirGap.Soft(1) > AirGap.Soft(0), "it closes and fills smoothly, all of the air back at the end");
+    }
+
+    static void PuttingBack()
+    {
+        Console.WriteLine("Putting planets back:");
+        // 17 bodies, then five pieces: the 2nd and 3rd go
+        var gone = new[] { false, true, true, false, false };
+        int[] to = { 3, 16, 17, 18, 19, 20, 21, 22 }, want = { 3, 16, 17, -1, -1, 18, 19, -1 };
+        bool right = true; for (int i = 0; i < to.Length; i++) right &= ResetPlan.Index(to[i], 17, gone) == want[i];
+        Check(right, "craft at other planets' pieces stay at them as some go");
+        Check(ResetPlan.Clears(800000, 0.05, 600000, 70000, 84e6) && !ResetPlan.Clears(660000, 0, 600000, 70000, 84e6) && !ResetPlan.Clears(9e6, 0.95, 600000, 70000, 84e6) && !ResetPlan.Clears(8e7, 0, 600000, 70000, 84e6) && !ResetPlan.Clears(-9e5, 1.8, 600000, 70000, 84e6), "an orbit is kept only if it misses the whole planet and its air and stays in its reach");
+        foreach (var b in new[] { ("Kerbin", 600000.0, 70000.0, 84159286.0), ("the Mun", 200000.0, 0.0, 2429559.0), ("Gilly", 13000.0, 0.0, 126123.0), ("Hale", 6000.0, 0.0, 41000.0) })
+        {
+            bool ok = true; double last = 0;
+            for (int i = 0; i < 20; i++) { double r = ResetPlan.Parking(b.Item2, b.Item3, b.Item4, i); ok &= ResetPlan.Clears(r, 0, b.Item2, b.Item3, b.Item4) && r > last; last = r; }
+            Check(ok, $"craft put in orbit round {b.Item1} are clear of it, each higher than the last ({ResetPlan.Parking(b.Item2, b.Item3, b.Item4, 0) / 1000 - b.Item2 / 1000:0.#} km up)");
+        }
     }
 
     static void Craters()

@@ -9,60 +9,62 @@ namespace FarFutureWeaponry
     /// (or space) clear through it. On a planet the beam can't destroy it spreads while the beam's on, then closes. On one
     /// it can, it goes on spreading until there's no air left to see; then what draws the air is switched off
     /// (<see cref="Covered"/>, <see cref="OtherMods.AirOff"/>).
-    /// <para>It works whatever draws the air (KSP, Scatterer, EVE): one patch, drawn just before any atmosphere, keeps the
-    /// picture without it; a second, drawn after them all, puts that back inside the hole. In scaled space while the planet
-    /// is drawn there, in the flight scene once its terrain is.</para>
+    /// <para>It works whatever draws the air (KSP, Scatterer, EVE): one pass, drawn just before any atmosphere, keeps the
+    /// picture without it; a second, drawn after them all over the whole screen, puts that back by as much of the air along
+    /// each line of sight as is in the hole (AirHole.shader). In scaled space while the planet is drawn there, in the flight
+    /// scene once its terrain is.</para>
     /// <para>EVE's volumetric clouds are drawn by the ship's own camera, however far off the planet is, over the finished
-    /// picture of it from scaled space. So there's another pair for that camera, drawn small and near so it's in its reach:
-    /// from where the camera is, it covers just the same.</para>
+    /// picture of it from scaled space. So there's another pair for that camera.</para>
     /// Without the shaders (the bundle): no hole.
     /// </summary>
     internal static class AirHoles
     {
         // Scaled space: Scatterer's atmospheres start at 2899, its and EVE's last at about 2999. In the flight scene
         // Scatterer's haze and EVE's volumetric clouds are laid on once everything up to 2500 is drawn, the sky and the clouds
-        // at 2998. (Far off, put back at once after those: the beam, plumes and glows come later.)
-        const int BeforeFar = 2890, BeforeNear = 2500, After = 3060, AfterClouds = 2999;
+        // at 2998. (There, put back at once after those: the beam, plumes and glows come later.)
+        const int BeforeFar = 2890, BeforeNear = 2500, After = 3060, AfterNear = 2999;
         const float CloseSeconds = 25, CoverSeconds = 9.5f, Rim = 0.32f;      // (CoverSeconds: a doomed planet's air is all gone by then)
 
         sealed class Pair { public GameObject Go; public MeshRenderer Take, Put; public Material TakeMat, Mat; }
         sealed class Hole
         {
             public string Body; public Vector3 Local; public float Strength, Hold, Born, Widest; public bool Doomed;
-            public Pair Main, Clouds; public Mesh Mesh;
+            public Pair Main, Clouds;
         }
         static readonly List<Hole> holes = new List<Hole>();
 
         /// <summary>The beam goes through this body's air to its surface here (body-local direction): a hole opening for
-        /// <paramref name="hold"/> s, then closing (<paramref name="doomed"/>: the planet blows then, its air gone before).</summary>
-        public static void Pierce(CelestialBody b, Vector3 local, float strength, float hold, bool doomed)
+        /// <paramref name="hold"/> s, then closing (<paramref name="doomed"/>: the planet blows then, its air gone before).
+        /// <paramref name="fireball"/>: the blast's (m), if it's one: a small one makes a small hole.</summary>
+        public static void Pierce(CelestialBody b, Vector3 local, float strength, float hold, bool doomed, float fireball = 0)
         {
             if (b == null || !b.atmosphere || FfwShaders.AirHole == null || FfwShaders.AirHoleTake == null) return;
-            Make(new Hole { Body = b.bodyName, Local = local.normalized, Strength = strength, Hold = hold, Born = Time.time, Doomed = doomed }, b);
+            Make(new Hole { Body = b.bodyName, Local = local.normalized, Strength = strength, Hold = hold, Born = Time.time, Doomed = doomed }, b, fireball);
         }
 
-        static void Make(Hole h, CelestialBody b)
+        static Mesh box;
+        // (a box round the camera: AirHole.shader; never out of sight)
+        static Mesh Box
         {
-            h.Widest = h.Doomed ? Mathf.PI * 1.15f : Mathf.Lerp(0.15f, 0.54f, h.Strength);          // (rad: Kerbin's at full power, about 320 km)
-            float patch = h.Doomed ? Mathf.PI : h.Widest * 1.3f;
-            // a round piece of the top of the air, or the whole of it, over all there is of it (in body radii, y up at the strike)
-            int Rings = h.Doomed ? 72 : 40; const int Round = 96;
-            float top = 1 + (float)(b.atmosphereDepth * (h.Doomed ? 1.05 : 0.35) / b.Radius);
-            var v = new List<Vector3>(); var tri = new List<int>();
-            for (int i = 0; i <= Rings; i++)
-                for (int j = 0; j <= Round; j++)
-                {
-                    float a = patch * i / Rings, f = 2 * Mathf.PI * j / Round;
-                    v.Add(new Vector3(Mathf.Sin(a) * Mathf.Cos(f), Mathf.Cos(a), Mathf.Sin(a) * Mathf.Sin(f)) * top);
-                    if (i > 0 && j > 0) { int q = i * (Round + 1) + j, p = q - Round - 1; tri.AddRange(new[] { p - 1, p, q, p - 1, q, q - 1 }); }
-                }
-            h.Mesh = new Mesh { name = "FFW air hole" };
-            h.Mesh.SetVertices(v); h.Mesh.SetTriangles(tri, 0); h.Mesh.RecalculateBounds();
+            get
+            {
+                if (box != null) return box;
+                var v = new Vector3[8]; for (int i = 0; i < 8; i++) v[i] = new Vector3((i & 1) * 2 - 1, (i >> 1 & 1) * 2 - 1, (i >> 2) * 2 - 1);
+                box = new Mesh { name = "FFW air hole", hideFlags = HideFlags.HideAndDontSave, vertices = v, bounds = new Bounds(Vector3.zero, Vector3.one * 1e4f) };
+                box.SetTriangles(new[] { 0, 2, 1, 1, 2, 3, 4, 5, 6, 5, 7, 6, 0, 1, 4, 1, 5, 4, 2, 6, 3, 3, 6, 7, 0, 4, 2, 2, 4, 6, 1, 3, 5, 3, 7, 5 }, 0);
+                box.bounds = new Bounds(Vector3.zero, Vector3.one * 1e4f);
+                return box;
+            }
+        }
+
+        static void Make(Hole h, CelestialBody b, float fireball)
+        {
+            h.Widest = h.Doomed ? Mathf.PI * 1.15f : Core.AirGap.Widest(h.Strength, fireball, b.Radius);
             float seed = UnityEngine.Random.Range(0, 50f);
-            h.Main = MakePair(h, "FFW air hole", FfwShaders.AirHoleTake, seed, After, false);
+            h.Main = MakePair(h, "FFW air hole", FfwShaders.AirHoleTake, seed, After, false, b);
             if (FfwShaders.AirHoleTakeNear != null)
             {
-                h.Clouds = MakePair(h, "FFW cloud hole", FfwShaders.AirHoleTakeNear, seed, AfterClouds, true);
+                h.Clouds = MakePair(h, "FFW cloud hole", FfwShaders.AirHoleTakeNear, seed, AfterNear, true, b);
                 h.Clouds.TakeMat.renderQueue = BeforeNear;
                 h.Clouds.Take.gameObject.layer = h.Clouds.Put.gameObject.layer = 15;
                 h.Clouds.Go.SetActive(false);
@@ -70,18 +72,21 @@ namespace FarFutureWeaponry
             holes.Add(h);
         }
 
-        static Pair MakePair(Hole h, string name, Shader take, float seed, int after, bool near)
+        static Pair MakePair(Hole h, string name, Shader take, float seed, int after, bool near, CelestialBody b)
         {
             var p = new Pair { Go = new GameObject(name), TakeMat = new Material(take), Mat = new Material(FfwShaders.AirHole) { renderQueue = after } };
             p.Mat.SetFloat("_Seed", seed); p.Mat.SetFloat("_Near", near ? 1 : 0);
-            p.Take = Renderer(p.Go, h.Mesh, "before the air", p.TakeMat); p.Put = Renderer(p.Go, h.Mesh, "after it", p.Mat);
+            // (what draws the air may have it a little higher than KSP does)
+            p.Mat.SetFloat("_Top", 1 + (float)(b.atmosphereDepth * 1.25 / b.Radius)); p.Mat.SetFloat("_Height", (float)(b.atmosphereDepth / 11 / b.Radius));
+            p.Mat.SetFloat("_Floor", b.ocean ? 1 - (float)(2 / b.Radius) : 0.985f);
+            p.Take = Renderer(p.Go, "before the air", p.TakeMat); p.Put = Renderer(p.Go, "after it", p.Mat);
             return p;
         }
 
-        static MeshRenderer Renderer(GameObject on, Mesh mesh, string name, Material m)
+        static MeshRenderer Renderer(GameObject on, string name, Material m)
         {
             var g = new GameObject(name); g.transform.SetParent(on.transform, false);
-            g.AddComponent<MeshFilter>().sharedMesh = mesh;
+            g.AddComponent<MeshFilter>().sharedMesh = Box;
             var r = g.AddComponent<MeshRenderer>(); r.sharedMaterial = m;
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false;
             return r;
@@ -104,10 +109,11 @@ namespace FarFutureWeaponry
                 int layer = near ? 15 : 10;
                 Pair m = h.Main;
                 m.Take.gameObject.layer = m.Put.gameObject.layer = layer;
-                m.TakeMat.renderQueue = near ? BeforeNear : BeforeFar;
+                m.TakeMat.renderQueue = near ? BeforeNear : BeforeFar; m.Mat.renderQueue = near ? AfterNear : After;
+                if (!near) m.Mat.SetFloat("_HasDepth", 0);
                 m.Go.transform.SetPositionAndRotation(near ? (Vector3)b.position : ScaledSpace.LocalToScaledSpace(b.position), Turn(h, b));
                 m.Go.transform.localScale = Vector3.one * (float)(near ? b.Radius : b.Radius * ScaledSpace.InverseScaleFactor);
-                float shut = h.Doomed ? 0 : Mathf.SmoothStep(0, 1, (t - h.Hold) / CloseSeconds);
+                float shut = h.Doomed ? 0 : Mathf.Clamp01((t - h.Hold) / CloseSeconds);
                 // (its white edge drawn once: over the clouds, where they have their own hole)
                 bool clouds = h.Clouds != null && !near && !MapView.MapIsEnabled && HighLogic.LoadedSceneIsFlight;
                 Vector3 sun = PlanetKill.SunFrom(b.position);
@@ -117,8 +123,10 @@ namespace FarFutureWeaponry
                     if (p == null) continue;
                     p.Mat.SetFloat("_Rim", (p == h.Clouds) == clouds ? Rim : 0);
                     p.Mat.SetVector("_Sun", h.Main.Go.transform.InverseTransformDirection(sun));
-                    p.Mat.SetFloat("_Hole", h.Widest * Spread(h, t) * (1 - 0.55f * shut));
-                    p.Mat.SetFloat("_Open", Mathf.Clamp01(t / 0.2f) * (1 - shut));
+                    // (the air comes back from all round: it closes in as its edge spreads out and what's in it thickens)
+                    p.Mat.SetFloat("_Hole", h.Widest * Spread(h, t) * Core.AirGap.Width(shut));
+                    p.Mat.SetFloat("_Open", Mathf.Clamp01(t / 0.2f) * Core.AirGap.Empty(shut));
+                    p.Mat.SetFloat("_Soft", Core.AirGap.Soft(shut));
                     p.Mat.SetFloat("_Life", t);
                 }
             }
@@ -163,6 +171,12 @@ namespace FarFutureWeaponry
         {
             foreach (Hole h in holes)
             {
+                // (over its own terrain: up to what's seen there, whatever it is)
+                if (h.Main.Go != null && FlightGlobals.GetBodyByName(h.Body) is CelestialBody own && Near(own))
+                {
+                    if (cam.actualRenderingPath != RenderingPath.DeferredShading) cam.depthTextureMode |= DepthTextureMode.Depth;
+                    h.Main.Mat.SetFloat("_HasDepth", 1);
+                }
                 if (h.Clouds == null || h.Clouds.Go == null) continue;
                 CelestialBody b = FlightGlobals.GetBodyByName(h.Body);
                 bool on = b != null && !MapView.MapIsEnabled && !Near(b);
@@ -205,7 +219,6 @@ namespace FarFutureWeaponry
                 foreach (UnityEngine.Object o in new UnityEngine.Object[] { p.Mat, p.TakeMat }) if (o != null) UnityEngine.Object.Destroy(o);
                 p.Go = null;
             }
-            if (h.Mesh != null) UnityEngine.Object.Destroy(h.Mesh);
             ShadowsBack(h.Body);      // (another hole there takes them away again as it's drawn)
         }
 

@@ -216,6 +216,7 @@ namespace FarFutureWeaponry.Core
             public double Glow;       // molten, 0-1
             public bool OnCap;        // on what's left of Kerbin's own surface
             public double Sea;        // on what was a sea bed, 0-1
+            public double Ground;     // how high its planet's own ground was there (m)
         }
 
         /// <summary>The angle (rad) from the KSC's direction to this one (unit).</summary>
@@ -336,7 +337,7 @@ namespace FarFutureWeaponry.Core
             {
                 s.OnCap = true;
                 Face(ox, oy, oz, out double up, out grey, out double crack);
-                s.Height = cap + up; s.Glow = Molten(crack / Unit); s.Sea = Dry ? 0 : Smooth(30, -250, ground);
+                s.Ground = ground; s.Height = cap + up; s.Glow = Molten(crack / Unit); s.Sea = Dry ? 0 : Smooth(30, -250, ground);
             }
             else
             {

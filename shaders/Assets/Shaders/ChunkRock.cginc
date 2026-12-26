@@ -28,7 +28,7 @@ float grain(float3 p, float size, float pixel)
 // a bumpy surface of this size (m): its slope (xyz) and height (w), gone where a pixel can't show it
 float4 bump(float3 p, float size, float pixel, float3x3 t)
 {
-    float seen = saturate(2 - 8 * pixel / size);
+    float seen = saturate(2 - 5 * pixel / size);
     if (seen <= 0) return 0;
     float3 x = mul(t, p) / size, i = floor(x), f = frac(x);
     float3 u = f * f * (3 - 2 * f), du = 6 * f * (1 - f);
@@ -49,7 +49,7 @@ float4 _FineAt;         // the world's origin from that corner
 float4 stones(float3 q, float size, float px, float many, out float shade, out float plate)
 {
     shade = 0; plate = 1;
-    float seen = saturate(2 - 7 * px / size);
+    float seen = saturate(2 - 5 * px / size);
     if (seen <= 0) return 0;
     float3 x = q / size, b = floor(x - 0.5), to0 = 0; float r0 = 9, near1 = 9, near2 = 9, tone = 0;
     for (int k = 0; k < 8; k++)
@@ -81,12 +81,52 @@ float3 Close(float3 worldPos, float3 wn, float px, float face, out float worn, o
     float4 a1 = stones(q + bend, 2, px, 0.16 + 0.34 * (1 - drift), s1, p1), a2 = stones(q + bend * 0.5 + 17, 0.5, px, 0.95 - 0.55 * drift, s2, p2), a3 = stones(q + 5, 0.125, px, 1 - 0.6 * drift, s3, p3);
     float r1 = 1 - a1.w, r2 = r1 * (1 - a2.w);
     // the baked ground cracked into plates, where there's little dust
-    float split = max(smoothstep(0.024, 0.006, p1) , 0.7 * smoothstep(0.06, 0.02, p2)) * smoothstep(0.55, 0.30, drift) * saturate(2 - 12 * px / 0.5) * face * r2;
+    float split = max(smoothstep(0.024, 0.006, p1) , 0.7 * smoothstep(0.06, 0.02, p2)) * smoothstep(0.55, 0.30, drift) * saturate(2 - 9 * px / 0.5) * face * r2;
     stony = max(a1.w, max(a2.w, 0.6 * a3.w));
     worn = 0.40 * (b0.w + b1.w) + r1 * (0.34 * b2.w + 0.34 * b3.w + 0.30 * b4.w) + s1 + 0.9 * s2 * r1 + 0.7 * s3 * r2 - 0.55 * split + 0.16 * (drift - 0.5);
     float3 s = b0.xyz * 0.14 + b1.xyz * 0.17 + r1 * (b2.xyz * 0.20 + b3.xyz * 0.24 + b4.xyz * 0.24) + 0.18 * a1.w * (b2.xyz + b3.xyz) + a1.xyz * 0.85 + a2.xyz * 0.75 * r1 + a3.xyz * 0.6 * r2;
     s = mul(s, turn);               // (back to the world's directions: a pure turn)
     return s - wn * dot(s, wn);
+}
+
+float seen01(float px, float size) { return saturate(2 - 8 * px / size); }
+// small old craters, no two alike: their slope (xyz) and how light they are (w)
+float4 pits(float3 q, float size, float px, float many)
+{
+    float seen = saturate(2 - 6 * px / size);
+    if (seen <= 0) return 0;
+    float3 x = q / size, b = floor(x - 0.5); float4 sum = 0;
+    for (int k = 0; k < 8; k++)
+    {
+        float3 c = b + float3(fmod(k, 2), fmod(floor(k * 0.5), 2), floor(k * 0.25));
+        float h = hash(c + 37), g = hash(c + 113), e = hash(c + 211);
+        if (h > many) continue;
+        float3 to = x - (c + 0.5 + (float3(g, e, frac(g * 13.7 + e * 5.3)) - 0.5) * 0.5);
+        float r = 0.14 + 0.24 * frac(h * 57.3 + g) * frac(e * 9.1 + g), d = length(to) / r, old = 0.35 + 0.65 * frac(e * 31.7 + h);
+        if (d > 1.7) continue;
+        // (a bowl, up to a rim, and out to nothing)
+        float up = d < 1 ? 1.15 * d * smoothstep(1.0, 0.72, d) : 0, down = d < 0.86 ? 0 : smoothstep(0.86, 1.08, d) * smoothstep(1.7, 1.08, d);
+        sum.xyz += to / max(length(to), 1e-3) * (up - 0.42 * down) * old;
+        sum.w += old * (0.30 * smoothstep(0.72, 0.98, d) * smoothstep(1.5, 1.02, d) - 0.22 * smoothstep(0.8, 0.3, d));
+    }
+    return sum * seen;
+}
+// Between the nearest detail and the map's: broken ground, outcrops, low ridges and old craters, from tens to hundreds of
+// metres. (In the planet's own frame: it's fine enough for these.)
+float3 Middle(float3 p, float px, out float worn)
+{
+    float4 b1 = bump(p, 210, px, T1), b2 = bump(p + 61, 74, px, T2), b3 = bump(p + 17, 27, px, T1), b4 = bump(p + 5, 13, px, T2);
+    float4 c1 = pits(p, 900, px, 0.55), c2 = pits(p + 333, 260, px, 0.50), c3 = pits(p + 77, 70, px, 0.42);
+    // outcrops where the ground's rough
+    float rough = saturate(0.5 + 1.6 * b1.w + 0.9 * b2.w), s1, s2, pl1, pl2; float3 bend = float3(b3.w, b4.w, -b3.w) * 5;
+    float4 a1 = stones(p + bend, 34, px, 0.30 * rough, s1, pl1), a2 = stones(p + bend * 0.4 + 9, 8.5, px, 0.10 + 0.50 * rough, s2, pl2);
+    // gullies and ledges: the edge of one of these sizes against the next
+    float ledge = seen01(px, 74) * smoothstep(0.055, 0.0, abs(b1.w + 0.55 * b2.w + 0.25 * b3.w)) * rough;
+    // the cracks round the nearest detail's plates, in bigger ones: seen from further off
+    float bare = smoothstep(0.62, 0.36, 0.5 + 1.1 * b2.w + 0.7 * b3.w + 0.5 * b1.w);
+    float split = max(smoothstep(0.050, 0.014, pl2), 0.9 * smoothstep(0.034, 0.010, pl1)) * bare * (1 - a1.w) * (1 - a2.w);
+    worn = 0.22 * b1.w + 0.30 * b2.w + 0.34 * b3.w + 0.28 * b4.w + 0.9 * (c1.w + c2.w + c3.w) + 0.8 * s1 + 0.7 * s2 * (1 - a1.w) - 0.20 * ledge - 0.42 * split;
+    return b1.xyz * 0.20 + b2.xyz * 0.26 + b3.xyz * 0.30 + b4.xyz * 0.26 + c1.xyz * 0.42 + c2.xyz * 0.50 + c3.xyz * 0.55 + a1.xyz * 0.60 + a2.xyz * 0.60 * (1 - a1.w);
 }
 
 // The ground here. col: brightness (r), on the KSC face (g), once a sea bed (b), molten (a).
@@ -100,11 +140,15 @@ void Ground(float3 worldPos, float3 wn, float4 col, out float3 albedo, out float
     float3 d = p / max(from, 1);
     float face = saturate(col.g * 6 - 2.5), side = 1 - face;      // (a sharp rim between the two)
 
-    float big = grain(p, 2300, pixel), mid = grain(p, 420, pixel), small = grain(p, 95, pixel), fine = grain(p, 21, pixel), grit = grain(p, 5, pixel);
+    float px = sqrt(max(length(dx), 1e-6) * max(length(dy), 1e-6)) / _Unit;      // (seen edge on, between its two sizes: else it blurs too soon)
+    float blur = lerp(pixel, px * _Unit * 1.25, face);
+    float big = grain(p, 2300, blur), mid = grain(p, 420, blur), small = grain(p, 95, blur), fine = grain(p, 21, blur), grit = grain(p, 5, blur);
     // finer than the planet's own frame can hold: from a near corner of it, in its own metres
     float worn = 0, stony = 0; float3 closeSlope = 0;
-    float px = sqrt(max(length(dx), 1e-6) * max(length(dy), 1e-6)) / _Unit;      // (seen edge on, between its two sizes: else it blurs too soon)
     if (px < 2) closeSlope = Close(worldPos, wn, px, face, worn, stony);
+
+    float3 midSlope = 0; float midWorn = 0;
+    if (face > 0.001 && px * _Unit < 220) { midSlope = Middle(p, px * _Unit, midWorn) * face * (1 - 0.8 * _Heat); midWorn *= face * (1 - 0.8 * _Heat); }
 
     // ---- the KSC face ----
     float cosine = dot(d, _MapC.xyz);
@@ -156,21 +200,22 @@ void Ground(float3 worldPos, float3 wn, float4 col, out float3 albedo, out float
     float2 s = (m.ba - 0.5) * 2 * 1.4 * far;
     // (a wide face curves away: the map's axes carried round with it)
     float3 turn = (d + _MapC.xyz) * (_MapWide / max(1 + cosine, 0.3));
-    float3 slope = (_MapU.xyz - turn * dot(_MapU.xyz, d)) * s.x + (_MapV.xyz - turn * dot(_MapV.xyz, d)) * s.y + bumps;
+    float3 slope = (_MapU.xyz - turn * dot(_MapU.xyz, d)) * s.x + (_MapV.xyz - turn * dot(_MapV.xyz, d)) * s.y + bumps + midSlope;
     slope = normalize(mul(slope, (float3x3)_ToPlanet) + 1e-9) * length(slope);
     slope -= wn * dot(slope, wn) * side;
     slope += closeSlope;
     float3 n = normalize(wn - slope);
     normal = n;
 
-    float rock = 1 + _Detail * (0.7 * big + 0.8 * mid + 0.9 * small + 0.9 * fine + 0.8 * grit) + worn;
+    float rock = 1 + _Detail * (0.7 * big + 0.8 * mid + 0.9 * small + 0.9 * fine + 0.8 * grit) + worn + midWorn;
     rock = max(rock, 0.25);
     // burnt: its own colours, faded and darkened (none so pale that it's not scorched)
     float light = dot(own, float3(0.30, 0.59, 0.11));
     own = lerp(light, own, 0.85) * 0.56;
     own *= min(1, 0.40 / max(max(own.r, max(own.g, own.b)), 1e-3)) / 0.30;
-    float3 tint = lerp(_LandTint.rgb, _SeaTint.rgb, col.b * face);
-    tint = lerp(tint, lerp(own, own * _SeaTint.rgb, 0.6 * col.b), _HasOwn * (1 - 0.8 * _Heat));
+    float3 tint = lerp(_LandTint.rgb, own, _HasOwn * (1 - 0.8 * _Heat));
+    // (where there was sea: none of its blue, only a much darker grey)
+    tint = lerp(tint, _SeaTint.rgb, saturate(col.b * face));
     tint = lerp(tint, lerp(_SideTint.rgb, float3(1.75, 2.05, 2.30), ice), side);
     albedo = max(grey, 0.02) * rock * tint * (1 - 0.7 * saturate(glow));
     float flicker = 0.88 + 0.12 * sin(_Time.y * 0.9 + noise(p * 0.0004) * 12.0);

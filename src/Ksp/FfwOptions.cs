@@ -92,7 +92,7 @@ namespace FarFutureWeaponry
 
         void Close()
         {
-            open = false;
+            open = false; sure = null;
             if (changed) { changed = false; FfwOptions.Save(); }
             if (locked) { locked = false; InputLockManager.RemoveControlLock(Lock); }
         }
@@ -176,6 +176,7 @@ namespace FarFutureWeaponry
                 if (b != null && !PlanetKill.IsDestroyed(b)) s += (s.Length > 0 ? ",  " : "") + $"{n} {Superlaser.PowerToDestroy(b.Mass):N0}";
             }
             GUILayout.Label(s, note);
+            PutBack();
             GUILayout.BeginHorizontal();
             if (GUILayout.Button("Default power"))
             { Superlaser.DestroyMin = Superlaser.MinDestroyPower; Superlaser.DestroyMax = Superlaser.MaxDestroyPower; Superlaser.DestroyRate = 1; changed = true; }
@@ -183,6 +184,40 @@ namespace FarFutureWeaponry
             GUILayout.EndHorizontal();
             GUI.DragWindow();
         }
+
+        // Destroyed or cratered planets, each with a button to put it back (asked twice if that loads the game again).
+        string sure, reset; Vector2 at;
+        void PutBack()
+        {
+            var list = HighLogic.CurrentGame != null ? Resets.List() : null;
+            if (list == null || list.Count == 0) { sure = null; return; }
+            GUILayout.Space(6);
+            GUILayout.Label("Destroyed and cratered planets", head);
+            string not = Resets.Not();
+            if (list.Count > 6) at = GUILayout.BeginScrollView(at, GUILayout.Height(190));
+            foreach (var kv in list)
+            {
+                int marks = Resets.Marks(kv.Key);
+                GUILayout.BeginHorizontal();
+                GUILayout.Label(kv.Key, GUILayout.Width(110));
+                GUILayout.Label(kv.Value ? "destroyed" : marks == 1 ? "1 crater" : marks + " craters", GUILayout.Width(110));
+                GUI.enabled = not == null;
+                if (GUILayout.Button(sure == kv.Key ? "Yes, reset it" : "Reset"))
+                {
+                    if (!kv.Value || sure == kv.Key) { reset = kv.Key; sure = null; } else sure = kv.Key;
+                }
+                GUI.enabled = true;
+                GUILayout.EndHorizontal();
+            }
+            if (list.Count > 6) GUILayout.EndScrollView();
+            if (not != null) GUILayout.Label(not, note);
+            else if (sure != null) GUILayout.Label($"This puts {sure} back as it was, without its craters, and loads the scene again. Craft at its pieces are put in orbit round it"
+                + (sure == PlanetKill.Home ? "; those landed on the KSC's piece stay there" : "") + $". The game as it is now is kept as the save \"{Resets.Before}\".", note);
+            else GUILayout.Label("Reset puts one back and clears its craters.", note);
+            GUILayout.Space(6);
+        }
+
+        void Update() { if (reset == null) return; string r = reset; reset = null; Resets.Do(r); }
 
         void Toggle(ref bool v, string text) { bool now = GUILayout.Toggle(v, " " + text); if (now != v) { v = now; changed = true; } }
 

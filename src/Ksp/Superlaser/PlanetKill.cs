@@ -355,6 +355,8 @@ namespace FarFutureWeaponry
             return true;
         }
 
+        /// <summary>One's about to explode, or is just now.</summary>
+        internal static bool Breaking => exploding || pending.Count > 0;
         /// <summary>It's been struck hard enough and is about to explode (or is just now).</summary>
         internal static bool Ending(CelestialBody b) => b != null && (exploding || pending.ContainsKey(b.bodyName));
 
@@ -618,6 +620,7 @@ namespace FarFutureWeaponry
             // other mods (and KSP) set Kerbin up again in each scene: take it back to the fragment, now and once they're done
             KerbinChunk.Refresh();
             yield return new WaitForSeconds(2);
+            Resets.Say();
             KerbinChunk.Refresh();
             yield return new WaitForSeconds(8);
             KerbinChunk.Refresh();
@@ -1050,7 +1053,10 @@ namespace FarFutureWeaponry
                     CelestialBody m = FlightGlobals.GetBodyByName(kv.Key);
                     if (m == null) continue;
                     Reparent(m, m.referenceBody, kv.Value.Value, kv.Value.Key);
-                    if (o.MoonSoi.TryGetValue(kv.Key, out var soi)) { m.sphereOfInfluence = soi.Key; m.hillSphere = soi.Value; }
+                    if (!o.MoonSoi.TryGetValue(kv.Key, out var soi)) continue;
+                    // (one that's destroyed itself, and stays so: it has none, till it's put back)
+                    if (originals.TryGetValue(kv.Key, out Original gone)) { if (soi.Key > 1) { gone.Soi = soi.Key; gone.Hill = soi.Value; } }
+                    else { m.sphereOfInfluence = soi.Key; m.hillSphere = soi.Value; }
                 }
             }
             catch (Exception e) { Log.Warn($"superlaser: restoring {b.bodyName}: {e}"); }

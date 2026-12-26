@@ -96,6 +96,7 @@ namespace FarFutureWeaponry
         internal static bool Flying(CelestialBody b) => all.Exists(p => p.Shown && p.Body == b && p.Now != null && !p.Now.Landed);
         /// <summary>They were made when KSP started.</summary>
         internal static bool Loaded => all.Count > 0;
+        internal static bool IsPiece(CelestialBody b) => b != null && all.Exists(p => p.Shown && ReferenceEquals(p.Body, b));
         internal static CelestialBody BodyOf(string name) => all.Find(p => p.Shown && p.P.Name == name)?.Body;
         /// <summary>This one breaks into pieces that are all bodies of ours: its own goes (not Kerbin, whose own body is one of them).</summary>
         internal static bool Breaks(string planet) => FfwOptions.Pieces && PlanetOf(planet)?.Plan != null && PlanetOf(planet).Pieces.Count > 0;

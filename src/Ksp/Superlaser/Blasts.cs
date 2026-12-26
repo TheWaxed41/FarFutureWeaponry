@@ -21,7 +21,7 @@ namespace FarFutureWeaponry
     ///  - a deep boom;
     ///  - the impact frames, as a burst.
     /// A surface blast also glows in scaled space (from orbit and on the map, never under 10 px), and leaves a crater in the
-    /// ground for good (<see cref="Craters"/>; kept in the save), and a dark scar where that's seen from afar.
+    /// ground for good (<see cref="Craters"/>; kept in the save), and a dark scar where that's seen from afar (only from there).
     /// </summary>
     [KSPAddon(KSPAddon.Startup.Flight, false)]
     public class Blasts : MonoBehaviour
@@ -92,7 +92,7 @@ namespace FarFutureWeaponry
             {
                 AddScar(body, lat, lon, R * 8);
                 if (R > 50) fars.Add(new Far(body, lat, lon, alt, R));
-                if (body.atmosphere && R > 50 && !GasGiant.Is(body)) AirHoles.Pierce(body, ((Vector3)body.transform.InverseTransformDirection((Vector3)((Vector3d)at - body.position))).normalized, ScreenFx.Intensity(power), 3, false);
+                if (body.atmosphere && R > 50 && !GasGiant.Is(body)) AirHoles.Pierce(body, ((Vector3)body.transform.InverseTransformDirection((Vector3)((Vector3d)at - body.position))).normalized, ScreenFx.Intensity(power), 3, false, R);
                 instance.Add(new Boom(body, tnt, Vector3.zero) { Surface = true, Lat = lat, Lon = lon, Alt = alt }, v, at, power);
                 return;
             }
@@ -126,7 +126,7 @@ namespace FarFutureWeaponry
             // the scar, and the glow seen from afar
             AddScar(body, lat, lon, R * 8);
             fars.Add(new Far(body, lat, lon, alt, R));
-            AirHoles.Pierce(body, ((Vector3)body.transform.InverseTransformDirection((Vector3)(point - body.position))).normalized, ScreenFx.Intensity(power), 3, false);
+            AirHoles.Pierce(body, ((Vector3)body.transform.InverseTransformDirection((Vector3)(point - body.position))).normalized, ScreenFx.Intensity(power), 3, false, R);
             // close enough to see it in the loaded scene: the full blast there too
             if (instance != null && FlightGlobals.ActiveVessel != null && (FlightGlobals.ActiveVessel.CoMD - point).magnitude < 3e5)
                 instance.Add(new Boom(body, tnt, Vector3.zero) { Surface = true, Lat = lat, Lon = lon, Alt = alt }, by, (Vector3)point, power);
@@ -406,11 +406,13 @@ namespace FarFutureWeaponry
                 }
                 float sc = (float)ScaledSpace.InverseScaleFactor;
                 Vector3 at = ScaledSpace.LocalToScaledSpace(b.GetWorldSurfacePosition(lat, lon, alt + R * 0.5));
+                float seen = Seen(b);
+                if (seen <= 0) { ps.Clear(); return true; }
                 float px = PixelSize(at);
-                float flash = t < 0.3f ? 1 : Mathf.Exp(-(t - 0.3f) / 0.8f), glow = Mathf.Exp(-t / 25);
+                float flash = t < 0.3f ? 1 : Mathf.Exp(-(t - 0.3f) / 0.8f), glow = Mathf.Exp(-t / 25) * seen;
                 Color hot = PlanetKill.Blast.Blackbody(1400 + 6000 * Mathf.Exp(-t / 4));
                 int n = 0;
-                p[n++] = Particle(at, Mathf.Max(R * 10 * sc, px * 30) * flash, Color.white * flash);
+                p[n++] = Particle(at, Mathf.Max(R * 10 * sc, px * 30) * flash, Color.white * flash * seen);
                 p[n++] = Particle(at, Mathf.Max(R * 3 * sc, px * 10), hot * glow);
                 for (int i = 0; i < 4; i++)       // (nested, each cooler and slower to spread)
                     p[n++] = Particle(at, Mathf.Max(R * (4 + 3.5f * i) * (1 - Mathf.Exp(-t / (1 + 1.5f * i))) * sc, px * (12 + 3 * i)), PlanetKill.Blast.Blackbody(2600 - 350 * i) * (0.16f * glow));
@@ -421,8 +423,8 @@ namespace FarFutureWeaponry
                     Vector3 mid = ScaledSpace.LocalToScaledSpace(b.position), u = (at - mid).normalized;
                     Quaternion q = Quaternion.FromToRotation(Vector3.up, u);
                     float fling = 1 - Mathf.Exp(-t / 5), high = Mathf.Exp(-t / 14);
-                    Color ember = PlanetKill.Blast.Blackbody(1300 + 4200 * Mathf.Exp(-t / 5)) * Mathf.Exp(-t / 11);
-                    Color shock = PlanetKill.Blast.Blackbody(2600) * (0.45f * Mathf.Exp(-t / 6)) * Mathf.Clamp01(t / 0.3f);
+                    Color ember = PlanetKill.Blast.Blackbody(1300 + 4200 * Mathf.Exp(-t / 5)) * (Mathf.Exp(-t / 11) * seen);
+                    Color shock = PlanetKill.Blast.Blackbody(2600) * (0.45f * seen * Mathf.Exp(-t / 6)) * Mathf.Clamp01(t / 0.3f);
                     float ground = Vector3.Distance(at, mid);
                     for (int i = 0; i < fly.Length; i++)
                     {
@@ -453,6 +455,19 @@ namespace FarFutureWeaponry
             if (c == null) return 0;
             float d = Vector3.Distance(c.transform.position, at);
             return 2 * d * Mathf.Tan(c.fieldOfView * 0.5f * Mathf.Deg2Rad) / Mathf.Max(Screen.height, 1);
+        }
+
+        /// <summary>How much of what's drawn on this body for afar is to be seen (0-1): none of it once its own terrain's there
+        /// instead, or it'd hang in the air over it. (It comes and goes as KSP fades the body's own look from afar.)</summary>
+        static float Seen(CelestialBody b)
+        {
+            PQS pqs = b.pqsController;
+            if (pqs == null || b.scaledBody == null || MapView.MapIsEnabled || HighLogic.LoadedScene == GameScenes.TRACKSTATION || FlightGlobals.currentMainBody != b) return 1;
+            ScaledSpaceFader f = b.scaledBody.GetComponent<ScaledSpaceFader>();
+            if (f == null) return pqs.isActive ? 0 : 1;
+            bool fine = GameSettings.TERRAIN_SHADER_QUALITY >= 2;
+            float from = fine && f.highQualityShaderFadeStart > 0 ? f.highQualityShaderFadeStart : f.fadeStart, to = fine && f.highQualityShaderFadeEnd > 0 ? f.highQualityShaderFadeEnd : f.fadeEnd;
+            return Mathf.Clamp01(((float)pqs.visibleAltitude - from) / Mathf.Max(to - from, 1));
         }
 
         internal sealed class Scar { public string Body; public double Lat, Lon, At; public float Radius, Made = Time.time; public GameObject Go, Hot; public Material Mat, HotMat; }
@@ -488,14 +503,18 @@ namespace FarFutureWeaponry
                 double age = Math.Max(0, now - s.At);
                 CelestialBody b = FlightGlobals.GetBodyByName(s.Body);
                 if (b == null || PlanetKill.IsDestroyed(b)) { DropScar(s); continue; }
+                float seen = Seen(b);
+                if (seen <= 0) { if (s.Go != null) s.Go.SetActive(false); continue; }
                 if (s.Go == null) MakeScar(s, b);
+                s.Go.SetActive(true);
+                s.Mat.SetColor("_TintColor", new Color(0.5f, 0.5f, 0.5f, 0.5f * seen));
                 Vector3 up = (Vector3)(b.GetWorldSurfacePosition(s.Lat, s.Lon, 0) - b.position).normalized;
                 Vector3 north = Vector3.ProjectOnPlane(b.transform.up, up); if (north.sqrMagnitude < 1e-4f) north = Vector3.ProjectOnPlane(b.transform.right, up);
                 s.Go.transform.SetPositionAndRotation(ScaledSpace.LocalToScaledSpace(b.position), Quaternion.LookRotation(north, up));
                 s.Go.transform.localScale = Vector3.one * (float)(b.Radius * ScaledSpace.InverseScaleFactor);
                 // (its middle glows for a while: molten rock)
                 float molten = (float)Math.Exp(-age / 900);
-                s.HotMat.SetColor("_TintColor", PlanetKill.Blast.Blackbody(1200 + 1500 * molten) * (0.5f * molten));
+                s.HotMat.SetColor("_TintColor", PlanetKill.Blast.Blackbody(1200 + 1500 * molten) * (0.5f * molten * seen));
                 s.Hot.SetActive(molten > 0.01f);
             }
         }
@@ -556,6 +575,8 @@ namespace FarFutureWeaponry
         }
 
         internal static void ClearScars() { foreach (Scar s in scars) DropScar(s); scars.Clear(); }
+        /// <summary>One body's.</summary>
+        internal static void ClearScars(string body) { foreach (Scar s in scars) if (s.Body == body) DropScar(s); scars.RemoveAll(s => s.Body == body); }
 
         // The scar: a pit of black glass with a paler rim, scorched ground breaking up outwards into rays of thrown-out rock
         //; and its glow: molten cracks and pools in the pit.

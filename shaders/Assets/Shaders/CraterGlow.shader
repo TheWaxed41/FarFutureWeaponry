@@ -26,7 +26,8 @@ Shader "FarFutureWeaponry/CraterGlow"
             #include "UnityCG.cginc"
             #include "Noise.cginc"
             float4 _Centre, _U, _V;
-            float _Radius, _Molten;
+            float _Radius, _Molten, _Levels;
+            float4 _Level[12];      // ground kept level: where (m from its middle), level to, all of it from
             struct v2f { float4 pos : SV_POSITION; float2 at : TEXCOORD0; };
             v2f vert(float4 vertex : POSITION)
             {
@@ -46,6 +47,9 @@ Shader "FarFutureWeaponry/CraterGlow"
                 if (r > 1.25) discard;
                 float2 m = i.at * _Radius;
                 float pixel = max(length(ddx(m)), length(ddy(m)));
+                float dug = 1;
+                for (int k = 0; k < 12; k++) if (k < _Levels) dug *= smoothstep(_Level[k].z, _Level[k].w, length(m - _Level[k].xy));
+                if (dug <= 0.004) discard;
                 float R = _Radius;
                 float big = layer(m, R * 0.23, pixel) + 0.5 * layer(m + 7, R * 0.09, pixel), mid = layer(m + 31, 60, pixel), small = layer(m + 5, 13, pixel), fine = layer(m + 2, 3, pixel) + 0.6 * layer(m + 9, 0.8, pixel);
                 // pools where the floor's lowest; the crust grows in from their edges as they cool
@@ -55,7 +59,7 @@ Shader "FarFutureWeaponry/CraterGlow"
                 float vein = max(smoothstep(wide, 0, abs(big + 0.35 * mid)), max(0.8 * smoothstep(wide * 1.6, 0, abs(mid + 0.4 * small)), 0.6 * smoothstep(wide * 2.2, 0, abs(small + 0.4 * fine))));
                 vein *= smoothstep(1.2, 0.35, r) * saturate(0.25 + _Molten);
                 float crust = saturate(0.62 + 1.1 * small + 1.2 * fine + 0.5 * _Molten);
-                float heat = saturate(max(pool * crust, vein)) * (0.25 + 0.75 * _Molten) * smoothstep(0, 0.06, _Molten);
+                float heat = saturate(max(pool * crust, vein)) * (0.25 + 0.75 * _Molten) * smoothstep(0, 0.06, _Molten) * dug;
                 float flicker = 0.93 + 0.07 * sin(_Time.y * 1.3 + big * 40);
                 float3 col = float3(1, 0.16, 0.02) * heat + float3(1, 0.62, 0.12) * heat * heat * 1.3 + float3(1, 0.9, 0.7) * pow(heat, 5) * 1.2;
                 return float4(col * 1.5 * flicker, 1);
