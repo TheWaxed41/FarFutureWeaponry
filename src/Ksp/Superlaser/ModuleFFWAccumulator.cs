@@ -92,6 +92,17 @@ namespace FarFutureWeaponry
         [KSPEvent(guiActive = true, guiName = "Firing console")]
         public void OpenConsole() => SuperlaserConsole.Toggle(vessel);
 
+        /// <summary>Built to be set off, not fired: its beam comes straight back off a reflector, or there's nothing on its way at all.</summary>
+        public bool IsBomb
+        {
+            get
+            {
+                if (Trace == null) return false;
+                foreach (BeamTrace l in Trace.Leaves()) if (l.End != BeamEnd.Returned && !(l.End == BeamEnd.Open && l.Through.Count == 0)) return false;
+                return true;
+            }
+        }
+
         // ---- In ----
 
         /// <summary>This much of a beam (power x seconds) goes into it.</summary>

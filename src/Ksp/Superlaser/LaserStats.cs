@@ -11,9 +11,9 @@ namespace FarFutureWeaponry
         internal struct Row { public string Name; public double Power; public Part Source, Out; }
         public readonly List<Row> Rows = new List<Row>();
         public double Total, Need, Have, HeatMW, Seconds;      // (Need: its strongest beam's: dampeners work for every beam at once)
-        double fed;
-        /// <summary>What it puts out in one firing (power x seconds); with only accumulators to fill, what goes into them.</summary>
-        public double Energy => (Total > 0 ? Total : fed) * Seconds;
+        double made;
+        /// <summary>What its generators put out in one firing (power x seconds), into accumulators or not.</summary>
+        public double Energy => made * Seconds;
         public string Issue;
 
         public static LaserStats Of(List<Part> parts)
@@ -28,6 +28,7 @@ namespace FarFutureWeaponry
             foreach (ModuleFFWBeamGenerator g in ix.Generators)
             {
                 if (g == null || g.Trace == null) continue;
+                if (g is ModuleFFWAccumulator bomb && bomb.IsBomb) continue;      // (its own beam only sets it off)
                 sources++;
                 s.Need = Math.Max(s.Need, g.OwnPower); s.HeatMW += g.HeatsLoop ? g.HeatMW : 0;
                 if (!(g is ModuleFFWAccumulator)) { draw += g.ChargePerSecond; foreach (ModuleFFWCapacitor c in g.Banks) banks.Add(c); if (!g.HeatsLoop) limit = Math.Min(limit, g.maxFireSeconds); }
@@ -35,7 +36,8 @@ namespace FarFutureWeaponry
                 foreach (var b in g.Beams())
                 {
                     bool feed = b.Key.End == BeamEnd.Stored;
-                    if (feed) { feeds++; s.fed += b.Key.Power; } else { n++; s.Total += b.Key.Power; }
+                    if (feed) feeds++; else { n++; s.Total += b.Key.Power; }
+                    if (!(g is ModuleFFWAccumulator)) s.made += b.Key.Power;
                     array |= b.Key.End == BeamEnd.TributaryArray;
                     var row = new Row { Name = feed ? $"Accumulator feed {feeds}" : $"Tributary {n}", Power = b.Key.Power, Source = g.part, Out = b.Value };
                     s.Rows.Add(row); if (name == null) name = row.Name;

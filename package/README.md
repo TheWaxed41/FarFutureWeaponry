@@ -341,7 +341,8 @@ reset" (load it with Alt+F9).
 
 **In the editor**, FFW's toolbar button shows the superlaser you're building: the power of each tributary and all of them together (point at one
 to light it up on the ship), the dampening it has and needs (that of its strongest beam: every dampener works for every beam), how long it can fire,
-the energy of one firing (power x seconds), its heat with SystemHeat, and the first thing wrong along the beam's path.
+the energy of one firing (power x seconds), its heat with SystemHeat, and the first thing wrong along the beam's path. Its **Guide** button opens a short guide beside it: how to build a
+superlaser, and a bomb.
 
 **Settings.** Everywhere else, FFW's toolbar button opens them; they're for all saves, kept in
 `GameData/FarFutureWeaponry/PluginData/Settings.cfg`:

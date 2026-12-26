@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.51.0
+
+- **A guide in the editor:** the Guide button in FFW's toolbar window shows how to build a superlaser and a bomb, in six steps each with a drawing.
+- **The editor's figures are right for a bomb:** the reflector that sets it off is no longer called a mistake, nor its own beam counted as a
+  tributary, and the firing energy is what its generators put in.
+
 ## 3.50.0
 
 (Shaders changed.)

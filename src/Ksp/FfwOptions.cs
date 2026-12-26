@@ -143,10 +143,11 @@ namespace FarFutureWeaponry
             if (rect.x < 0) rect = new Rect(wide - 460, 60, 400, 100);
             // (in the editor: the superlaser being built, not the settings)
             bool build = HighLogic.LoadedSceneIsEditor;
-            if (build != built) { built = build; rect = new Rect(wide - (build ? 340 : 460), 60, build ? 280 : 400, 100); }
+            if (build != built) { built = build; BuildGuideView.Reset(); rect = new Rect(wide - (build ? 340 : 460), 60, build ? 280 : 400, 100); }
             rect = GUILayout.Window(0x46465753, rect, build ? (GUI.WindowFunction)Stats : Draw, build ? "Superlaser" : "Far Future Weaponry");
             rect.x = Mathf.Clamp(rect.x, 0, Mathf.Max(0, wide - rect.width)); rect.y = Mathf.Clamp(rect.y, 0, Mathf.Max(0, high - rect.height));
             bool over = rect.Contains(Event.current.mousePosition);
+            if (build) over |= BuildGuideView.Draw(rect, wide, high);
             GUI.matrix = keep;
             if (over != locked)
             {
@@ -183,6 +184,8 @@ namespace FarFutureWeaponry
                 if (s.HeatMW > 0) Line("Heat", $"{s.HeatMW:N1} MW");
                 if (s.Issue != null) { GUILayout.Space(6); GUILayout.Label(s.Issue, wrap); }
             }
+            GUILayout.Space(6);
+            if (GUILayout.Button(BuildGuideView.Open ? "Close guide" : "Guide")) { BuildGuideView.Open = !BuildGuideView.Open; BuildGuideView.Reset(); }
             if (Event.current.type == EventType.Repaint) Light(over);
             GUI.DragWindow();
         }

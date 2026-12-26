@@ -855,6 +855,35 @@ static class Program
             Check(Fault(false, parts[1], parts[2], Chamber(80, 4.2, 5)) == BeamFault.NoArray && Fault(true, parts[1], parts[2], Chamber(80, 4.2, 5), lens) == BeamFault.NoArray, "then an array");
             Check(Fault(true, parts[1], parts[2], Chamber(80, 4.2, 5), lens, exit) == BeamFault.None, "and then nothing");
         }
+        // the guide in the editor: what it says to stack works, and its parts are called what the part list calls them
+        {
+            V3 u = new V3(0, 1, 0);
+            foreach (BuildGuide g in BuildGuide.All)
+            {
+                var stack = new List<BeamPart> { gen, parts[1], parts[2] }; double y = 4.2; int num = 90;
+                for (int i = g.Stack.Length - 1; i >= 0; i--)
+                {
+                    BeamPartKind k = g.Stack[i].Kind;
+                    if (k != BeamPartKind.Chamber && k != BeamPartKind.AlignLens && k != BeamPartKind.TributaryArray && k != BeamPartKind.Accumulator) continue;
+                    BeamPart p = P(num++, k, 0, y, 0, u, 1, 1); if (k == BeamPartKind.Chamber) { p.CrystalMultiplier = 4; p.CrystalMaxPower = 345000; }
+                    stack.Add(p); y += 2;
+                }
+                BeamTrace built = Superlaser.Trace(gen, stack, tu);
+                Check(BeamPlan.First(built, tu, g != BuildGuide.Bomb, out _, out _) == BeamFault.None && built.End == (g == BuildGuide.Bomb ? BeamEnd.Stored : BeamEnd.TributaryArray), $"the {g.Name} guide's stack works as it says");
+                bool steps = g.Steps.Length == 6; foreach (BuildGuide.Block b in g.Stack) steps &= b.Step >= 1 && b.Step <= g.Steps.Length;
+                Check(steps, "in six steps, each part in one of them");
+            }
+            string root = AppContext.BaseDirectory; while (root != null && !System.IO.Directory.Exists(System.IO.Path.Combine(root, "configs", "Parts"))) root = System.IO.Path.GetDirectoryName(root);
+            var titles = new List<string>();
+            if (root != null)
+                foreach (string f in System.IO.Directory.GetFiles(System.IO.Path.Combine(root, "configs", "Parts"), "part.cfg", System.IO.SearchOption.AllDirectories))
+                    foreach (string l in System.IO.File.ReadAllLines(f)) if (l.TrimStart().StartsWith("title = ")) titles.Add(l.Substring(l.IndexOf('=') + 2).Trim());
+            string all = string.Join(" ", BuildGuide.Superlaser_.Steps) + " " + string.Join(" ", BuildGuide.Bomb.Steps); bool named = true;
+            foreach (string n in new[] { "Primary Focusing Coil", "Tributary Beam Generator", "Amplification Chamber", "Amplification Crystal", "Resonance Alignment Lens", "Tributary Targeting Array", "Beam Capacitor Bank",
+                                         "Beam Power Conduit", "Gravitational Flux Dampener", "Focusing Dish", "Beam Accumulator", "Beam Reflector" })
+                named &= all.Contains(n) && titles.Exists(t => t == n || t.EndsWith(" " + n));
+            Check(named, "and calls the parts what the part list does");
+        }
         // where tributaries meet with no dish, and what happens there
         {
             var from = new List<V3> { new V3(-10, 0, 0), new V3(10, 0, 0), new V3(0, 0, -10) };
