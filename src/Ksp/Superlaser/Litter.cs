@@ -92,7 +92,7 @@ namespace FarFutureWeaponry
         const int Side = 15;      // (a square of KSP's terrain is this many points each way)
 
         // (away from KSP's main thread: numbers alone)
-        Thing[][] Lay(Vector3[] v, Vector3d at, Quaternion turn, int seed)
+        Thing[][] Lay(Vector3[] v, Vector3d at, Quaternion turn, int seed, Func<Vector3d, bool> bare)
         {
             var rnd = new Random(seed); var all_ = new List<Thing>[ScatterKind.All.Length];
             for (int k = 0; k < all_.Length; k++) all_[k] = new List<Thing>();
@@ -107,7 +107,7 @@ namespace FarFutureWeaponry
                     double area = (Vector3.Cross(p1 - p0, p2 - p0).magnitude + Vector3.Cross(p1 - p3, p2 - p3).magnitude) / 2;
                     double woods = trees && s.OnCap && s.Sea < 0.3 ? ScatterKind.Woods(field.Fbm(from.x / 420, from.y / 420, from.z / 420, 3, 91)) : 0;
                     double stony = (s.OnCap ? 0.5 + 1.2 * field.Fbm(from.x / 160, from.y / 160, from.z / 160, 2, 92) : 0.7) * (s.Glow > 0.08 ? 0 : 1);
-                    if (s.Glow > 0.02) woods = 0;
+                    if (s.Glow > 0.02 || (woods > 0 && bare != null && bare(mid))) woods = 0;       // (no trees left where a blast was)
                     for (int k = 0; k < all_.Length; k++)
                     {
                         ScatterKind kind = ScatterKind.All[k];
@@ -206,7 +206,8 @@ namespace FarFutureWeaponry
                     Vector3d at = (Vector3d)pqs.transform.InverseTransformPoint(q.position); Quaternion turn = Quaternion.Inverse(pqs.transform.rotation) * q.rotation;
                     int seed = GroundSeed(b.At);
                     b.Wide = (v[0] - v[Side * Side - 1]).magnitude * 0.75f;
-                    b.Making = Task.Run(() => Lay(v, at, turn, seed));
+                    Func<Vector3d, bool> bare = Craters.Bare(body);
+                    b.Making = Task.Run(() => Lay(v, at, turn, seed, bare));
                 }
                 else if (b.Making.IsCompleted) { b.Things = b.Making.Result; b.Making = null; b.Born = -1; }      // (a fault there comes out here)
             }

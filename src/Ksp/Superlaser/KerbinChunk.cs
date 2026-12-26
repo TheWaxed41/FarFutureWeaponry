@@ -986,6 +986,7 @@ namespace FarFutureWeaponry
                 DropRocks();
                 BaseGround.Restore();
                 KscOutside.Restore();
+                Craters.FragmentGone(b.bodyName);
                 if (mod != null) { mod.modEnabled = false; UnityEngine.Object.Destroy(mod.gameObject); }
                 mod = null;
                 if (terrainMat != null) UnityEngine.Object.Destroy(terrainMat);

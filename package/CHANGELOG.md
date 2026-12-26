@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.49.0
+
+(Shaders changed.)
+
+- **Craters on planets' pieces**, from beams and from blasts: dug out of the ground as on a whole planet, with a raised rim, burnt ground, molten
+  rock that cools, and no trees left. On a broken side they go into the side. Kept in the save; they go when the planet's put back together.
+
 ## 3.48.0
 
 (Shaders changed.)

@@ -217,7 +217,8 @@ cooling from white to red; debris streaks flung out; a shock ring; an expanding 
 further and it would freeze the game). A surface blast also glows from orbit and on the map (never smaller than a few
 pixels), and leaves a crater for good (kept in the save): the terrain itself is dug out, with a raised
 rim, burnt ground and rays round it, and molten rock in the middle that cools over about an hour. The ground stays level under
-the KSC and other bases (and has no molten rock); at sea only the sea floor is dug. A blast on a planet's piece leaves only a mark seen from afar.
+the KSC and other bases (and has no molten rock); at sea only the sea floor is dug. What's left of a destroyed planet
+gets craters too (not at the KSC), on its broken sides as well.
 
 **Destroying planets.** The stock planets and moons, and those of [Outer Planets Mod](https://github.com/Poodmund/Outer-Planets-Mod), can be destroyed (Kerbin breaks, leaving a fragment: see below; not the Sun). Where the
 combined beam strikes a body it has the power for, for 10 seconds: darkness sweeps over the whole surface from the strike
@@ -304,8 +305,9 @@ out at 3 km/s on orbits round the Sun, and craft can't come into their gravity f
 first 5 minutes. If a save has craft at one and KSP is started with the setting off, those craft are put in orbit round
 the Sun where it would be. They look like the KSC's piece, without the KSC. About that one (about 600 km across its KSC
 face):
-- The KSC's face is Kerbin's own ground, dry and grey, much darker where there was sea, with craters like the Mun's (up to about 65 km across), split by
+- The KSC's face is Kerbin's own ground, charred to a dark, even grey in broad patches, a little darker where there was sea, with craters like the Mun's (up to about 65 km across), split by
   a network of big jagged cracks glowing molten orange (by night too, for ever). None come within about 20 km of the KSC.
+  The KSC's pools are dry, its birds quiet, and out of the VAB's and SPH's doors is the burnt ground under the stars.
 - Its other sides are where it broke: split rock in flat faces and layers, tapering in to a blunt end where
   the core was, still molten between darker plates. Its outline is jagged, with
   46 loose rocks (1 to 21 km) round it (part of the fragment for now: no gravity, nothing to land on). It's the same shape from far off and on the map.

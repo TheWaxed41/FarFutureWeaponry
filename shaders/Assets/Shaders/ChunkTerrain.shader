@@ -27,6 +27,7 @@ Shader "FarFutureWeaponry/ChunkTerrain"
         _Own ("Its planet's own colours, laid out by longitude and latitude", 2D) = "grey" {}
         _HasOwn ("It has them", Float) = 0
         _OwnOnto ("Longitude to u (times, plus), latitude to v", Vector) = (1, 0.5, 1, 0.5)
+        _Scorched ("It has craters: the vertices' alpha is how burnt it is", Float) = 0
         _Loose ("A loose rock (no layers, nor core)", Float) = 0
         _Heat ("Just broken off: its sides glowing, its face not yet weathered", Float) = 0
         _PlanetOpacity ("Opacity (KSP sets it; unused)", Float) = 1

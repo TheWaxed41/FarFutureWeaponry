@@ -1558,6 +1558,16 @@ static class Program
         Check(step < 1.2 && edge == 0, $"no cliffs in it, and nothing past its reach (steepest {step:0.00})");
         Check(wet >= CraterShape.Floor - 1e-9, $"on land it's never dug below the sea ({wet:0.0} m over it)"); Check(sea < -100 && sea > -0.6 * c.Depth, $"in 200 m of water the sea floor's dug less ({sea:0} m)");
         Check(new CraterShape(40000, 600000, false, 77).Up(0, 0, -500) < -700, "with no sea it's dug wherever it is");
+        // on a piece's ground: flat on top (500 km up), falling away past an edge at 45 degrees
+        Func<double, double, double, double> piece = (dx, dy, dz) => { double top = 500000 / Math.Max(1e-6, dy), side_ = 600000 / Math.Max(1e-6, dy + dx); return Math.Min(top, side_); };
+        var spot = new CraterSpot(0, 1, 0, piece, 6000); spot.Where(0, 1, 0, 500000, out double sx, out double sy, out double each);
+        Check(Math.Abs(spot.High - 500000) < 1e-3 && spot.N[1] > 0.9999 && Math.Abs(sx) + Math.Abs(sy) < 1e-3 && Math.Abs(each - 1) < 1e-3, "a crater on a piece's face lies flat on it");
+        double sl = Math.Sqrt(300000.0 * 300000 + 300000.0 * 300000); var slope = new CraterSpot(300000 / sl, 300000 / sl, 0, piece, 6000);
+        Check(Math.Abs(slope.N[0] - slope.N[1]) < 0.01 && Math.Abs(slope.N[2]) < 0.01, "one on its broken side faces as that does");
+        double wx = 300000 + 5000, wy = 300000 - 5000, wl = Math.Sqrt(wx * wx + wy * wy); slope.Where(wx / wl, wy / wl, 0, wl, out sx, out sy, out each);
+        Check(Math.Abs(Math.Sqrt(sx * sx + sy * sy) - 7071) < 5 && each > 0.99 && each < 1.02, $"and is measured along it ({Math.Sqrt(sx * sx + sy * sy):0} m)");
+        var steep = new CraterSpot(1, 0, 0, (dx, dy, dz) => 300000 * (1 + 40 * Math.Max(-0.02, Math.Min(0.02, dy))), 6000);
+        Check(steep.N[0] >= 0.4499 && Math.Asin(3000 / steep.High) == steep.Angle(3000) && steep.Angle(9e9) == Math.PI, "never dug into a cliff head on");
         var moon = new CraterShape(60000, 13000, false, 3); Check(moon.Radius <= 3900 && moon.Depth <= 1040, "on Gilly it's no bigger than Gilly can take");
         var small = new CraterShape(300, 600000, true, 3); Check(small.Depth == 0 && small.Up(0, 0, 100) == 0, "one too small for the terrain's points only burns");
         double mid = 0, outer = 0, none = 0; int n = 0;

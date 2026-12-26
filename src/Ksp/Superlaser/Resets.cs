@@ -79,6 +79,7 @@ namespace FarFutureWeaponry
                         if (w.GetValue("name") != name && was.MoonOrbits.TryGetValue(n, out var old)) Back(p, n, old.Key, old.Value);
                     }
                 Drop(sc, "DESTROYED", "name", name); Drop(sc, "SCAR", "body", name);
+                foreach (var p in wreck.Pieces) Drop(sc, "SCAR", "body", p.Name);
             }
 
             int at = FlightGlobals.Bodies.IndexOf(b), moved = 0, down = 0;

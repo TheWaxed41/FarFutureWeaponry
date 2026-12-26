@@ -452,26 +452,31 @@ namespace FarFutureWeaponry
             return Mathf.Clamp01(((float)pqs.visibleAltitude - from) / Mathf.Max(to - from, 1));
         }
 
-        internal sealed class Scar { public string Body; public double Lat, Lon, At; public float Radius, Made = Time.time; public GameObject Go, Hot; public Material Mat, HotMat; }
+        internal sealed class Scar { public string Body; public bool Chunk; public double Lat, Lon, At; public float Radius, Made = Time.time; public GameObject Go, Hot; public Material Mat, HotMat; }
         internal static readonly List<Scar> scars = new List<Scar>();
         static Texture2D scarTex;
+        /// <summary>It's on this body as that is now: Kerbin's own are kept while there's only a fragment of it, and the
+        /// fragment's (<see cref="Scar.Chunk"/>) are none of whole Kerbin's.</summary>
+        internal static bool Shows(Scar s, CelestialBody b) => b != null && (PlanetKill.IsDestroyed(b) ? s.Chunk && Fragment(b) : !s.Chunk);
+        static bool Fragment(CelestialBody b) => KerbinChunk.Active && b.bodyName == PlanetKill.Home;
 
         /// <summary>A blast's mark, for good. One in the middle of another as big only makes that one molten again; a bigger one
         /// takes the place of what it's dug away.</summary>
         static void AddScar(CelestialBody b, double lat, double lon, float radius)
         {
-            if (PlanetKill.IsDestroyed(b)) return;       // (it isn't drawn on a fragment)
+            bool chunk = PlanetKill.IsDestroyed(b);
+            if (chunk && !Fragment(b)) return;       // (nothing left to mark)
             double now = Planetarium.GetUniversalTime(); Vector3d at = b.GetRelSurfaceNVector(lat, lon);
             for (int i = scars.Count - 1; i >= 0; i--)
             {
                 Scar s = scars[i];
-                if (s.Body != b.bodyName) continue;
+                if (s.Body != b.bodyName || s.Chunk != chunk) continue;
                 double off = Vector3d.Angle(at, b.GetRelSurfaceNVector(s.Lat, s.Lon)) * Math.PI / 180 * b.Radius;
                 if (off > 0.05 * Math.Max(radius, s.Radius)) continue;
                 if (s.Radius >= radius * 0.97f) { s.At = now; return; }
                 DropScar(s); scars.RemoveAt(i);
             }
-            scars.Add(new Scar { Body = b.bodyName, Lat = lat, Lon = lon, Radius = radius, At = now });
+            scars.Add(new Scar { Body = b.bodyName, Chunk = chunk, Lat = lat, Lon = lon, Radius = radius, At = now });
         }
 
         /// <summary>Drawn every frame (PlanetKill, in every scene that shows the planets): the far glows and the scars.</summary>
@@ -484,7 +489,7 @@ namespace FarFutureWeaponry
                 Scar s = scars[i];
                 double age = Math.Max(0, now - s.At);
                 CelestialBody b = FlightGlobals.GetBodyByName(s.Body);
-                if (b == null || PlanetKill.IsDestroyed(b)) { DropScar(s); continue; }
+                if (!Shows(s, b)) { DropScar(s); continue; }
                 float seen = Seen(b);
                 if (seen <= 0) { if (s.Go != null) s.Go.SetActive(false); continue; }
                 if (s.Go == null) MakeScar(s, b);
@@ -608,7 +613,7 @@ namespace FarFutureWeaponry
             foreach (Scar s in scars)
             {
                 ConfigNode n = node.AddNode("SCAR");
-                n.AddValue("body", s.Body);
+                n.AddValue("body", s.Body); if (s.Chunk) n.AddValue("fragment", true);
                 n.AddValue("lat", s.Lat.ToString("R")); n.AddValue("lon", s.Lon.ToString("R"));
                 n.AddValue("radius", s.Radius.ToString("R")); n.AddValue("at", s.At.ToString("R"));
             }
@@ -620,7 +625,7 @@ namespace FarFutureWeaponry
             var inv = System.Globalization.CultureInfo.InvariantCulture; var f = System.Globalization.NumberStyles.Float;
             foreach (ConfigNode n in node.GetNodes("SCAR"))
             {
-                var s = new Scar { Body = n.GetValue("body") };
+                var s = new Scar { Body = n.GetValue("body"), Chunk = n.HasValue("fragment") };
                 double.TryParse(n.GetValue("lat"), f, inv, out s.Lat); double.TryParse(n.GetValue("lon"), f, inv, out s.Lon);
                 double.TryParse(n.GetValue("at"), f, inv, out s.At); float.TryParse(n.GetValue("radius"), f, inv, out s.Radius);
                 if (!string.IsNullOrEmpty(s.Body) && s.Radius > 0) scars.Add(s);

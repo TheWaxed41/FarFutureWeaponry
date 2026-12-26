@@ -6,7 +6,7 @@ float4x4 _OwnTurn;      // the terrain's frame to its picture's
 float4x4 _ToPlanet;     // world to the planet's own frame (m from its centre)
 float4 _MapU, _MapV, _MapC;
 float4 _Glow;
-float _GlowPower, _Detail, _HasMap, _MapScale, _Slope, _CrackSpan, _Loose, _MapWide, _Heat, _Unit, _Ice, _HasOwn;
+float _GlowPower, _Detail, _HasMap, _MapScale, _Slope, _CrackSpan, _Loose, _MapWide, _Heat, _Unit, _Ice, _HasOwn, _Scorched;
 float4 _LandTint, _SeaTint, _SideTint, _OwnOnto;
 float hash(float3 p) { p -= floor(p / 1024) * 1024; p = frac(p * 0.3183099 + 0.1); p *= 17.0; return frac(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float noise(float3 x)
@@ -169,7 +169,8 @@ void Ground(float3 worldPos, float3 wn, float4 col, out float3 albedo, out float
     float mapGrey = m.r * 0.6;
     float hasMap = _HasMap * face;
     float grey = lerp(col.r, mapGrey, hasMap);
-    float glow = lerp(col.a, crack, hasMap) * (1 - _Heat * face);     // (its own cracks come as the strike's cool)
+    float burnt = _Scorched * col.a * (1 - _Loose);       // (craters on it: the vertices say how burnt it is instead)
+    float glow = lerp(col.a * (1 - _Scorched), crack, hasMap) * (1 - _Heat * face);     // (its own cracks come as the strike's cool)
     grey = lerp(grey, 0.30 + (grey - 0.30) * 0.6, face);
     grey = lerp(grey, 0.29, 0.8 * _Heat * face);
 
@@ -195,6 +196,8 @@ void Ground(float3 worldPos, float3 wn, float4 col, out float3 albedo, out float
         molten = max(molten, _Heat * saturate(0.46 + 1.1 * hollow + 0.7 * b3.w + 0.5 * b4.w));        // (all of it, just torn open)
         glow = lerp(glow, lerp(molten, col.a, _Loose), side);
     }
+
+    glow *= 1 - burnt;      // (filled in, or blown away)
 
     // the slopes of craters and cracks the mesh is too coarse for, coming in with distance
     float far = max(_Slope, saturate((pixel - 6) / 60)) * hasMap * (1 - 0.85 * _Heat);
@@ -222,7 +225,7 @@ void Ground(float3 worldPos, float3 wn, float4 col, out float3 albedo, out float
     tint = lerp(tint, lerp(_SideTint.rgb, float3(1.75, 2.05, 2.30), ice), side);
     // charred: far darker than what it was, its face most of all
     float char_ = lerp(lerp(0.33, 0.45, _HasOwn), 0.65, side) * (1 - _Heat) + _Heat;
-    albedo = max(grey, 0.02) * rock * tint * char_ * (1 - 0.7 * saturate(glow));
+    albedo = max(grey, 0.02) * rock * tint * char_ * (1 - 0.7 * saturate(glow)) * (1 - 0.62 * burnt);
     float flicker = 0.88 + 0.12 * sin(_Time.y * 0.9 + noise(p * 0.0004) * 12.0);
     float crust = saturate(1 + 1.2 * (mid + small + fine)) * (1 - 0.7 * stony);       // (cooler, darker skin on the molten rock)
     emission = _Glow.rgb * glow * glow * _GlowPower * flicker * crust + float3(1, 0.72, 0.40) * side * (1 - _Loose) * _Heat * _Heat * glow * glow * 0.35;
