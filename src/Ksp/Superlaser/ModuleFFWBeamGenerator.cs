@@ -7,22 +7,6 @@ using Random = UnityEngine.Random;
 namespace FarFutureWeaponry
 {
     /// <summary>
-    /// A superlaser beam generator: one tributary beam. Every physics frame its beam is traced through the ship
-    /// (Core/Superlaser.cs) from the generator's mouth, by where the other superlaser parts lie and which way they face.
-    /// It fires while the targeting array its beam reaches is firing (a BDArmory weapon: by hand or the weapon manager),
-    /// or while "Fire beam" is on (any build: to test it, or with no array). Then:
-    ///  - its charge comes from the capacitor banks a power conduit links to it (a bank with no conduit overloads and
-    ///    explodes; no charge, no beam);
-    ///  - its front moves slowly through the ship (<see cref="beamSpeed"/>), lighting each part it passes; out of the
-    ///    ship it reaches its target at once;
-    ///  - flux dampeners burn Graviolium while it's on; too few and the ship shakes and small parts break off, none and
-    ///    the ship is torn apart (as by a weaker K.R.A.K.E.N. missile);
-    ///  - a crystal too weak for it shatters; a shaft without its containment coils overheats and breaks; a part in its
-    ///    way is burned through; without focusing coils it sprays out of the generator in a wide, destructive cone;
-    ///  - after <see cref="maxFireSeconds"/> on it overheats and shuts down for <see cref="cooldownSeconds"/>.
-    /// In the editor its path is drawn and its state shown, so the parts can be lined up.
-    /// </summary>
-    /// <summary>
     /// Mergers that more than one generator's beams go into: what each brings (its power and colour into the merger,
     /// whether its beam has got there). The generator with the lowest id among those that have got there carries the
     /// merged beam on (with the others' power added); the rest stop drawing it at the merger.
@@ -82,6 +66,22 @@ namespace FarFutureWeaponry
         }
     }
 
+    /// <summary>
+    /// A superlaser beam generator: one tributary beam. Every physics frame its beam is traced through the ship
+    /// (Core/Superlaser.cs) from the generator's mouth, by where the other superlaser parts lie and which way they face.
+    /// It fires while the targeting array its beam reaches is firing (a BDArmory weapon: by hand or the weapon manager),
+    /// or while "Fire beam" is on (any build: to test it, or with no array). Then:
+    ///  - its charge comes from the capacitor banks a power conduit links to it (a bank with no conduit overloads and
+    ///    explodes; no charge, no beam);
+    ///  - its front moves slowly through the ship (<see cref="beamSpeed"/>), lighting each part it passes; out of the
+    ///    ship it reaches its target at once;
+    ///  - flux dampeners burn Graviolium while it's on; too few and the ship shakes and small parts break off, none and
+    ///    the ship is torn apart (as by a weaker K.R.A.K.E.N. missile);
+    ///  - a crystal too weak for it shatters; a shaft without its containment coils overheats and breaks; a part in its
+    ///    way is burned through; without focusing coils it sprays out of the generator in a wide, destructive cone;
+    ///  - after <see cref="maxFireSeconds"/> on it overheats and shuts down for <see cref="cooldownSeconds"/>.
+    /// In the editor its path is drawn and its state shown, so the parts can be lined up.
+    /// </summary>
     public class ModuleFFWBeamGenerator : PartModule, IFFWActivity
     {
         [KSPField] public float basePower = 20000;
@@ -174,6 +174,8 @@ namespace FarFutureWeaponry
             }
             colour = Rgba.Parse(defaultColor, new Rgba(0.8f, 0.92f, 1, 1)).ToColor();
             heatLoop = SystemHeatLink.Find(part, systemHeatModuleID);
+            // (saved with SystemHeat and loaded without it, or the other way round: neither would ever have cooled)
+            if (heatLoop != null) heat = 0; else if (heat <= 0) overheated = false;
             if (heatLoop != null) Log.Info($"superlaser: {part.partInfo?.name} heats SystemHeat loop module {systemHeatModuleID}");
             if (HighLogic.LoadedSceneIsFlight)
             {
@@ -208,6 +210,7 @@ namespace FarFutureWeaponry
         void Sounds()
         {
             if (hum == null) return;
+            if (Time.timeScale == 0) { hum.Pause(); if (sizzle != null) sizzle.Pause(); return; }      // (KSP's paused; Play goes on from here)
             humLevel = Mathf.MoveTowards(humLevel, active ? 1 : 0, Time.deltaTime * (active ? 1.5f : 2.5f));
             hum.volume = humLevel * 0.8f * soundVolume * GameSettings.SHIP_VOLUME;
             hum.pitch = 0.85f + 0.2f * humLevel + Mathf.Clamp01((float)(trace?.Power ?? 0) / 400000f) * -0.15f;
@@ -595,7 +598,6 @@ namespace FarFutureWeaponry
 
         protected Part PartOf(int id) => id >= 0 && id < idPart.Count ? idPart[id] : null;
 
-        Color BeamColour() => CrystalColour(colour);
 
         // ---- Capacitors: linked through conduits (attached end to end), banks chained to banks ----
 
@@ -695,11 +697,11 @@ namespace FarFutureWeaponry
             if (!HighLogic.LoadedSceneIsFlight || vessel == null) return;
             if (Gone) { active = collapsing = coasting = manual = false; front = tail = 0; return; }
             float dt = TimeWarp.fixedDeltaTime;
-            bool idle = Idle;
+            bool idle = Idle, still = !active && !collapsing && !coasting && !manual;       // (still: only cooling, at most)
             if (idle && vessel.packed) return;
-            if (!idle || Time.time >= nextIdleTrace || trace == null) { trace = Retrace(); nextIdleTrace = Time.time + IdleTrace; }
+            if (!still || Time.time >= nextIdleTrace || trace == null) { trace = Retrace(); nextIdleTrace = Time.time + IdleTrace; }
             bool want = (manual || (Time.time >= tornUntil && ArrayTrigger())) && !vessel.packed;
-            if (!active && want && idle) { trace = Retrace(); nextIdleTrace = Time.time + IdleTrace; }   // (starting: a fresh one)
+            if (!active && want && still) { trace = Retrace(); nextIdleTrace = Time.time + IdleTrace; }   // (starting: a fresh one)
             if (active && !want && !coasting) Stop("");     // (coasting: held on, switched off, till the superlaser shuts it down)
             if (!active && want) TryStart();
             if (active) { Run(dt); if (part.State == PartStates.DEAD) return; }     // (its own beam can come back and destroy it)
@@ -794,8 +796,6 @@ namespace FarFutureWeaponry
             return radiatorKWCached = (float)kw;
         }
 
-        string CoolingFor() => heatLoop != null ? $"its loop is at {heatLoop.Temperature:0} K (fires again under {restartTemperature:0} K)"
-            : $"cooling for {CoolsIn:0} s more";
         float CoolsIn => heat / maxFireSeconds * cooldownSeconds / (float)Superlaser.CoolingFactor(RadiatorKW(), tu);
 
         /// <summary>It can fire: not too hot, and with charge enough. If not, says why (<see cref="NoFire"/>).</summary>
@@ -806,8 +806,10 @@ namespace FarFutureWeaponry
             if (all.Count == 0) { NoFire("No capacitor bank"); return false; }
             if (linked.Count == 0)
             {
-                // nothing to carry the banks' charge to it: the charged ones overload
-                foreach (ModuleFFWCapacitor c in all) if (c.Amount > 0.01 * c.Max) c.Overload();
+                // nothing to carry the banks' charge to it: the charged ones overload (not those that feed another generator)
+                var others = new HashSet<ModuleFFWCapacitor>();
+                foreach (ModuleFFWBeamGenerator g in ShipIndex.Of(vessel).Generators) if (g != null && g != this) others.UnionWith(g.Linked(out _));
+                foreach (ModuleFFWCapacitor c in all) if (c.Amount > 0.01 * c.Max && !others.Contains(c)) c.Overload();
                 NoFire("Capacitors not connected");
                 return false;
             }
@@ -846,7 +848,7 @@ namespace FarFutureWeaponry
                 collapsing = front > 0; tail = 0;
             }
             else front = tail = 0;
-            active = false;
+            active = coasting = false;
             if (!collapsing) foreach (Fx f in fx) f.Hit = f.Out = false;
             if (!string.IsNullOrEmpty(why)) Msg(why);
         }

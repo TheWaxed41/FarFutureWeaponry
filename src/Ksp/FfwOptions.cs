@@ -134,7 +134,7 @@ namespace FarFutureWeaponry
 
         void OnGUI()
         {
-            if (!open) return;
+            if (!open || Visuals.UiHidden) { if (locked) { locked = false; InputLockManager.RemoveControlLock(Lock); } return; }
             GUI.skin = HighLogic.Skin;
             // (as big as KSP's own UI is set to)
             float scale = Mathf.Max(0.5f, GameSettings.UI_SCALE), wide = Screen.width / scale, high = Screen.height / scale;

@@ -86,7 +86,6 @@ namespace FarFutureWeaponry
         public TimeStop(Vessel v, HashSet<Part> taken)
         {
             Vessel = v;
-            if (v != null) holding[v] = this;
             inside = Time.timeSinceLevelLoad;
             var mine = new HashSet<Part>();
             foreach (Part p in v.parts)
@@ -95,10 +94,11 @@ namespace FarFutureWeaponry
                 mine.Add(p);
                 if (p.rb != null) parts[p] = new Motion { U = (Vector3d)p.rb.velocity - RestVelocity(p.rb.position), Ang = p.rb.angularVelocity, WasKinematic = p.rb.isKinematic };
                 foreach (PartModule m in p.Modules)
-                    if (m != null && !KeepRunning.Contains(m.GetType().Name)) modules.Add((m, m.enabled, m.isEnabled));
+                    if (m != null && !KeepRunning.Contains(m.GetType().Name) && !Suppressed.ContainsKey(m)) modules.Add((m, m.enabled, m.isEnabled));
                 foreach (ProtoCrewMember c in p.protoModuleCrew)
                     if (c?.KerbalRef != null) Collect(c.KerbalRef.transform, null);
             }
+            if (v != null && parts.Count > 0) holding[v] = this;       // (none: nothing of it's held, and nothing would let it go)
             // What the parts run: gathered from the top of each piece of the ship (a part's children include the parts
             // attached below it), each thing kept for the part it belongs to. (Before, from every part: the whole tree
             // under each part again, a long freeze on a big ship.)
@@ -157,7 +157,7 @@ namespace FarFutureWeaponry
             foreach (var kv in parts)
             {
                 Part p = kv.Key; Motion st = kv.Value;
-                if (p == null || p.rb == null || Vessel == null || Vessel.packed) continue;
+                if (p == null || p.rb == null || p.vessel == null || p.vessel.packed) continue;
                 Vector3d rest = RestVelocity(p.rb.position);
                 if (stop)
                 {
@@ -242,7 +242,7 @@ namespace FarFutureWeaponry
             {
                 Part p = kv.Key;
                 if (p == null || p.rb == null) continue;
-                if (Vessel != null && !Vessel.packed) p.rb.isKinematic = kv.Value.WasKinematic;
+                if (p.vessel != null && !p.vessel.packed) p.rb.isKinematic = kv.Value.WasKinematic;
                 if (!p.rb.isKinematic)
                 {
                     p.rb.velocity = RestVelocity(p.rb.position) + kv.Value.U;

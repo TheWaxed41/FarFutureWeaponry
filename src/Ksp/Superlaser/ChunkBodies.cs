@@ -701,6 +701,12 @@ namespace FarFutureWeaponry
                 var states = new List<State>(); var every = new List<State>();      // (every: null for those that can't come out)
                 List<ProtoScenarioModule> mods = HighLogic.CurrentGame?.scenarios;
                 if (mods == null) return;
+                // (a game that keeps none of this, a scenario or training: everything whole again, as nothing else will put it back)
+                if (!mods.Exists(m => m.moduleName == nameof(PlanetKillScenario)))
+                {
+                    PlanetKill.RestoreAllBut(new HashSet<string>());
+                    Blasts.ClearScars();
+                }
                 foreach (ProtoScenarioModule m in mods)
                 {
                     if (m.moduleName != nameof(PlanetKillScenario)) continue;

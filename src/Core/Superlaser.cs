@@ -90,7 +90,6 @@ namespace FarFutureWeaponry.Core
         public double RadiatorKW = 500;       // each this many kW of working radiators on the ship cools it that much faster again
         public double HeatKWPerPower = 0.0625;  // with SystemHeat: kW of heat into its loop per unit of beam power ...
         public double CombineHeatExponent = 1.5;    // ... and n tributaries combined make n^this times one's heat (stage 2)
-        public double GravioliumPerSecond = 0.05;   // each dampener's, while the beam is on
     }
 
     public enum BeamEnd

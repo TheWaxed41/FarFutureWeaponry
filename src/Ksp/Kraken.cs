@@ -63,6 +63,8 @@ namespace FarFutureWeaponry
         }
 
         Shaking shaking = new Shaking();
+        // (parts in a glitch already: a second would take what the first has done to them as how they were, for good)
+        static readonly HashSet<Part> taken = new HashSet<Part>();
 
         public static void Start(Vessel v, Vector3 at, float delay, float seconds, float share, float angle, float shift, Shaking how = null)
         {
@@ -81,7 +83,7 @@ namespace FarFutureWeaponry
             foreach (Part p in v.parts) if (p != null) far = Mathf.Max(far, Vector3.Distance(p.transform.position, at));
             foreach (Part p in v.parts)
             {
-                if (p == null) continue;
+                if (p == null || !taken.Add(p)) continue;
                 float d = Vector3.Distance(p.transform.position, at);
                 var it = new Item { P = p, S = Mathf.Lerp(1, 0.35f, d / far) };
                 if (FfwShaders.Glitch != null && k.shaking.Ghosts)
@@ -92,6 +94,7 @@ namespace FarFutureWeaponry
                 }
                 k.items.Add(it);
             }
+            if (k.items.Count == 0) { Destroy(go); return; }
             k.seed = Random.value * 100;
             Log.Info($"{v.vesselName}: K.R.A.K.E.N. ({k.items.Count} parts).");
         }
@@ -144,7 +147,7 @@ namespace FarFutureWeaponry
         {
             if (!shaking.EveryFrame) Jitter(false);
             foreach (Item it in items)
-                if (it.P != null && it.P.Rigidbody != null) it.P.Rigidbody.AddForce(it.Push, ForceMode.Acceleration);
+                if (it.P != null && it.P.rb != null) it.P.rb.AddForce(it.Push, ForceMode.Acceleration);
         }
 
         void Jitter(bool frame)
@@ -261,10 +264,10 @@ namespace FarFutureWeaponry
                 foreach (Part p in order)
                 {
                     p.transform.SetPositionAndRotation(newPos[p], newRot[p]);
-                    if (p.Rigidbody != null)
+                    if (p.rb != null)        // (Part.Rigidbody: its parent's, on a part with none)
                     {
-                        p.Rigidbody.position = newPos[p]; p.Rigidbody.rotation = newRot[p];
-                        p.Rigidbody.velocity = vel; p.Rigidbody.angularVelocity = Vector3.zero;
+                        p.rb.position = newPos[p]; p.rb.rotation = newRot[p];
+                        p.rb.velocity = vel; p.rb.angularVelocity = Vector3.zero;
                     }
                 }
                 Physics.SyncTransforms();
@@ -366,7 +369,7 @@ namespace FarFutureWeaponry
         void OnDestroy()
         {
             if (stage == 1 || stage == 2) Release();      // (cut short: don't leave parts unbreakable)
-            foreach (Item it in items) { invincible.Remove(it.P); it.Ghost?.Destroy(); }
+            foreach (Item it in items) { invincible.Remove(it.P); taken.Remove(it.P); it.Ghost?.Destroy(); }
         }
     }
 }

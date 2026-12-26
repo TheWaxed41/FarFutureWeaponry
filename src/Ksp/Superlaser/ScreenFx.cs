@@ -147,7 +147,7 @@ namespace FarFutureWeaponry
         {
             if (c == null || overlay == null || c != overlay) return;
             Follow();
-            if (Playing || Shaking || Blazing) Build(c);
+            Build(c);
         }
 
         // ---- Round the beams: a little chromatic aberration, and a tremble close by ----
@@ -183,13 +183,15 @@ namespace FarFutureWeaponry
         // the beams are worked out from its view, so they'd be in the wrong place on any other.
         static bool Outside => !MapView.MapIsEnabled && CameraManager.Instance != null && CameraManager.Instance.currentCameraMode == CameraManager.CameraMode.Flight;
 
+        readonly List<Vector3> vr = new List<Vector3>(), vb = new List<Vector3>(); readonly List<Vector2> uvr = new List<Vector2>(), uvb = new List<Vector2>();
+        readonly List<Color> col = new List<Color>(); readonly List<int> tri = new List<int>();       // (reused: these run every frame a beam's on)
+
         void DrawAuras(Camera c, float w, float h, Matrix4x4 screen)
         {
             if (!Outside) return;
             Bend(c, w, h, screen);
             if (red == null || blue == null) return;
-            var vr = new List<Vector3>(); var vb = new List<Vector3>(); var uvr = new List<Vector2>(); var uvb = new List<Vector2>();
-            var col = new List<Color>(); var tri = new List<int>();
+            vr.Clear(); vb.Clear(); uvr.Clear(); uvb.Clear(); col.Clear(); tri.Clear();
             float px = h / (2 * Mathf.Tan(c.fieldOfView * 0.5f * Mathf.Deg2Rad));   // pixels per unit at 1 m
             Vector2 size = new Vector2(w, h);
             foreach (Aura a in auras)
@@ -260,7 +262,7 @@ namespace FarFutureWeaponry
         void Bend(Camera c, float w, float h, Matrix4x4 screen)
         {
             if (bendMat == null) return;
-            var v = new List<Vector3>(); var uv = new List<Vector2>(); var col = new List<Color>(); var tri = new List<int>();
+            List<Vector3> v = vr; List<Vector2> uv = uvr; v.Clear(); uv.Clear(); col.Clear(); tri.Clear();
             float px = h / (2 * Mathf.Tan(c.fieldOfView * 0.5f * Mathf.Deg2Rad));
             Vector2 size = new Vector2(w, h);
             const int Rows = 16;
@@ -641,12 +643,7 @@ namespace FarFutureWeaponry
         void Aberration(Camera c, float w, float h, Matrix4x4 screen)
         {
             if (red == null || blue == null) return;
-            int iw = Mathf.Max(1, (int)w), ih = Mathf.Max(1, (int)h);
-            if (grab == null || grab.width != iw || grab.height != ih)
-            {
-                if (grab != null) { grab.Release(); Destroy(grab); }
-                grab = new RenderTexture(iw, ih, 0, RenderTextureFormat.ARGB32) { name = "FFW impact aberration" };
-            }
+            Grab(w, h);
             float k = step / (float)AberrationFrames, s = AberrationShare * intensity * fringe * (1 - k) * (1 - k);
             if (s < 0.0005f) return;
             cmd.Blit(BuiltinRenderTextureType.CurrentActive, grab);
@@ -736,37 +733,6 @@ namespace FarFutureWeaponry
                 t.Add(i); t.Add(i + 1); t.Add(i + 2);
             }
             public void Quad(Vector2 a, Vector2 b, Vector2 e, Vector2 f, Color col) { Tri(a, b, e, col); Tri(a, e, f, col); }
-            // A pen stroke: straight, with a very slight even curve (one way, as a hand sweeps), thickest a little after it
-            // starts (where the pen presses) and tapering to a fine point at each end.
-            public void Stroke(Vector2 a, Vector2 b, float width, Color col, System.Random rnd)
-            {
-                Vector2 dir = b - a; float len = dir.magnitude; if (len < 0.5f) return;
-                Vector2 u = dir / len, n = new Vector2(-u.y, u.x);
-                float bow = len * R(rnd, 0.012f, 0.035f) * (rnd.NextDouble() < 0.5 ? 1 : -1);
-                const int S = 6;
-                Vector2 prevL = a, prevR = a;
-                for (int i = 1; i <= S; i++)
-                {
-                    float t = i / (float)S;
-                    Vector2 c = a + dir * t + n * (bow * 4 * t * (1 - t));
-                    // the stroke's width along it: rises fast, eases off to the tip
-                    float wt = i == S ? 0 : width * 0.5f * Mathf.Pow(Mathf.Sin(Mathf.PI * Mathf.Pow(t, 0.8f)), 0.7f);
-                    Vector2 tan = (dir + n * (bow * 4 * (1 - 2 * t))).normalized, side = new Vector2(-tan.y, tan.x);
-                    Vector2 l = c + side * wt, r = c - side * wt;
-                    Tri(prevL, prevR, r, col);
-                    if (i < S) Tri(prevL, r, l, col);
-                    prevL = l; prevR = r;
-                }
-            }
-            public void Ellipse(Vector2 o, float ra, float rb, Vector2 axisB, Color col, int segs)
-            {
-                Vector2 axisA = new Vector2(axisB.y, -axisB.x);
-                for (int i = 0; i < segs; i++)
-                {
-                    float a0 = i * Mathf.PI * 2 / segs, a1 = (i + 1) * Mathf.PI * 2 / segs;
-                    Tri(o, o + axisA * Mathf.Cos(a0) * rb + axisB * Mathf.Sin(a0) * ra, o + axisA * Mathf.Cos(a1) * rb + axisB * Mathf.Sin(a1) * ra, col);
-                }
-            }
             public void To(Mesh m)
             {
                 m.Clear();

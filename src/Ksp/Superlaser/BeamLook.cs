@@ -14,7 +14,6 @@ namespace FarFutureWeaponry
         public float Fringe;      // the colours drawn apart round it (1: as the green crystal's; 0: none)
 
         public static BeamLook Plain(Color c) => new BeamLook { Colour = c, Width = 1, Violence = 0, Fire = 0, Shake = 1, Fringe = 1 };
-        public BeamLook In(Color c) { BeamLook l = this; l.Colour = c; return l; }
 
         /// <summary>Its width now, times: flickering a little, harder the more violent.</summary>
         public float Flicker(float phase = 0)

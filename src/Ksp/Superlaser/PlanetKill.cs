@@ -37,10 +37,6 @@ namespace FarFutureWeaponry
         public const float GlowSeconds = 10;      // darkness, then glow and cracks, spreading across the surface before it blows
         public const double CloudDays = 10;
         const double Day = 6 * 3600;                // a Kerbin day
-        static readonly HashSet<string> Destructible = new HashSet<string>
-            { "Moho", "Eve", "Gilly", "Kerbin", "Mun", "Minmus", "Duna", "Ike", "Dres", "Jool", "Laythe", "Vall", "Tylo", "Bop", "Pol", "Eeloo",
-              // (Outer Planets Mod's)
-              "Sarnus", "Hale", "Ovok", "Slate", "Tekto", "Urlum", "Polta", "Priax", "Wal", "Tal", "Neidon", "Thatmo", "Nissee", "Plock", "Karen" };
         internal const string Home = "Kerbin";      // (broken, not destroyed: a fragment's left)
         internal const double FragmentMass = 0.1;   // of Kerbin's
 
@@ -52,9 +48,9 @@ namespace FarFutureWeaponry
             if (IsDestroyed(b)) { why = "already destroyed"; return false; }
             if (b == FlightGlobals.GetHomeBody() && b.bodyName != Home) { why = "only stock Kerbin can be broken"; return false; }
             if (b.orbit == null || b.referenceBody == null || b.referenceBody == b) { why = "a star can't be destroyed"; return false; }
-            if (Destructible.Contains(b.bodyName) && !Planets.Fine(b.bodyName)) { why = "changed by another mod"; return false; }
+            if (PlanetFacts.Of(b.bodyName) != null && !Planets.Fine(b.bodyName)) { why = "changed by another mod"; return false; }
             if (b.bodyName == Home && !Planets.KscThere(b)) { why = "the KSC isn't where it was"; return false; }
-            if (!Destructible.Contains(b.bodyName)) { why = "only the stock planets and moons and Outer Planets Mod's can be destroyed (for now)"; return false; }
+            if (PlanetFacts.Of(b.bodyName) == null) { why = "only the stock planets and moons and Outer Planets Mod's can be destroyed (for now)"; return false; }
             return true;
         }
 
@@ -225,33 +221,29 @@ namespace FarFutureWeaponry
         static void Reaches() { foreach (Wreck w in wrecks) Reaches(w); }
         static void Reaches(Wreck w)
         {
+            if (!originals.TryGetValue(w.Name, out Original o)) return;
+            CelestialBody own = FlightGlobals.GetBodyByName(w.Name);
+            if (own == null) return;
+            var all = new List<CelestialBody>(); var least = new List<double>();        // (least: 0 if it's not to be set)
+            foreach (var kv in o.MoonSoi)
             {
-                if (!originals.TryGetValue(w.Name, out Original o)) return;
-                CelestialBody own = FlightGlobals.GetBodyByName(w.Name);
-                if (own == null) return;
-                var all = new List<CelestialBody>(); var least = new List<double>();        // (least: 0 if it's not to be set)
-                foreach (var kv in o.MoonSoi)
-                {
-                    CelestialBody m = FlightGlobals.GetBodyByName(kv.Key);
-                    if (m != null && !originals.ContainsKey(kv.Key) && m.referenceBody == own.referenceBody) { all.Add(m); least.Add(kv.Value.Key); }
-                }
-                if (w.Fragment)
-                {
-                    all.Add(own); least.Add(w.Landed ? own.Radius * 3 : 0);
-                }
-                {
-                    foreach (ChunkBodies.State p in w.Pieces) if (ChunkBodies.BodyOf(p.Name) is CelestialBody pb && pb.referenceBody == own.referenceBody) { all.Add(pb); least.Add(p.Landed ? pb.Radius * 3 : 0); }
-                }
-                if (w.Core) { all.Add(own); least.Add(own.Radius * 3); }
-                for (int i = 0; i < all.Count; i++)
-                {
-                    if (least[i] <= 0) continue;
-                    CelestialBody m = all[i];
-                    double reach = Full(m, m.referenceBody);
-                    for (int j = 0; j < all.Count; j++)
-                        if (j != i) reach = Math.Min(reach, LooseReach.Share(m.Mass, all[j].Mass, (m.position - all[j].position).magnitude));
-                    m.sphereOfInfluence = m.hillSphere = Math.Max(reach, least[i]);
-                }
+                CelestialBody m = FlightGlobals.GetBodyByName(kv.Key);
+                if (m != null && !originals.ContainsKey(kv.Key) && m.referenceBody == own.referenceBody) { all.Add(m); least.Add(kv.Value.Key); }
+            }
+            if (w.Fragment)
+            {
+                all.Add(own); least.Add(w.Landed ? own.Radius * 3 : 0);
+            }
+            foreach (ChunkBodies.State p in w.Pieces) if (ChunkBodies.BodyOf(p.Name) is CelestialBody pb && pb.referenceBody == own.referenceBody) { all.Add(pb); least.Add(p.Landed ? pb.Radius * 3 : 0); }
+            if (w.Core) { all.Add(own); least.Add(own.Radius * 3); }
+            for (int i = 0; i < all.Count; i++)
+            {
+                if (least[i] <= 0) continue;
+                CelestialBody m = all[i];
+                double reach = Full(m, m.referenceBody);
+                for (int j = 0; j < all.Count; j++)
+                    if (j != i) reach = Math.Min(reach, LooseReach.Share(m.Mass, all[j].Mass, (m.position - all[j].position).magnitude));
+                m.sphereOfInfluence = m.hillSphere = Math.Max(reach, least[i]);
             }
         }
 
@@ -380,7 +372,8 @@ namespace FarFutureWeaponry
         static float splitting;      // (real s: how long Kerbin has been splitting)
         static float lastWhy = -10;
 
-        static readonly Guard every = new Guard("superlaser: planets"), step = new Guard("superlaser: planets, each step"), drawing = new Guard("superlaser: drawing planets");
+        static readonly Guard every = new Guard("superlaser: planets"), step = new Guard("superlaser: planets, each step"), drawing = new Guard("superlaser: drawing planets"),
+            launching = new Guard("superlaser: flinging the fragment out"), wreckage = new Guard("superlaser: drawing destroyed planets");
         void Update() { if (every.On) try { Tick(); every.Ok(); } catch (Exception e) { every.Failed(e); } }
 
         void Tick()
@@ -600,7 +593,7 @@ namespace FarFutureWeaponry
             if (cam != scaled && (PlanetariumCamera.Camera == null || cam != PlanetariumCamera.Camera)) return;
             drewFrame = Time.frameCount;
             BreakView.Show();
-            try { DrawScaled(cam); } catch (Exception e) { Log.Warn($"superlaser: drawing destroyed planets: {e.Message}"); }
+            if (wreckage.On) try { DrawScaled(cam); wreckage.Ok(); } catch (Exception e) { wreckage.Failed(e); }
         }
 
         void DrawScaled(Camera cam)
@@ -650,7 +643,7 @@ namespace FarFutureWeaponry
 
         void Step()
         {
-            try { Launch(); } catch (Exception e) { Log.Warn($"superlaser: flinging the fragment out: {e.Message}"); }
+            launching.Run(Launch);
             if (!HighLogic.LoadedSceneIsFlight || wrecks.Count == 0) return;
             double now = UT;
             foreach (Wreck w in wrecks)
@@ -795,6 +788,12 @@ namespace FarFutureWeaponry
             var o = new Original { Soi = b.sphereOfInfluence, Hill = b.hillSphere, Mu = b.gravParameter, Mass = b.Mass, Radius = b.Radius, Atmosphere = b.atmosphere, Ocean = b.ocean };
             originals[b.bodyName] = o;
             double now = UT;
+            // craft round it on rails: where and how fast they're going, round its parent (while it still has its pull). Those with physics
+            // on change over the way KSP changes spheres of influence.
+            var states = new List<KeyValuePair<Vessel, Vector3d[]>>();
+            foreach (Vessel v in FlightGlobals.Vessels)
+                if (v != null && v.orbitDriver != null && v.orbit != null && v.orbit.referenceBody == b && !(v.loaded && !v.packed))
+                    states.Add(new KeyValuePair<Vessel, Vector3d[]>(v, new[] { v.orbit.getRelativePositionAtUT(now) + b.orbit.getRelativePositionAtUT(now), v.orbit.getOrbitalVelocityAtUT(now) + b.orbit.getOrbitalVelocityAtUT(now) }));
             // its pieces, where they break off (while its ground's still there, should any of it have to be read yet)
             try
             {
@@ -842,19 +841,20 @@ namespace FarFutureWeaponry
                 if (FlightGlobals.fetch != null && FlightGlobals.fetch.VesselTarget is CelestialBody tb && tb == b) FlightGlobals.fetch.SetVesselTarget(null);
             }
             catch (Exception e) { Log.Warn($"superlaser: taking {b.bodyName} away: {e}"); }
-            // craft on rails round it: round its parent (loaded ones change over the way KSP changes spheres of influence)
-            foreach (Vessel v in FlightGlobals.Vessels)
+            bool active = false;
+            foreach (var kv in states)
             {
-                if (v == null || v.loaded || v.orbitDriver == null || v.orbit.referenceBody != b) continue;
+                Vessel v = kv.Key;
                 try
                 {
-                    Vector3d pos = v.orbit.getRelativePositionAtUT(now) + b.orbit.getRelativePositionAtUT(now);
-                    Vector3d vel = v.orbit.getOrbitalVelocityAtUT(now) + b.orbit.getOrbitalVelocityAtUT(now);
-                    v.orbit.UpdateFromStateVectors(pos, vel, parent, now);
+                    v.orbit.UpdateFromStateVectors(kv.Value[0], kv.Value[1], parent, now);
                     v.orbitDriver.updateFromParameters();
+                    if (v.loaded) GameEvents.onVesselSOIChanged.Fire(new GameEvents.HostedFromToAction<Vessel, CelestialBody>(v, b, parent));
+                    active |= v == FlightGlobals.ActiveVessel;
                 }
                 catch (Exception e) { Log.Warn($"superlaser: moving {v.vesselName} off {b.bodyName}: {e.Message}"); }
             }
+            if (active) OrbitPhysicsManager.CheckReferenceFrame();
         }
 
         // Jool: its gas blown off, its core left on its orbit, too light to hold its moons: they go round the Sun, as fast as they
@@ -1106,7 +1106,9 @@ namespace FarFutureWeaponry
         static readonly Dictionary<string, Blast> blasts = new Dictionary<string, Blast>();
 
         void OnDestroy()
-        { BreakView.Restore();
+        {
+            BreakView.Restore();
+            KscOutside.Quiet(false);        // (KSP plays the editor's and the main menu's music through the same sources)
             foreach (Blast b in blasts.Values) b.Kill();
             blasts.Clear();
             foreach (Wreck w in wrecks) { w.Look?.Kill(); w.Look = null; }
@@ -1835,6 +1837,7 @@ namespace FarFutureWeaponry
 
             public static void EndGlows()
             {
+                if (strikes.Count == 0) { drawn.Clear(); return; }
                 var gone = new List<string>();
                 foreach (var kv in strikes) if (!drawn.Contains(kv.Key)) gone.Add(kv.Key);
                 foreach (string n in gone) { Drop(strikes[n]); strikes.Remove(n); }
@@ -1870,7 +1873,7 @@ namespace FarFutureWeaponry
     }
 
     /// <summary>The destroyed planets and moons, in the save (reverting to before brings them back).</summary>
-    [KSPScenario(ScenarioCreationOptions.AddToAllGames, GameScenes.FLIGHT, GameScenes.TRACKSTATION, GameScenes.SPACECENTER, GameScenes.EDITOR)]
+    [KSPScenario(ScenarioCreationOptions.AddToAllGames | ScenarioCreationOptions.AddToAllMissionGames, GameScenes.FLIGHT, GameScenes.TRACKSTATION, GameScenes.SPACECENTER, GameScenes.EDITOR)]
     public class PlanetKillScenario : ScenarioModule
     {
         // What a save has of planets that can't be destroyed now (missing, or changed by another mod): kept as it is, for when they can.
@@ -1944,7 +1947,7 @@ namespace FarFutureWeaponry
                 CelestialBody sun = FlightGlobals.GetBodyByName(w.Name)?.referenceBody;
                 if (sun != null) foreach (ConfigNode p in n.GetNodes("PIECE")) { ChunkBodies.State st = ChunkBodies.State.Load(p, sun); if (st != null) w.Pieces.Add(st); }
                 w.OldOrbit = n.GetNode("OLD_ORBIT"); w.NewOrbit = n.GetNode("NEW_ORBIT");
-                if (!string.IsNullOrEmpty(w.Name)) saved.Add(w);
+                saved.Add(w);
             }
             // (one that broke at another time is put back first, then broken as this save has it)
             var keep = new HashSet<string>();

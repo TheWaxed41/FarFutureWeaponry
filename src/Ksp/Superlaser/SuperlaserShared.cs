@@ -28,7 +28,6 @@ namespace FarFutureWeaponry
             return p.FindModuleImplementing<ModuleFFWCapacitor>() != null || p.FindModuleImplementing<ModuleFFWBeamGenerator>() is ModuleFFWBeamGenerator g && !(g is ModuleFFWAccumulator);
         }
 
-        public static bool IsPowerPart(Part p) => IsLinkPart(p, "power");
 
         public static List<Part> ShipParts(Part p)
         {
@@ -151,7 +150,6 @@ namespace FarFutureWeaponry
             return c;
         }
 
-        public static void Forget(Part p) => claims.Remove(p);
     }
 
     /// <summary>A module that sets how hot a part looks (0..1), for ModuleFFWHeatGlow, instead of its temperature.</summary>
@@ -370,6 +368,7 @@ namespace FarFutureWeaponry
             public Mesh Dark, Hot;
             public readonly List<Pt> Pts = new List<Pt>();
             public float Last;               // when it was last added to
+            public float Next;               // when it's next recoloured, once cold
             public bool Dirty;
             public Color[] DarkCols = new Color[0], HotCols = new Color[0];
         }
@@ -528,6 +527,9 @@ namespace FarFutureWeaponry
                 if (r.Go == null || r.Pts.Count == 0) { if (r.Go != null) Destroy(r.Go); ribbons.RemoveAt(k); continue; }
                 if (now - r.Last > DarkSeconds + FadeSeconds) { Destroy(r.Go); ribbons.RemoveAt(k); continue; }
                 if (r.Dirty) { Build(r); r.Dirty = false; }
+                // (cold, it only fades, over minutes: twice a second does)
+                if (now - r.Last > GlowSeconds && now < r.Next) continue;
+                r.Next = now + 0.5f;
                 int n = r.Pts.Count;
                 float total = r.Pts[n - 1].Along;
                 for (int i = 0; i < n; i++)

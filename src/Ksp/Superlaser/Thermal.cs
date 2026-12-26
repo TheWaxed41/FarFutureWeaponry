@@ -25,7 +25,7 @@ namespace FarFutureWeaponry
         [KSPField(guiActive = true, guiName = "Heat")] public string state = "";
 
         bool locked;
-        float lastHeld = -10, heldKW, outKW;
+        float lastHeld = -10;
         List<ModuleFFWIonizer> chambers = new List<ModuleFFWIonizer>();
         float nextLook;
 
@@ -49,22 +49,20 @@ namespace FarFutureWeaponry
         {
             float kw = (float)held * kwPerPower;
             heatMJ += kw * dt / 1000f;
-            heldKW = kw; lastHeld = Time.time;
+            lastHeld = Time.time;
             if (heatMJ >= capacityMJ) { heatMJ = capacityMJ; locked = true; }
         }
 
         public void FixedUpdate()
         {
             if (!HighLogic.LoadedSceneIsFlight || vessel == null) return;
+            if (heatMJ <= 0) { heatMJ = 0; locked = false; return; }
             float dt = TimeWarp.fixedDeltaTime;
             if (Time.time >= nextLook) { nextLook = Time.time + 1; chambers = PowerLinks.Reached<ModuleFFWIonizer>(part, "thermal"); }
-            float before = heatMJ;
             heatMJ = Mathf.Max(0, heatMJ - passiveKW * dt / 1000f);
             ThermalOut.Send(ref heatMJ, chambers, vessel, dt);
             heatMJ = Mathf.Max(0, heatMJ);
-            outKW = (before - heatMJ) * 1000f / Mathf.Max(dt, 1e-4f);
             if (locked && heatMJ <= capacityMJ * 0.5f) { locked = false; }
-            if (Time.time - lastHeld > 0.3f) heldKW = 0;
         }
 
         void Update()
@@ -372,6 +370,7 @@ namespace FarFutureWeaponry
                 hiss.loop = true; hiss.playOnAwake = false; hiss.spatialBlend = 1; hiss.dopplerLevel = 0;
                 hiss.rolloffMode = AudioRolloffMode.Logarithmic; hiss.minDistance = 20; hiss.maxDistance = 3000; hiss.pitch = 1;
             }
+            if (Time.timeScale == 0) { hiss.Pause(); return; }
             hiss.volume = flow * 0.7f * GameSettings.SHIP_VOLUME;
             if (hiss.volume > 0 && !hiss.isPlaying && hiss.clip != null) hiss.Play();
             if (hiss.volume <= 0 && hiss.isPlaying) hiss.Stop();

@@ -37,7 +37,20 @@ namespace FarFutureWeaponry
     {
         const int Most = 4;
         readonly List<AudioSource> sources = new List<AudioSource>();
-        readonly GameObject go;
+        readonly GameObject go; readonly Hold hold;
+
+        // KSP pauses its own sounds with the game, not other mods': ours are held here, and go on from there.
+        sealed class Hold : MonoBehaviour
+        {
+            internal List<AudioSource> Of; internal bool On;
+            void Update()
+            {
+                bool stopped = Time.timeScale == 0;
+                if (stopped == On) return;
+                if (stopped) { bool any = false; foreach (AudioSource a in Of) if (a.isPlaying) { a.Pause(); any = true; } On = any; }
+                else { On = false; foreach (AudioSource a in Of) a.UnPause(); }
+            }
+        }
         float fade = 1, level = 1;
 
         public SuperlaserVoice(string name, Transform parent = null, float spatial = 0, float minDistance = 600, float maxDistance = 50000)
@@ -51,6 +64,7 @@ namespace FarFutureWeaponry
                 a.rolloffMode = AudioRolloffMode.Logarithmic; a.minDistance = minDistance; a.maxDistance = maxDistance;
                 sources.Add(a);
             }
+            hold = go.AddComponent<Hold>(); hold.Of = sources;
         }
 
         public Vector3 Position { set { if (go != null) go.transform.position = value; } }
@@ -58,18 +72,20 @@ namespace FarFutureWeaponry
         /// <summary>Its object still exists (a scene change destroys it).</summary>
         public bool Alive => go != null;
 
+        bool Held => hold != null && hold.On;       // (paused with the game: still playing, as far as anyone asking goes)
+
         /// <summary>How far into its clip it is (s), as heard: real time, whatever speed the game runs at.</summary>
-        public float Elapsed { get { foreach (AudioSource a in sources) if (a != null && a.isPlaying) return a.time; return -1; } }
+        public float Elapsed { get { foreach (AudioSource a in sources) if (a != null && (a.isPlaying || Held)) return a.time; return -1; } }
         /// <summary>Its clip's length (s), or 0.</summary>
         public float Length { get { foreach (AudioSource a in sources) if (a != null && a.clip != null) return a.clip.length; return 0; } }
-        public bool Playing { get { foreach (AudioSource a in sources) if (a != null && a.isPlaying) return true; return false; } }
+        public bool Playing { get { if (Held) return true; foreach (AudioSource a in sources) if (a != null && a.isPlaying) return true; return false; } }
 
         /// <summary>Plays a clip from FarFutureWeaponry/Sounds (looped or not), <paramref name="gain"/> times the setting.</summary>
         public void Play(string clip, bool loop = false, float gain = 1, float pitch = 1)
         {
             AudioClip c = GameDatabase.Instance.GetAudioClip("FarFutureWeaponry/Sounds/" + clip);
             if (c == null || go == null) return;
-            level = gain; fade = 1;
+            level = gain; fade = 1; hold.On = false;
             double at = AudioSettings.dspTime + 0.03;
             foreach (AudioSource a in sources) { a.Stop(); a.clip = c; a.loop = loop; a.pitch = pitch; }
             Apply();
@@ -87,7 +103,7 @@ namespace FarFutureWeaponry
             for (int i = 0; i < sources.Count; i++) if (sources[i] != null) sources[i].volume = i < n ? Mathf.Min(1, want / n) : 0;
         }
 
-        public void Stop() { foreach (AudioSource a in sources) if (a != null) a.Stop(); }
+        public void Stop() { if (hold != null) hold.On = false; foreach (AudioSource a in sources) if (a != null) a.Stop(); }
         public void Destroy() { if (go != null) Object.Destroy(go); }
     }
 }

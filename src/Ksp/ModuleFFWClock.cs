@@ -26,9 +26,9 @@ namespace FarFutureWeaponry
         public override void OnStart(StartState state)
         {
             hour = part.FindModelTransform(hourHand); minute = part.FindModelTransform(minuteHand); second = part.FindModelTransform(secondHand);
-            if (hour != null) h0 = hour.localRotation;
-            if (minute != null) m0 = minute.localRotation;
-            if (second != null) s0 = second.localRotation;
+            if (hour != null) h0 = Visuals.AsMade(part, hour).localRotation;
+            if (minute != null) m0 = Visuals.AsMade(part, minute).localRotation;
+            if (second != null) s0 = Visuals.AsMade(part, second).localRotation;
             clock = (Planetarium.GetUniversalTime() + part.flightID % 3600) % 43200;     // (some time of day)
             if (HighLogic.LoadedSceneIsFlight) { Bda.Init(); missile = Bda.FindMissile(part); }
         }

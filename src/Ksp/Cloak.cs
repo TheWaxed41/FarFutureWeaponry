@@ -189,10 +189,13 @@ namespace FarFutureWeaponry
             }
         }
 
+        Dictionary<Part, List<Renderer>>[] Both => both ?? (both = new[] { hullHidden, fxHidden });
+        Dictionary<Part, List<Renderer>>[] both;
+
         // Parts no longer on this craft (dropped stages, parts shot off): back in view, not ours to hide.
         void Gone()
         {
-            foreach (var d in new[] { hullHidden, fxHidden })
+            foreach (var d in Both)
             {
                 List<Part> off = null;
                 foreach (var kv in d) if (kv.Key == null || kv.Key.vessel != vessel) (off = off ?? new List<Part>()).Add(kv.Key);
@@ -264,7 +267,7 @@ namespace FarFutureWeaponry
         /// <summary>Every part back in view.</summary>
         void Show()
         {
-            foreach (var d in new[] { hullHidden, fxHidden })
+            foreach (var d in Both)
             {
                 foreach (var kv in d) foreach (Renderer r in kv.Value) if (r != null) { r.enabled = true; allHidden.Remove(r); }
                 d.Clear();

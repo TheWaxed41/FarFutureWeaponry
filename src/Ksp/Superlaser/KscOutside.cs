@@ -19,6 +19,7 @@ namespace FarFutureWeaponry
         /// <summary>Every frame at the KSC: its own day and night sounds, and only those (the buildings' and music are left be).</summary>
         internal static void Quiet(bool on)
         {
+            if (!on && muted.Count == 0) return;
             MusicLogic m = MusicLogic.fetch;
             if (m == null) return;
             foreach (AudioSource a in new[] { m.audio1, m.audio2 })
@@ -105,7 +106,7 @@ namespace FarFutureWeaponry
                     hide &= kind == BaseGround.Plants;
                     // (that one's ground, whatever its shader: with a mask, its roads stay)
                     if (kind == 0 && land && mats[i] != null) kind = mats[i].HasProperty("_BlendMaskTexture") ? 1 : 0;
-                    if (kind == 0) { if (left.Length < 3000) left.Append(r.name).Append(": ").Append(mats[i] != null ? $"{mats[i].name} [{mats[i].shader.name}]" : "none").Append("; "); continue; }
+                    if (kind == 0) { BaseGround.Ash(mats[i]); if (left.Length < 3000) left.Append(r.name).Append(": ").Append(mats[i] != null ? $"{mats[i].name} [{mats[i].shader.name}]" : "none").Append("; "); continue; }
                     Material m = BaseGround.New(mats[i], kind != 1, BaseGround.Laid(r), KerbinChunk.DressFace);
                     Frame(m); ours.Add(m); mats[i] = m; any = true;
                 }

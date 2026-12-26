@@ -41,6 +41,7 @@ namespace FarFutureWeaponry
             booms.Clear();
             foreach (Far f in fars) f.Kill();
             fars.Clear();
+            due.Clear(); burning.Clear();
             if (instance == this) instance = null;
         }
 
@@ -239,10 +240,10 @@ namespace FarFutureWeaponry
             {
                 var rnd = new Random(seed);
                 go = new GameObject("FFW superlaser blast");
-                glows = Ps(go, "glows", Visuals.Glow, ParticleSystemRenderMode.Billboard, 4, false);
-                streaks = Ps(go, "streaks", Visuals.Glow, ParticleSystemRenderMode.Stretch, Streaks, false);
-                ring = Ps(go, "ring", Visuals.Glow, ParticleSystemRenderMode.Billboard, RingN, false);
-                haze = Ps(go, "haze", PlanetKill.Blast.HazeTexture, ParticleSystemRenderMode.Billboard, Layers, false);
+                glows = Ps(go, "glows", Visuals.Glow, ParticleSystemRenderMode.Billboard, 4);
+                streaks = Ps(go, "streaks", Visuals.Glow, ParticleSystemRenderMode.Stretch, Streaks);
+                ring = Ps(go, "ring", Visuals.Glow, ParticleSystemRenderMode.Billboard, RingN);
+                haze = Ps(go, "haze", PlanetKill.Blast.HazeTexture, ParticleSystemRenderMode.Billboard, Layers);
                 var lg = new GameObject("light"); lg.transform.SetParent(go.transform, false);
                 light = lg.AddComponent<Light>(); light.type = LightType.Point; light.shadows = LightShadows.None;
                 foreach (ParticleSystemRenderer r in go.GetComponentsInChildren<ParticleSystemRenderer>())
@@ -269,14 +270,14 @@ namespace FarFutureWeaponry
                 return new Vector3((float)(s * Math.Cos(a)), (float)(s * Math.Sin(a)), (float)z);
             }
 
-            static ParticleSystem Ps(GameObject g, string name, Texture tex, ParticleSystemRenderMode mode, int max, bool alpha)
+            static ParticleSystem Ps(GameObject g, string name, Texture tex, ParticleSystemRenderMode mode, int max)
             {
                 var c = new GameObject(name); c.transform.SetParent(g.transform, false);
                 var ps = c.AddComponent<ParticleSystem>();
                 var main = ps.main; main.maxParticles = max; main.simulationSpace = ParticleSystemSimulationSpace.World; main.simulationSpeed = 0; main.playOnAwake = false;
                 var em = ps.emission; em.enabled = false;
                 var r = c.GetComponent<ParticleSystemRenderer>();
-                r.sharedMaterial = alpha ? Visuals.AlphaBlended(tex, new Color(0.5f, 0.5f, 0.5f, 0.5f)) : Visuals.Additive(tex, Color.white);
+                r.sharedMaterial = Visuals.Additive(tex, Color.white);
                 r.maxParticleSize = 50; r.renderMode = mode;
                 if (mode == ParticleSystemRenderMode.Stretch) { r.lengthScale = 1; r.velocityScale = 1; }
                 ps.Play(); ps.Pause();
@@ -465,7 +466,7 @@ namespace FarFutureWeaponry
         static void AddScar(CelestialBody b, double lat, double lon, float radius)
         {
             bool chunk = PlanetKill.IsDestroyed(b);
-            if (chunk && !Fragment(b)) return;       // (nothing left to mark)
+            if (chunk && !Fragment(b) || GasGiant.Is(b)) return;       // (nothing left to mark; or no ground)
             double now = Planetarium.GetUniversalTime(); Vector3d at = b.GetRelSurfaceNVector(lat, lon);
             for (int i = scars.Count - 1; i >= 0; i--)
             {

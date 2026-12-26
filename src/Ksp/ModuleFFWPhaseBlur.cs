@@ -30,6 +30,7 @@ namespace FarFutureWeaponry
             if (!HighLogic.LoadedSceneIsFlight && !HighLogic.LoadedSceneIsEditor) return;
             FfwShaders.Load();
             if (FfwShaders.PhaseBlur == null) return;
+            Visuals.DropCopies(part, "FFW phase blur");
             overlay = new PartOverlay(part, FfwShaders.PhaseBlur, "FFW phase blur");
             if (overlay.Empty) { overlay.Destroy(); overlay = null; return; }
             overlay.Block.SetColor(ColorId, Core.Rgba.Parse(color, new Core.Rgba(0.3f, 0.88f, 1, 1)).ToColor());

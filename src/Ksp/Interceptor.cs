@@ -50,14 +50,13 @@ namespace FarFutureWeaponry
         Vessel target, source;
         Orbit known;                    // the target's orbit, as last tracked
         double meetUT = -1;
-        Vector3d vReq;
-        Vector3 launchDir;                  // the velocity it needs now (orbit frame: KSP's xzy-swizzled body-relative axes)
+        Vector3 launchDir;
+        Vector3d vReq;                      // the velocity it needs now (orbit frame: KSP's xzy-swizzled body-relative axes)
         float firedAt = -1, dvBoost, dvDivert;
         bool done, fairingGone, approaching, unreachable, planned;
         float missedAt = -1;
         Transform kv;
         readonly ThrusterPuffs puffs = new ThrusterPuffs();
-        VesselRanges savedTargetRanges;
         Vessel rangedTarget;
         float nextRanges;
 
@@ -198,6 +197,7 @@ namespace FarFutureWeaponry
             KeepRanges();
             Rigidbody rb = part.Rigidbody;
             float dt = TimeWarp.fixedDeltaTime, t = Time.time - firedAt;
+            if (vessel.packed && t < boostSeconds) { firedAt += Time.fixedDeltaTime; return; }      // (on rails: the burn waits)
             Vector3 face = part.transform.forward;
             if (meetUT > 0 && t < boostSeconds)
             {
@@ -224,6 +224,7 @@ namespace FarFutureWeaponry
                 if (!fairingGone && t > boostSeconds + 0.5f) DropFairing();
                 if (Terminal(rb, dt, ref face)) return;
             }
+            if (t >= boostSeconds && missedAt < 0 && (target == null || meetUT <= 0)) missedAt = Time.time;       // (nothing to hit)
             // Attitude: along the burn, then nose to the target.
             Quaternion want = Quaternion.FromToRotation(part.transform.forward, face) * rb.rotation;
             rb.MoveRotation(Quaternion.RotateTowards(rb.rotation, want, (t < boostSeconds ? 60 : 180) * dt));
@@ -266,7 +267,7 @@ namespace FarFutureWeaponry
             zem -= wh * Vector3d.Dot(zem, wh);
             Vector3 a = Vector3.ClampMagnitude((Vector3)(3 * zem / (tgo * tgo)).xzy, divertAccel);
             if (dvDivert >= divertDv) a = Vector3.zero;
-            if (a.sqrMagnitude > 0.0025f)
+            if (a.sqrMagnitude > 0.0025f && !vessel.packed)
             {
                 rb.AddForce(a * dt, ForceMode.VelocityChange);
                 dvDivert += a.magnitude * dt;
@@ -374,7 +375,7 @@ namespace FarFutureWeaponry
             Widen(vessel, r);
             if (target != null)
             {
-                if (rangedTarget != target) { RestoreRanges(); rangedTarget = target; savedTargetRanges = new VesselRanges(target.vesselRanges); }
+                if (rangedTarget != target) { RestoreRanges(); rangedTarget = target; TakeRanges(target); }
                 Widen(target, r);
             }
         }
@@ -389,8 +390,21 @@ namespace FarFutureWeaponry
 
         void RestoreRanges()
         {
-            if (rangedTarget != null && savedTargetRanges != null) rangedTarget.vesselRanges = new VesselRanges(savedTargetRanges);
-            rangedTarget = null; savedTargetRanges = null;
+            if (!(rangedTarget is null) && widened.TryGetValue(rangedTarget, out Ranged r) && --r.Users <= 0)
+            {
+                widened.Remove(rangedTarget);
+                if (rangedTarget != null) rangedTarget.vesselRanges = r.Own;
+            }
+            rangedTarget = null;
+        }
+
+        // (several may be after one target: its own ranges are kept by the first and put back by the last)
+        sealed class Ranged { public VesselRanges Own; public int Users; }
+        static readonly Dictionary<Vessel, Ranged> widened = new Dictionary<Vessel, Ranged>();
+        static void TakeRanges(Vessel v)
+        {
+            if (!widened.TryGetValue(v, out Ranged r)) widened[v] = r = new Ranged { Own = new VesselRanges(v.vesselRanges) };
+            r.Users++;
         }
 
         void OnDestroy() { RestoreRanges(); ModuleFFWRamjet.ForgetMiss(missile); }

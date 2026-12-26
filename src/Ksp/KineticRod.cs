@@ -138,9 +138,11 @@ namespace FarFutureWeaponry
                 part.crashTolerance = 1e9f;       // (KSP's own crash must not break it first: LookAhead decides what a hit is)
             }
             Rigidbody rb = part.Rigidbody;
+            if (vessel.packed) return;        // (on rails: nothing it does would move it)
             float dt = TimeWarp.fixedDeltaTime;
-            Vector3 v = rb.velocity;
-            if (LookAhead(v, dt)) return;
+            // (over the ground, as its targets are: rb.velocity leaves out the active craft's own once that's fast)
+            Vector3 v = vessel.srf_velocity;
+            if (LookAhead(v, rb.velocity, dt)) return;
             Vector3 pos = part.transform.position, g = FlightGlobals.getGeeForceAtPosition(pos);
             Vector3? target = Target();
             Vector3 forward = v.sqrMagnitude > 1 ? v.normalized : part.transform.forward;     // (a BDArmory missile's axis is its +z)
@@ -204,20 +206,26 @@ namespace FarFutureWeaponry
         }
 
         /// <summary>Will it hit something before the next step? Ground, sea, or a craft: then it hits there.</summary>
-        bool LookAhead(Vector3 v, float dt)
+        /// <param name="v">its velocity over the ground</param>
+        /// <param name="among">and among the loaded craft (what their own rigidbodies' are measured against)</param>
+        bool LookAhead(Vector3 v, Vector3 among, float dt)
         {
             Vector3 pos = part.transform.position;
             float reach = v.magnitude * dt * 2 + reachPad;
             if (v.sqrMagnitude < 1) return false;
             Vector3 dir = v.normalized;
-            RaycastHit[] hits = Physics.RaycastAll(pos - dir * 1, dir, reach + 1, Mask, QueryTriggerInteraction.Ignore);
             float best = float.MaxValue; RaycastHit? first = null; Part firstPart = null;
-            foreach (RaycastHit h in hits)
+            void Look(Vector3 along, float far, bool craft)
             {
-                Part p = h.collider != null ? h.collider.GetComponentInParent<Part>() : null;
-                if (p != null && (p.vessel == vessel || (p.vessel == source && Time.time - firedAt < 2))) continue;
-                if (h.distance < best) { best = h.distance; first = h; firstPart = p; }
+                foreach (RaycastHit h in Physics.RaycastAll(pos - along * 1, along, far + 1, Mask, QueryTriggerInteraction.Ignore))
+                {
+                    Part p = h.collider != null ? h.collider.GetComponentInParent<Part>() : null;
+                    if ((p != null) != craft || p != null && (p.vessel == vessel || (p.vessel == source && Time.time - firedAt < 2))) continue;
+                    if (h.distance < best) { best = h.distance; first = h; firstPart = p; }
+                }
             }
+            Look(dir, reach, false);
+            if (among.sqrMagnitude >= 1) Look(among.normalized, among.magnitude * dt * 2 + reachPad, true);
             // The ground, from the terrain's own heights: its colliders only exist near the active craft (and are built
             // too late for something this fast), so a rod falling where they aren't went through the surface and was
             // deleted under it: no blast, no dud.
@@ -229,7 +237,7 @@ namespace FarFutureWeaponry
             if (first is RaycastHit hit)
             {
                 // Speed relative to what it hits: a craft's velocity, or the ground's.
-                float speed = firstPart != null ? (v - (firstPart.Rigidbody != null ? firstPart.Rigidbody.velocity : Vector3.zero)).magnitude : (float)vessel.srf_velocity.magnitude;
+                float speed = firstPart != null ? (among - (firstPart.Rigidbody != null ? firstPart.Rigidbody.velocity : Vector3.zero)).magnitude : (float)vessel.srf_velocity.magnitude;
                 if (firstPart != null && speed < minSpeed) return false;      // (a slow bump into a craft: physics has it)
                 Impact(hit.point, dir, speed, firstPart);
                 return true;
@@ -422,7 +430,6 @@ namespace FarFutureWeaponry
         }
     }
 
-    /// <summary>A rod that came down too slowly: a copy of its model buried a third of its length in the ground, for a while.</summary>
     /// <summary>A dropped booster slowing down (as drag would, by a set deceleration against its true velocity), so it
     /// falls behind the rod. BDArmory destroys it 5 s after the drop.</summary>
     internal sealed class DroppedBoosterDrag : MonoBehaviour
@@ -441,6 +448,7 @@ namespace FarFutureWeaponry
         }
     }
 
+    /// <summary>A rod that came down too slowly: a copy of its model buried a third of its length in the ground, for a while.</summary>
     internal sealed class RodDud : MonoBehaviour
     {
         const float Lifetime = 300;

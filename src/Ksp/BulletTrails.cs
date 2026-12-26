@@ -163,9 +163,9 @@ namespace FarFutureWeaponry
             return t;
         }
 
-        /// <summary>A camera-facing ribbon through the points, faded by each point's age.</summary>
         static Vector3[] scratch = new Vector3[64];
 
+        /// <summary>A camera-facing ribbon through the points, faded by each point's age.</summary>
         void Build(Trail t, Vector3 camPos, float now)
         {
             verts.Clear(); cols.Clear(); uvs.Clear(); tris.Clear();

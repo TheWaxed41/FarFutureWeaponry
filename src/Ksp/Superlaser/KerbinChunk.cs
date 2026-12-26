@@ -575,7 +575,6 @@ namespace FarFutureWeaponry
         }
         static int MipBytes(int n) { int s = 0; for (; ; n /= 2) { s += n * n * 4; if (n <= 1) return s; } }
 
-        /// <summary>Just before each camera draws: where the planet's own frame is, for the shader.</summary>
         internal static void Keep()
         {
             // Its look put back at once if another mod has put Kerbin's own mesh back (as they let go of it, they do: with the
@@ -586,6 +585,7 @@ namespace FarFutureWeaponry
         }
         static int saidKept;
 
+        /// <summary>Just before each camera draws: where the planet's own frame is, for the shader.</summary>
         internal static void BeforeDraw()
         {
             Keep();

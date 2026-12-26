@@ -31,7 +31,7 @@ namespace FarFutureWeaponry
             colour = Core.Rgba.Parse(color, new Core.Rgba(1, 0.15f, 0.1f, 1)).ToColor();
             beating = part.FindModelTransform(transformName);
             if (beating == null) { Log.Warn($"{part.partInfo?.title}: ModuleFFWPulse: no transform {transformName}."); return; }
-            baseScale = beating.localScale;
+            baseScale = Visuals.AsMade(part, beating).localScale;
             foreach (Renderer r in beating.GetComponentsInChildren<Renderer>())
                 foreach (Material m in Instanced(r))
                     if (m != null && m.HasProperty(EmissiveId)) mats.Add(m);

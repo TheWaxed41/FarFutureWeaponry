@@ -60,7 +60,6 @@ namespace FarFutureWeaponry
             return false;
         }
 
-        /// <summary>Its fire button back to "Fire superlaser" (the tributaries were shut down).</summary>
         // ---- The firing console (every tributary beam is switched on there, and the superlaser fired) ----
 
         [KSPEvent(guiActive = true, guiName = "Firing console")]
@@ -422,10 +421,11 @@ namespace FarFutureWeaponry
         }
 
         // ... and once they've gone, every tributary shuts down (from their generators on: Off, once the last of them is in).
+        const float Recent = 2;      // s: longer since its beam was here, and it may be another ship's by now (undocked)
         void Ended(Meet m)
         {
             var stopped = new HashSet<ModuleFFWBeamGenerator>();
-            foreach (Rep r in m.Reps.Values) if (r.Gen != null && stopped.Add(r.Gen)) r.Gen.Shutdown("");
+            foreach (Rep r in m.Reps.Values) if (r.Gen != null && Time.fixedTime - r.At < Recent && stopped.Add(r.Gen)) r.Gen.Shutdown("");
             foreach (Shot s in m.Shots) Kill(s);
             m.Shots.Clear();
             m.EndAt = -1; m.Since = -1; m.Fired = false; m.FiredAt = -1; m.FireAsked = false;
@@ -496,7 +496,7 @@ namespace FarFutureWeaponry
             Blasts.Unaligned(v, at, axis, total);
             Visuals.Sparkle(at, 120, c, 6, 90);
             var stopped = new HashSet<ModuleFFWBeamGenerator>();
-            foreach (Rep r in m.Reps.Values) if (r.Gen != null && stopped.Add(r.Gen)) r.Gen.Shutdown("");
+            foreach (Rep r in m.Reps.Values) if (r.Gen != null && Time.fixedTime - r.At < Recent && stopped.Add(r.Gen)) r.Gen.Shutdown("");
             if (v.isActiveVessel)
                 ScreenMessages.PostScreenMessage("Tributaries not aligned", 6, ScreenMessageStyle.UPPER_CENTER);
         }

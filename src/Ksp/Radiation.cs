@@ -59,7 +59,7 @@ namespace FarFutureWeaponry
                 z.NextTick = now + Tick;
                 Vector3 c = Visuals.FromFrame(z.Where);
                 float fade = Strength(z, now);
-                foreach (Vessel v in FlightGlobals.VesselsLoaded)
+                foreach (Vessel v in new List<Vessel>(FlightGlobals.VesselsLoaded))       // (a kerbal on EVA killed goes from it)
                 {
                     if (v == null || v.packed || TimeStop.Stopped(v)) continue;
                     if ((v.CoM - c).magnitude > z.Radius + 500) continue;

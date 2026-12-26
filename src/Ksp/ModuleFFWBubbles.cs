@@ -26,10 +26,11 @@ namespace FarFutureWeaponry
             foreach (Transform t in part.FindModelTransforms(transformName))
             {
                 float span = Mathf.Max(0.01f, top - bottom);
+                Transform rest = Visuals.AsMade(part, t);
                 bubbles.Add(new Bubble
                 {
-                    T = t, Rest = t.localPosition, Scale = t.localScale, Speed = Random.Range(minSpeed, maxSpeed),
-                    Phase = Mathf.Clamp01((t.localPosition.y - bottom) / span) * span, Rate = Random.Range(3f, 7f)
+                    T = t, Rest = rest.localPosition, Scale = rest.localScale, Speed = Random.Range(minSpeed, maxSpeed),
+                    Phase = Mathf.Clamp01((rest.localPosition.y - bottom) / span) * span, Rate = Random.Range(3f, 7f)
                 });
             }
         }

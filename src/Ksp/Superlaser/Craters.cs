@@ -166,6 +166,8 @@ namespace FarFutureWeaponry
         /// <summary>While the planet's own ground is asked for (its pieces' maps, and its marks seen from afar): none.</summary>
         internal static bool Off;
 
+        void OnDestroy() { foreach (Dug d in dug) if (d.Glow != null) Destroy(d.Glow); }
+
         internal void Lay(CelestialBody b)
         {
             foreach (Dug d in dug) if (d.Glow != null) Destroy(d.Glow);

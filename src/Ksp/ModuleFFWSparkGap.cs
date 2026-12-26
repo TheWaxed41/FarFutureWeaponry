@@ -35,6 +35,7 @@ namespace FarFutureWeaponry
         public override void OnStart(StartState state)
         {
             if (!HighLogic.LoadedSceneIsFlight && !HighLogic.LoadedSceneIsEditor) return;
+            Visuals.DropCopies(part, "FFW spark");
             root = part.FindModelTransform(pointsTransform);
             if (root == null) { Log.Warn($"{part.partInfo?.title}: ModuleFFWSparkGap: no transform {pointsTransform}."); return; }
             foreach (Transform c in root) points.Add(c.localPosition);

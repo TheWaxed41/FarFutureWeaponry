@@ -33,7 +33,7 @@ namespace FarFutureWeaponry
         // Weapons: BDArmory.Weapons.ModuleWeapon.isCharging (private bool), .ChargeTime.
         public static Type ModuleWeaponType { get; private set; }
         static FieldInfo weaponIsCharging, weaponChargeTime, weaponAmmoName, weaponAmmoPerShot, weaponFireTransforms, weaponImpulse, weaponLasers,
-            weaponTimeFired, weaponHeat, weaponMaxHeat, weaponReloading;
+            weaponTimeFired, weaponHeat, weaponMaxHeat;
         static PropertyInfo explosionHitPartProp;
         static Type missileType, wmType, cloakType;
         static PropertyInfo missileHasFired, missileTargetPosition, missileTargetVelocity, missileTargetAcquired, missileSourceVessel;
@@ -138,7 +138,6 @@ namespace FarFutureWeaponry
             weaponTimeFired = ModuleWeaponType?.GetField("timeFired", Any);
             weaponHeat = ModuleWeaponType?.GetField("heat", Any);
             weaponMaxHeat = ModuleWeaponType?.GetField("maxHeat", Any);
-            weaponReloading = ModuleWeaponType?.GetField("isReloading", Any);
 
             Log.Info($"BDArmory {bda.GetName().Version} found ({(Lite ? "BDArmory Lite" : "BDArmory")}). " +
                      $"Explosions: {Ok(ExplosionsReadable)}, bullets: {Ok(BulletsReadable)}, weapon charge: {Ok(weaponIsCharging != null && weaponChargeTime != null)}, " +
@@ -469,22 +468,10 @@ namespace FarFutureWeaponry
             return activeBulletsField.GetValue(manager) as IEnumerable;
         }
 
-        /// <summary>The bullet type's name (the BULLET node's name) and how long it has flown.</summary>
         /// <summary>A bullet's BulletInfo (its type's definition, shared by every bullet of that type), or null.</summary>
         public static object BulletInfoOf(object pooledBullet) => pooledBullet == null ? null : bulletInfoField.GetValue(pooledBullet);
         public static string BulletInfoName(object info) => info == null ? null : bulletInfoName.GetValue(info, null) as string;
         public static float BulletTimeAlive(object pooledBullet) => (float)bulletTimeAlive.GetValue(pooledBullet);
-
-        public static bool ReadBullet(object pooledBullet, out string name, out float timeAlive)
-        {
-            name = null; timeAlive = 0;
-            if (pooledBullet == null) return false;
-            object info = bulletInfoField.GetValue(pooledBullet);
-            if (info == null) return false;
-            name = bulletInfoName.GetValue(info, null) as string;
-            timeAlive = (float)bulletTimeAlive.GetValue(pooledBullet);
-            return name != null;
-        }
 
         /// <summary>
         /// Where a bullet left its gun: the source weapon's fire transform nearest the bullet (several barrels), or, if
@@ -655,9 +642,6 @@ namespace FarFutureWeaponry
             return max > 0 ? Mathf.Clamp01((float)weaponHeat.GetValue(weapon) / max) : 0;
         }
 
-        public static bool IsReloading(PartModule weapon) =>
-            weapon != null && weaponReloading != null && (bool)weaponReloading.GetValue(weapon);
-
         /// <summary>The weapon's ammo resource and how much one shot uses, or false.</summary>
         public static bool AmmoUse(PartModule weapon, out string resource, out float perShot)
         {
@@ -709,8 +693,8 @@ namespace FarFutureWeaponry
         public static void CameraFollow(PartModule cam, Vessel v)
         {
             if (cam == null || v == null || camPointTo == null) return;
-            var routine = camPointTo.Invoke(cam, new object[] { v.CoM, -1f, v, true, null }) as IEnumerator;
-            if (routine != null) cam.StartCoroutine(routine);
+            try { if (camPointTo.Invoke(cam, new object[] { v.CoM, -1f, v, true, null }) is IEnumerator routine) cam.StartCoroutine(routine); }
+            catch (Exception e) { camPointTo = null; Log.Warn($"BDArmory's camera can't be pointed: {e.Message}"); }
         }
 
         public static void CameraStopFollowing(PartModule cam)

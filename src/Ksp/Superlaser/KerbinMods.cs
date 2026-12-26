@@ -33,7 +33,9 @@ namespace FarFutureWeaponry
             if (warned.Add(what)) Log.Warn($"superlaser: {what} on Kerbin's fragment: {e.GetType().Name}: {e.Message}");
         }
 
-        static Type T(string name)
+        static readonly Dictionary<string, Type> types = new Dictionary<string, Type>();       // (null: that mod isn't there)
+        static Type T(string name) => types.TryGetValue(name, out Type t) ? t : types[name] = Find(name);
+        static Type Find(string name)
         {
             foreach (AssemblyLoader.LoadedAssembly a in AssemblyLoader.loadedAssemblies)
             {
@@ -217,10 +219,10 @@ namespace FarFutureWeaponry
             if (searchNext != null) foreach (FieldInfo f in searchNext) if (f != null) f.SetValue(null, 0f);
         }
 
+        static readonly HashSet<GameObject> swept = new HashSet<GameObject>();
         /// <summary>Whatever other mods hang on Kerbin, whatever their version: anything drawn that's on its scaled body
         /// (atmospheres, clouds, aurorae seen from afar) or on the body itself beside its terrain (clouds, skies close up),
         /// hidden (kept, to put back), but for KSP's terrain and FFW's own.</summary>
-        static readonly HashSet<GameObject> swept = new HashSet<GameObject>();
         static void Sweep(CelestialBody b)
         {
             if (b == null) return;
@@ -358,7 +360,7 @@ namespace FarFutureWeaponry
         static void EveOff()
         {
             EveHandlerOff();
-            bool any = false;
+            bool any = false; int old = eveOff.Count;
             foreach (string m in EveManagers)
             {
                 IList list = EveList(m);
@@ -369,6 +371,13 @@ namespace FarFutureWeaponry
                     if (o == null || !airless.Contains(BodyOf(o))) continue;
                     list.RemoveAt(i);      // (first: EVE's own clean-up mustn't remove it a second time)
                     try { Call(o, "Remove", null); } catch (Exception e) { Warn("EVE (" + m + ")", e); }
+                    // (it's made them again since, in the main menu: those are the ones to put back, not the first as well)
+                    for (int k = old - 1; k >= 0; k--)
+                    {
+                        if (eveOff[k].Key != list || BodyOf(eveOff[k].Value) != BodyOf(o)) continue;
+                        if (eveOff[k].Value is Component c && c != null) Object.Destroy(c.gameObject);
+                        eveOff.RemoveAt(k); old--;
+                    }
                     eveOff.Add(new KeyValuePair<IList, object>(list, o));
                     any = true;
                 }
@@ -434,7 +443,7 @@ namespace FarFutureWeaponry
             // 1. its scatters, while it's still listed
             Type sm = T("Parallax.ScatterManager");
             object smi = sm != null ? Get(null, "Instance", sm) : null;
-            if (smi != null && scatter != null && scatter.Contains(Kerbin))
+            if (smi != null && scatter != null && scatter.Contains(Kerbin) && ParallaxHere())
                 try { Call(smi, "DominantBodyUnloaded", null, Kerbin); } catch (Exception e) { Warn("Parallax scatters", e); }
             // 2. the scatters' quads
             Type sc = T("Parallax.ScatterComponent");
@@ -468,6 +477,14 @@ namespace FarFutureWeaponry
             KeepParallaxOffBody(b);
         }
 
+        // Whether it's Kerbin that Parallax has out now: told that Kerbin's come or gone while it isn't, it clears or mixes up the scatters
+        // of the body that is. (Not Kerbin: it loads it itself, on getting there.)
+        static bool ParallaxHere()
+        {
+            Type t = T("Parallax.Harmony_Patches.PQSStartPatch");
+            return t == null || !(Get(null, "currentLoadedBody", t) is string at) || at.Length == 0 || at == Kerbin;
+        }
+
         // 6. (and each scene) not its current body
         static void KeepParallaxOffBody(CelestialBody b)
         {
@@ -476,7 +493,7 @@ namespace FarFutureWeaponry
             object cur = Get(null, "currentParallaxBody", eh);
             if (cur == null) return;
             if ((cur is CelestialBody cb && cb == b) || (cur is string s && s == Kerbin) || (Get(cur, "bodyName") as string) == Kerbin)
-                foreach (FieldInfo f in new[] { eh.GetField("currentParallaxBody", Any) }) if (f != null) f.SetValue(null, null);
+                eh.GetField("currentParallaxBody", Any)?.SetValue(null, null);
         }
 
         // Each of Parallax's per-quad records for one of Kerbin's quads: cleaned up and dropped.
@@ -511,10 +528,10 @@ namespace FarFutureWeaponry
                 try { Call(s.Mod, "DetermineRequirements", null); } catch (Exception e) { Warn("Parallax (its terrain mod)", e); }
             }
             Type eh = T("Parallax.EventHandler");
-            if (eh != null) try { Call(null, "RequestLoad", eh, Kerbin, "x"); } catch (Exception e) { Warn("Parallax (loading)", e); }
+            if (eh != null && ParallaxHere()) try { Call(null, "RequestLoad", eh, Kerbin, "x"); } catch (Exception e) { Warn("Parallax (loading)", e); }
             Type sm = T("Parallax.ScatterManager");
             object smi = sm != null ? Get(null, "Instance", sm) : null;
-            if (smi != null && s.Scatter != null) try { Call(smi, "DominantBodyLoaded", null, Kerbin); } catch (Exception e) { Warn("Parallax scatters (loading)", e); }
+            if (smi != null && s.Scatter != null && ParallaxHere()) try { Call(smi, "DominantBodyLoaded", null, Kerbin); } catch (Exception e) { Warn("Parallax scatters (loading)", e); }
         }
 
         // ---- Kerbal Konstructs ----
@@ -543,11 +560,6 @@ namespace FarFutureWeaponry
                 if (NearKsc(b, go.transform.position)) continue;
                 try { Call(gc, "SetInstancesEnabled", null, false); } catch (Exception ex) { Warn("Kerbal Konstructs statics", ex); }
                 go.SetActive(false); kkHidden.Add(go); n++;
-                // (and off the list of things to find on its surface)
-                if (Get(gc, "pqsCity") is PQSSurfaceObject so && b.pqsSurfaceObjects != null && Array.IndexOf(b.pqsSurfaceObjects, so) >= 0)
-                {
-                    var l = new List<PQSSurfaceObject>(b.pqsSurfaceObjects); l.Remove(so); b.pqsSurfaceObjects = l.ToArray();
-                }
             }
             if (n > 0) Log.Info($"superlaser: {n} of Kerbal Konstructs' groups on Kerbin hidden");
         }

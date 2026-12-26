@@ -83,12 +83,12 @@ namespace FarFutureWeaponry
         public static bool TintSphere(Vector3 centre, float radius, Color tint, float strength, Color edge, float edgeStrength) =>
             tintSphere != null && tintSphere(centre, radius, tint, strength, edge, edgeStrength);
 
-        /// <summary>Explosions' visuals in a zone run at this speed this frame (EffectsApi 3).</summary>
         /// <summary>A glowing volume for this frame (a capsule from a to b, or a sphere): false if VFX Reconfigured can't draw
         /// one (missing, older than 0.15.0, or its shader bundle is older), so the caller draws its own.</summary>
         public static bool GlowVolume(Vector3 a, Vector3 b, float radiusA, float radiusB, Color colour, float brightness, Color core, float coreShare) =>
             glowVolume != null && glowVolume(a, b, radiusA, radiusB, colour, brightness, core, coreShare);
 
+        /// <summary>Explosions' visuals in a zone run at this speed this frame (EffectsApi 3).</summary>
         public static void TimeScale(Vector3 centre, float radius, float scale) => timeScale?.Invoke(centre, radius, scale);
 
         public static bool Glow(Vector3 position, float radius, float power, float coreShare, Color edge, Color core) =>

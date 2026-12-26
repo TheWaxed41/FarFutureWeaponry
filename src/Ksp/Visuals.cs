@@ -13,6 +13,32 @@ namespace FarFutureWeaponry
         static Texture2D glow, ribbon;
         static Shader additive;
 
+        /// <summary>A part copied in the editor comes with what the first one's modules had made on its model: those things go (by
+        /// their exact names), before this one's makes its own.</summary>
+        internal static void DropCopies(Part part, params string[] names)
+        {
+            Transform model = part != null && HighLogic.LoadedSceneIsEditor ? part.transform.Find("model") : null;
+            if (model == null) return;
+            foreach (Transform t in model.GetComponentsInChildren<Transform>(true))
+            {
+                if (t == null || t == model || System.Array.IndexOf(names, t.name) < 0) continue;
+                t.gameObject.SetActive(false); t.SetParent(null, false); Object.Destroy(t.gameObject);
+            }
+        }
+
+        /// <summary>The same piece of its model on the part as it was loaded, for how it is at rest: a part copied in the editor has
+        /// it as it was at that moment, part way through moving.</summary>
+        internal static Transform AsMade(Part part, Transform t)
+        {
+            Part made = part != null && part.partInfo != null ? part.partInfo.partPrefab : null;
+            if (made == null || t == null) return t;
+            Transform[] its = made.FindModelTransforms(t.name); int i = System.Array.IndexOf(part.FindModelTransforms(t.name), t);
+            return i >= 0 && i < its.Length ? its[i] : t;
+        }
+
+        /// <summary>KSP's interface is off (F2): our windows go with it.</summary>
+        internal static bool UiHidden => KSP.UI.UIMasterController.Instance != null && !KSP.UI.UIMasterController.Instance.IsUIShowing;
+
         public static Color ToColor(this Rgba c) => new Color(c.R, c.G, c.B, c.A);
 
         public static Shader AdditiveShader

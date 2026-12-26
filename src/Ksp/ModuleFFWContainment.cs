@@ -80,7 +80,9 @@ namespace FarFutureWeaponry
         public void FixedUpdate()
         {
             if (!HighLogic.LoadedSceneIsFlight || resource == null || vessel == null) return;
-            double dt = TimeWarp.fixedDeltaTime;
+            // (in high warp a step is minutes long: what that took at once was more than the ship's batteries hold, and it all went up
+            // with its solar panels keeping pace. A second's worth at most.)
+            double dt = System.Math.Min(TimeWarp.fixedDeltaTime, 1);
             double amount = resource.amount;
             double request = trap.EcRequest(amount, dt);
             double got = request > 0 ? part.RequestResource("ElectricCharge", request, ResourceFlowMode.ALL_VESSEL) : 0;

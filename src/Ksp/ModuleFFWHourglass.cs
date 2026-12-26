@@ -66,7 +66,7 @@ namespace FarFutureWeaponry
             stream = part.FindModelTransform(streamTransform);
             if (stream != null)
             {
-                streamScale = stream.localScale;
+                streamScale = Visuals.AsMade(part, stream).localScale;
                 streamBase = AxisAt(glass, stream);
                 Mesh sm = stream.GetComponent<MeshFilter>()?.sharedMesh;
                 streamReach = 0;
@@ -117,7 +117,9 @@ namespace FarFutureWeaponry
         {
             MeshFilter mf = t != null ? t.GetComponent<MeshFilter>() : null;
             if (mf == null || mf.sharedMesh == null) return null;
-            var s = new Sand { T = t, Mesh = mf.mesh, Renderer = t.GetComponent<Renderer>(), Base = AxisAt(glass, t) };
+            MeshFilter made = Visuals.AsMade(part, t).GetComponent<MeshFilter>();
+            mf.sharedMesh = Instantiate(made != null && made.sharedMesh != null ? made.sharedMesh : mf.sharedMesh);
+            var s = new Sand { T = t, Mesh = mf.sharedMesh, Renderer = t.GetComponent<Renderer>(), Base = AxisAt(glass, t) };
             meshes.Add(s.Mesh);
             s.Full = s.Mesh.vertices;
             foreach (Vector3 v in s.Full) s.Length = Mathf.Max(s.Length, v.z);

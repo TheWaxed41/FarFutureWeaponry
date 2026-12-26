@@ -64,7 +64,6 @@ namespace FarFutureWeaponry
             Log.Info($"{v.vesselName}: tachyon decay, time at {factor * 100:0}% for {seconds:0.#} s.");
         }
 
-        public static bool IsSlowed(Vessel v) => v != null && slowed.ContainsKey(v);
 
         /// <summary>Let a craft go at once (a Tachyon Bomb's field catching it takes over).</summary>
         public static void Cancel(Vessel v)
@@ -83,7 +82,7 @@ namespace FarFutureWeaponry
             foreach (var kv in slowed)
             {
                 Slowed sl = kv.Value;
-                if (kv.Key == null) { done.Add(kv.Key); continue; }
+                if (kv.Key == null) { sl.Stop.Release(); done.Add(kv.Key); continue; }      // (its root part gone: what's left of it goes on)
                 float t = now - sl.Start;
                 if (t >= Core.Slow.End(sl.HoldEnd - sl.Start)) { sl.Stop.Release(); done.Add(kv.Key); continue; }
                 sl.Speed = (float)Core.Slow.Profile(t, sl.Factor, sl.HoldEnd - sl.Start);
@@ -156,6 +155,7 @@ namespace FarFutureWeaponry
 
         public override void OnStart(StartState state)
         {
+            enabled = false;      // (only wanted while its overlay waits its turn)
             if (rust > 0.001f) Show();
         }
 
@@ -181,8 +181,8 @@ namespace FarFutureWeaponry
                 if (overlay == null)
                 {
                     // (a hit rusts the whole craft: its parts' overlays are built a few dozen a frame, not all at once)
-                    if (!TakeBudget()) { shown = -1; pending = true; return; }
-                    pending = false;
+                    if (!TakeBudget()) { shown = -1; pending = enabled = true; return; }
+                    pending = enabled = false;
                     overlay = new PartOverlay(part, FfwShaders.Rust, "FFW rust");
                     overlay.Block.SetVector(ScaleId, new Vector4(1, 1, 1, 0.4f));
                     overlay.Block.SetFloat(SeedId, (part.persistentId % 997) * 0.37f);

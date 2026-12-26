@@ -113,7 +113,7 @@ namespace FarFutureWeaponry
                 Vector3 a = -stiffness * (v.CoM - hold) - damping * relV + ownAcc - g;
                 a = Vector3.ClampMagnitude(a, maxAccel);
                 foreach (Part p in v.parts)
-                    if (p != null && p.Rigidbody != null && !p.Rigidbody.isKinematic) p.Rigidbody.AddForce(a, ForceMode.Acceleration);
+                    if (p != null && p.rb != null && !p.rb.isKinematic) p.rb.AddForce(a, ForceMode.Acceleration);
                 holding++;
             }
         }

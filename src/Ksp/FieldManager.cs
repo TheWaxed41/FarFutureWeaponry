@@ -144,8 +144,6 @@ namespace FarFutureWeaponry
 
         void OnSceneSwitch(GameEvents.FromToAction<GameScenes, GameScenes> fromTo) => SceneChanging = true;
 
-        // ---- Starting ----
-
         // ---- Small effects other modules ask for ----
 
         /// <summary>A short flash (VFX Reconfigured's glow; a small light without it).</summary>
@@ -752,9 +750,9 @@ namespace FarFutureWeaponry
             }
         }
 
-        /// <summary>The Blue Rinse reaching a craft: every Kerbal aboard dies, and a blue wave passes over its hull.</summary>
         readonly List<Vessel> scratchVessels = new List<Vessel>();
 
+        /// <summary>The Blue Rinse reaching a craft: every Kerbal aboard dies, and a blue wave passes over its hull.</summary>
         void Rinse(Field f, Vector3 centre, float radius)
         {
             scratchVessels.Clear(); scratchVessels.AddRange(FlightGlobals.VesselsLoaded);   // (a kerbal killed on EVA leaves the list)
@@ -864,7 +862,7 @@ namespace FarFutureWeaponry
             f.PausedBlasts.Clear();
         }
 
-        // ---- Looks ----        // ---- Looks ----
+        // ---- Looks ----
 
         /// <summary>
         /// The tachyon fields' zones for Chrono (where time runs slow or stopped), from their looks now.

@@ -38,6 +38,7 @@ namespace FarFutureWeaponry
         {
             FleshGrowth.Prepare();
             if (FleshGrowth.material == null || FleshGrowth.segment == null) return;
+            Visuals.DropCopies(part, "tendril lump", "tendril joint0");
             mpb = new MaterialPropertyBlock();
             glow = Core.Rgba.Parse(color, new Core.Rgba(0.8f, 0.1f, 0.12f, 1)).ToColor();
             var rng = new System.Random(part.partInfo != null ? part.partInfo.name.GetHashCode() : 7);

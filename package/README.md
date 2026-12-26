@@ -1,24 +1,48 @@
-# Far Future Weaponry 3.17.0
+# Far Future Weaponry
 
 Experimental weapons for Kerbal Space Program 1.12, built on BDArmory. Works with **BDArmory Lite** and **BDArmory**.
 
-77 parts: guns and turrets, a modular superlaser, bombs, minefields, drone swarms, an adjustable missile tube, missiles, countermeasures and tracking sensors. Almost every part has its own model;
+85 parts: guns and turrets, a modular superlaser, bombs, minefields, drone swarms, an adjustable missile tube, missiles, countermeasures and tracking sensors. Almost every part has its own model;
 the XBM-1 Bio-Organic Missile is North Kerbin Dynamics' Exocet in living flesh.
 
-## Requirements
+## Mods
 
-- Kerbal Space Program 1.12.x
-- BDArmory Lite 2.4.0 or newer, or BDArmory Continued 1.13.1 (BDArmory Extended and North Kerbin Dynamics aren't
-  needed: what FFW borrows from them is included). With BDArmory Lite, its parts that overlap with FFW's are hidden.
-- VFX Reconfigured 1.1.0 or newer, with Ishiaki's Volumetric Explosion FX and Volumetric Ground FX (which it
-  requires)
-- Harmony (HarmonyKSP): for the force field, the cloak's radar hiding, CommNet blackouts and quiet tractor beams
-- Physics Range Extender
+### Required
+
+- Kerbal Space Program 1.12.x, best on Windows with DirectX 11 (FFW's shaders are built for it; elsewhere its effects are plainer)
+- [BDArmory Lite](https://github.com/TheWaxed41/BDArmoryLite) 2.4.0 or newer, **or** [BDArmory Plus](https://github.com/BrettRyland/BDArmory) 1.13.1: one of them, not both. (BDArmory Extended and North Kerbin
+  Dynamics aren't needed: what FFW borrows from them is included. With BDArmory Lite, its parts that overlap with FFW's are hidden.)
+- [VFX Reconfigured](https://github.com/TheWaxed41/VFX-Reconfigured) 1.1.0 or newer, with Volumetric Explosion FX and Volumetric Ground FX (which it requires)
+- [Physics Range Extender](https://github.com/jrodrigv/PhysicsRangeExtender)
+- [Harmony](https://github.com/KSPModdingLibs/HarmonyKSP) (HarmonyKSP): without it planets can't be destroyed, and the force field, the cloak's radar hiding and CommNet blackouts don't work
 - ModuleManager
 
-Optional: Far Future Technologies (its antimatter tanks feed the Antimatter-ial Rifle).
+### Optional (FFW uses them, or fits itself to them, if they're there)
 
-Optional: [BDNukes](https://github.com/CRsquared64/BDNukes). With it installed, it draws the nuclear explosions, with its own radiation (fallout, radiation belts and fronts, alerts). FFW's coloured blasts (antimatter's violet, the Mushroom Bomb's green) are drawn over Volumetric Explosion FX's blast by VFX Reconfigured in air, and by BDNukes in space. The PA-35 Stone Burner counts as a 5 Mt burst for BDNukes' radiation, with fallout from the ground under its column, without BDNukes' mushroom cloud.
+- **BDNukes**: draws the nuclear explosions, with fallout and radiation (below)
+- **Far Future Technologies**: its antimatter tanks feed the Antimatter-ial Rifle
+- **Blueshift**: its Graviolium tanks feed the Graviolium beams and the flux dampeners
+- **SystemHeat**: the superlaser's generators heat its loops
+- **Outer Planets Mod** (with Kopernicus): its planets and moons can be destroyed too
+- **Environmental Visual Enhancements** (and the volumetric clouds), **Scatterer**, **Parallax Continued**, **Realistic Volumetric Aurorae**, **Kerbal Konstructs**: their
+  clouds, air, ground, aurorae and bases go with a destroyed planet, and come back with it
+- **TexturesUnlimited**: mirrors on the Mirrorball minefield
+- **VAB Organizer**: FFW's parts sorted into its categories
+
+Played with, with nothing special needed: Deferred, TUFX, Firefly, Waterfall, TweakScale, KJR Next.
+
+### Likely incompatible
+
+Mods that move, resize or replace the stock planets: everything else in FFW should work, but the planets they change **can't be destroyed** (the main menu says so).
+
+- **Real Solar System**, **RP-1** and Realism Overhaul, **KSRSS**, **Sol**, **Real Worlds**: another solar system
+- **JNSQ**, **Galileo's Planet Pack**, **Beyond Home**: other planets, or the stock ones changed
+- Rescales (**Sigma Dimensions** and packs using it, such as 2.5x)
+- **Principia**: moves the planets by its own physics, so none can be destroyed. The weapons are untested with it
+- **Luna Multiplayer**: none can be destroyed (the other players' games wouldn't know). The weapons are untested with it
+- The original BDArmory and BDArmory Continued before 1.12: too old
+
+[BDNukes](https://github.com/CRsquared64/BDNukes). With it installed, it draws the nuclear explosions, with its own radiation (fallout, radiation belts and fronts, alerts). FFW's coloured blasts (antimatter's violet, the Mushroom Bomb's green) are drawn over Volumetric Explosion FX's blast by VFX Reconfigured in air, and by BDNukes in space. The PA-35 Stone Burner counts as a 5 Mt burst for BDNukes' radiation, with fallout from the ground under its column, without BDNukes' mushroom cloud.
 
 ## Parts
 
@@ -179,7 +203,7 @@ can be with Principia or Luna Multiplayer.
 | Part | What it does | Without it |
 |---|---|---|
 | **TB-1 Tributary Beam Generator** | Makes the beam (20,000 base power) and fires it out of its top end, through whatever is stacked there. Four power sockets on its sides take conduits (each has a node; one in symmetry fills all four). | No beam. |
-| **TB-C Beam Capacitor Bank** | Holds 1000 Beam Charge (100 EC each, 100,000 EC full), charged from ElectricCharge (up to 500 Beam Charge, 50,000 EC, a second; as fast as the ship's ElectricCharge allows, always leaving 10 seconds' worth to contain any accumulators). With KSP's Infinite Electricity cheat on, firing doesn't drain it. The beam draws on it while it fires. Up to 8 radial ports for conduits, evenly spaced (set how many in the editor; each has a node, and a conduit put on one in symmetry goes on all of them). Banks stacked on a linked bank are linked too. | It won't fire. |
+| **TB-C Beam Capacitor Bank** | Holds 1000 Beam Charge (100 EC each, 100,000 EC full). How much it starts with is a slider in the editor (none, unless you set it). It's charged from ElectricCharge (up to 500 Beam Charge, 50,000 EC, a second; as fast as the ship's ElectricCharge allows, always leaving 10 seconds' worth to contain any accumulators). With KSP's Infinite Electricity cheat on, firing doesn't drain it. The beam draws on it while it fires. Up to 8 radial ports for conduits, evenly spaced (set how many in the editor; each has a node, and a conduit put on one in symmetry goes on all of them). Banks stacked on a linked bank are linked too. | It won't fire. |
 | **TB-P Beam Power Conduit** | Links capacitor banks to the generator, end to end (banks attached to a linked bank count too). Bends 0–90° at its knuckle in 5° steps (set in the editor); its top node, and whatever is on it, bends with it, and so do its symmetry counterparts. A free end sitting against another conduit's end, a port or a socket links there too, held on like a docked port: run as many conduits between a bank and a generator as you like. | The banks overload and explode when the generator fires. |
 | **TB-PY Power Conduit Merger** | Joins two power conduits into one. | |
 | **TB-F Primary Focusing Coil** | Stacked on the generator's mouth, one after another (each within a metre of the last). The first raises the base power x3; three more add a little each: x3.5 with two, x3.93 with three, x4.29 with four. Any more add nothing. | The beam sprays out of the generator in a wide cone that burns everything in front of it. |
@@ -213,7 +237,7 @@ can be with Principia or Luna Multiplayer.
 reaches it, and 0.8 s after it strikes, it blasts the surface: **100 t of TNT per unit of power** (a 600,000-power beam:
 60 megatons). Unaligned tributaries meeting blow up with **10 t of TNT per unit of their power together**. Both are drawn
 at their full size: a flash; a fireball (about 66 m x kilotons^0.4 across its radius, like a nuclear one: a few km)
-cooling from white to red; debris streaks flung out; a shock ring; an expanding glow that slowly fades; its light on your ship; a deep boom;. Their damage goes through BDArmory, but only out to 10 km (any
+cooling from white to red; debris streaks flung out; a shock ring; an expanding glow that slowly fades; its light on your ship; a deep boom. Their damage goes through BDArmory, but only out to 10 km (any
 further and it would freeze the game). A surface blast also glows from orbit and on the map (never smaller than a few
 pixels), and leaves a crater for good (kept in the save): the terrain itself is dug out, with a raised
 rim, burnt ground and rays round it, and molten rock in the middle that cools over about an hour. The ground stays level under
@@ -345,7 +369,7 @@ the energy of one firing (power x seconds), its heat with SystemHeat, and the fi
 superlaser, and a bomb.
 
 **Example craft.** An Accumulator Bomb and a Tributary Super Laser, of FFW and stock parts only, are in the SPH with the stock craft (from the zip: put
-its `Ships` folder in KSP's own folder; the save must allow stock craft). They carry batteries but no generators: add power, or turn on Infinite Electricity.
+its `Ships` folder in KSP's own folder; the save must allow stock craft). They carry batteries but no generators: set how full their capacitor banks start with the banks' Beam Charge slider in the editor, add power, or turn on Infinite Electricity.
 
 **Settings.** Everywhere else, FFW's toolbar button opens them; they're for all saves, kept in
 `GameData/FarFutureWeaponry/PluginData/Settings.cfg`:

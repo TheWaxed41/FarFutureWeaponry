@@ -237,7 +237,7 @@ namespace FarFutureWeaponry
 
         void OnGUI()
         {
-            if (shown == null || !HighLogic.LoadedSceneIsFlight) { Lock(false); return; }
+            if (shown == null || !HighLogic.LoadedSceneIsFlight || Visuals.UiHidden) { Lock(false); return; }
             if (switchOff == null) MakeTextures();
             float scale = GameSettings.UI_SCALE;
             int cols = Mathf.Min(columns.Count, 6) + (Stores.Count > 0 ? 1 : 0);
@@ -625,7 +625,7 @@ namespace FarFutureWeaponry
 
         // ---- Its look ----
 
-        GUIStyle text, dim, dimMid, dim2, right, head, warn, warnRight, warnLeft, ready_, lampOn, lampOff, fireText, fireTextDim, warnWrap, readyWrap, dimWrap;
+        GUIStyle text, dim, dimMid, dim2, right, head, warn, warnRight, warnLeft, ready_, lampOn, lampOff, fireText, fireTextDim, warnWrap, dimWrap;
 
         void Styles()
         {
@@ -644,7 +644,6 @@ namespace FarFutureWeaponry
             warnWrap = new GUIStyle(warnLeft) { wordWrap = true };
             dimWrap = new GUIStyle(dim) { wordWrap = true, fontSize = 11 };
             ready_ = new GUIStyle(head); ready_.normal.textColor = new Color(0.45f, 1, 0.45f);
-            readyWrap = new GUIStyle(text) { wordWrap = true }; readyWrap.normal.textColor = ready_.normal.textColor;
             lampOn = new GUIStyle(dim2); lampOn.normal.textColor = new Color(1, 0.3f, 0.25f);
             lampOff = new GUIStyle(dim2); lampOff.normal.textColor = new Color(0.35f, 0.35f, 0.35f);
             fireText = new GUIStyle(head) { fontSize = 15 }; fireText.normal.textColor = Color.white;

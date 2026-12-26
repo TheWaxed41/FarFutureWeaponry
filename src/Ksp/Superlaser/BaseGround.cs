@@ -8,6 +8,7 @@ namespace FarFutureWeaponry
     /// <summary>
     /// The ground the KSC's buildings stand on, and other mods' bases there, while Kerbin's a fragment: its grass is the
     /// fragment's own ground (the ChunkGround shader), its roads and tarmac stay. Each one's own materials are kept and put back.
+    /// Everything else there is dimmed a little, as if under a thin layer of ash (<see cref="Ash"/>).
     /// Looked for again now and then: buildings are upgraded, and Kerbal Konstructs makes its bases as a ship comes near.
     /// </summary>
     internal static class BaseGround
@@ -17,6 +18,7 @@ namespace FarFutureWeaponry
         static readonly Dictionary<Renderer, Had> had = new Dictionary<Renderer, Had>();
         static readonly Dictionary<KeyValuePair<Material, bool>, Material> made = new Dictionary<KeyValuePair<Material, bool>, Material>();
         static readonly HashSet<string> others = new HashSet<string>();
+        static readonly HashSet<Material> plain = new HashSet<Material>();       // (looked at already: not ground)
         static readonly List<Material> now = new List<Material>();
         static float next; static bool failed;
 
@@ -35,8 +37,9 @@ namespace FarFutureWeaponry
                 int changed = 0, told = others.Count;
                 foreach (Renderer r in b.pqsController.GetComponentsInChildren<Renderer>(false))
                 {
-                    if (!(r is MeshRenderer) || r.GetComponent<PQ>() != null) continue;
+                    if (!(r is MeshRenderer || r is SkinnedMeshRenderer) || r.GetComponent<PQ>() != null) continue;
                     now.Clear(); r.GetSharedMaterials(now);
+                    if (r is SkinnedMeshRenderer) { foreach (Material m in now) Ash(m); continue; }
                     if (had.TryGetValue(r, out Had h) && Same(now, h.Ours)) continue;
                     Material[] own = now.ToArray();
                     // (KSP or a mod asked for a material of its own: that's a copy of ours, that nobody would keep in step)
@@ -44,9 +47,10 @@ namespace FarFutureWeaponry
                     Material[] ours = null; bool plants = own.Length > 0;
                     for (int i = 0; i < own.Length; i++)
                     {
-                        int kind = Kind(own[i]);
+                        int kind = own[i] != null && plain.Contains(own[i]) ? 0 : Kind(own[i]);
+                        if (kind == 0 && own[i] != null) plain.Add(own[i]);
                         plants &= kind == Plants;
-                        if (kind == 0) continue;
+                        if (kind == 0) { Ash(own[i]); continue; }
                         (ours ?? (ours = (Material[])own.Clone()))[i] = Make(own[i], kind != 1, Laid(r), dress);
                     }
                     if (plants) { if (!gone.ContainsKey(r)) gone[r] = r.enabled; r.enabled = false; continue; }
@@ -70,6 +74,28 @@ namespace FarFutureWeaponry
             for (int i = 0; i < b.Length; i++) if (a[i] != b[i]) return false;
             return true;
         }
+
+        // ---- Ash over the rest ----
+
+        // (the materials' own colour, not a property block: KSP drives the buildings' lights at night, and their glow under the
+        // mouse, with blocks of its own, which would undo ours or be undone by it)
+        static readonly Color ash = new Color(0.64f, 0.62f, 0.60f);
+        static readonly Dictionary<Material, Color> ashed = new Dictionary<Material, Color>();        // (what each was)
+        static readonly Dictionary<string, Color> ashedAs = new Dictionary<string, Color>();          // (the same, by name)
+        static readonly int Tint = Shader.PropertyToID("_Color");
+
+        /// <summary>Dims it, once, till Kerbin's whole again.</summary>
+        internal static void Ash(Material m)
+        {
+            if (m == null || ashed.ContainsKey(m) || !m.HasProperty(Tint) || m.shader.name.StartsWith("FarFutureWeaponry/")) return;
+            Color own = m.GetColor(Tint); string name = m.name.Replace(" (Instance)", "");
+            // (a copy KSP or a mod has made of one that's dimmed already)
+            if (ashedAs.TryGetValue(name, out Color was) && Near(own, Dim(was))) { ashed[m] = was; return; }
+            ashed[m] = own; ashedAs[name] = own;
+            m.SetColor(Tint, Dim(own));
+        }
+        static Color Dim(Color c) => new Color(c.r * ash.r, c.g * ash.g, c.b * ash.b, c.a);
+        static bool Near(Color a, Color b) => Mathf.Abs(a.r - b.r) + Mathf.Abs(a.g - b.g) + Mathf.Abs(a.b - b.b) < 0.01f;
 
         internal const int Plants = 4;
         // 0: not ground; 1: tarmac and grass by a mask (KSP's own ground shaders, and Parallax's in their place); 2: grass alone;
@@ -106,7 +132,7 @@ namespace FarFutureWeaponry
             var m = new Material(FfwShaders.ChunkGround) { name = own.name + " (FFW)" };
             foreach (string t in new[] { "_TarmacTexture", "_BlendMaskTexture" })
                 if (own.HasProperty(t)) { m.SetTexture(t, own.GetTexture(t)); m.SetTextureScale(t, own.GetTextureScale(t)); m.SetTextureOffset(t, own.GetTextureOffset(t)); }
-            if (own.HasProperty("_TarmacColor")) m.SetColor("_TarmacColor", own.GetColor("_TarmacColor"));
+            m.SetColor("_TarmacColor", Dim(own.HasProperty("_TarmacColor") ? own.GetColor("_TarmacColor") : Color.white));
             m.SetFloat("_BlendMaskUsesUV0", second ? 0 : 1);
             m.SetFloat("_AllGround", grass || !own.HasProperty("_BlendMaskTexture") || own.GetTexture("_BlendMaskTexture") == null ? 1 : 0);
             dress(m);
@@ -127,6 +153,8 @@ namespace FarFutureWeaponry
             }
             foreach (Material m in made.Values) if (m != null) UnityEngine.Object.Destroy(m);
             foreach (var kv in gone) if (kv.Key != null) kv.Key.enabled = kv.Value;
+            foreach (var kv in ashed) if (kv.Key != null) kv.Key.SetColor(Tint, kv.Value);
+            ashed.Clear(); ashedAs.Clear(); plain.Clear();
             gone.Clear(); had.Clear(); made.Clear(); others.Clear(); failed = false; next = 0;
         }
     }

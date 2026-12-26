@@ -812,6 +812,9 @@ namespace FarFutureWeaponry
             if (root == null) return;
             float t = Time.time;
             float g = Mathf.SmoothStep(0, 1, Grown);
+            // (grown, and too far off to see it move: left as it is)
+            if (settled && Visuals.Camera is Camera eye && (eye.transform.position - part.transform.position).sqrMagnitude > 1500f * 1500) return;
+            settled = g >= 1;
             foreach (Lump l in lumps)
             {
                 if (l.T == null) continue;
@@ -850,6 +853,7 @@ namespace FarFutureWeaponry
             Camera cam = Visuals.Camera;
             foreach (Eye e in eyes) Look(e, cam, g, t);
         }
+        bool settled;
 
         /// <summary>
         /// Which way the tentacles stream (world, length 0-1ish): downwind in air, and against the craft's felt

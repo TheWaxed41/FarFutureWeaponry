@@ -1,5 +1,23 @@
 # Changelog
 
+## 3.52.0
+
+- **Capacitor banks have a slider in the editor for how much charge they start with** (none by default), so a superlaser or a bomb needn't carry power for its first shot.
+- **Ash on the KSC of Kerbin's fragment:** its buildings, roads and other mods' bases there are a little darker, to match the ground.
+- **Planets:** craft orbiting a planet or moon as it's destroyed keep their speed; a destroyed planet no longer stays destroyed in a scenario, training or mission
+  started afterwards; the VAB, the SPH and the main menu have their music back after a visit to a broken Kerbin; clouds don't come back doubled; destroying Kerbin from
+  elsewhere leaves Parallax's rocks there alone. A beam leaves no rocky crater on a gas giant.
+- **Superlaser:** the bending of space round the beams shows whenever they're on, not only as the view shakes; its sounds stop with the game paused; the firing console goes with the
+  interface (F2); a ship that has undocked no longer shuts down another's generators; firing a generator with no conduit no longer blows up the banks of another.
+- **Superlaser parts in the editor:** a bent conduit's end stays where it is when a craft is loaded; one attached by its bending end swings the right way; copied capacitor banks and modulators can have
+  all their ports.
+- **Weapons:** a minefield keeps its mines over a second save and load; kinetic rods steer true from a fast craft; a second K.R.A.K.E.N. hit no longer leaves parts out of place and unbreakable;
+  antennas come back after a blackout that ends in a time stop; drones fly on when their pod is gone; ASAT missiles with nothing to hit destroy themselves; the cloak hides the LT-12 tube;
+  the tractor beam no longer over-pulls parts with small parts on them; antimatter and tachyons are safe in high time warp.
+- Copies of parts in the editor no longer carry the first one's sparks, tendrils and overlays.
+- Less work each frame in several places, and old code cleared out.
+- The README lists the mods needed, the optional ones and those likely to clash.
+
 ## 3.51.1
 
 - **Gas giants boil again before they burst** (Jool, Sarnus, Urlum, Neidon), and a bomb's plume there shows again: 3.50.0 hid them.

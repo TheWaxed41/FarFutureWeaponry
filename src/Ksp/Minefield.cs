@@ -7,10 +7,10 @@ using MF = FarFutureWeaponry.Core.Minefield;
 namespace FarFutureWeaponry
 {
     /// <summary>
-    /// MD-81 Aerial Minefield and its two variants (1.5.0). Fired from a craft like a bomb (BDArmory's MissileLauncher,
+    /// MD-81 Aerial Minefield and its Mirrorball variant (1.5.0). Fired from a craft like a bomb (BDArmory's MissileLauncher,
     /// its guidance off), it climbs straight up on a small blue jet to the set height above the launch point, whatever the
     /// launcher's attitude, holds there, spins up and throws out the 100 mines that make up its skin (model transforms
-    /// mine00..mine99). They brake to a stop 40-200 m out and hold their place.
+    /// mine00..mine99). They brake to a stop 20-100 m out and hold their place.
     /// - mines (MD-81): a mine goes off when any craft (the launcher included) comes within triggerRadius of it.
     /// - mirror (MD-83-L): the mines turn their mirror faces to the core, which fires a laser at each of them from its
     ///   hole; each beam bounces to the nearest mine and on to the next. The beams damage what they hit; the mines don't explode.
@@ -337,7 +337,6 @@ namespace FarFutureWeaponry
         internal bool Orphaned;
         Material beamMat;
         internal MirrorSet MirrorFaces;       // (the Mirrorball's mirror faces: the core keeps it up to date while it lives)
-        float nextProbe;
         Vector3 lastCore;
 
         public int Alive { get { int n = 0; foreach (Mine m in mines) if (m.State == MineState.Resting || m.State == MineState.Flying) n++; return n; } }
@@ -435,6 +434,7 @@ namespace FarFutureWeaponry
             }
             owner.part.ResetModelRenderersCache();
             Arm(false);
+            owner.Save();       // (each lost mine saved it with those after it still aboard: lost too, on the next load)
         }
 
         /// <summary>The mines are in place.</summary>

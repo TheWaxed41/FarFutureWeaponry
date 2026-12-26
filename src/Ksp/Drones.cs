@@ -189,9 +189,10 @@ namespace FarFutureWeaponry
             if (d.Dead) return;
             Kill(d, false);
             ownBlasts.Add((at, Time.time));
-            float tnt = d.Spec != null ? d.Spec.tnt : 1.5f;
-            string model = d.Spec != null ? d.Spec.blastModel : "FarFutureWeaponry/FX/Hits/droneBlast";
-            string sound = d.Spec != null ? d.Spec.blastSound : "FarFutureWeaponry/Sounds/explode1";
+            // (its pod may be gone: what it was is still there to read)
+            float tnt = !(d.Spec is null) ? d.Spec.tnt : 1.5f;
+            string model = !(d.Spec is null) ? d.Spec.blastModel : "FarFutureWeaponry/FX/Hits/droneBlast";
+            string sound = !(d.Spec is null) ? d.Spec.blastSound : "FarFutureWeaponry/Sounds/explode1";
             Bda.WithPenetration(d.Pen, () => Bda.CreateExplosion(at, tnt, model, sound, d.SourceName, d.Weapon + " drone"));
         }
 
@@ -213,7 +214,7 @@ namespace FarFutureWeaponry
         static void Step(Drone d, float dt)
         {
             ModuleFFWDronePod s = d.Spec;
-            if (s == null || d.T == null) { Kill(d, false); return; }
+            if (s is null || d.T == null) { Kill(d, false); return; }
             Vector3 world = Visuals.FromFrame(d.Pos);
             float age = Time.time - d.Born;
             CelestialBody body = FlightGlobals.currentMainBody;
@@ -307,10 +308,10 @@ namespace FarFutureWeaponry
         {
             at = from;
             int n = Mathf.Clamp(Mathf.CeilToInt(rel.magnitude / Mathf.Max(0.5f, fuse * 0.5f)), 1, 16);
-            float f2 = fuse * fuse;
+            float f2 = fuse * fuse, far = fuse + rel.magnitude + 50;
             foreach (Part p in v.parts)
             {
-                if (p == null) continue;
+                if (p == null || (p.transform.position - from).sqrMagnitude > far * far) continue;
                 foreach (Collider c in p.GetComponentsInChildren<Collider>())
                 {
                     if (c == null || !c.enabled || c.isTrigger) continue;
@@ -330,7 +331,7 @@ namespace FarFutureWeaponry
             float dt = Time.deltaTime;
             foreach (Drone d in drones)
             {
-                if (d.Dead || d.T == null || d.Spec == null) continue;
+                if (d.Dead || d.T == null || d.Spec is null) continue;
                 float age = Time.time - d.Born;
                 if (d.Flash != null)
                 {

@@ -39,8 +39,12 @@ namespace FarFutureWeaponry
 
         public override void OnStart(StartState state)
         {
+            Visuals.DropCopies(part, "FFW kraken glitch");
             foreach (Transform t in part.FindModelTransforms(transformName))
-                pieces.Add(new Piece { T = t, Pos = t.localPosition, Rot = t.localRotation, Until = -1 });
+            {
+                Transform rest = Visuals.AsMade(part, t);
+                pieces.Add(new Piece { T = t, Pos = rest.localPosition, Rot = rest.localRotation, Until = -1 });
+            }
             if (pieces.Count == 0) Log.Warn($"{part.partInfo?.title}: ModuleFFWGlitch: no transform {transformName}.");
             if (!HighLogic.LoadedSceneIsFlight && !HighLogic.LoadedSceneIsEditor) return;
             next = Time.time + Random.Range(idleMinGap, idleMaxGap);

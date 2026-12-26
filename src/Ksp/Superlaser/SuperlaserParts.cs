@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using FarFutureWeaponry.Core;
 
@@ -91,7 +92,11 @@ namespace FarFutureWeaponry
         public double Amount => res != null ? res.amount : 0;
         public double Max => res != null ? res.maxAmount : 0;
 
-        public override void OnStart(StartState state) { res = part.Resources.Get(resourceName); }
+        public override void OnStart(StartState state)
+        {
+            res = part.Resources.Get(resourceName);
+            if (res != null) res.isTweakable = true;       // (craft saved before 3.52 kept it off: KSP's slider for how full it starts)
+        }
 
         public override string GetInfo() =>
             $"Stores a superlaser's firing charge.\nCharges at {chargeRate:0.#} units/s from {chargeRate * ecPerUnit:0} EC/s.\nNeeds a power conduit to a beam generator, or it explodes when the generator fires.";
@@ -294,16 +299,27 @@ namespace FarFutureWeaponry
             Transform t = part.transform;
             Vector3 oldPos = node.position, oldDir = node.orientation;
             bendT.localRotation = rest * Quaternion.AngleAxis(bend, bendAxis);
-            node.position = t.InverseTransformPoint(bendT.TransformPoint(nodeLocal));
-            node.orientation = t.InverseTransformDirection(bendT.TransformDirection(dirLocal)).normalized;
+            // (the original too: KSP puts a node back there as a craft loads in the editor)
+            node.position = node.originalPosition = t.InverseTransformPoint(bendT.TransformPoint(nodeLocal));
+            node.orientation = node.originalOrientation = t.InverseTransformDirection(bendT.TransformDirection(dirLocal)).normalized;
             if (node.icon != null) node.icon.transform.position = t.TransformPoint(node.position);
             applied = bend;
             if (!moveChild) return;
             // (in the editor: carry whatever hangs on the node round with it)
             Part child = node.attachedPart;
-            if (child == null || child.parent != part) return;
+            if (child == null) return;
             Quaternion delta = Quaternion.FromToRotation(t.TransformDirection(oldDir), t.TransformDirection(node.orientation));
             Vector3 from = t.TransformPoint(oldPos), to = t.TransformPoint(node.position);
+            if (child == part.parent)
+            {
+                // (it hangs by this end itself: the end stays, and the rest of it swings)
+                Quaternion back = Quaternion.Inverse(delta);
+                t.position = from + back * (t.position - to);
+                t.rotation = back * t.rotation;
+                part.attPos0 = t.localPosition; part.attRotation0 = t.localRotation;
+                return;
+            }
+            if (child.parent != part) return;
             child.transform.position = to + delta * (child.transform.position - from);
             child.transform.rotation = delta * child.transform.rotation;
             child.attPos0 = child.transform.localPosition; child.attRotation0 = child.transform.localRotation;
@@ -335,21 +351,38 @@ namespace FarFutureWeaponry
         public override void OnStart(StartState state)
         {
             portT = part.FindModelTransform(portTransform);
+            // (one copied in the editor comes without the ports the first had none of, and with that one's extra port models)
+            Part made = part.partInfo?.partPrefab;
+            if (HighLogic.LoadedSceneIsEditor && made != null)
+            {
+                if (made.FindModuleImplementing<ModuleFFWPorts>() is ModuleFFWPorts its) maxPorts = its.maxPorts;
+                for (int i = 1; i <= maxPorts; i++)
+                {
+                    if (part.FindAttachNode("port" + i) != null || !(made.FindAttachNode("port" + i) is AttachNode own)) continue;
+                    AttachNode n = AttachNode.Clone(own);
+                    n.owner = part; n.icon = null; n.attachedPart = null;
+                    part.attachNodes.Add(n);
+                }
+                Visuals.DropCopies(part, Enumerable.Range(1, 16).Select(i => portTransform + "Copy" + i).ToArray());
+            }
             for (int i = 1; i <= maxPorts; i++) { AttachNode n = part.FindAttachNode("port" + i); if (n != null) nodes.Add(n); }
             maxPorts = Math.Min(maxPorts, nodes.Count);
             ((UI_FloatRange)Fields[nameof(ports)].uiControlEditor).maxValue = maxPorts;
             Apply();
-            if (HighLogic.LoadedSceneIsEditor) Fields[nameof(ports)].uiControlEditor.onFieldChanged = (f, o) => Changed(o is float v ? v : ports);
+            if (HighLogic.LoadedSceneIsEditor) Fields[nameof(ports)].uiControlEditor.onFieldChanged = (f, o) => Changed();
         }
 
         [KSPField] public string conduits = "power";
         public override string GetInfo() => $"Up to {maxPorts} radial ports for {conduits} conduits (set in the editor).";
 
-        void Changed(float was)
+        // (KSP has put the new count in every one placed in symmetry already: those that can't take it get theirs back)
+        void Changed()
         {
             if (Busy() && Mathf.RoundToInt(ports) != shown)
             {
                 ports = shown;
+                foreach (Part s in part.symmetryCounterparts)
+                    if (s != null && s.FindModuleImplementing<ModuleFFWPorts>() is ModuleFFWPorts m && m.shown >= 0) m.ports = m.shown;
                 ScreenMessages.PostScreenMessage("Detach the conduits from its ports first.", 3, ScreenMessageStyle.UPPER_CENTER);
                 return;
             }
@@ -357,7 +390,8 @@ namespace FarFutureWeaponry
             foreach (Part s in part.symmetryCounterparts)
             {
                 ModuleFFWPorts m = s != null ? s.FindModuleImplementing<ModuleFFWPorts>() : null;
-                if (m == null || m.Busy()) continue;
+                if (m == null) continue;
+                if (m.Busy()) { if (m.shown >= 0) m.ports = m.shown; continue; }
                 m.ports = ports; m.Apply();
             }
             if (EditorLogic.fetch != null) GameEvents.onEditorShipModified.Fire(EditorLogic.fetch.ship);
@@ -430,7 +464,12 @@ namespace FarFutureWeaponry
         Transform ra, rb;
         public float Activity => Time.time - lastBurn < 0.25f ? 1 : 0;
 
-        public override void OnStart(StartState state) { ra = part.FindModelTransform(ringA); rb = part.FindModelTransform(ringB); }
+        Color holeTint;
+        public override void OnStart(StartState state)
+        {
+            ra = part.FindModelTransform(ringA); rb = part.FindModelTransform(ringB);
+            holeTint = Rgba.Parse(holeColor, new Rgba(0.27f, 0.6f, 1, 1)).ToColor();
+        }
 
         void Update()
         {
@@ -461,9 +500,8 @@ namespace FarFutureWeaponry
             disc.transform.localRotation = Quaternion.AngleAxis(18, Vector3.right) * Quaternion.AngleAxis(discTurn, Vector3.up);
             Camera cam = Visuals.Camera;
             if (cam != null) face.transform.rotation = Quaternion.LookRotation(face.transform.position - cam.transform.position, cam.transform.up);
-            Color c = Rgba.Parse(holeColor, new Rgba(0.27f, 0.6f, 1, 1)).ToColor();
-            discMat.SetColor("_TintColor", c * (0.55f + 0.1f * Mathf.Sin(Time.time * 9)) * level);
-            faceMat.SetColor("_TintColor", c * 0.6f * level);
+            discMat.SetColor("_TintColor", holeTint * (0.55f + 0.1f * Mathf.Sin(Time.time * 9)) * level);
+            faceMat.SetColor("_TintColor", holeTint * 0.6f * level);
         }
 
         void LateUpdate()
@@ -544,7 +582,6 @@ namespace FarFutureWeaponry
 
         public override string GetInfo() => $"Dampens a superlaser's gravitational flux: each handles {handles:N0} beam power.\nBurns {perSecond:0.###} {resourceName}/s while a beam is on.";
 
-        /// <summary>Burns this step's share; whether it had enough to work.</summary>
         /// <summary>Burns its Graviolium for this physics step (once a step, however many beams are on: each generator
         /// asks); false if it's run out.</summary>
         public bool Burn(double dt)

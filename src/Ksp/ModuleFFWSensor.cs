@@ -86,18 +86,20 @@ namespace FarFutureWeaponry
             kind = Core.Tracking.Parse(tracker);
             status = "ready";
             if (!string.IsNullOrEmpty(pivotTransform)) pivot = part.FindModelTransform(pivotTransform);
-            if (pivot != null) pivotRest = pivot.localRotation;
+            if (pivot != null) pivotRest = Visuals.AsMade(part, pivot).localRotation;
             if (!string.IsNullOrEmpty(spinTransform)) spin = part.FindModelTransform(spinTransform);
             if (!string.IsNullOrEmpty(aimTransform)) aim = part.FindModelTransform(aimTransform);
             if (HighLogic.LoadedSceneIsFlight) { Bda.Init(); tgp = Bda.FindTargetingCamera(part); }
             if (!string.IsNullOrEmpty(pulseTransform)) swell = part.FindModelTransform(pulseTransform);
-            if (swell != null) swellRest = swell.localScale;
+            if (swell != null) swellRest = Visuals.AsMade(part, swell).localScale;
             if (!string.IsNullOrEmpty(glowColor))
             {
                 glow = Core.Rgba.Parse(glowColor, new Core.Rgba(0.4f, 1, 0.5f, 1)).ToColor();
                 foreach (Renderer r in part.FindModelComponents<Renderer>())
-                    foreach (Material m in r.materials)          // (instances: only this part glows; destroyed with it)
-                        if (m != null && m.HasProperty(EmissiveId)) glowMats.Add(m);
+                {
+                    bool glows = false; foreach (Material m in r.sharedMaterials) glows |= m != null && m.HasProperty(EmissiveId);
+                    if (glows) glowMats.AddRange(r.materials);          // (instances: only this part glows; destroyed with it)
+                }
                 glowLevel = idleGlow;
                 SetGlow(idleGlow);
             }

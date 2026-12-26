@@ -105,17 +105,17 @@ namespace FarFutureWeaponry
         {
             builtKey = Key;
             model = MT.Build(radius, length, square, Body, HatchKind);
-            if (root != null) Destroy(root);
+            if (root != null) Destroy(root); else Visuals.DropCopies(part, "Tube");
             DropMeshes();
             pieces.Clear(); colliders.Clear();
             Transform modelRoot = part.transform.Find("model") ?? part.transform;
-            root = new GameObject("FFW tube");
+            root = new GameObject("Tube");       // (not "FFW ...": that's for effects, which the cloak and overlays leave be)
             root.layer = part.gameObject.layer;
             root.transform.SetParent(modelRoot, false);
             MeshObject("body", model.Body, root.transform, Vector3.zero);
             foreach (TubePiece p in model.Hatch)
             {
-                var pv = new GameObject("FFW tube " + p.Name).transform;
+                var pv = new GameObject("Tube " + p.Name).transform;
                 pv.gameObject.layer = root.layer;
                 pv.SetParent(root.transform, false);
                 Vector3 pivot = V(p.Pivot);
@@ -125,7 +125,7 @@ namespace FarFutureWeaponry
             }
             foreach (TubeBox b in model.Colliders)
             {
-                var go = new GameObject("FFW tube collider") { layer = 0 };
+                var go = new GameObject("Tube collider") { layer = 0 };
                 go.transform.SetParent(root.transform, false);
                 go.transform.localPosition = V(b.Centre);
                 go.transform.localRotation = Quaternion.Euler(0, (float)b.Yaw, 0);
@@ -144,10 +144,10 @@ namespace FarFutureWeaponry
 
         void MeshObject(string name, MeshData d, Transform parent, Vector3 offset)
         {
-            var go = new GameObject("FFW tube " + name) { layer = parent.gameObject.layer };
+            var go = new GameObject("Tube " + name) { layer = parent.gameObject.layer };
             go.transform.SetParent(parent, false);
             go.transform.localPosition = offset;
-            var mesh = new Mesh { name = "FFW tube " + name };
+            var mesh = new Mesh { name = "Tube " + name };
             meshes.Add(mesh);
             if (d.Count > 65000) mesh.indexFormat = IndexFormat.UInt32;
             var vs = new List<Vector3>(d.Count); var ns = new List<Vector3>(d.Count); var uv = new List<Vector2>(d.Count);

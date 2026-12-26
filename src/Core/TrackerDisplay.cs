@@ -63,11 +63,12 @@ namespace FarFutureWeaponry.Core
             return Math.Max(0, Math.Min(1, h));
         }
 
+        static readonly double[] at = { 0, 0.25, 0.55, 0.8, 1 };
+        static readonly double[,] c = { { 0.075, 0.08, 0.09 }, { 0.15, 0.21, 0.29 }, { 0.94, 0.64, 0.24 }, { 0.9, 0.22, 0.24 }, { 1, 0.32, 0.27 } };
+
         /// <summary>Heat colour (r, g, b 0..1) in the mods' palette: near-black panel, blue-grey haze, orange, red (a craft's signal).</summary>
         public static void HeatColour(double h, out double r, out double g, out double b)
         {
-            double[] at = { 0, 0.25, 0.55, 0.8, 1 };
-            double[,] c = { { 0.075, 0.08, 0.09 }, { 0.15, 0.21, 0.29 }, { 0.94, 0.64, 0.24 }, { 0.9, 0.22, 0.24 }, { 1, 0.32, 0.27 } };
             h = Math.Max(0, Math.Min(1, h));
             int i = 0;
             while (i < at.Length - 2 && h > at[i + 1]) i++;
