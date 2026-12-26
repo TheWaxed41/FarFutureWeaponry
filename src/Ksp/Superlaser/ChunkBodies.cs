@@ -506,6 +506,8 @@ namespace FarFutureWeaponry
             if (old != null) UnityEngine.Object.DestroyImmediate(old.gameObject);
             var go = new GameObject("FFW chunk"); go.transform.SetParent(pqs.transform, false); go.layer = pqs.gameObject.layer;
             var mod = go.AddComponent<PQSMod_FFWChunk>();
+            // (Kerbin's have trees; "Plan": another planet's look)
+            mod.litter = new Litter(b, pqs, f, x.Of.Plan == null, () => x.Map, m_ => { KerbinChunk.Dress(m_, f, 0, x.Map); Own(x, m_); });
             mod.sphere = pqs; mod.field = f; mod.order = int.MaxValue - 10; mod.modEnabled = true;
             if (FfwShaders.ChunkTerrain != null)
             {
@@ -672,8 +674,7 @@ namespace FarFutureWeaponry
             {
                 if (!x.Shown || x.Near == null) continue;
                 if (x.FarMesh != null) { MeshFilter mf = x.Far.GetComponent<MeshFilter>(); if (mf.sharedMesh != x.FarMesh) mf.sharedMesh = x.FarMesh; }
-                Matrix4x4 near = KerbinChunk.FromOldCentre(x.Field) * x.Pqs.transform.worldToLocalMatrix;
-                x.Near.SetMatrix("_ToPlanet", near); x.Loose.SetMatrix("_ToPlanet", near);
+                KerbinChunk.Frame(x.Near, x.Body, x.Pqs, x.Field); KerbinChunk.Frame(x.Loose, x.Body, x.Pqs, x.Field);
                 if (x.FarMat != null)
                     x.FarMat.SetMatrix("_ToPlanet", KerbinChunk.FromOldCentre(x.Field) * Matrix4x4.Scale(Vector3.one * (float)(x.Field.Radius / MeshRadius)) * x.Far.transform.worldToLocalMatrix);
             }

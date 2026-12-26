@@ -1,5 +1,22 @@
 # Changelog
 
+## 3.42.0
+
+- **Blasts that don't destroy a planet leave real craters.** The terrain itself is dug out: a bowl, a raised rim, and burnt ground
+  breaking up into rays, with molten rock in the middle that cools over about an hour. You can fly into them and land in them.
+  They're permanent (kept in the save; reverting or loading an earlier save takes them away), and so is the mark seen from orbit.
+  The ground stays level under the KSC and other bases, only scorched. At sea the sea floor is dug and the water stays clean.
+  The game stops for a moment as the terrain is made again, just after the flash.
+- **Fixed: a bomb that destroys the planet also set off the smaller blast**, with its impact frames, damage and lag. Now it's one or
+  the other. Craft in the middle of it (up to 2.5 km) burn up at once.
+- **Kerbin's fragment: no more green grass round the KSC's buildings** or other mods' bases there: it's the same ground as the
+  rest, with ash on the tarmac.
+- **The ground of planets' pieces is sharper close up**: stones, cracked earth, pebbles and dust, down to a few centimetres.
+- **Broken rock lies on all the pieces, and burnt trees on Kerbin's**: standing in patches of dead forest, or fallen, with embers in
+  them for a while. These use the models of your own Parallax Continued install; without it the rocks are plainer and
+  there are no trees. They're only to look at: craft go through them.
+- Shaders changed: the shader bundle has to be built again.
+
 ## 3.41.0
 
 - **Focusing coils: x3 with one**, x3.5 with two, x3.93 with three, x4.29 with four; still no more after four. The green

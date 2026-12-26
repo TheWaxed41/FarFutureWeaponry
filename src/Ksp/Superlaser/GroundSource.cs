@@ -51,6 +51,9 @@ namespace FarFutureWeaponry
             // (KSP's own way of asking that counts flattened ground)
             var how = typeof(PQS).GetMethod("GetSurfaceHeight", BindingFlags.Instance | BindingFlags.NonPublic, null, new[] { typeof(Vector3d), typeof(bool) }, null);
             At = how != null ? (Func<Vector3d, bool, double>)Delegate.CreateDelegate(typeof(Func<Vector3d, bool, double>), pqs, how) : (d, _) => pqs.GetSurfaceHeight(d);
+            // (its own ground: not the craters since dug in it)
+            Func<Vector3d, bool, double> all = At;
+            At = (d, x) => { PQSMod_FFWCrater.Off = true; try { return all(d, x); } finally { PQSMod_FFWCrater.Off = false; } };
             radius = pqs.radius; bad = 0;
             var s = new StringBuilder(f.Radius.ToString("R"));
             for (int i = 0; i < 24; i++)

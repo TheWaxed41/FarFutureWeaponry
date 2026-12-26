@@ -617,6 +617,7 @@ static class Program
     {
         if (args.Length == 2 && args[0] == "--export-tubes") { ExportTubes(args[1]); return 0; }
         TubeTests();
+        Craters();
         TrackingTests();
         TrackerDisplayTests();
         MinefieldTests();
@@ -1452,5 +1453,35 @@ static class Program
         bool apart = KrakenShow.Calls[0] > 1; for (int i = 1; i < KrakenShow.Calls.Length; i++) apart &= KrakenShow.Calls[i] >= KrakenShow.Calls[i - 1] + KrakenShow.CallSeconds;
         Check(apart && KrakenShow.Calls[KrakenShow.Calls.Length - 1] + KrakenShow.CallSeconds < soonest + 2.8, "its calls are over before it roars (" + soonest.ToString("0.0") + " s)"); Check(KrakenShow.Hum(0.5, -30) == 0 && KrakenShow.Hum(12, -20) == 1 && KrakenShow.Hum(38, KrakenShow.Snap) == 0 && KrakenShow.Stays(KrakenShow.Snap - KrakenShow.Soon) > 0.5 && KrakenShow.Stays(KrakenShow.Snap + KrakenShow.Soon) < 0.3, "the choir hums till it goes, and the chime comes as it does"); Check(KrakenShow.WindUp + KrakenShow.Snap - 3.8 < 1e-9 && KrakenShow.WindUp < 2 * KrakenSwim.Burst, "its winding up lasts till then"); Check(KrakenShow.Rush(9) == 0.3 && KrakenShow.Rush(0.5) == 1, "its strokes are quiet, but not close to");
         Check(KrakenShow.Felt(1.1) == 0 && KrakenShow.Felt(0) == 1 && KrakenShow.Felt(0.1) > KrakenShow.Felt(0.2), "it's felt only close by");
+    }
+
+    static void Craters()
+    {
+        Console.WriteLine("Craters:");
+        // a 50 Mt blast on Kerbin: a 5 km fireball, a 40 km mark
+        var c = new CraterShape(40000, 600000, true, 77);
+        Check(c.Radius > 5000 && c.Radius < 6500 && c.Depth > 900 && c.Depth < 1500 && c.Rim < 0.3 * c.Depth, $"a 50 Mt crater is {c.Radius / 1000:0.0} km to its rim and {c.Depth:0} m deep");
+        double lowest = 9e9, highest = -9e9, step = 0, edge = 0, wet = 9e9, sea = 0, far = 0; double last = c.Up(0, 0, 2000);
+        for (int a = 0; a < 24; a++)
+            for (double r = 0; r < 3 * c.Radius; r += 20)
+            {
+                double x = r * Math.Cos(a * 0.2618), y = r * Math.Sin(a * 0.2618), up = c.Up(x, y, 2000);
+                lowest = Math.Min(lowest, up); highest = Math.Max(highest, up); if (r > 0) step = Math.Max(step, Math.Abs(up - last) / 20); last = up;
+                if (r > 2.99 * c.Radius) edge = Math.Max(edge, Math.Abs(up));
+                wet = Math.Min(wet, 50 + c.Up(x, y, 50)); sea = Math.Min(sea, c.Up(x, y, -200)); far = Math.Max(far, c.Up(x, y, -200));
+            }
+        Check(-lowest <= 1.15 * c.Depth && -lowest > 0.7 * c.Depth && highest > 0.5 * c.Rim && highest <= 1.6 * c.Rim, $"its bowl and rim are within what the terrain's told ({lowest:0} to {highest:0} m)");
+        Check(step < 1.2 && edge == 0, $"no cliffs in it, and nothing past its reach (steepest {step:0.00})");
+        Check(wet >= CraterShape.Floor - 1e-9, $"on land it's never dug below the sea ({wet:0.0} m over it)"); Check(sea < -100 && sea > -0.6 * c.Depth, $"in 200 m of water the sea floor's dug less ({sea:0} m)");
+        Check(new CraterShape(40000, 600000, false, 77).Up(0, 0, -500) < -700, "with no sea it's dug wherever it is");
+        var moon = new CraterShape(60000, 13000, false, 3); Check(moon.Radius <= 3900 && moon.Depth <= 1040, "on Gilly it's no bigger than Gilly can take");
+        var small = new CraterShape(300, 600000, true, 3); Check(small.Depth == 0 && small.Up(0, 0, 100) == 0, "one too small for the terrain's points only burns");
+        double mid = 0, outer = 0, none = 0; int n = 0;
+        for (double a = 0; a < 6.28; a += 0.05) { n++; mid += c.Scorch(0.15 * c.Burnt * Math.Cos(a), 0.15 * c.Burnt * Math.Sin(a), out double g); outer += c.Scorch(0.8 * c.Burnt * Math.Cos(a), 0.8 * c.Burnt * Math.Sin(a), out _); none += c.Scorch(1.01 * c.Burnt * Math.Cos(a), 1.01 * c.Burnt * Math.Sin(a), out _); if (g < 0.02 || g > 0.35) mid = -99; }
+        Check(mid / n > 0.85 && outer / n < 0.35 && outer > 0 && none == 0, $"burnt black in the middle, breaking up into rays ({mid / n:0.00}, {outer / n:0.00})");
+        Check(new CraterShape(40000, 600000, true, 77).Up(3000, 1000, 500) == c.Up(3000, 1000, 500), "the same every time");
+        bool ok = true; foreach (ScatterKind k in ScatterKind.All) ok &= k.Models.Length == k.To.Length + 1 && k.To[k.To.Length - 1] < k.Range && k.Models.Length <= 4 && k.Least < k.Most;
+        Check(ok, "each kind of rock and tree has a model for every distance"); Check(ScatterKind.Shows(0.5f) == 1 && ScatterKind.Shows(1) == 0 && ScatterKind.Shows(0.9f) > 0.5f, "they shrink away at the end of their range");
+        Check(ScatterKind.Woods(0.3) < 0.1 && ScatterKind.Woods(0.7) > 1.4 && ScatterKind.All[0].Count(1e6, 1, 0) == 2200 && ScatterKind.All[0].Count(10, 1, 0.99) == 1, "woods in patches, and as many as asked for");
     }
 }

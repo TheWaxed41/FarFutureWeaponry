@@ -213,8 +213,9 @@ at their full size: a flash; a fireball (about 66 m x kilotons^0.4 across its ra
 cooling from white to red; debris streaks flung out; a shock ring; an expanding glow that slowly fades; its light on your ship; a deep boom;
 and impact frames (an ink burst; on the ground, only within 100 km of where the beam hit; weaker below a million power). Their damage goes through BDArmory, but only out to 10 km (any
 further and it would freeze the game), and comes once the impact frames are over. A surface blast also glows from orbit and on the map (never smaller than a few
-pixels), and leaves a dark scar on the planet that fades over 3 days (kept in the save; it's drawn on the planet as seen
-from a distance, not on the terrain close up).
+pixels), and leaves a crater for good (kept in the save): the terrain itself is dug out, with a raised
+rim, burnt ground and rays round it, and molten rock in the middle that cools over about an hour. The ground stays level under
+the KSC and other bases; at sea only the sea floor is dug. A blast on a planet's piece leaves only a mark seen from afar.
 
 **Destroying planets.** The stock planets and moons can be destroyed (Kerbin breaks, leaving a fragment: see below; not the Sun). Where the
 combined beam strikes a body it has the power for, for 10 seconds: darkness sweeps over the whole surface from the strike
@@ -306,6 +307,8 @@ face):
 - Its other sides are where it broke: split rock in flat faces and layers, tapering in to a blunt end where
   the core was, still molten between darker plates. Its outline is jagged, with
   46 loose rocks (1 to 21 km) round it (part of the fragment for now: no gravity, nothing to land on). It's the same shape from far off and on the map.
+- Close up, broken rock lies on all planets' pieces, and burnt trees on Kerbin's, using the models of your Parallax Continued
+  install (without it: plainer rocks, no trees). They're only to look at. The grass round the KSC's buildings is burnt ground too.
 - It starts with the glowing cracks and scorched ground Kerbin had, and cools to grey over a minute.
 - The blast flings it out of its old orbit, towards the KSC side, at 30 km/s. Once it's clear of the debris it slows
   (100 to 300 s after), and ends on the orbit a 3 km/s kick gives. The debris cloud carries on along the old orbit.

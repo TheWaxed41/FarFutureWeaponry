@@ -102,6 +102,7 @@ namespace FarFutureWeaponry
             if (asleep) Rebuild(body.pqsController);
             try { WaterAndAir(body); } catch (Exception e) { Log.Warn($"superlaser: Kerbin's water and air: {e}"); }
             try { OtherMods.Off(body); } catch (Exception e) { Log.Warn($"superlaser: other mods on Kerbin: {e}"); }
+            BaseGround.Look(body, m => Dress(m, Field, 0));
             try { LaunchSitesOff(); } catch (Exception e) { Log.Warn($"superlaser: Kerbin's launch sites: {e}"); }
             if (ScaledReady != null) Swap();
         }
@@ -332,6 +333,7 @@ namespace FarFutureWeaponry
             go.transform.SetParent(pqs.transform, false);
             go.layer = pqs.gameObject.layer;
             mod = go.AddComponent<PQSMod_FFWChunk>();
+            mod.litter = new Litter(b, pqs, Field, true, () => map, m => Dress(m, Field, 0));
             mod.sphere = pqs; mod.field = Field; mod.order = int.MaxValue - 10; mod.modEnabled = true;
             if (FfwShaders.ChunkTerrain != null)
             {
@@ -542,7 +544,7 @@ namespace FarFutureWeaponry
             if (d == null || map != null) return;
             mapReady = null;
             map = Upload(d, Name + " map");
-            if (terrainMat != null) Dress(terrainMat, Field, 0);
+            if (terrainMat != null) { Dress(terrainMat, Field, 0); BaseGround.Dress(m => Dress(m, Field, 0)); }
             if (scaledMat != null) Dress(scaledMat, Field, 1);
             Log.Info($"superlaser: the fragment's map is in ({d.N} x {d.N})");
         }
@@ -577,10 +579,21 @@ namespace FarFutureWeaponry
         static void Frames()
         {
             if (!Active || body == null || terrainMat == null) return;
-            if (body.pqsController != null) terrainMat.SetMatrix("_ToPlanet", FromOldCentre(Field) * body.pqsController.transform.worldToLocalMatrix);
+            if (body.pqsController != null) { Frame(terrainMat, body, body.pqsController, Field); if (looseMat != null) Frame(looseMat, body, body.pqsController, Field); BaseGround.Frames(m => Frame(m, body, body.pqsController, Field)); }
             if (scaledMat != null && body.scaledBody != null)
                 scaledMat.SetMatrix("_ToPlanet", FromOldCentre(Field) * Matrix4x4.TRS(Vector3.zero, Quaternion.Inverse(scaledTurn), Vector3.one * (float)(Field.Radius / scaledRadius)) * body.scaledBody.transform.worldToLocalMatrix);
-            if (looseMat != null) looseMat.SetMatrix("_ToPlanet", terrainMat.GetMatrix("_ToPlanet"));
+        }
+
+        /// <summary>Where the terrain's own frame is, for its shader; and for its nearest detail, that worked out in full: from the
+        /// corner of it (8192 m apart) the world's origin is in, so it's as sharp as it gets and stays put as KSP moves the world.</summary>
+        internal static void Frame(Material m, CelestialBody b, PQS pqs, ChunkField f)
+        {
+            Transform t = pqs.transform; Quaternion r = t.rotation;
+            m.SetMatrix("_ToPlanet", FromOldCentre(f) * t.worldToLocalMatrix);
+            m.SetMatrix("_FineTurn", Matrix4x4.Rotate(Quaternion.Inverse(r)));
+            Vector3d at = Quaternion.Inverse(r) is Quaternion q ? new QuaternionD(q.x, q.y, q.z, q.w) * -b.position : Vector3d.zero;
+            double In(double v) => v - Math.Floor(v / 8192) * 8192;
+            m.SetVector("_FineAt", new Vector4((float)In(at.x), (float)In(at.y), (float)In(at.z), 0));
         }
 
         // (the shader works from Kerbin's old centre: its map does, and its rock lies in layers round it)
@@ -736,7 +749,7 @@ namespace FarFutureWeaponry
 
         // A lumpy, broken rock (unit size): an icosphere pushed in and out, in blocks; grey, glowing molten on the side
         // that faced the core.
-        static Mesh RockMesh(ChunkField f, System.Random rnd, Vector3d inward, bool ours)
+        internal static Mesh RockMesh(ChunkField f, System.Random rnd, Vector3d inward, bool ours)
         {
             var verts = new List<Vector3>(); var tris = new List<int>();
             float p = (1 + Mathf.Sqrt(5)) / 2;
@@ -807,6 +820,7 @@ namespace FarFutureWeaponry
             // (KSP and Kerbal Konstructs make them again now and then)
             if (Time.time >= nextMarkers) { nextMarkers = Time.time + 2; try { MarkersOff(); } catch (Exception e) { nextMarkers = float.MaxValue; Log.Warn($"superlaser: marks on the map: {e.Message}"); } }
             MapIn();
+            BaseGround.Tick(body, m => Dress(m, Field, 0));
             if (ScaledReady != null && body.scaledBody != null && (scaledMesh == null || !Swapped())) Swap();
         }
 
@@ -954,6 +968,7 @@ namespace FarFutureWeaponry
             try
             {
                 DropRocks();
+                BaseGround.Restore();
                 if (mod != null) { mod.modEnabled = false; UnityEngine.Object.Destroy(mod.gameObject); }
                 mod = null;
                 if (terrainMat != null) UnityEngine.Object.Destroy(terrainMat);
@@ -997,6 +1012,7 @@ namespace FarFutureWeaponry
         internal ChunkField field;
         internal Material material;
         internal bool ours;       // (our shader draws it)
+        internal Litter litter;
         double lx = 2, ly, lz; ChunkField.Sample last;
 
         public override void OnSetup()
@@ -1063,7 +1079,10 @@ namespace FarFutureWeaponry
         }
 
         public override void OnQuadCreate(PQ quad) { Paint(quad); }
-        public override void OnQuadBuilt(PQ quad) { Paint(quad); }
+        public override void OnQuadBuilt(PQ quad) { Paint(quad); litter?.Add(quad); }
+        public override void OnQuadDestroy(PQ quad) { litter?.Remove(quad); }
+        public override void OnSphereReset() { litter?.Clear(); }
+        void OnDestroy() { litter?.Drop(); litter = null; }
 
         void Paint(PQ quad)
         {

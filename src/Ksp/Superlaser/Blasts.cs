@@ -20,8 +20,8 @@ namespace FarFutureWeaponry
     ///  - its light on the ship;
     ///  - a deep boom;
     ///  - the impact frames, as a burst.
-    /// A surface blast also glows in scaled space (from orbit and on the map, never under 10 px), and leaves a dark scar
-    /// that fades over <see cref="ScarDays"/> days (kept in the save).
+    /// A surface blast also glows in scaled space (from orbit and on the map, never under 10 px), and leaves a crater in the
+    /// ground for good (<see cref="Craters"/>; kept in the save), and a dark scar where that's seen from afar.
     /// </summary>
     [KSPAddon(KSPAddon.Startup.Flight, false)]
     public class Blasts : MonoBehaviour
@@ -29,8 +29,6 @@ namespace FarFutureWeaponry
         public const double UnalignedTntPerPower = 10000;     // kg (10 t) per power
         public const double SurfaceTntPerPower = 100000;      // kg (100 t) per power
         public const float DamageRadius = 10000;              // m: BDArmory's damage only out to here
-        public const double ScarDays = 3;
-        const double Day = 6 * 3600;
         static double MaxDamageTnt => Math.Pow(DamageRadius / 14.8, 3);
 
         static Blasts instance;
@@ -72,21 +70,29 @@ namespace FarFutureWeaponry
         {
             double power = Core.BeamStore.Worth(stored), tnt = power * UnalignedTntPerPower;
             CelestialBody body = v != null ? v.mainBody : FlightGlobals.currentMainBody;
+            // (enough to destroy the planet, or it's being destroyed: that's all there is to see, and none of a lesser blast's own)
+            if (PlanetKill.Bomb(body, at, stored) || PlanetKill.Ending(body))
+            {
+                Log.Info($"superlaser: an accumulator went off on {v?.vesselName} ({stored:N0} power-seconds), and {body.bodyName} goes with it");
+                Visuals.Sparkle(at, 120, look.Colour, 6, 90);
+                BurnUp(body, at, Math.Min(FireballRadius(tnt), 2500));
+                if (instance != null) Sound(at, FireballRadius(tnt));
+                return;
+            }
             Log.Info($"superlaser: an accumulator went off on {v?.vesselName}: {stored:N0} power-seconds, a {tnt / 1e9:N3} Mt blast");
             if (v == FlightGlobals.ActiveVessel)
                 ScreenMessages.PostScreenMessage($"A beam accumulator goes off: {(tnt >= 1e8 ? $"a {tnt / 1e9:N1} megaton" : tnt >= 1e6 ? $"a {tnt / 1e6:N1} kiloton" : $"a {tnt / 1e3:N1} ton")} blast!", 6, ScreenMessageStyle.UPPER_CENTER);
             Visuals.Sparkle(at, 120, look.Colour, 6, 90);
             Damage(at, tnt, v != null ? v.vesselName : "", "beam accumulator");
-            bool ends = PlanetKill.Bomb(body, at, stored);      // (enough to destroy the planet)
             if (instance == null || body == null) return;
             float R = FireballRadius(tnt);
             body.GetLatLonAlt(at, out double lat, out double lon, out double alt);
             double ground = body.pqsController != null ? Math.Max(body.TerrainAltitude(lat, lon), body.ocean ? 0 : double.MinValue) : 0;
             if (alt - ground < R)
             {
-                scars.Add(new Scar { Body = body.bodyName, Lat = lat, Lon = lon, Radius = R * 8, At = Planetarium.GetUniversalTime() });
+                AddScar(body, lat, lon, R * 8);
                 if (R > 50) fars.Add(new Far(body, lat, lon, alt, R));
-                if (!ends && body.atmosphere && R > 50 && !GasGiant.Is(body)) AirHoles.Pierce(body, ((Vector3)body.transform.InverseTransformDirection((Vector3)((Vector3d)at - body.position))).normalized, ScreenFx.Intensity(power), 3, false);
+                if (body.atmosphere && R > 50 && !GasGiant.Is(body)) AirHoles.Pierce(body, ((Vector3)body.transform.InverseTransformDirection((Vector3)((Vector3d)at - body.position))).normalized, ScreenFx.Intensity(power), 3, false);
                 instance.Add(new Boom(body, tnt, Vector3.zero) { Surface = true, Lat = lat, Lon = lon, Alt = alt }, v, at, power);
                 return;
             }
@@ -103,7 +109,7 @@ namespace FarFutureWeaponry
         /// <summary>The main beam is on this body's surface here (world), every frame it is.</summary>
         public static void SurfaceHit(CelestialBody body, Vector3d point, Vessel by, double power)
         {
-            if (body == null || by == null) return;
+            if (body == null || by == null || PlanetKill.Ending(body)) return;
             if (!striking.TryGetValue(by, out Strike s) || Time.time - s.Last > 1) striking[by] = s = new Strike { First = Time.time };
             s.Last = Time.time;
             if (s.Done || Time.time - s.First < StrikeDelay) return;
@@ -118,7 +124,7 @@ namespace FarFutureWeaponry
                 if (v != null && (v.CoMD - point).magnitude < DamageRadius + 500) { Damage((Vector3)point, tnt, by.vesselName, "superlaser"); break; }
             float R = FireballRadius(tnt);
             // the scar, and the glow seen from afar
-            scars.Add(new Scar { Body = body.bodyName, Lat = lat, Lon = lon, Radius = R * 8, At = Planetarium.GetUniversalTime() });
+            AddScar(body, lat, lon, R * 8);
             fars.Add(new Far(body, lat, lon, alt, R));
             AirHoles.Pierce(body, ((Vector3)body.transform.InverseTransformDirection((Vector3)(point - body.position))).normalized, ScreenFx.Intensity(power), 3, false);
             // close enough to see it in the loaded scene: the full blast there too
@@ -153,6 +159,26 @@ namespace FarFutureWeaponry
             CelestialBody b = FlightGlobals.currentMainBody;
             if (b == null) { Hurt(at, tnt, source, weapon); return; }
             due.Add(new Due { Body = b, Rel = (Vector3d)at - b.position, Tnt = tnt, Source = source, Weapon = weapon, From = Time.time });
+        }
+
+        // Craft in the middle of a blast that's destroying the planet: gone with the flash, without hundreds of parts and buildings
+        // blowing up one by one.
+        static readonly List<KeyValuePair<Due, double>> burning = new List<KeyValuePair<Due, double>>();
+        static void BurnUp(CelestialBody b, Vector3 at, double within)
+        {
+            if (burning.Count == 0) burning.Add(new KeyValuePair<Due, double>(new Due { Body = b, Rel = (Vector3d)at - b.position, From = Time.time }, within));
+        }
+        static void BurnDue()
+        {
+            if (burning.Count == 0 || Time.time - burning[0].Key.From < 0.1f) return;
+            Due d = burning[0].Key; double within = burning[0].Value;
+            foreach (Vessel v in new List<Vessel>(FlightGlobals.VesselsLoaded))
+            {
+                if (v == null || d.Body == null || (v.GetWorldPos3D() - (d.Body.position + d.Rel)).magnitude > within) continue;
+                Log.Info($"superlaser: {v.vesselName} burnt up in the blast");
+                try { v.Die(); } catch (Exception e) { Log.Warn($"superlaser: couldn't destroy {v.vesselName}: {e.Message}"); }
+            }
+            burning.Clear();
         }
 
         static void DamageDue()
@@ -197,7 +223,7 @@ namespace FarFutureWeaponry
 
         void LateUpdate()
         {
-            DamageDue();
+            BurnDue(); DamageDue();
             for (int i = booms.Count - 1; i >= 0; i--)
                 if (!booms[i].Draw(Time.deltaTime)) { booms[i].Kill(); booms.RemoveAt(i); }
         }
@@ -429,9 +455,27 @@ namespace FarFutureWeaponry
             return 2 * d * Mathf.Tan(c.fieldOfView * 0.5f * Mathf.Deg2Rad) / Mathf.Max(Screen.height, 1);
         }
 
-        internal sealed class Scar { public string Body; public double Lat, Lon, At; public float Radius; public GameObject Go, Hot; public Material Mat, HotMat; }
+        internal sealed class Scar { public string Body; public double Lat, Lon, At; public float Radius, Made = Time.time; public GameObject Go, Hot; public Material Mat, HotMat; }
         internal static readonly List<Scar> scars = new List<Scar>();
         static Texture2D scarTex;
+
+        /// <summary>A blast's mark, for good. One in the middle of another as big only makes that one molten again; a bigger one
+        /// takes the place of what it's dug away.</summary>
+        static void AddScar(CelestialBody b, double lat, double lon, float radius)
+        {
+            if (PlanetKill.IsDestroyed(b)) return;       // (it isn't drawn on a fragment)
+            double now = Planetarium.GetUniversalTime(); Vector3d at = b.GetRelSurfaceNVector(lat, lon);
+            for (int i = scars.Count - 1; i >= 0; i--)
+            {
+                Scar s = scars[i];
+                if (s.Body != b.bodyName) continue;
+                double off = Vector3d.Angle(at, b.GetRelSurfaceNVector(s.Lat, s.Lon)) * Math.PI / 180 * b.Radius;
+                if (off > 0.05 * Math.Max(radius, s.Radius)) continue;
+                if (s.Radius >= radius * 0.97f) { s.At = now; return; }
+                DropScar(s); scars.RemoveAt(i);
+            }
+            scars.Add(new Scar { Body = b.bodyName, Lat = lat, Lon = lon, Radius = radius, At = now });
+        }
 
         /// <summary>Drawn every frame (PlanetKill, in every scene that shows the planets): the far glows and the scars.</summary>
         internal static void DrawFar()
@@ -441,8 +485,7 @@ namespace FarFutureWeaponry
             for (int i = scars.Count - 1; i >= 0; i--)
             {
                 Scar s = scars[i];
-                double age = now - s.At;
-                if (age > ScarDays * Day) { DropScar(s); scars.RemoveAt(i); continue; }
+                double age = Math.Max(0, now - s.At);
                 CelestialBody b = FlightGlobals.GetBodyByName(s.Body);
                 if (b == null || PlanetKill.IsDestroyed(b)) { DropScar(s); continue; }
                 if (s.Go == null) MakeScar(s, b);
@@ -454,8 +497,6 @@ namespace FarFutureWeaponry
                 float molten = (float)Math.Exp(-age / 900);
                 s.HotMat.SetColor("_TintColor", PlanetKill.Blast.Blackbody(1200 + 1500 * molten) * (0.5f * molten));
                 s.Hot.SetActive(molten > 0.01f);
-                float fade = (float)Math.Pow(1 - age / (ScarDays * Day), 1.3);
-                s.Mat.SetColor("_TintColor", new Color(0.5f, 0.5f, 0.5f, 0.5f * fade));
             }
         }
 
@@ -463,19 +504,21 @@ namespace FarFutureWeaponry
         static void MakeScar(Scar s, CelestialBody b)
         {
             s.Go = new GameObject("FFW scar") { layer = 10 };
-            const int Rings = 20, Round = 48;
+            const int Rings = 40, Round = 96;
             float across = Mathf.Min((float)(s.Radius / b.Radius), 1.2f);
             Vector3 up = (Vector3)(b.GetWorldSurfacePosition(s.Lat, s.Lon, 0) - b.position).normalized;
             Vector3 north = Vector3.ProjectOnPlane(b.transform.up, up); if (north.sqrMagnitude < 1e-4f) north = Vector3.ProjectOnPlane(b.transform.right, up);
             Quaternion toBody = Quaternion.Inverse(b.transform.rotation) * Quaternion.LookRotation(north, up);
             var ground = new PlanetKill.Blast.Ground(b);
-            var v = new List<Vector3>(); var uv = new List<Vector2>(); var tri = new List<int>(); var high = new List<float>();
+            var v = new List<Vector3>(); var uv = new List<Vector2>(); var tri = new List<int>(); var high = new List<float>(); var cols = new List<Color32>();
             for (int i = 0; i <= Rings; i++)
                 for (int j = 0; j <= Round; j++)
                 {
                     float a = across * i / Rings, f = 2 * Mathf.PI * j / Round, k = 0.5f * i / Rings;
                     Vector3 d = new Vector3(Mathf.Sin(a) * Mathf.Cos(f), Mathf.Cos(a), Mathf.Sin(a) * Mathf.Sin(f));
-                    v.Add(d); high.Add(ground.Lift(toBody * d)); uv.Add(new Vector2(0.5f + k * Mathf.Cos(f), 0.5f + k * Mathf.Sin(f)));
+                    v.Add(d); high.Add(ground.Lift(toBody * d, out float land));
+                    cols.Add(new Color32(255, 255, 255, (byte)(255 * land)));      // (none on the sea)
+                    uv.Add(new Vector2(0.5f + k * Mathf.Cos(f), 0.5f + k * Mathf.Sin(f)));
                     if (i > 0 && j > 0) { int q = i * (Round + 1) + j, p = q - Round - 1; tri.AddRange(new[] { p - 1, p, q, p - 1, q, q - 1 }); }
                 }
             // (over the highest ground next to each point, so hills don't come through)
@@ -488,7 +531,7 @@ namespace FarFutureWeaponry
                     int k = i * (Round + 1) + j; w[k] = v[k] * (m + 0.003f);
                 }
             var mesh = new Mesh { name = "FFW scar" };
-            mesh.vertices = w; mesh.SetUVs(0, uv);
+            mesh.vertices = w; mesh.SetUVs(0, uv); mesh.SetColors(cols);
             // (whichever way round: both sides)
             int n = tri.Count; for (int i = 0; i < n; i += 3) tri.AddRange(new[] { tri[i], tri[i + 2], tri[i + 1] });
             mesh.triangles = tri.ToArray(); mesh.RecalculateBounds();

@@ -355,6 +355,9 @@ namespace FarFutureWeaponry
             return true;
         }
 
+        /// <summary>It's been struck hard enough and is about to explode (or is just now).</summary>
+        internal static bool Ending(CelestialBody b) => b != null && (exploding || pending.ContainsKey(b.bodyName));
+
         static void Begin(CelestialBody b, Vector3d point, bool bomb)
         {
             pending[b.bodyName] = UT + GlowSeconds;
@@ -419,6 +422,7 @@ namespace FarFutureWeaponry
             }
             KerbinChunk.Update();
             ChunkBodies.Update();
+            Craters.Sync(false);
             Ground();
             Asteroids(now);
             drewFrame = -1;
@@ -569,7 +573,7 @@ namespace FarFutureWeaponry
             if (cam == null) return;
             KerbinChunk.BeforeDraw();
             ChunkBodies.BeforeDraw();
-            if (FlightCamera.fetch != null && cam == FlightCamera.fetch.mainCamera) { AirHoles.DrawNear(cam); GasGiant.DrawNear(cam); }
+            if (FlightCamera.fetch != null && cam == FlightCamera.fetch.mainCamera) { AirHoles.DrawNear(cam); GasGiant.DrawNear(cam); Craters.Draw(cam); Litter.Draw(cam); }
             if (drewFrame == Time.frameCount) return;
             Camera scaled = ScaledCamera.Instance != null ? ScaledCamera.Instance.cam : null;
             if (cam != scaled && (PlanetariumCamera.Camera == null || cam != PlanetariumCamera.Camera)) return;
@@ -1555,14 +1559,20 @@ namespace FarFutureWeaponry
                     top = 1 + (pqs != null ? (float)(Math.Max(0, pqs.mapMaxHeight) / body.Radius) : 0);
                     toPqs = pqs != null ? Quaternion.Inverse(pqs.transform.rotation) * body.transform.rotation : Quaternion.identity;
                 }
-                public float Lift(Vector3 dir)
+                public float Lift(Vector3 dir) => Lift(dir, out _);
+                /// <summary>(land: 1 on it, 0 on the sea)</summary>
+                public float Lift(Vector3 dir, out float land)
                 {
+                    land = 1;
                     if (pqs == null || failed) return top;
                     try
                     {
-                        double h = pqs.GetSurfaceHeight((Vector3d)(toPqs * dir.normalized));
+                        double h;
+                        // (from afar its ground is as it was: no craters dug in that)
+                        PQSMod_FFWCrater.Off = true;
+                        try { h = pqs.GetSurfaceHeight((Vector3d)(toPqs * dir.normalized)); } finally { PQSMod_FFWCrater.Off = false; }
                         if (double.IsNaN(h) || h <= 0) return top;
-                        if (b.ocean) h = Math.Max(h, pqs.radius);
+                        if (b.ocean) { land = Mathf.Clamp01((float)(h - pqs.radius) / 20); h = Math.Max(h, pqs.radius); }
                         return (float)(h / b.Radius);
                     }
                     catch { failed = true; return top; }
@@ -1902,6 +1912,7 @@ namespace FarFutureWeaponry
             }
             // (in the order this save has them: its pieces' numbers go by it)
             PlanetKill.wrecks.Sort((x, y) => saved.FindIndex(w => w.Name == x.Name).CompareTo(saved.FindIndex(w => w.Name == y.Name)));
+            Craters.Sync(true);
         }
     }
 }

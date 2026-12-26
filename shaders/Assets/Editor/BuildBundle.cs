@@ -38,6 +38,9 @@ public static class BuildBundle
         "Assets/Shaders/KrakenTrail.shader",
         "Assets/Shaders/BeamFire.shader",
         "Assets/Shaders/GasPlume.shader",
+        "Assets/Shaders/ChunkGround.shader",
+        "Assets/Shaders/ChunkScatter.shader",
+        "Assets/Shaders/CraterGlow.shader",
     };
 
     public static void Build()
@@ -63,7 +66,12 @@ public static class BuildBundle
                 if (ShaderUtil.ShaderHasError(s)) throw new Exception(s.name + " has errors.");
             }
             Directory.CreateDirectory(output);
-            var bundle = new AssetBundleBuild { assetBundleName = Name, assetNames = Shaders };
+            // Unity leaves out a shader's variant for drawing many at once unless a material in the bundle uses it.
+            const string many = "Assets/ChunkScatter.mat";
+            AssetDatabase.CreateAsset(new Material(AssetDatabase.LoadAssetAtPath<Shader>("Assets/Shaders/ChunkScatter.shader")) { enableInstancing = true }, many);
+            AssetDatabase.SaveAssets();
+            var assets = new System.Collections.Generic.List<string>(Shaders) { many };
+            var bundle = new AssetBundleBuild { assetBundleName = Name, assetNames = assets.ToArray() };
             if (BuildPipeline.BuildAssetBundles(output, new[] { bundle },
                     BuildAssetBundleOptions.ForceRebuildAssetBundle | BuildAssetBundleOptions.ChunkBasedCompression, target) == null)
                 throw new Exception("Bundle build failed.");
