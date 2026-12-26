@@ -895,6 +895,14 @@ static class Program
             Check(tr.End == BeamEnd.Returned && tr.EndPart == 83 && Near(tr.EndAt, 3), $"square on, it goes back the way it came ({tr.End} at {tr.EndAt})");
             var lastSquare = P(84, BeamPartKind.Reflector, 5, 11, 0, new V3(-1, 0, 0), 0.3, 2);
             Check(Superlaser.Trace(store, new List<BeamPart> { store, mirror, lastSquare }, tu).End == BeamEnd.Returned, "round a corner too");
+            {
+                // (each point of its path is drawn from the part it's at: the corner on a mirror from that mirror)
+                var line = new List<BeamPart> { store, mirror, second };
+                BeamTrace corners = Superlaser.Trace(store, line, tu);
+                Check(corners.Path.Count >= 3 && line[Superlaser.Nearest(line, corners.Path[1])] == mirror && line[Superlaser.Nearest(line, corners.Path[2])] == second && line[Superlaser.Nearest(line, corners.Path[0])] == store,
+                      "a beam's corners go with their mirrors");
+                Check(Superlaser.Nearest(new List<BeamPart>(), new V3(0, 0, 0)) == -1, "with no parts, a beam's points go with none");
+            }
             Check(Superlaser.Trace(store, new List<BeamPart> { store, P(85, BeamPartKind.Reflector, 0, 11, 0, u, 0.3, 2) }, tu).End == BeamEnd.Struck, "its back isn't a mirror");
             // guide coils: only beams under 5 million
             var coil = P(86, BeamPartKind.GuideCoil, 0, 10, 0, new V3(Math.Sin(0.5), Math.Cos(0.5), 0), 0.5, 1);

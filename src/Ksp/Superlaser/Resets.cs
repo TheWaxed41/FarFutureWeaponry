@@ -42,14 +42,13 @@ namespace FarFutureWeaponry
                 int n = Marks(body);
                 Blasts.ClearScars(body);        // (its ground's made again at the next frame: Craters.Sync)
                 Log.Info($"superlaser: {body}'s {n} craters and marks taken away");
-                ScreenMessages.PostScreenMessage($"{body}'s craters are gone.", 5, ScreenMessageStyle.UPPER_CENTER);
                 return;
             }
             try { Whole(body); }
             catch (Exception e)
             {
                 Log.Warn($"superlaser: putting {body} back: {e}");
-                ScreenMessages.PostScreenMessage($"{body} couldn't be put back (see KSP.log).", 6, ScreenMessageStyle.UPPER_CENTER);
+                ScreenMessages.PostScreenMessage("Reset failed (see KSP.log)", 6, ScreenMessageStyle.UPPER_CENTER);
             }
         }
 
@@ -113,7 +112,7 @@ namespace FarFutureWeaponry
             Game made = GamePersistence.LoadGame(After, folder, true, false);
             try { System.IO.File.Delete(file); } catch (Exception e) { Log.Info($"superlaser: {After}.sfs stays: {e.Message}"); }
             if (made == null) throw new InvalidOperationException("KSP wouldn't load the save made for it");
-            said = $"{name} is whole again." + (moved > 0 ? $" {moved} craft that were at what was left of it are in orbit round it." : "");
+            said = moved > 0 ? $"{moved} craft moved to orbit" : null;
             Log.Info($"superlaser: {name} put back: {down} craft still landed, {moved} put in orbit; the game as it was is kept as \"{Before}\"");
             if (scene == GameScenes.FLIGHT) { FlightDriver.StartAndFocusVessel(made, made.flightState.activeVesselIdx); return; }
             GamePersistence.SaveGame(made, "persistent", folder, SaveMode.OVERWRITE);

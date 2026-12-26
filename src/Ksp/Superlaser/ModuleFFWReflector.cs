@@ -50,17 +50,16 @@ namespace FarFutureWeaponry
         {
             if (gone) return;
             lastHit = Time.time; lastPower = power;
-            if (power > hardMax) { Break($"it can't take {power:N0} power: it shatters!"); return; }
+            if (power > hardMax) { Break(); return; }
             inKW = HeatKW(power);
             heatMJ += inKW * dt / 1000;
-            if (heatMJ >= capacityMJ) Break("it's too hot: it melts!");
+            if (heatMJ >= capacityMJ) Break();
         }
 
-        void Break(string why)
+        void Break()
         {
             gone = true;
             Log.Info($"superlaser: a reflector on {vessel?.vesselName} is destroyed: {lastPower:N0} power, {heatMJ:0} MJ");
-            if (vessel != null && vessel.isActiveVessel) ScreenMessages.PostScreenMessage($"{part.partInfo.title}: {why}", 5, ScreenMessageStyle.UPPER_CENTER);
             Visuals.Sparkle(part.transform.position, 60, Color.white, 2, 40);
             AudioClip clip = GameDatabase.Instance.GetAudioClip("FarFutureWeaponry/Sounds/superlaserShatter");
             if (clip != null) AudioSource.PlayClipAtPoint(clip, part.transform.position, GameSettings.SHIP_VOLUME);

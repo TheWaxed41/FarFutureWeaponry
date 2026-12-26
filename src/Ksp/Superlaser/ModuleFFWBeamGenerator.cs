@@ -239,7 +239,7 @@ namespace FarFutureWeaponry
         [KSPEvent(guiActive = true, guiName = "Fire beam")]
         public void ToggleFire()
         {
-            if (EndsAtTributaryArray && !manual && !(this is ModuleFFWAccumulator)) { Msg("its beam is a tributary: switch it on from the dish's firing console"); return; }
+            if (EndsAtTributaryArray && !manual && !(this is ModuleFFWAccumulator)) { Msg("Use the firing console"); return; }
             Toggle();
         }
         protected void Toggle() { manual = !manual; Events[nameof(ToggleFire)].guiName = manual ? "Stop beam" : "Fire beam"; }
@@ -311,25 +311,24 @@ namespace FarFutureWeaponry
                 if (l.Unfocused) cone = true;
                 if (l.Unguided) open = true;
             }
-            if (unaligned) list.Add(HoldsUnaligned ? "what they hold went in unaligned: the beams EXPLODE where they meet (a crystal and a Resonance Alignment Lens after them align it)"
-                                                   : "no Resonance Alignment Lens after its crystal: unaligned, the beams EXPLODE where they meet");
-            if (fills) list.Add("no Resonance Alignment Lens after its crystal: the accumulator it fills gives an unaligned beam, which EXPLODES where the beams meet");
-            if (cone) list.Add("no focusing coil by the generator: the beam sprays out as a cone");
-            if (open) list.Add("too much open air without a guide coil: the beam sprays out");
-            if (worstShaft < 0.999) list.Add($"a shaft only {worstShaft * 100:0}% contained: add containment coils (a ring of {tu.CoilsPerRing} round it)");
+            if (unaligned) list.Add("not aligned");
+            if (fills) list.Add("stored beam not aligned");
+            if (cone) list.Add("no focusing coil");
+            if (open) list.Add("needs a guide coil");
+            if (worstShaft < 0.999) list.Add($"shaft {worstShaft * 100:0}% contained");
             double have = DampeningFitted();
             if (Superlaser.Damping(have, ownPower) != DampingState.Enough)
-                list.Add($"its {ownPower:N0} power needs that much flux dampening, the ship has {have:N0}: the ship shakes itself apart");
+                list.Add($"flux dampening {have:N0} of {ownPower:N0}");
             foreach (BeamTrace n in trace.All())
             {
-                foreach (int id in n.TooStrong) { list.Add($"over {tu.GuideMaxPower:N0} power: a guide coil can't turn it, it goes straight on (a beam reflector can)"); break; }
-                if (n.End == BeamEnd.Returned) list.Add("meets a beam reflector square on: it comes straight back and DESTROYS " + part.partInfo.title);
+                foreach (int id in n.TooStrong) { list.Add("too strong for guide coil"); break; }
+                if (n.End == BeamEnd.Returned) list.Add("reflected back at generator");
                 foreach (int id in n.Through)
                 {
                     ModuleFFWReflector m = PartOf(id)?.FindModuleImplementing<ModuleFFWReflector>();
                     if (m == null || !n.PowerAt.TryGetValue(id, out double p)) continue;
-                    if (p > m.hardMax) list.Add($"a beam reflector takes at most {m.hardMax:N0} power: this destroys it");
-                    else if (p > m.safePower && !m.Cooled(p)) list.Add($"a beam reflector overheats over {m.safePower:N0} power: it needs {(m.HeatKW(p) - m.passiveKW) / 1000:N0} MW carried off its thermal port, or it melts");
+                    if (p > m.hardMax) list.Add("reflector over limit");
+                    else if (p > m.safePower && !m.Cooled(p)) list.Add($"reflector needs {(m.HeatKW(p) - m.passiveKW) / 1000:N0} MW cooling");
                 }
             }
             SourceProblems(list);
@@ -345,14 +344,11 @@ namespace FarFutureWeaponry
             return have;
         }
 
-        /// <summary>It's what it runs on that isn't aligned (an accumulator's).</summary>
-        protected virtual bool HoldsUnaligned => false;
-
         protected virtual void SourceProblems(List<string> list)
         {
             Linked(out List<ModuleFFWCapacitor> all);
             if (all.Count == 0) list.Add("no capacitor bank");
-            else if (Linked(out _).Count == 0) list.Add("no conduit to the capacitor banks");
+            else if (Linked(out _).Count == 0) list.Add("capacitors not connected");
         }
 
         /// <summary>
@@ -452,9 +448,51 @@ namespace FarFutureWeaponry
                 foreach (BeamTrace n in t.All()) { Color nc = NodeColour(n, Unlit); foreach (int id in n.Through) SuperlaserTint.Claim(PartOf(id), nc); }
                 foreach (ModuleFFWCapacitor cap in Linked(out _, claim: c)) SuperlaserTint.Claim(cap.part, c);
             }
+            Pin(t);
             return t;
         }
         float nextClaim;
+
+        // ---- Its beams' points, fixed to the parts they're at ----
+        // The path is followed in a physics step, but drawn every frame: by then the ship may have moved (flying, or picked up
+        // and carried by another mod), so each point is kept from the part it's at, and drawn where that is now.
+
+        sealed class Pins { public Transform[] Part; public Vector3[] At; public bool[] Mirror; public Vector3 Way; }
+        readonly Dictionary<BeamTrace, Pins> pins = new Dictionary<BeamTrace, Pins>();
+
+        void Pin(BeamTrace t)
+        {
+            pins.Clear();
+            if (t == null) return;
+            foreach (BeamTrace n in t.All())
+            {
+                // (its path's points, then where it leaves)
+                int count = n.Path.Count + 1;
+                var p = new Pins { Part = new Transform[count], At = new Vector3[count], Mirror = new bool[count] };
+                for (int i = 0; i < count; i++)
+                {
+                    V3 at = i < n.Path.Count ? n.Path[i] : n.ExitPoint;
+                    int near = Superlaser.Nearest(models, at);
+                    Part on = PartOf(near);
+                    Vector3 w = PointOf(at);
+                    p.Part[i] = on != null ? on.transform : null;
+                    p.At[i] = on != null ? on.transform.InverseTransformPoint(w) : w;
+                    p.Mirror[i] = on != null && i > 0 && models[near].Kind == BeamPartKind.Reflector;
+                    if (i == count - 1) p.Way = on != null ? on.transform.InverseTransformDirection(DirOf(n.ExitDir)) : DirOf(n.ExitDir);
+                }
+                pins[n] = p;
+            }
+        }
+
+        static Vector3 Now(Pins p, int i) => p.Part[i] != null ? p.Part[i].TransformPoint(p.At[i]) : p.At[i];
+        Vector3 ExitNow(BeamTrace n) => pins.TryGetValue(n, out Pins p) ? Now(p, p.At.Length - 1) : PointOf(n.ExitPoint);
+        Vector3 WayNow(BeamTrace n)
+        {
+            if (!pins.TryGetValue(n, out Pins p)) return DirOf(n.ExitDir);
+            Transform t = p.Part[p.Part.Length - 1];
+            return t != null ? t.TransformDirection(p.Way) : p.Way;
+        }
+
         protected double ownPower;
         readonly HashSet<BeamTrace> ghost = new HashSet<BeamTrace>();   // merged into a beam another generator carries on
 
@@ -555,7 +593,7 @@ namespace FarFutureWeaponry
                 DrawPath();
                 return;
             }
-            if (HighLogic.LoadedSceneIsFlight) { Draw(); Sounds(); }
+            if (HighLogic.LoadedSceneIsFlight) Sounds();
         }
 
         // The gravitational flux with too few dampeners: a faint warp round each part of its beam (VFX Reconfigured).
@@ -565,6 +603,7 @@ namespace FarFutureWeaponry
         void LateUpdate()
         {
             if (!HighLogic.LoadedSceneIsFlight) return;
+            Draw();       // (once everything has moved this frame)
             float k = Time.time < warpUntil ? 1 : warpLevel;
             if (k <= 0) return;
             if (Time.time >= warpUntil && trace != null && active) WarpOnBeam();
@@ -612,6 +651,7 @@ namespace FarFutureWeaponry
         public virtual void FixedUpdate()
         {
             if (!HighLogic.LoadedSceneIsFlight || vessel == null) return;
+            if (Gone) { active = collapsing = coasting = manual = false; front = 0; return; }
             float dt = TimeWarp.fixedDeltaTime;
             bool idle = Idle;
             if (idle && vessel.packed) return;
@@ -630,12 +670,12 @@ namespace FarFutureWeaponry
                 if (tell) {
                 float share = hot && EndsAtTributaryArray && Convergence.OnStandby(vessel) ? StandbyLoad : 1;
                 heatLoop.AddFlux(hot ? outletTemperature : 0, hot ? (float)Superlaser.HeatKW(trace != null ? ownPower : 0, 1, tu) * share : 0, hot); }
-                if (overheated && heatLoop.Temperature <= restartTemperature) { overheated = false; Msg("has cooled down"); }
+                if (overheated && heatLoop.Temperature <= restartTemperature) overheated = false;
             }
             else if (!active && heat > 0)
             {
                 heat = Mathf.Max(0, heat - dt * maxFireSeconds / Mathf.Max(cooldownSeconds, 1) * (float)Superlaser.CoolingFactor(RadiatorKW(), tu));
-                if (heat <= 0 && overheated) { overheated = false; Msg("has cooled down"); }
+                if (heat <= 0) overheated = false;
             }
             if (!active) warpLevel = 0;
             // (its part window's lines: while firing or with the window open, often; else every couple of seconds)
@@ -713,36 +753,36 @@ namespace FarFutureWeaponry
         }
 
         string CoolingFor() => heatLoop != null ? $"its loop is at {heatLoop.Temperature:0} K (fires again under {restartTemperature:0} K)"
-            : $"cooling for {heat / maxFireSeconds * cooldownSeconds / (float)Superlaser.CoolingFactor(RadiatorKW(), tu):0} s more";
+            : $"cooling for {CoolsIn:0} s more";
+        float CoolsIn => heat / maxFireSeconds * cooldownSeconds / (float)Superlaser.CoolingFactor(RadiatorKW(), tu);
 
         /// <summary>It can fire: not too hot, and with charge enough. If not, says why (<see cref="NoFire"/>).</summary>
         protected virtual bool Ready()
         {
-            if (overheated) { NoFire("overheated: " + CoolingFor()); return false; }
+            if (overheated) { NoFire(heatLoop != null ? $"Overheated: {heatLoop.Temperature:0} K" : $"Overheated: {CoolsIn:0} s"); return false; }
             List<ModuleFFWCapacitor> linked = Linked(out List<ModuleFFWCapacitor> all);
-            if (all.Count == 0) { NoFire("no capacitor bank: it can't fire"); return false; }
+            if (all.Count == 0) { NoFire("No capacitor bank"); return false; }
             if (linked.Count == 0)
             {
                 // nothing to carry the banks' charge to it: the charged ones overload
                 foreach (ModuleFFWCapacitor c in all) if (c.Amount > 0.01 * c.Max) c.Overload();
-                NoFire("no power conduit to the capacitor banks");
+                NoFire("Capacitors not connected");
                 return false;
             }
             double have = 0; foreach (ModuleFFWCapacitor c in linked) have += c.Amount;
-            if (have < ownPower * chargePerPower * 0.5) { NoFire("not enough charge in its capacitor banks"); return false; }
+            if (have < ownPower * chargePerPower * 0.5) { NoFire("Not enough charge"); return false; }
             return true;
         }
 
         void TryStart()
         {
             if (trace == null) return;
-            foreach (ModuleFFWModulator m in Modulators()) if (m.Overheated) { NoFire($"its power modulator is overheated ({m.HeatShare:P0}): it fires again under 50%"); return; }
+            foreach (ModuleFFWModulator m in Modulators()) if (m.Overheated) { NoFire("Modulator overheated"); return; }
             if (!Ready()) return;
             active = true; front = 0; collapsing = false; tornApart = false; toldShort = false; coasting = false; broken.Clear(); burning.Clear();
             foreach (Fx f in fx) f.NextImpact = 0;
             Play("superlaserStart");
             int beams = trace.BeamCount;
-            Msg($"firing: {ownPower:N0} power" + (beams > 1 ? $" in {beams} beams" : ""));
             Log.Info($"superlaser: firing ({(manual ? "its button" : "its targeting array")}): {ownPower:N0} power, {beams} beam(s), ends {trace.End} {trace.EndAt:0.#} m along");
         }
 
@@ -750,7 +790,7 @@ namespace FarFutureWeaponry
         protected void NoFire(string why)
         {
             manual = false; Events[nameof(ToggleFire)].guiName = "Fire beam";
-            if (Time.time - lastNoFire > 3) { lastNoFire = Time.time; Msg("won't fire: " + why); }
+            if (Time.time - lastNoFire > 3) { lastNoFire = Time.time; Msg(why); }
         }
 
         /// <summary>Stops it at once and puts its button back to "Fire beam" (the tributaries exploding where they meet).</summary>
@@ -781,14 +821,14 @@ namespace FarFutureWeaponry
             if (!string.IsNullOrEmpty(why)) Msg(why);
         }
 
-        protected void Msg(string s) { if (vessel != null && vessel.isActiveVessel) ScreenMessages.PostScreenMessage($"{part.partInfo.title}: {s}", 4, ScreenMessageStyle.UPPER_CENTER); }
+        protected void Msg(string s) { if (vessel != null && vessel.isActiveVessel) ScreenMessages.PostScreenMessage(s, 4, ScreenMessageStyle.UPPER_CENTER); }
 
         // It can't go on: if the superlaser is mid-shot, it holds its beam (drawing nothing) while the main beam thins away
         // and the sphere shrinks; the superlaser then shuts every tributary down. Else it stops now.
         protected void CantGoOn(string why)
         {
             manual = false; Events[nameof(ToggleFire)].guiName = "Fire beam";
-            if (!coasting && EndsAtTributaryArray && Convergence.EndShot(vessel)) { coasting = true; coastUntil = Time.time + Convergence.CollapseAll + 1; Msg(why); return; }
+            if (!coasting && EndsAtTributaryArray && Convergence.EndShot(vessel)) { coasting = true; coastUntil = Time.time + Convergence.CollapseAll + 1; if (!string.IsNullOrEmpty(why)) Msg(why); return; }
             Stop(why);
         }
 
@@ -802,7 +842,7 @@ namespace FarFutureWeaponry
                 {
                     overheated = true;
                     Play("superlaserOverheat");
-                    CantGoOn($"overheated: its loop reached {heatLoop.Temperature:0} K");
+                    CantGoOn("Overheated");
                     return false;
                 }
             }
@@ -813,7 +853,7 @@ namespace FarFutureWeaponry
                 {
                     overheated = true;
                     Play("superlaserOverheat");
-                    CantGoOn($"overheated after {maxFireSeconds:0} s: " + CoolingFor());
+                    CantGoOn("Overheated");
                     return false;
                 }
             }
@@ -821,7 +861,7 @@ namespace FarFutureWeaponry
             List<ModuleFFWCapacitor> linked = Linked(out _);
             double need = ownPower * chargePerPower * dt * load, got = 0;
             foreach (ModuleFFWCapacitor c in linked) { if (got >= need) break; got += c.Drain(need - got); }
-            if (got < need * 0.95) { CantGoOn("out of charge"); return false; }
+            if (got < need * 0.95) { CantGoOn("Out of charge"); return false; }
             return true;
         }
 
@@ -855,7 +895,7 @@ namespace FarFutureWeaponry
                     if (m.Overheated)
                     {
                         Play("superlaserOverheat");
-                        CantGoOn("its power modulator overheated: its thermal conduits need ionization chambers to take the heat (with xenon, and room for the plasma)");
+                        CantGoOn("Modulator overheated");
                         return;
                     }
                 }
@@ -927,7 +967,6 @@ namespace FarFutureWeaponry
         {
             double power = l.Power;
             Log.Info($"superlaser: {part.partInfo?.name}'s own beam ({power:N0} power) came back to it off a reflector");
-            if (vessel.isActiveVessel) ScreenMessages.PostScreenMessage($"{part.partInfo.title}: its own beam came back to it off a reflector!", 6, ScreenMessageStyle.UPPER_CENTER);
             Shutdown("");
             Vector3 at = part.transform.position;
             Visuals.Sparkle(at, 100, NodeColour(l, colour), 4, 60);
@@ -950,8 +989,7 @@ namespace FarFutureWeaponry
             {
                 if (tornApart) return;
                 tornApart = true;
-                string why = fitted == 0 ? "No flux dampeners: the beam's gravitational flux tears the ship apart!"
-                    : $"The flux dampeners are out of Graviolium ({fitted} fitted, none fuelled): the beam's gravitational flux tears the ship apart!";
+                string why = fitted == 0 ? "No flux dampeners" : "Dampeners out of Graviolium";
                 ScreenMessages.PostScreenMessage(why, 6, ScreenMessageStyle.UPPER_CENTER);
                 Log.Info($"superlaser: {vessel.vesselName} torn apart: {fitted} dampener(s) fitted, {working} fuelled, handling {have:N0} of {ownPower:N0} power");
                 // (a hard, fast shake: at most 5 degrees and 5 cm off, a new pose every 12-30 ms, moved each drawn frame; no colour ghosts,
@@ -974,8 +1012,7 @@ namespace FarFutureWeaponry
             if (!toldShort)
             {
                 toldShort = true;
-                string dry = fitted > working ? $"; {fitted - working} of them out of Graviolium" : "";
-                ScreenMessages.PostScreenMessage($"Too few working flux dampeners (they handle {have:N0} of its {ownPower:N0} power{dry}): the ship shakes and small parts break off!", 6, ScreenMessageStyle.UPPER_CENTER);
+                ScreenMessages.PostScreenMessage("Not enough flux dampeners", 6, ScreenMessageStyle.UPPER_CENTER);
             }
             warpLevel = 0.6f * short_;
             ScreenFx.Rumble(vessel, short_);
@@ -1038,7 +1075,7 @@ namespace FarFutureWeaponry
 
         // Out of the ship: through its targeting array's aim, or straight on; at once to whatever it hits. One of these
         // for each of its beams (they split), in the order of trace.Leaves().
-        sealed class Fx { public Vector3 From, To; public bool Out, Hit, Had; public float NextImpact, Len; }
+        sealed class Fx { public Vector3 From, To; public bool Out, Hit, Had; public float NextImpact, Len, Far; public Transform On; public Vector3 FromOn, ToOn; }
 
         // How far out of its tributary array a beam has got (front past the array, at tributarySpeed); any other beam
         // out of the ship is out all at once.
@@ -1099,12 +1136,12 @@ namespace FarFutureWeaponry
             }
             if (!any)
             {
-                f.Hit = false;
+                f.Hit = false; Hold(l, f);
                 if (meeting) { lastMeet = Time.time; Convergence.Report(vessel, f, this, from, dir, l.Power, l.Aligned, NodeLook(l, Own)); }
                 return;
             }
             f.To = hit.point;
-            f.Hit = true;
+            f.Hit = true; Hold(l, f);
             Part target = hit.collider.GetComponentInParent<Part>();
             Impact(l, f, hit, target);
             if (target != null)
@@ -1113,6 +1150,15 @@ namespace FarFutureWeaponry
                 target.temperature += target.maxTemp * dt / Mathf.Max(burnSeconds * 3, 0.1f);
             }
             if (Random.value < 0.5f) Visuals.Sparkle(hit.point, 4, NodeColour(l, colour), 0.6f, 20);
+        }
+
+        // Where it leaves, and which way, from the part it leaves by (Follow).
+        void Hold(BeamTrace l, Fx f)
+        {
+            Part by = PartOf(l.EndPart); f.On = by != null ? by.transform : part.transform;
+            f.FromOn = f.On.InverseTransformPoint(f.From);
+            Vector3 d = f.To - f.From; f.Far = d.magnitude;
+            f.ToOn = f.Far > 1e-4f ? f.On.InverseTransformDirection(d / f.Far) : Vector3.zero;
         }
 
         static Vector3 PointOf(V3 v) => new Vector3((float)v.X, (float)v.Y, (float)v.Z);
@@ -1210,7 +1256,8 @@ namespace FarFutureWeaponry
         List<Vector3> Route(BeamTrace n)
         {
             var pts = new List<Vector3>();
-            foreach (V3 v in n.Path) pts.Add(PointOf(v));
+            if (pins.TryGetValue(n, out Pins p)) for (int i = 0; i < n.Path.Count; i++) pts.Add(Now(p, i));
+            else foreach (V3 v in n.Path) pts.Add(PointOf(v));
             if (n.End == BeamEnd.TargetingArray && pts.Count > 0)
             {
                 ModuleFFWTargetingArray a = PartOf(n.EndPart)?.FindModuleImplementing<ModuleFFWTargetingArray>();
@@ -1224,14 +1271,62 @@ namespace FarFutureWeaponry
             return pts;
         }
 
+        // A beam is as wide as it is, and drawn with round ends and corners: right up to a mirror's face, half its width went through
+        // it. So it stops a little short of the face, and turns there: in front of it, along it, and away.
+        const float MirrorGap = 0.35f;     // of its width (its edges are faint)
+
+        void OffMirrors(BeamTrace n, List<Vector3> route, Pins pin, float gap)
+        {
+            // (Route can put one more point on the end: those before it are the path's own)
+            for (int i = Mathf.Min(route.Count, n.Path.Count) - 1; i > 0; i--)
+            {
+                if (!pin.Mirror[i]) continue;
+                Vector3 on = route[i], back = route[i - 1] - on;
+                bool last = i == route.Count - 1;
+                Vector3 off = last ? back : route[i + 1] - on;
+                float a = back.magnitude, b = off.magnitude;
+                if (a < 1e-3f || b < 1e-3f) continue;
+                back /= a; off /= b;
+                // (how square on: half the angle between the way in and the way out)
+                float cos = Mathf.Max(Mathf.Cos(Vector3.Angle(back, off) * 0.5f * Mathf.Deg2Rad), 0.25f), g = gap / cos;
+                route[i] = on + back * Mathf.Min(g, a * 0.4f);
+                if (!last) route.Insert(i + 1, on + off * Mathf.Min(g, b * 0.4f));
+            }
+        }
+
+        // Where it leaves the ship and what it reaches, as the ship is now. (One that hits something keeps to what it hits.)
+        void Follow(BeamTrace n, Fx f)
+        {
+            if (!f.Had || f.On == null) return;
+            f.From = f.On.TransformPoint(f.FromOn);
+            if (!f.Hit) f.To = f.From + f.On.TransformDirection(f.ToOn) * f.Far;
+        }
+
         void HideLines(int from)
         {
-            for (int i = from; i < inners.Count; i++) { inners[i].enabled = false; outers[i].enabled = false; flames[i].enabled = false; }
+            for (int i = from; i < inners.Count; i++)
+            {
+                if (inners[i] != null) inners[i].enabled = false;
+                if (outers[i] != null) outers[i].enabled = false;
+                if (flames[i] != null) flames[i].enabled = false;
+            }
+        }
+
+        /// <summary>It, or its craft, is destroyed (KSP keeps the craft being flown, and its last part, in the scene).</summary>
+        protected bool Gone => part == null || part.State == PartStates.DEAD || vessel == null || vessel.state == Vessel.State.DEAD;
+
+        // Its part switched off, as KSP does with one that's destroyed: no more frames to put its beams away in (they're drawn in the
+        // world, not on the part, and a stretch of beam used to stay where a craft had blown up).
+        public virtual void OnDisable()
+        {
+            HideLines(0); HideCones(0);
+            foreach (LineRenderer l in paths) if (l != null) l.enabled = false;
+            if (sizzle != null) sizzle.Stop();
         }
 
         void Draw()
         {
-            if ((!active && !collapsing) || trace == null) { HideLines(0); HideCones(0); foreach (Fx f in fx) f.Out = false; return; }
+            if ((!active && !collapsing) || trace == null || Gone) { HideLines(0); HideCones(0); foreach (Fx f in fx) f.Out = false; return; }
             // each of its beams through the ship, as far as its front has got, and out to what it hits; one sprayed out
             // (unfocused, or across too much open air) a wide cone from where it sprays out, growing as its front moves out
             int k = 0, leaf = 0, cones = 0;
@@ -1240,11 +1335,14 @@ namespace FarFutureWeaponry
                 Fx f = n.Branches.Count == 0 && n.End != BeamEnd.Merge ? FxOf(leaf++) : null;
                 if (front <= n.StartAt || ghost.Contains(n)) continue;
                 if (n.End == BeamEnd.Cone && n.Branches.Count == 0 && front >= n.EndAt)
-                    ShowCone(cones++, PointOf(n.ExitPoint), DirOf(n.ExitDir), Mathf.Min(front - (float)n.EndAt + 2, coneRange), NodeColour(n, colour), 1.2f + 0.3f * Mathf.Sin(Time.time * 29));
+                    ShowCone(cones++, ExitNow(n), WayNow(n), Mathf.Min(front - (float)n.EndAt + 2, coneRange), NodeColour(n, colour), 1.2f + 0.3f * Mathf.Sin(Time.time * 29));
                 if (n.Unfocused) continue;      // (no beam: only the cone out of the generator)
+                BeamLook look = NodeLook(n, Own);
+                float w = Mathf.Clamp((float)n.Power * widthPerPower, 0.3f, maxWidth) * look.Width;
                 List<Vector3> route = Route(n);
-                var pts = new List<Vector3>();
                 bool all = front >= n.EndAt;
+                if (pins.TryGetValue(n, out Pins pin)) OffMirrors(n, route, pin, (BeamFire.Shows(look) ? Mathf.Min(w, BeamFire.BeamInShip) : w) * MirrorGap);
+                var pts = new List<Vector3>();
                 double walked = n.StartAt;
                 for (int i = 0; i < route.Count; i++)
                 {
@@ -1259,6 +1357,7 @@ namespace FarFutureWeaponry
                     pts.Add(p);
                 }
                 int inShip = pts.Count;      // (the rest of them are out of it)
+                if (f != null) Follow(n, f);
                 if (f != null && f.Out && all) { if ((pts[pts.Count - 1] - f.From).sqrMagnitude > 0.01f) pts.Add(f.From); pts.Add(f.To); }
                 else if (f != null && collapsing && all && f.Had)
                 {
@@ -1272,8 +1371,6 @@ namespace FarFutureWeaponry
                 }
                 if (f != null) f.Out = false;
                 if (pts.Count < 2) continue;
-                BeamLook look = NodeLook(n, Own);
-                float w = Mathf.Clamp((float)n.Power * widthPerPower, 0.3f, maxWidth) * look.Width;
                 if (n.End == BeamEnd.Returned && front > n.EndAt) w *= 1.7f;      // (coming back on itself)
                 // (a violent one's flames, wider than it is: kept within the rings while it's in the ship)
                 float slim = w, fire = w * BeamFire.Wider;
@@ -1447,13 +1544,13 @@ namespace FarFutureWeaponry
                     foreach (BeamTrace n in trace.All())
                     {
                         if (n.End == BeamEnd.Cone && n.Branches.Count == 0)
-                            ShowCone(cones++, PointOf(n.ExitPoint), DirOf(n.ExitDir), 10, new Color(1, 0.2f, 0.15f), 0.8f);
+                            ShowCone(cones++, ExitNow(n), WayNow(n), 10, new Color(1, 0.2f, 0.15f), 0.8f);
                         if (n.Unfocused) continue;
                         List<Vector3> pts = Route(n);
                         if (n.End == BeamEnd.TargetingArray)
                         {
                             ModuleFFWTargetingArray a = PartOf(n.EndPart)?.FindModuleImplementing<ModuleFFWTargetingArray>();
-                            pts.Add((a != null ? a.Mouth : pts[pts.Count - 1]) + (a != null ? a.Forward : DirOf(n.ExitDir)) * 6);
+                            pts.Add((a != null ? a.Mouth : pts[pts.Count - 1]) + (a != null ? a.Forward : WayNow(n)) * 6);
                         }
                         else if (n.End == BeamEnd.TributaryArray && Convergence.Point(ShipParts(), out Vector3 meet, out Vector3 axis, out bool dish)
                                  && Convergence.Aim(PartOf(n.EndPart), meet, ShipParts(), out Vector3 mouth, out _) == Convergence.Reach.Ok)
@@ -1464,7 +1561,7 @@ namespace FarFutureWeaponry
                         }
                         else if (n.End == BeamEnd.Open || n.End == BeamEnd.TributaryArray)
                         {
-                            pts.Add(PointOf(n.ExitPoint) + DirOf(n.ExitDir) * 6);
+                            pts.Add(ExitNow(n) + WayNow(n) * 6);
                             // (a tributary array that can't aim at its meeting point: a faint red line to where it should aim)
                             if (n.End == BeamEnd.TributaryArray && Convergence.TributaryArray(PartOf(n.EndPart), out Vector3 m0, out _)
                                 && Convergence.Point(ShipParts(), out Vector3 meet0, out _, out _))

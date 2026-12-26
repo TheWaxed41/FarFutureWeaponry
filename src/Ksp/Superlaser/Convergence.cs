@@ -33,7 +33,7 @@ namespace FarFutureWeaponry
             if (vessel != null && vessel.isActiveVessel && Time.time - lastOverTold > 4)
             {
                 lastOverTold = Time.time;
-                ScreenMessages.PostScreenMessage($"{part.partInfo.title}: over its limit ({power:N0} of {maxPower:N0} power): overheating, {part.temperature / part.maxTemp:P0} of its max temperature!", 3, ScreenMessageStyle.UPPER_CENTER);
+                ScreenMessages.PostScreenMessage($"Dish overheating: {part.temperature / part.maxTemp:P0}", 3, ScreenMessageStyle.UPPER_CENTER);
             }
         }
 
@@ -132,7 +132,7 @@ namespace FarFutureWeaponry
             return true;
         }
 
-        static List<Part> cachedFor; static int cachedFrame = -1;
+        static List<Part> cachedFor; static int cachedFrame = -1; static float cachedAt = -1;
         static bool cachedOk, cachedDish; static Vector3 cachedPoint, cachedAxis;
 
         public enum Reach { Ok, NotArray, TooFar, TooClose, Dish }
@@ -164,7 +164,8 @@ namespace FarFutureWeaponry
         /// from between them.</summary>
         public static bool Point(List<Part> parts, out Vector3 point, out Vector3 axis, out bool dish)
         {
-            if (parts == cachedFor && Time.frameCount == cachedFrame) { point = cachedPoint; axis = cachedAxis; dish = cachedDish; return cachedOk; }
+            if (parts == cachedFor && Time.frameCount == cachedFrame && Time.time == cachedAt)     // (Time.time: a physics step's own, in one: a frame can have several)
+                { point = cachedPoint; axis = cachedAxis; dish = cachedDish; return cachedOk; }
             point = axis = default; dish = false;
             bool ok = false;
             ShipIndex ix = ShipIndex.Of(parts);
@@ -188,7 +189,7 @@ namespace FarFutureWeaponry
                     if (n > 0 && way.magnitude > 1e-3f) { point = centre / n + way.normalized * (dist / n); axis = way.normalized; ok = true; }
                 }
             }
-            cachedFor = parts; cachedFrame = Time.frameCount; cachedOk = ok; cachedPoint = point; cachedAxis = axis; cachedDish = dish;
+            cachedFor = parts; cachedFrame = Time.frameCount; cachedAt = Time.time; cachedOk = ok; cachedPoint = point; cachedAxis = axis; cachedDish = dish;
             return ok;
         }
 
@@ -222,6 +223,7 @@ namespace FarFutureWeaponry
             public float CollapseAt = -1, CollapseRadius; // shut off: its beam pulls back into the meeting point, then the sphere shrinks away
             public Superlaser.MeetOutcome Last = Superlaser.MeetOutcome.None;
             public BeamLook Look = BeamLook.Plain(Color.white);
+            public Transform Ship; public Vector3 ShipAt; public Quaternion ShipTurn;      // the part it keeps to, and where that was (Carry)
             public Vector3 At; public float Radius; public Color Colour; public bool Show;
             public GameObject Ball, Core; public Material BallMat, CoreMat; public SuperlaserVoice Sound, FireSound, Roar; public float RoarLevel, RoarAt = -10;
         }
@@ -261,7 +263,7 @@ namespace FarFutureWeaponry
             foreach (var kv in meets)
             {
                 Vessel v = kv.Key; Meet m = kv.Value;
-                if (v == null) { Hide(m); gone.Add(v); continue; }
+                if (v == null || v.state == Vessel.State.DEAD) { Hide(m); gone.Add(v); continue; }
                 var live = new List<Rep>();
                 // (one that missed a step or two is still there: a hitch, or switching ships, used to start it all over)
                 foreach (Rep r in m.Reps.Values) if (r.Gen != null && Time.fixedTime - r.At <= Mathf.Max(dt * 1.5f, Grace)) live.Add(r);
@@ -272,6 +274,7 @@ namespace FarFutureWeaponry
                     if (m.EndAt >= 0) { Ended(m); continue; }
                     Off(m); continue;
                 }
+                Keep(m, v);
                 double total = 0; bool aligned = true; var mix = new BeamLook.Mix();
                 foreach (Rep r in live) { total += r.Power; aligned &= r.Aligned; mix.Add(r.Look, r.Power); }
                 BeamLook look = m.Look = mix.Any ? mix.Of() : live[0].Look; Color c = look.Colour; c.a = 1;
@@ -297,11 +300,7 @@ namespace FarFutureWeaponry
                 if (o != m.Last)
                 {
                     m.Last = o;
-                    if (v.isActiveVessel && o != Superlaser.MeetOutcome.None)
-                        ScreenMessages.PostScreenMessage(
-                            o == Superlaser.MeetOutcome.Explode ? "The tributary beams aren't aligned: they explode where they meet! (each needs a Resonance Alignment Lens after its crystal)"
-                            : o == Superlaser.MeetOutcome.Scatter ? "The tributary beams meet with no focusing dish: they scatter in every direction!"
-                            : $"The tributary beams combine at the dish's focus: {total:N0} power", 5, ScreenMessageStyle.UPPER_CENTER);
+                    if (v.isActiveVessel && o == Superlaser.MeetOutcome.Scatter) ScreenMessages.PostScreenMessage("No focusing dish", 5, ScreenMessageStyle.UPPER_CENTER);
                 }
                 switch (o)
                 {
@@ -354,8 +353,6 @@ namespace FarFutureWeaponry
             if (m.Last != Superlaser.MeetOutcome.Combine)
             {
                 m.Last = Superlaser.MeetOutcome.Combine;
-                if (v.isActiveVessel)
-                    ScreenMessages.PostScreenMessage($"The tributary beams meet at the dish's focus: {total:N0} power, on standby (fire from the firing console)", 4, ScreenMessageStyle.UPPER_CENTER);
             }
             if (m.Since < 0)
             {
@@ -379,7 +376,6 @@ namespace FarFutureWeaponry
                 var gens = new List<ModuleFFWBeamGenerator>();
                 foreach (Rep r in live) if (r.Gen != null && !gens.Contains(r.Gen)) gens.Add(r.Gen);
                 ScreenFx.Impact(v, () => BeamRenderers(m, gens), at, axis, width, total, fringe: look.Fringe, shake: Mathf.Lerp(1, look.Shake, 0.5f));
-                if (v.isActiveVessel) ScreenMessages.PostScreenMessage($"The superlaser fires: {total:N0} power", 3, ScreenMessageStyle.UPPER_CENTER);
             }
             m.RoarAt = Time.time;
             Shots(m, 1, false);
@@ -488,8 +484,7 @@ namespace FarFutureWeaponry
             var stopped = new HashSet<ModuleFFWBeamGenerator>();
             foreach (Rep r in m.Reps.Values) if (r.Gen != null && stopped.Add(r.Gen)) r.Gen.Shutdown("");
             if (v.isActiveVessel)
-                ScreenMessages.PostScreenMessage("The tributary beams weren't aligned: they exploded where they met, and every tributary shut down! (each needs a Resonance Alignment Lens after its crystal)",
-                                                 6, ScreenMessageStyle.UPPER_CENTER);
+                ScreenMessages.PostScreenMessage("Tributaries not aligned", 6, ScreenMessageStyle.UPPER_CENTER);
         }
 
         void PlayMeet(Meet m, Vector3 at)
@@ -749,8 +744,38 @@ namespace FarFutureWeaponry
             s.Inner = s.Outer = null; s.Far = null; s.Flame = null;
         }
 
-        void Update()
+        // What it's doing is worked out in physics steps, and drawn every frame: carried along with the ship in between, however
+        // that moves (Meet.Ship: its dish, or its root part).
+        static void Keep(Meet m, Vessel v)
         {
+            Carry(m);      // (what isn't worked out again this step comes along)
+            Part p = null;
+            foreach (ModuleFFWDish d in ShipIndex.Of(v).Dishes) if (d != null) { p = d.part; break; }
+            if (p == null) p = v.rootPart;
+            m.Ship = p != null ? p.transform : null;
+            if (m.Ship != null) { m.ShipAt = m.Ship.position; m.ShipTurn = m.Ship.rotation; }
+        }
+
+        static void Carry(Meet m)
+        {
+            if (m.Ship == null) return;
+            Vector3 was = m.ShipAt, now = m.Ship.position; Quaternion turn = m.Ship.rotation * Quaternion.Inverse(m.ShipTurn);
+            m.ShipAt = now; m.ShipTurn = m.Ship.rotation;
+            bool turns = Quaternion.Angle(turn, Quaternion.identity) > 0.01f;
+            if (now == was && !turns) return;
+            Vector3 To(Vector3 p) => now + (turns ? turn * (p - was) : p - was);
+            m.At = To(m.At);
+            foreach (Shot s in m.Shots)
+            {
+                Vector3 along = s.B - s.A;
+                s.A = To(s.A); s.B = s.A + (turns ? turn * along : along);
+            }
+            foreach (Rep r in m.Reps.Values) r.From = To(r.From);
+        }
+
+        void LateUpdate()
+        {
+            foreach (Meet m in meets.Values) Carry(m);
             foreach (Meet m in meets.Values)
             {
                 bool on = Time.time - m.RoarAt < 0.15f;

@@ -54,7 +54,6 @@ namespace FarFutureWeaponry
 
         // (empty, there's nothing in it to be unaligned: what will go in is the generator's business, see Problems)
         protected override void Source(BeamPart m) { bool empty = stored < 1; m.BasePower = Output; m.Aligned = empty || storedAligned; m.Crystal = empty || storedCrystal; }
-        protected override bool HoldsUnaligned => stored >= 1 && !storedAligned;
         /// <summary>One of its beams goes to where the tributaries meet with no alignment lens on the way: it has to be aligned already.</summary>
         public bool GivesAsItGot
         {
@@ -117,15 +116,15 @@ namespace FarFutureWeaponry
 
         protected override bool Ready()
         {
-            if (stored <= 0) { NoFire("it's empty"); return false; }
-            if (Output <= 0) { NoFire("its output is set to nothing"); return false; }
+            if (stored <= 0) { NoFire("Accumulator empty"); return false; }
+            if (Output <= 0) { NoFire("No output set"); return false; }
             return true;
         }
 
         protected override bool Supply(float dt, float load)
         {
             double want = Output * load * dt;
-            if (stored < want || want <= 0) { stored = Math.Max(0, want <= 0 ? stored : 0); CantGoOn(want <= 0 ? "its output is set to nothing" : "it's empty"); return false; }
+            if (stored < want || want <= 0) { stored = Math.Max(0, want <= 0 ? stored : 0); CantGoOn(""); return false; }
             stored -= want;
             return true;
         }
@@ -143,15 +142,14 @@ namespace FarFutureWeaponry
             if (share < 0.999 && TimeWarp.CurrentRate > 1.01f)
             {
                 TimeWarp.SetRate(0, true);
-                Warn("not enough ElectricCharge to contain its beam at this warp");
+                Warn("Warp stopped: not enough EC");
                 return;
             }
             field = BeamStore.Field(field, share, Math.Min(TimeWarp.fixedDeltaTime, 0.05), failSeconds);
-            if (share < 0.999 && field < 0.95) Warn($"CONTAINMENT FAILING: it needs {ContainEC:N0} EC/s");
+            if (share < 0.999 && field < 0.95) Warn($"Containment failing: {ContainEC:N0} EC/s");
             if (field <= 0)
             {
                 Log.Info($"superlaser: an accumulator on {vessel.vesselName} ran out of ElectricCharge with {stored:N0} power-seconds in it");
-                Msg("its containment has failed!");
                 part.explode();
             }
         }
@@ -178,7 +176,7 @@ namespace FarFutureWeaponry
 
         protected override void SourceProblems(List<string> list)
         {
-            if (stored > 0 && Output > 0 && EndsAtTributaryArray && stored < Output * BeamStore.BlastSeconds) list.Add($"holds under {BeamStore.BlastSeconds:0} s of its beam");
+            if (stored > 0 && Output > 0 && EndsAtTributaryArray && stored < Output * BeamStore.BlastSeconds) list.Add($"under {BeamStore.BlastSeconds:0} s stored");
         }
 
         /// <summary>A power (or power x seconds), shortly: 950,000, 1.96 million, 2.4 billion.</summary>
@@ -197,7 +195,7 @@ namespace FarFutureWeaponry
             base.Update();
             if (!HighLogic.LoadedSceneIsFlight) return;
             shown = Mathf.MoveTowards(shown, stored < 1 ? 0 : Mathf.Max(0.12f, Fullness), Time.deltaTime * 0.8f);
-            if (shown <= 0.001f || MapView.MapIsEnabled) { Swirl(false); return; }
+            if (shown <= 0.001f || Gone || MapView.MapIsEnabled) { Swirl(false); return; }
             if (swirlMat == null) MakeSwirl();
             Swirl(true);
             float bad = 1 - (float)field, t = Time.time;

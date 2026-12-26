@@ -249,6 +249,18 @@ namespace FarFutureWeaponry.Core
             public readonly Dictionary<int, BeamTrace> Merged = new Dictionary<int, BeamTrace>();   // merger -> the beam leaving it
         }
 
+        /// <summary>The part whose middle is nearest a point: the one it moves with. -1 with no parts.</summary>
+        public static int Nearest(List<BeamPart> parts, V3 at)
+        {
+            int best = -1; double least = double.MaxValue;
+            for (int i = 0; i < parts.Count; i++)
+            {
+                double d = (parts[i].Pos - at).Length;
+                if (d < least) { least = d; best = i; }
+            }
+            return best;
+        }
+
         /// <summary>
         /// Follows a generator's beam through the ship. extra: power other generators' beams bring into a merger (by its
         /// id) that this beam goes through (null: none).

@@ -729,7 +729,7 @@ namespace FarFutureWeaponry
                 v.landed = false; v.splashed = false; v.landedAt = ""; v.displaylandedAt = ""; v.situation = Vessel.Situations.ORBITING;
                 Log.Warn($"superlaser: {v.vesselName} was at a piece of a planet that isn't loaded (FFW's settings): now in orbit round {round.bodyName}, where it would be");
             }
-            if (moved > 0) ScreenMessages.PostScreenMessage($"Far Future Weaponry: {moved} craft at pieces of planets that aren't loaded were put in orbit where the pieces would be.", 12, ScreenMessageStyle.UPPER_CENTER);
+            if (moved > 0) ScreenMessages.PostScreenMessage($"{moved} craft moved to orbit", 12, ScreenMessageStyle.UPPER_CENTER);
         }
     }
 }

@@ -136,7 +136,7 @@ namespace FarFutureWeaponry
 
         public void Overload()
         {
-            ScreenMessages.PostScreenMessage($"{part.partInfo.title}: no power conduit to carry its charge — it overloads!", 5, ScreenMessageStyle.UPPER_CENTER);
+            ScreenMessages.PostScreenMessage("Capacitor overload", 5, ScreenMessageStyle.UPPER_CENTER);
             part.explode();
         }
     }
@@ -668,7 +668,7 @@ namespace FarFutureWeaponry
             if (Time.time - lastTold > 8)
             {
                 lastTold = Time.time;
-                ScreenMessages.PostScreenMessage($"{crystalTitle} overloaded ({over:N0} over its {maxPower:N0}): losing {damageRate:0.#} HP/s, {Mathf.Max(0, hp):0} left", 4, ScreenMessageStyle.UPPER_CENTER);
+                ScreenMessages.PostScreenMessage($"Crystal overloaded: {Mathf.Max(0, hp):0} HP", 4, ScreenMessageStyle.UPPER_CENTER);
             }
             if (hp <= 0) Shatter();
         }
@@ -676,7 +676,6 @@ namespace FarFutureWeaponry
         public void Shatter()
         {
             Visuals.Sparkle(part.transform.position, 40, Colour, 0.5f, 25);
-            ScreenMessages.PostScreenMessage($"The {crystalTitle} is worn through: it {(burstTnt > 0 ? "EXPLODES" : "shatters")}!", 5, ScreenMessageStyle.UPPER_CENTER);
             Log.Info($"superlaser: {part.partInfo?.name} shattered (overloaded past {maxPower:N0} until its HP ran out)");
             AudioClip clip = GameDatabase.Instance.GetAudioClip("FarFutureWeaponry/Sounds/superlaserShatter");
             if (clip != null) AudioSource.PlayClipAtPoint(clip, part.transform.position, GameSettings.SHIP_VOLUME);

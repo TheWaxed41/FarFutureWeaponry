@@ -196,8 +196,8 @@ namespace FarFutureWeaponry
             if (channels.Count == 0)
             {
                 if (ix.Generators.Count == 0) warnings.Add("No superlaser generator");
-                else if (ix.Tributaries.Count == 0) warnings.Add("No tributary targeting array: the ship's beams are fired from their own generators, not from here");
-                else warnings.Add("No generator's beam reaches a tributary targeting array: something's in its way, or the parts aren't lined up");
+                else if (ix.Tributaries.Count == 0) warnings.Add("No tributary targeting array");
+                else warnings.Add("No beam reaches a tributary array");
                 if (dish == null) warnings.Add("No focusing dish");
                 return;
             }
@@ -205,14 +205,13 @@ namespace FarFutureWeaponry
             double total = 0; foreach (Channel c in channels) if (c.Fills == null) total += c.Power;
             if (main == 0) { }
             else if (dish == null)
-                warnings.Add(main > 1 ? "No focusing dish: the tributaries can't combine into a main beam (aligned, they scatter into random beams)" :
-                                                  "No focusing dish: the beam can't be fired as a main beam");
+                warnings.Add("No focusing dish");
             else if (total > dish.maxPower)
-                warnings.Add($"The dish is over its limit ({total:N0} of {dish.maxPower:N0}): it overheats, and breaks. Safe up to {100 * dish.maxPower / total:0}% of this power (the MASTER fader)");
+                warnings.Add($"Dish over limit: max {100 * dish.maxPower / total:0}%");
             foreach (Channel c in columns)
             {
                 if (c.CrystalSafe < 0.999)
-                    warnings.Add($"Beam {c.Number}: too much power for its crystal: it wears out. Safe up to {100 * c.Fader * c.CrystalSafe:0}% on its fader");
+                    warnings.Add($"Beam {c.Number}: crystal over limit: max {100 * c.Fader * c.CrystalSafe:0}%");
                 foreach (string s in c.Problems) warnings.Add($"Beam {c.Number}: {s}");
             }
             // (the accumulators': each thing once, however many it's true of)
@@ -223,7 +222,7 @@ namespace FarFutureWeaponry
                 safe = Math.Min(safe, c.CrystalSafe);
                 foreach (string s in c.Problems) { string all = $"Accumulators: {s}"; if (!warnings.Contains(all)) warnings.Add(all); }
             }
-            if (safe < 0.999) warnings.Add($"Accumulators: too much power for a crystal: it wears out. Safe at {100 * safe:0}% of their output");
+            if (safe < 0.999) warnings.Add($"Accumulators: crystal over limit: max {100 * safe:0}%");
         }
 
         // The fader moved: each of the beam's modulators lets through this share of what it would with the fader up (so never over
@@ -252,7 +251,7 @@ namespace FarFutureWeaponry
             window = GUI.Window(WindowId, window, Draw, "Superlaser Firing Console");
             if (info)
             {
-                infoRect.width = 300; infoRect.height = 230;
+                infoRect.width = 300; infoRect.height = pickOpen ? 230 : 170;
                 if (infoRect.x < 0) infoRect.position = new Vector2(window.xMax + 6, window.y);
                 infoRect.x = Mathf.Clamp(infoRect.x, 0, Mathf.Max(0, Screen.width / scale - infoRect.width));
                 infoRect.y = Mathf.Clamp(infoRect.y, 0, Mathf.Max(0, Screen.height / scale - infoRect.height));
@@ -285,7 +284,7 @@ namespace FarFutureWeaponry
             Styles();
             if (channels.Count == 0 && Stores.Count == 0)
             {
-                GUI.Label(new Rect(12, 40, window.width - 24, 60), "No tributary beams: no generator's beam leaves a tributary targeting array.", dimWrap);
+                GUI.Label(new Rect(12, 40, window.width - 24, 60), "No tributary beams", dimWrap);
                 if (WarningsHeight(window.width) > 0) DrawWarnings(new Rect(12, 80, window.width - 24, WarningsHeight(window.width) - 4));
                 GUI.DragWindow();
                 return;
@@ -363,8 +362,8 @@ namespace FarFutureWeaponry
             Line(r, ref y, "Uses", $"{ec:N0} EC/s");
             if (fill > 0) Line(r, ref y, "Filling", $"+{ModuleFFWAccumulator.Amount(fill)}/s");
             y = r.y + InfoH - 38;
-            if (held > 0 && contained < 0.95) GUI.Label(new Rect(r.x + 6, y, r.width - 12, 34), $"CONTAINMENT {contained:P0}: not enough EC", warnWrap);
-            else if (bomb != null) GUI.Label(new Rect(r.x + 6, y, r.width - 12, 34), $"holds enough to be a bomb for {bomb}", dimWrap);
+            if (held > 0 && contained < 0.95) GUI.Label(new Rect(r.x + 6, y, r.width - 12, 34), $"CONTAINMENT {contained:P0}", warnWrap);
+            else if (bomb != null) GUI.Label(new Rect(r.x + 6, y, r.width - 12, 34), $"Can destroy {bomb}", dimWrap);
 
             // (a shot under way can't be cut off, as with the beams' own switches)
             bool canSwitch = !(busy && array) && (on > 0 || can > 0);
@@ -374,7 +373,7 @@ namespace FarFutureWeaponry
                 foreach (ModuleFFWAccumulator a in Stores) if (a != null && (to ? CanGive(a) : a.On)) a.SetManual(to);
                 storesOn = to;
             }
-            string state = on > 0 ? (count > 1 ? $"{on} of {count} on" : "on") : pulling ? "pulling back" : held == 0 ? "empty" : can == 0 ? "no output set" : "off";
+            string state = on > 0 ? (count > 1 ? $"{on} of {count} on" : "on") : pulling ? "stopping" : held == 0 ? "empty" : can == 0 ? "no output set" : "off";
             GUI.Label(new Rect(r.x, r.y + InfoH + 144, r.width, 18), state, dimMid);
         }
 
@@ -423,21 +422,18 @@ namespace FarFutureWeaponry
                 GUI.DragWindow(new Rect(0, 0, infoRect.width, 26));
                 return;
             }
-            string why = null;
-            bool can = PlanetKill.CanDestroy(sel, out why);
+            bool can = PlanetKill.CanDestroy(sel, out _);
             Line(new Rect(0, 0, infoRect.width - 12, 0), ref y, "Needs", need > 0 ? $"{need:N0}" : "-");
             Line(new Rect(0, 0, infoRect.width - 12, 0), ref y, "Set now", $"{now:N0}");
             Line(new Rect(0, 0, infoRect.width - 12, 0), ref y, "At full", $"{unheld:N0}");
             y += 6;
             string verdict;
             GUIStyle st = text;
-            if (!can) { verdict = $"Can't be destroyed: {why}."; st = warnWrap; }
-            else if (now >= need) { verdict = "Enough power to destroy it" + (sel.bodyName == PlanetKill.Home ? " (it breaks, leaving a fragment round the KSC)." : GasGiant.Is(sel) ? " (its gas is blown off, leaving its core)." : ChunkBodies.Breaks(sel.bodyName) ? $" (it breaks into {Core.ChunkPlan.Of(sel.bodyName).Shares.Length} pieces)." : "."); st = readyWrap; }
-            else if (unheld >= need) verdict = $"Enough at full power: raise the faders to {100 * need / Math.Max(unheld, 1):0}% or more.";
-            else { verdict = $"Not enough: {need - unheld:N0} more power needed at full power."; st = warnWrap; }
+            if (!can) { verdict = PlanetKill.IsDestroyed(sel) ? "Already destroyed" : "Can't be destroyed"; st = warnWrap; }
+            else if (now >= need) verdict = "Enough power";
+            else if (unheld >= need) verdict = $"Raise power to {100 * need / Math.Max(unheld, 1):0}%";
+            else { verdict = $"{need - unheld:N0} more power needed"; st = warnWrap; }
             GUI.Label(new Rect(12, y, infoRect.width - 24, 60), verdict, st);
-            y += 44;
-            GUI.Label(new Rect(12, y, infoRect.width - 24, 40), "(Only the main beam, combined at a dish from aligned tributaries, can destroy a planet.)", dimWrap);
             GUI.DragWindow(new Rect(0, 0, infoRect.width, 26));
         }
 
@@ -474,7 +470,7 @@ namespace FarFutureWeaponry
                 foreach (var g in c.Emitters) if (g != null) g.SetManual(on);
                 c.EmitterOn = c.WasOn = on; if (on) c.On = true;
             }
-            string state = c.Overheated ? "OVERHEATED" : c.Pulling ? "pulling back" : !c.EmitterOn ? "off" : !c.Firing ? "starting" : c.Fills != null ? (c.Meeting ? "filling an accumulator" : "on its way") : c.Meeting ? "at the sphere" : "on its way";
+            string state = c.Overheated ? "OVERHEATED" : c.Pulling ? "stopping" : !c.EmitterOn ? "off" : !c.Firing || !c.Meeting ? "starting" : c.Fills != null ? "filling" : "ready";
             GUI.Label(new Rect(r.x, sw.yMax + 22, 80, 34), state, c.Overheated ? warn : dim);
 
             // the fader
@@ -587,10 +583,10 @@ namespace FarFutureWeaponry
                 case Convergence.Phase.Charging: status = "CHARGING"; break;
                 case Convergence.Phase.Firing: status = $"FIRING  {left:0.0} s"; break;
                 case Convergence.Phase.Ending: status = "SHUTTING DOWN"; break;
-                case Convergence.Phase.Exploded: status = "UNALIGNED: THE TRIBUTARIES EXPLODED"; break;
-                case Convergence.Phase.Scattering: status = "NO DISH: THE BEAMS SCATTER"; break;
+                case Convergence.Phase.Exploded: status = "UNALIGNED"; break;
+                case Convergence.Phase.Scattering: status = "NO DISH"; break;
                 default:
-                    status = on == 0 ? columns.Count > 0 ? "SWITCH ON THE TRIBUTARY BEAMS" : "SWITCH ON THE ACCUMULATORS" : canFire ? "READY" : ready < on ? $"TRIBUTARIES FORMING  {ready}/{on}" : "STANDBY";
+                    status = on == 0 ? columns.Count > 0 ? "BEAMS OFF" : "ACCUMULATORS OFF" : canFire ? "READY" : ready < on ? $"FORMING  {ready}/{on}" : "STANDBY";
                     break;
             }
             GUI.Label(new Rect(r.x, r.y + 44, r.width, 20), status, busy ? warn : canFire ? ready_ : head);

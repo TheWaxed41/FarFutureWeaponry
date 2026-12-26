@@ -324,13 +324,11 @@ namespace FarFutureWeaponry
             if (!CanDestroy(b, out string why))
             {
                 if (by != null && by.isActiveVessel && why != null && Time.time - lastWhy > 5)
-                { lastWhy = Time.time; ScreenMessages.PostScreenMessage($"The superlaser has the power, but {why}.", 5, ScreenMessageStyle.UPPER_CENTER); }
+                { lastWhy = Time.time; ScreenMessages.PostScreenMessage($"{b.displayName.LocalizeRemoveGender()} can't be destroyed", 5, ScreenMessageStyle.UPPER_CENTER); }
                 return;
             }
             Begin(b, point, false);
             Log.Info($"superlaser: {b.bodyName} hit by {by?.vesselName}'s beam: it explodes in {GlowSeconds} s");
-            if (by != null && by.isActiveVessel)
-                ScreenMessages.PostScreenMessage($"{b.displayName.LocalizeRemoveGender()} is breaking apart!", 3, ScreenMessageStyle.UPPER_CENTER);
         }
 
         /// <summary>An accumulator goes off here (world), with this much in it (power x seconds). On (or just over) the ground of a
@@ -343,7 +341,6 @@ namespace FarFutureWeaponry
             bool gas = GasGiant.Is(b);
             double ground = gas || b.pqsController == null ? 0 : Math.Max(b.TerrainAltitude(lat, lon, true), b.ocean ? 0 : double.MinValue);
             if (!BombBurst.Placed(gas, alt, ground) || pending.ContainsKey(b.bodyName)) return false;
-            string name = b.displayName.LocalizeRemoveGender();
             if (stored < needs || !CanDestroy(b, out string why))
             {
                 Log.Info($"superlaser: a bomb on {b.bodyName}, {stored:N0} power-seconds of the {needs:N0} it takes to destroy it");
@@ -353,7 +350,6 @@ namespace FarFutureWeaponry
             // (the flash where it went off, on the screen)
             ScreenFx.Blaze(at, b.Radius * 0.35, 1);
             Log.Info($"superlaser: {b.bodyName} struck by a bomb of {stored:N0} power-seconds (it takes {needs:N0}), {alt - ground:N0} m up at {lat:0.00}, {lon:0.00}: it explodes in {GlowSeconds} s");
-            ScreenMessages.PostScreenMessage($"{name} is breaking apart!", 4, ScreenMessageStyle.UPPER_CENTER);
             return true;
         }
 
@@ -653,7 +649,7 @@ namespace FarFutureWeaponry
                     if (v.isActiveVessel && Time.time - lastHeatMsg > 30 && flux > 20)
                     {
                         lastHeatMsg = Time.time;
-                        ScreenMessages.PostScreenMessage($"In the glowing debris of {b.displayName.LocalizeRemoveGender()}: the ship is heating up ({flux:N0} kW/m²)", 5, ScreenMessageStyle.UPPER_CENTER);
+                        ScreenMessages.PostScreenMessage($"Debris heat: {flux:N0} kW/m²", 5, ScreenMessageStyle.UPPER_CENTER);
                     }
                 }
             }
@@ -689,17 +685,14 @@ namespace FarFutureWeaponry
             if (w.Asteroids > 0) Log.Info($"superlaser: {w.Asteroids} asteroids to be left round {b.bodyName}");
             if (w.Fragment)
             {
-                string name = b.displayName.LocalizeRemoveGender();      // (before it's called its piece's)
                 var took = System.Diagnostics.Stopwatch.StartNew();
                 Break(b, w);
                 Blast.Carry(b);
                 Log.Info($"superlaser: breaking Kerbin took {took.ElapsedMilliseconds} ms");
                 wrecks.Add(w);
                 Blast.Boom(b);
-                ScreenMessages.PostScreenMessage($"{name} has been broken apart.", 8, ScreenMessageStyle.UPPER_CENTER);
                 return;
             }
-            string called = b.displayName.LocalizeRemoveGender();
             // what's on it or right by it goes with it
             double reach = b.Radius * 1.5 + (b.atmosphere ? b.atmosphereDepth : 0);
             foreach (Vessel v in new List<Vessel>(FlightGlobals.Vessels))
@@ -716,7 +709,6 @@ namespace FarFutureWeaponry
             if (w.Pieces.Count > 0) { Blast.Carry(b); Log.Info($"superlaser: breaking {b.bodyName} into {w.Pieces.Count} took {spent.ElapsedMilliseconds} ms"); }
             wrecks.Add(w);
             Blast.Boom(b);
-            ScreenMessages.PostScreenMessage(w.Pieces.Count > 0 ? $"{called} has been broken apart." : w.Core ? $"{called} has burst: only its core is left." : $"{called} has been destroyed.", 8, ScreenMessageStyle.UPPER_CENTER);
         }
 
         /// <summary>Kerbin breaking: craft on it or flying low over it die unless they're over the fragment's KSC face (those

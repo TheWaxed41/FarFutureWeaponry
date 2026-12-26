@@ -18,8 +18,8 @@ namespace FarFutureWeaponry
     ///  - a shock ring;
     ///  - an expanding glow that slowly fades, as an exploding planet's;
     ///  - its light on the ship;
-    ///  - a deep boom;
-    ///  - the impact frames, as a burst.
+    ///  - a deep boom.
+    /// (No impact frames: only the main beam firing has those.)
     /// A surface blast also glows in scaled space (from orbit and on the map, never under 10 px), and leaves a crater in the
     /// ground for good (<see cref="Craters"/>; kept in the save), and a dark scar where that's seen from afar (only from there).
     /// </summary>
@@ -80,8 +80,6 @@ namespace FarFutureWeaponry
                 return;
             }
             Log.Info($"superlaser: an accumulator went off on {v?.vesselName}: {stored:N0} power-seconds, a {tnt / 1e9:N3} Mt blast");
-            if (v == FlightGlobals.ActiveVessel)
-                ScreenMessages.PostScreenMessage($"A beam accumulator goes off: {(tnt >= 1e8 ? $"a {tnt / 1e9:N1} megaton" : tnt >= 1e6 ? $"a {tnt / 1e6:N1} kiloton" : $"a {tnt / 1e3:N1} ton")} blast!", 6, ScreenMessageStyle.UPPER_CENTER);
             Visuals.Sparkle(at, 120, look.Colour, 6, 90);
             Damage(at, tnt, v != null ? v.vesselName : "", "beam accumulator");
             if (instance == null || body == null) return;
@@ -104,7 +102,7 @@ namespace FarFutureWeaponry
 
         sealed class Strike { public float First, Last; public bool Done; }
         static readonly Dictionary<Vessel, Strike> striking = new Dictionary<Vessel, Strike>();
-        const float StrikeDelay = 0.8f;     // s on the surface before it blows (after the main beam's own impact frames)
+        const float StrikeDelay = 0.8f;     // s on the surface before it blows (after the main beam's impact frames)
 
         /// <summary>The main beam is on this body's surface here (world), every frame it is.</summary>
         public static void SurfaceHit(CelestialBody body, Vector3d point, Vessel by, double power)
@@ -117,8 +115,6 @@ namespace FarFutureWeaponry
             double tnt = power * SurfaceTntPerPower;
             body.GetLatLonAlt(point, out double lat, out double lon, out double alt);
             Log.Info($"superlaser: {by.vesselName}'s beam ({power:N0} power) struck {body.bodyName} at {lat:0.00}, {lon:0.00}: a {tnt / 1e9:N1} Mt blast");
-            if (by.isActiveVessel)
-                ScreenMessages.PostScreenMessage($"The superlaser strikes {body.displayName.LocalizeRemoveGender()}: a {tnt / 1e9:N1} megaton blast", 4, ScreenMessageStyle.UPPER_CENTER);
             // damage: only if a loaded craft is near enough to be hurt
             foreach (Vessel v in FlightGlobals.VesselsLoaded)
                 if (v != null && (v.CoMD - point).magnitude < DamageRadius + 500) { Damage((Vector3)point, tnt, by.vesselName, "superlaser"); break; }
@@ -130,23 +126,6 @@ namespace FarFutureWeaponry
             // close enough to see it in the loaded scene: the full blast there too
             if (instance != null && FlightGlobals.ActiveVessel != null && (FlightGlobals.ActiveVessel.CoMD - point).magnitude < 3e5)
                 instance.Add(new Boom(body, tnt, Vector3.zero) { Surface = true, Lat = lat, Lon = lon, Alt = alt }, by, (Vector3)point, power);
-        }
-
-        // On screen, from the flight camera.
-        static bool Watching(Vector3 at)
-        {
-            Camera c = FlightCamera.fetch != null ? FlightCamera.fetch.mainCamera : null;
-            if (c == null || MapView.MapIsEnabled) return false;
-            Vector3 p = c.WorldToViewportPoint(at);
-            return p.z > 0 && p.x > -0.05f && p.x < 1.05f && p.y > -0.05f && p.y < 1.05f;
-        }
-
-        const double SurfaceFramesWithin = 100000;      // m from where the beam hits a body it can't destroy: impact frames
-
-        static void Frames(Vessel v, Renderer core, Vector3 at, float radius, double power)
-        {
-            if (v == null || !v.isActiveVessel) return;
-            ScreenFx.Impact(v, () => core != null ? new[] { core } : new Renderer[0], at, Vector3.up, radius * 2, power, burst: true);
         }
 
         // Damage waits until the impact frames are over (BDArmory's blast is heavy: the frames would stutter), at most 3 s;
@@ -176,7 +155,11 @@ namespace FarFutureWeaponry
             {
                 if (v == null || d.Body == null || (v.GetWorldPos3D() - (d.Body.position + d.Rel)).magnitude > within) continue;
                 Log.Info($"superlaser: {v.vesselName} burnt up in the blast");
+                var parts = new List<Part>(v.parts);
                 try { v.Die(); } catch (Exception e) { Log.Warn($"superlaser: couldn't destroy {v.vesselName}: {e.Message}"); }
+                // (KSP leaves the one being flown in the scene: nothing of it is to be seen)
+                foreach (Part p in parts)
+                    if (p != null) foreach (Renderer r in p.GetComponentsInChildren<Renderer>()) r.enabled = false;
             }
             burning.Clear();
         }
@@ -203,9 +186,6 @@ namespace FarFutureWeaponry
         {
             booms.Add(b);
             b.Build();
-            // (on the ground: only for those near where it hit)
-            double far = by != null ? (by.CoMD - (Vector3d)at).magnitude : 0;
-            if (by != null && by.isActiveVessel && (b.Surface ? far < SurfaceFramesWithin : Watching(at) || far < b.R * 20)) Frames(by, b.Core, at, b.R, power);
             Sound(at, b.R);
         }
 
@@ -236,7 +216,6 @@ namespace FarFutureWeaponry
             public bool Surface; public double Lat, Lon, Alt;     // on a surface: fixed to it
             public Vector3d Rel, Vel;                             // else: from the body's middle, drifting
             public readonly float R, Born; readonly Vector3 axis;
-            public Renderer Core => null;
             const float Life = 45;
             // A surface blast is drawn with the solid scene (blending all the same), before the air is: Scatterer's haze and
             // sky and EVE's clouds then lie over it.

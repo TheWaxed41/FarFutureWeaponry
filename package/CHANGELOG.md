@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.45.0
+
+- **Far fewer, far shorter messages** in flight and in the firing console: "Tributaries not aligned", "Dish over limit: max 80%",
+  "Raise power to 65%". Gone altogether: a planet breaking apart, blasts going off, beams firing and combining, parts
+  shattering, things having cooled down.
+- **No impact frames on explosions that don't destroy a planet** (a blast on the ground, an accumulator, unaligned beams meeting).
+  The main beam firing still has them.
+- **Fixed: beams lagged behind the ship** when it was moved some other way than by flying (VesselMover) or was moving fast. Every
+  point of a beam is now drawn from the part it's at, as that is in each frame; so are the sphere and the main beam.
+- **Fixed: beams went a little past beam reflectors.** They stop at the mirror's face and turn there.
+- **Fixed: a stretch of beam stayed behind** where a craft had blown up while its beams were on.
+
 ## 3.44.1
 
 - **Fixed: clouds still cast shadows on the ground inside a hole in the air** (EVE's volumetric clouds). Small holes lose only the

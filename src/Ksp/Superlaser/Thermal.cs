@@ -63,7 +63,7 @@ namespace FarFutureWeaponry
             ThermalOut.Send(ref heatMJ, chambers, vessel, dt);
             heatMJ = Mathf.Max(0, heatMJ);
             outKW = (before - heatMJ) * 1000f / Mathf.Max(dt, 1e-4f);
-            if (locked && heatMJ <= capacityMJ * 0.5f) { locked = false; if (vessel.isActiveVessel) ScreenMessages.PostScreenMessage($"{part.partInfo.title}: has cooled down", 3, ScreenMessageStyle.UPPER_CENTER); }
+            if (locked && heatMJ <= capacityMJ * 0.5f) { locked = false; }
             if (Time.time - lastHeld > 0.3f) heldKW = 0;
         }
 
@@ -175,7 +175,7 @@ namespace FarFutureWeaponry
             if (!warned && pl.amount >= 0.8 * pl.maxAmount && vessel.isActiveVessel)
             {
                 warned = true;
-                ScreenMessages.PostScreenMessage($"{part.partInfo.title}: 80% full of plasma! Vent it, or it explodes.", 5, ScreenMessageStyle.UPPER_CENTER);
+                ScreenMessages.PostScreenMessage("Plasma 80%: vent it", 5, ScreenMessageStyle.UPPER_CENTER);
             }
             if (pl.amount < 0.7 * pl.maxAmount) warned = false;
             if (pl.amount >= pl.maxAmount - 1e-6) Blow();
@@ -186,8 +186,6 @@ namespace FarFutureWeaponry
         {
             blown = true;
             Log.Info($"superlaser: an ionization chamber filled with plasma on {vessel?.vesselName}: a {blastTnt:N0} kg blast");
-            if (vessel != null && vessel.isActiveVessel)
-                ScreenMessages.PostScreenMessage($"{part.partInfo.title}: full of plasma: it explodes!", 5, ScreenMessageStyle.UPPER_CENTER);
             Vector3 at = part.transform.position;
             if (!Bda.CreateExplosion(at, blastTnt, "FarFutureWeaponry/FX/Hits/rodBlast", "FarFutureWeaponry/Sounds/superlaserImpact", vessel?.vesselName ?? "", part.partInfo.title))
                 Visuals.Sparkle(at, 150, new Color(0.6f, 0.5f, 1), 6, 80);
