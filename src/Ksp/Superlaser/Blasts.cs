@@ -201,7 +201,10 @@ namespace FarFutureWeaponry
             roll.Play("superlaserMainLoop", false, g * 0.7f, 0.55f);
         }
 
-        void LateUpdate()
+        static readonly Guard eachGuard = new Guard("superlaser: blasts");
+        void LateUpdate() { if (eachGuard.On) try { Each(); eachGuard.Ok(); } catch (Exception e) { eachGuard.Failed(e); } }
+
+        void Each()
         {
             BurnDue(); DamageDue();
             for (int i = booms.Count - 1; i >= 0; i--)

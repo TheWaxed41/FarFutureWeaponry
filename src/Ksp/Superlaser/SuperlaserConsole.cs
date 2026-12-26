@@ -429,7 +429,7 @@ namespace FarFutureWeaponry
             y += 6;
             string verdict;
             GUIStyle st = text;
-            if (!can) { verdict = PlanetKill.IsDestroyed(sel) ? "Already destroyed" : "Can't be destroyed"; st = warnWrap; }
+            if (!can) { verdict = PlanetKill.IsDestroyed(sel) ? "Already destroyed" : "Can't be destroyed" + (Core.PlanetFacts.Of(sel.bodyName) != null && !Planets.Fine(sel.bodyName) ? " (changed by another mod)" : ""); st = warnWrap; }
             else if (now >= need) verdict = "Enough power";
             else if (unheld >= need) verdict = $"Raise power to {100 * need / Math.Max(unheld, 1):0}%";
             else { verdict = $"{need - unheld:N0} more power needed"; st = warnWrap; }

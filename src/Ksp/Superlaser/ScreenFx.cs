@@ -140,7 +140,10 @@ namespace FarFutureWeaponry
         // (3.10.2) The shake is drawn by the overlay: the finished picture copied and drawn again moved, turned and a
         // little enlarged (so no edge shows). Turning the flight cameras' view matrices, as before, showed nothing in
         // game: something else sets them.
-        void Before(Camera c)
+        static readonly Guard overlayGuard = new Guard("superlaser: impact frames, as they're drawn");
+        void Before(Camera c) { if (overlayGuard.On) try { Overlay(c); overlayGuard.Ok(); } catch (Exception e) { overlayGuard.Failed(e); } }
+
+        void Overlay(Camera c)
         {
             if (c == null || overlay == null || c != overlay) return;
             Follow();
@@ -482,7 +485,10 @@ namespace FarFutureWeaponry
             overlay.depth = d + 0.1f;              // over the flight cameras, under the UI
         }
 
-        void LateUpdate()
+        static readonly Guard eachGuard = new Guard("superlaser: impact frames");
+        void LateUpdate() { if (eachGuard.On) try { Each(); eachGuard.Ok(); } catch (Exception e) { eachGuard.Failed(e); } }
+
+        void Each()
         {
             Fade();
             shake = Time.timeScale > 0 ? Compute() : Vector3.zero;

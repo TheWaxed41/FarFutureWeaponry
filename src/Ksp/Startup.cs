@@ -28,7 +28,8 @@ namespace FarFutureWeaponry
             ModuleFFWCloak.InstallPatch();
             TimeStop.InstallSavePatch();
             Targets.InstallCommPatch();
-            ChunkBodies.InstallPatch();
+            bool saves = ChunkBodies.InstallPatch() & SafeSave.InstallPatch();
+            Planets.Hooks(saves);
             PlanetKill.InstallPatch();
             ModuleFFWTractor.InstallPatch();
             IconGlass.Fix();
@@ -56,6 +57,7 @@ namespace FarFutureWeaponry
                 Log.Warn("ModuleManager is not installed.");
                 missing.Add("ModuleManager (patches)");
             }
+            Planets.Warn();
             Log.Info($"Far Future Weaponry {typeof(Startup).Assembly.GetName().Version} started.");
             if (missing.Count > 0)
             {

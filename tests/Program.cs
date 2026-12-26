@@ -1489,6 +1489,23 @@ static class Program
 
     static void PuttingBack()
     {
+        Console.WriteLine("Planets changed by other mods:");
+        {
+            foreach (ChunkPlan c in ChunkPlan.All) Check(PlanetFacts.Of(c.Planet) is PlanetFacts.Fact f && !f.Gas && f.Stock == c.Stock, $"{c.Planet} is known");
+            PlanetFacts.Fact kerbin = PlanetFacts.Of("Kerbin"), munIs = PlanetFacts.Of("Mun"), jool = PlanetFacts.Of("Jool");
+            Check(PlanetFacts.All.Length == 31 && PlanetFacts.Of("Sun") == null, "31 of them, and no star");
+            Check(PlanetFacts.Wrong(munIs, 200000, false, "The Mun^N", new[] { "BUILTIN/NewMunSurfaceMapDiffuse", "Parallax_StockPlanetTextures/Mun/PluginData/Mun_Color_PQS.png" }) == null, "the Mun, with Parallax's textures, is the Mun");
+            Check(PlanetFacts.Wrong(PlanetFacts.Of("Eeloo"), 210000, false, "Eeloo^N", new[] { "OPM/OPM_Textures/PluginData/Eeloo_color.dds" }) == null, "Eeloo with OPM's is Eeloo");
+            Check(PlanetFacts.Wrong(kerbin, 6371000, false, "Earth^N", null) == "Different size", "RSS's Earth isn't Kerbin");
+            Check(PlanetFacts.Wrong(kerbin, 600000, false, "Earth^N", null) == "Different name", "nor is one called Earth");
+            Check(PlanetFacts.Wrong(kerbin, 600000, false, null, null) == null, "a name in another language isn't gone by");
+            Check(PlanetFacts.Wrong(kerbin, 600000, false, "Kerbin", new[] { "RSS-Textures/PluginData/EarthColor.dds" }) == "Different surface", "nor one with Earth's surface");
+            Check(PlanetFacts.Wrong(jool, 6000000, true, "Jool^N", null) == null && PlanetFacts.Wrong(jool, 6000000, false, "Jool^N", null) == "Different surface", "Jool has no ground");
+            Check(PlanetFacts.Wrong(munIs, double.NaN, false, "Mun", null) != null, "nor one of no size at all");
+            Check(PlanetFacts.Clash(new[] { "Kopernicus", null, "0Harmony" }) == null && PlanetFacts.Clash(new[] { "principia.ksp_plugin_adapter" }) == "Principia" && PlanetFacts.Clash(new[] { "LmpClient" }) == "Luna Multiplayer", "Principia and Luna Multiplayer are told apart from the rest");
+            var bad = new List<KeyValuePair<string, string>> { new KeyValuePair<string, string>("Moho", "Missing"), new KeyValuePair<string, string>("Mun", "Different size"), new KeyValuePair<string, string>("Eve", "Missing") };
+            Check(PlanetFacts.Warning(null, new List<KeyValuePair<string, string>>()) == null && PlanetFacts.Warning(null, bad).EndsWith("\nMissing: Moho, Eve\nDifferent size: Mun"), "the warning puts them together");
+        }
         Console.WriteLine("Putting planets back:");
         // 17 bodies, then five pieces: the 2nd and 3rd go
         var gone = new[] { false, true, true, false, false };

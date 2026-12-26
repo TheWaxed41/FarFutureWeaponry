@@ -149,7 +149,10 @@ namespace FarFutureWeaponry
             if (r.Mesh != null) Destroy(r.Mesh);
         }
 
-        void LateUpdate()
+        static readonly Guard eachGuard = new Guard("superlaser: the air round the beam");
+        void LateUpdate() { if (eachGuard.On) try { Each(); eachGuard.Ok(); } catch (Exception e) { eachGuard.Failed(e); } }
+
+        void Each()
         {
             Camera cam = FlightCamera.fetch != null ? FlightCamera.fetch.mainCamera : Camera.main;
             Vector3 sunAt = FlightGlobals.Bodies != null && FlightGlobals.Bodies.Count > 0 ? (Vector3)FlightGlobals.Bodies[0].position : Vector3.up * 1e12f;

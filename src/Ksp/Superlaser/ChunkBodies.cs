@@ -96,6 +96,11 @@ namespace FarFutureWeaponry
         internal static bool Flying(CelestialBody b) => all.Exists(p => p.Shown && p.Body == b && p.Now != null && !p.Now.Landed);
         /// <summary>They were made when KSP started.</summary>
         internal static bool Loaded => all.Count > 0;
+        /// <summary>How many of KSP's bodies aren't pieces: they come first.</summary>
+        internal static int OwnCount { get { int n = FlightGlobals.Bodies.Count; foreach (Piece x in all) if (x.Shown) n--; return n; } }
+        /// <summary>This piece can be brought out.</summary>
+        internal static bool Made(string name) => all.Exists(p => p.P.Name == name) && Planets.Fine(all.Find(p => p.P.Name == name).Of.Name);
+        internal static State StateOf(CelestialBody b) => all.Find(p => p.Shown && ReferenceEquals(p.Body, b))?.Now;
         internal static bool IsPiece(CelestialBody b) => b != null && all.Exists(p => p.Shown && ReferenceEquals(p.Body, b));
         internal static CelestialBody BodyOf(string name) => all.Find(p => p.Shown && p.P.Name == name)?.Body;
         /// <summary>This one breaks into pieces that are all bodies of ours: its own goes (not Kerbin, whose own body is one of them).</summary>
@@ -117,6 +122,8 @@ namespace FarFutureWeaponry
         static void Make(string name, ChunkPlan plan, ChunkPiece[] pieces, PSystemBody like)
         {
             CelestialBody home = FlightGlobals.GetBodyByName(name);
+            if (!Planets.Fine(name)) return;      // (said by Planets)
+            foreach (ChunkPiece p in pieces) if (FlightGlobals.GetBodyByName(p.Name) != null) { Log.Warn($"superlaser: another mod has a body called {p.Name}: {name} breaks without pieces"); return; }
             if (home == null || home.pqsController == null || home.orbit == null || home.referenceBody == null) { if (plan == null || plan.Stock) Log.Info($"superlaser: no {name} here: no pieces of it made"); return; }
             var of = new Broken { Name = name, Plan = plan, Look = plan != null ? new OwnLook(name) : null };
             foreach (ChunkPiece p in pieces)
@@ -683,7 +690,7 @@ namespace FarFutureWeaponry
 
         // ---- Loading saves ----
 
-        internal static void InstallPatch() =>
+        internal static bool InstallPatch() =>
             HarmonyBridge.Prefix(typeof(FlightState).GetMethod("Load", Type.EmptyTypes), typeof(ChunkBodies).GetMethod(nameof(BeforeCraft), Any));
 
         // Just before a save's craft are put in place: the pieces it has are out, and no craft is round one that isn't.
@@ -691,7 +698,7 @@ namespace FarFutureWeaponry
         {
             try
             {
-                var states = new List<State>();
+                var states = new List<State>(); var every = new List<State>();      // (every: null for those that can't come out)
                 List<ProtoScenarioModule> mods = HighLogic.CurrentGame?.scenarios;
                 if (mods == null) return;
                 foreach (ProtoScenarioModule m in mods)
@@ -701,27 +708,32 @@ namespace FarFutureWeaponry
                     if (data != null)
                         foreach (ConfigNode w in data.GetNodes("DESTROYED"))
                             foreach (ConfigNode n in w.GetNodes("PIECE"))
-                                if (FlightGlobals.GetBodyByName(w.GetValue("name"))?.referenceBody is CelestialBody round && State.Load(n, round) is State s) states.Add(s);
+                                {
+                                    State s = Planets.Fine(w.GetValue("name")) && FlightGlobals.GetBodyByName(w.GetValue("name"))?.referenceBody is CelestialBody round ? State.Load(n, round) : null;
+                                    if (s != null && Made(s.Name)) states.Add(s);
+                                    every.Add(s);
+                                }
                 }
                 // (those another save had out first: the numbers are this one's)
                 HideAllBut(states.ConvertAll(s => s.Name));
                 foreach (State s in states) Show(s);
                 Order(states);
-                Mend(__instance, states);
+                Mend(__instance, every);
             }
             catch (Exception e) { Log.Warn($"superlaser: the planets' pieces in this save: {e}"); }
         }
 
         static void Mend(FlightState flight, List<State> states)
         {
-            int own = FlightGlobals.Bodies.Count, moved = 0;
-            foreach (Piece x in all) if (x.Shown) own--;
+            int own = OwnCount, moved = 0;
             foreach (ProtoVessel v in flight.protoVessels)
             {
                 int i = v?.orbitSnapShot != null ? v.orbitSnapShot.ReferenceBodyIndex : 0;
-                if (i < FlightGlobals.Bodies.Count) continue;
+                if (i < own) continue;
+                // (its place among the save's pieces: some of those may not be out)
+                if (i - own < states.Count && states[i - own] is State its && BodyOf(its.Name) is CelestialBody there) { v.orbitSnapShot.ReferenceBodyIndex = FlightGlobals.Bodies.IndexOf(there); continue; }
                 // (by the piece's place in the list, if the save says where it went; else on Kerbin's old orbit)
-                State s = i - own >= 0 && i - own < states.Count ? states[i - own] : states.Count > 0 ? states[0] : null;
+                State s = i - own >= 0 && i - own < states.Count ? states[i - own] : states.Find(x => x != null);
                 CelestialBody kerbin = FlightGlobals.GetHomeBody(), round = s != null ? s.End.referenceBody : kerbin.referenceBody;
                 Orbit o = Same(s != null ? s.End : kerbin.orbit, round);
                 o.meanAnomalyAtEpoch += 2e-6 * ++moved;

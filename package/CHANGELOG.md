@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.46.0
+
+- **Planets changed by other mods are left alone.** If a planet or moon is missing, or another mod (such as RSS) has given it another size,
+  name or surface, it can't be destroyed and its fragments aren't loaded. A warning at the main menu says which and why, once; FFW's
+  toolbar window always has it. Outer Planets Mod and Parallax are fine.
+  - A save where such a planet was destroyed loads with it whole, and keeps the destruction for when it can be there again.
+- **Planets can't be destroyed at all** with Principia (it would stop the game), Luna Multiplayer (the other players' planets would still be
+  there) or without Harmony. Nor can Kerbin, if another mod has moved the KSC.
+- **Saves load without FFW.** Craft at a planet's fragments are saved in an orbit that's good without the mod too, with where they really are
+  beside it. Before, removing FFW, or loading fewer planets, could leave a save with such craft that KSP couldn't load.
+- **Errors are contained.** A planet that fails to break is put back whole; an error while saving keeps what was last saved; anything that
+  goes on failing every frame is switched off until the next scene, and doesn't hold up other mods.
+
 ## 3.45.0
 
 - **Far fewer, far shorter messages** in flight and in the firing console: "Tributaries not aligned", "Dish over limit: max 80%",

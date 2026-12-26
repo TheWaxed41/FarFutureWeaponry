@@ -52,6 +52,8 @@ namespace FarFutureWeaponry
             if (IsDestroyed(b)) { why = "already destroyed"; return false; }
             if (b == FlightGlobals.GetHomeBody() && b.bodyName != Home) { why = "only stock Kerbin can be broken"; return false; }
             if (b.orbit == null || b.referenceBody == null || b.referenceBody == b) { why = "a star can't be destroyed"; return false; }
+            if (Destructible.Contains(b.bodyName) && !Planets.Fine(b.bodyName)) { why = "changed by another mod"; return false; }
+            if (b.bodyName == Home && !Planets.KscThere(b)) { why = "the KSC isn't where it was"; return false; }
             if (!Destructible.Contains(b.bodyName)) { why = "only the stock planets and moons and Outer Planets Mod's can be destroyed (for now)"; return false; }
             return true;
         }
@@ -378,7 +380,10 @@ namespace FarFutureWeaponry
         static float splitting;      // (real s: how long Kerbin has been splitting)
         static float lastWhy = -10;
 
-        void Update()
+        static readonly Guard every = new Guard("superlaser: planets"), step = new Guard("superlaser: planets, each step"), drawing = new Guard("superlaser: drawing planets");
+        void Update() { if (every.On) try { Tick(); every.Ok(); } catch (Exception e) { every.Failed(e); } }
+
+        void Tick()
         {
             if (HighLogic.LoadedScene != GameScenes.FLIGHT && HighLogic.LoadedScene != GameScenes.TRACKSTATION && HighLogic.LoadedScene != GameScenes.SPACECENTER) return;
             double now = UT;
@@ -408,7 +413,14 @@ namespace FarFutureWeaponry
                     bool bomb = bombed.Remove(n);
                     if (b == null) continue;
                     exploding = true;
-                    try { Explode(b, hit, now, bomb); } finally { exploding = false; }
+                    try { Explode(b, hit, now, bomb); }
+                    catch (Exception e)
+                    {
+                        // (left half done, it would be in the save: put back)
+                        Log.Error($"superlaser: destroying {n}: {e}");
+                        wrecks.RemoveAll(w => w.Name == n); PutBack(b);
+                    }
+                    finally { exploding = false; }
                 }
             }
             // (its air all pushed off it: nothing need draw it any more)
@@ -428,6 +440,9 @@ namespace FarFutureWeaponry
             drewFrame = -1;
             own.Stop();
         }
+
+        // The pieces of what's destroyed.
+        static HashSet<string> PiecesOut() { var names = new HashSet<string>(); foreach (Wreck w in wrecks) foreach (ChunkBodies.State p in w.Pieces) names.Add(p.Name); return names; }
 
         // How long frames take in the three minutes after a planet's broken, to the log: what a stutter is, and whether it's ours.
         readonly System.Diagnostics.Stopwatch own = new System.Diagnostics.Stopwatch();
@@ -568,7 +583,10 @@ namespace FarFutureWeaponry
         void OnEnable() { Camera.onPreCull += PreCull; }
         void OnDisable() { Camera.onPreCull -= PreCull; }
 
-        void PreCull(Camera cam)
+        // (an error thrown out of here would keep other mods' drawing from being done)
+        void PreCull(Camera cam) { if (drawing.On) try { Drawn(cam); drawing.Ok(); } catch (Exception e) { drawing.Failed(e); } }
+
+        void Drawn(Camera cam)
         {
             if (cam == null) return;
             KerbinChunk.BeforeDraw();
@@ -624,7 +642,9 @@ namespace FarFutureWeaponry
             KerbinChunk.Refresh();
         }
 
-        void FixedUpdate()
+        void FixedUpdate() { if (step.On) try { Step(); step.Ok(); } catch (Exception e) { step.Failed(e); } }
+
+        void Step()
         {
             try { Launch(); } catch (Exception e) { Log.Warn($"superlaser: flinging the fragment out: {e.Message}"); }
             if (!HighLogic.LoadedSceneIsFlight || wrecks.Count == 0) return;
@@ -1015,6 +1035,9 @@ namespace FarFutureWeaponry
             OtherMods.AirOnUnlessGone();
             if (!wrecks.Exists(x => x.Broken)) BreakLook.Clear();
         }
+
+        /// <summary>One that couldn't be taken away properly: whole again, its pieces put away.</summary>
+        internal static void PutBack(CelestialBody b) { Restore(b); ChunkBodies.HideAllBut(PiecesOut()); }
 
         static void Restore(CelestialBody b)
         {
@@ -1846,7 +1869,29 @@ namespace FarFutureWeaponry
     [KSPScenario(ScenarioCreationOptions.AddToAllGames, GameScenes.FLIGHT, GameScenes.TRACKSTATION, GameScenes.SPACECENTER, GameScenes.EDITOR)]
     public class PlanetKillScenario : ScenarioModule
     {
+        // What a save has of planets that can't be destroyed now (missing, or changed by another mod): kept as it is, for when they can.
+        static readonly List<ConfigNode> kept = new List<ConfigNode>();
+        static ConfigNode last;      // (what was last saved or loaded: if saving fails, that rather than nothing)
+
         public override void OnSave(ConfigNode node)
+        {
+            var made = new ConfigNode();
+            try { Save(made); last = made.CreateCopy(); }
+            catch (Exception e) { Log.Error($"superlaser: saving what's destroyed: {e}"); made = last != null ? last.CreateCopy() : made; }
+            foreach (ConfigNode.Value v in made.values) node.AddValue(v.name, v.value);
+            foreach (ConfigNode n in made.nodes) node.AddNode(n);
+        }
+
+        public override void OnLoad(ConfigNode node)
+        {
+            last = new ConfigNode();
+            foreach (ConfigNode n in node.nodes) last.AddNode(n.CreateCopy());
+            kept.Clear();
+            try { Load(node); }
+            catch (Exception e) { Log.Error($"superlaser: loading what's destroyed: {e}"); }
+        }
+
+        static void Save(ConfigNode node)
         {
             foreach (PlanetKill.Wreck w in PlanetKill.wrecks)
             {
@@ -1862,16 +1907,25 @@ namespace FarFutureWeaponry
                 if (w.OldOrbit != null) n.AddNode(w.OldOrbit);
                 if (w.NewOrbit != null) n.AddNode(w.NewOrbit);
             }
+            foreach (ConfigNode n in kept) node.AddNode(n.CreateCopy());
             Blasts.Save(node);
         }
 
-        public override void OnLoad(ConfigNode node)
+        static void Load(ConfigNode node)
         {
-            Blasts.Load(node);
+            try { Blasts.Load(node); } catch (Exception e) { Log.Error($"superlaser: loading craters: {e}"); }
             var saved = new List<PlanetKill.Wreck>();
             foreach (ConfigNode n in node.GetNodes("DESTROYED"))
             {
-                var w = new PlanetKill.Wreck { Name = n.GetValue("name") };
+                string called = n.GetValue("name");
+                if (string.IsNullOrEmpty(called)) continue;
+                if (!Planets.Fine(called) || FlightGlobals.GetBodyByName(called) == null)
+                {
+                    kept.Add(n.CreateCopy());
+                    Log.Warn($"superlaser: {called} is destroyed in this save, but is missing or changed now: left whole");
+                    continue;
+                }
+                var w = new PlanetKill.Wreck { Name = called };
                 double.TryParse(n.GetValue("at"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out w.At);
                 string[] h = (n.GetValue("hit") ?? "").Split(',');
                 if (h.Length == 3 && float.TryParse(h[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float x)
@@ -1907,8 +1961,13 @@ namespace FarFutureWeaponry
                 }
                 CelestialBody b = FlightGlobals.GetBodyByName(w.Name);
                 if (b == null) continue;
-                PlanetKill.Remove(b, w, false);
-                PlanetKill.wrecks.Add(w);
+                try { PlanetKill.Remove(b, w, false); PlanetKill.wrecks.Add(w); }
+                catch (Exception e)
+                {
+                    Log.Error($"superlaser: {w.Name}, destroyed in this save: {e}");
+                    PlanetKill.PutBack(b);
+                    foreach (ConfigNode n in node.GetNodes("DESTROYED")) if (n.GetValue("name") == w.Name) kept.Add(n.CreateCopy());
+                }
             }
             // (in the order this save has them: its pieces' numbers go by it)
             PlanetKill.wrecks.Sort((x, y) => saved.FindIndex(w => w.Name == x.Name).CompareTo(saved.FindIndex(w => w.Name == y.Name)));

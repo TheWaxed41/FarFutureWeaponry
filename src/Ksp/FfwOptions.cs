@@ -15,6 +15,8 @@ namespace FarFutureWeaponry
         public static bool Pieces = true;
         /// <summary>Class I asteroids round a body when it's destroyed.</summary>
         public static bool Asteroids = true;
+        /// <summary>The last warning about planets that was shown (not again till it changes).</summary>
+        internal static string Warned = "";
 
         static bool loaded;
         static string FilePath => Path.Combine(KSPUtil.ApplicationRootPath, "GameData/FarFutureWeaponry/PluginData/Settings.cfg");
@@ -30,7 +32,7 @@ namespace FarFutureWeaponry
                 if (n == null) return;
                 bool B(string k, bool d) => bool.TryParse(n.GetValue(k), out bool v) ? v : d;
                 double D(string k, double d) => double.TryParse(n.GetValue(k), NumberStyles.Float, CultureInfo.InvariantCulture, out double v) && v > 0 && !double.IsInfinity(v) ? v : d;
-                Pieces = B("extraPieces", true); Asteroids = B("spawnAsteroids", true);
+                Pieces = B("extraPieces", true); Asteroids = B("spawnAsteroids", true); Warned = n.GetValue("warned") ?? "";
                 Superlaser.DestroyMin = D("destroyPowerMin", Superlaser.MinDestroyPower);
                 Superlaser.DestroyMax = Math.Max(Superlaser.DestroyMin, D("destroyPowerMax", Superlaser.MaxDestroyPower));
                 Superlaser.DestroyRate = D("destroyPowerRate", 1);
@@ -43,7 +45,7 @@ namespace FarFutureWeaponry
             try
             {
                 var n = new ConfigNode("FFW");
-                n.AddValue("extraPieces", Pieces); n.AddValue("spawnAsteroids", Asteroids);
+                n.AddValue("extraPieces", Pieces); n.AddValue("spawnAsteroids", Asteroids); if (!string.IsNullOrEmpty(Warned)) n.AddValue("warned", Warned);
                 n.AddValue("destroyPowerMin", Superlaser.DestroyMin.ToString("R", CultureInfo.InvariantCulture));
                 n.AddValue("destroyPowerMax", Superlaser.DestroyMax.ToString("R", CultureInfo.InvariantCulture));
                 n.AddValue("destroyPowerRate", Superlaser.DestroyRate.ToString("R", CultureInfo.InvariantCulture));
@@ -155,6 +157,7 @@ namespace FarFutureWeaponry
                 head = new GUIStyle(GUI.skin.label) { fontStyle = FontStyle.Bold };
                 note = new GUIStyle(GUI.skin.label) { fontSize = 11, wordWrap = true }; note.normal.textColor = new Color(0.7f, 0.74f, 0.74f);
             }
+            if (Planets.Warning is string bad) { GUILayout.Label(bad, note); GUILayout.Space(6); }
             GUILayout.Label("When a planet is destroyed", head);
             Toggle(ref FfwOptions.Pieces, "Planets and moons break into pieces");
             GUILayout.Label(!FfwOptions.Pieces ? "Off: nothing's left of them but the KSC's piece of Kerbin. The pieces aren't loaded the next time KSP starts" + (ChunkBodies.Loaded ? "; craft at them then are put in orbit where they would be." : ".")

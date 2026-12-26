@@ -256,7 +256,10 @@ namespace FarFutureWeaponry
             if (instance == this) instance = null;
         }
 
-        void FixedUpdate()
+        static readonly Guard stepsGuard = new Guard("superlaser: where the beams meet");
+        void FixedUpdate() { if (stepsGuard.On) try { Steps(); stepsGuard.Ok(); } catch (Exception e) { stepsGuard.Failed(e); } }
+
+        void Steps()
         {
             float dt = TimeWarp.fixedDeltaTime;
             var gone = new List<Vessel>();
@@ -773,7 +776,10 @@ namespace FarFutureWeaponry
             foreach (Rep r in m.Reps.Values) r.From = To(r.From);
         }
 
-        void LateUpdate()
+        static readonly Guard eachGuard = new Guard("superlaser: drawing the main beam");
+        void LateUpdate() { if (eachGuard.On) try { Each(); eachGuard.Ok(); } catch (Exception e) { eachGuard.Failed(e); } }
+
+        void Each()
         {
             foreach (Meet m in meets.Values) Carry(m);
             foreach (Meet m in meets.Values)
@@ -891,7 +897,10 @@ namespace FarFutureWeaponry
         void OnDisable() { Camera.onPreCull -= Shape; }
         // Just before a camera draws, so where it is now: worked out any earlier, the beam lagged behind a moving camera and
         // shook.
-        void Shape(Camera c)
+        static readonly Guard shapingGuard = new Guard("superlaser: the main beam, as it's drawn");
+        void Shape(Camera c) { if (shapingGuard.On) try { Shaping(c); shapingGuard.Ok(); } catch (Exception e) { shapingGuard.Failed(e); } }
+
+        void Shaping(Camera c)
         {
             bool far = ScaledCamera.Instance != null && c == ScaledCamera.Instance.cam;
             if (!far && (FlightCamera.fetch == null || Array.IndexOf(FlightCamera.fetch.cameras, c) < 0)) return;

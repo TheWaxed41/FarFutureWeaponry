@@ -81,30 +81,18 @@ namespace FarFutureWeaponry
                 Drop(sc, "DESTROYED", "name", name); Drop(sc, "SCAR", "body", name);
             }
 
-            double air = was.Atmosphere ? was.Fragment ? was.AirDepth : b.atmosphereDepth : 0;
             int at = FlightGlobals.Bodies.IndexOf(b), moved = 0, down = 0;
             ConfigNode flight = game.GetNode("FLIGHTSTATE");
             if (flight != null)
                 foreach (ConfigNode v in flight.GetNodes("VESSEL"))
                 {
+                    SafeSave.AsItIs(v);
                     ConfigNode o = v.GetNode("ORBIT");
                     if (o == null || !int.TryParse(o.GetValue("REF"), out int r)) continue;
                     int to = ResetPlan.Index(r, own, gone);
                     if (to != at && to >= 0) { o.SetValue("REF", to); continue; }
-                    bool landed = Is(v, "landed") || Is(v, "splashed") || v.GetValue("sit") == "PRELAUNCH";
-                    if (to == at && landed && was.Fragment)
-                    {
-                        KerbinChunk.WholeAgain(b, D(v, "lat"), D(v, "lon"), D(v, "alt"), out double lat, out double lon, out double alt, out bool wet);
-                        Set(v, "lat", lat); Set(v, "lon", lon); Set(v, "alt", alt);
-                        if (wet) { v.SetValue("sit", "SPLASHED", true); v.SetValue("landed", "False", true); v.SetValue("splashed", "True", true); }
-                        Set(o, "SMA", was.Radius * 0.51); Set(o, "ECC", 0.97);      // (KSP works it out again from where it stands)
-                        down++; continue;
-                    }
-                    if (to == at && !landed && ResetPlan.Clears(D(o, "SMA"), D(o, "ECC"), was.Radius, air, was.Soi)) continue;
-                    Set(o, "SMA", ResetPlan.Parking(was.Radius, air, was.Soi, moved)); Set(o, "ECC", 0); Set(o, "INC", 0); Set(o, "LPE", 0); Set(o, "LAN", 0);
-                    Set(o, "MNA", moved * 0.05); Set(o, "EPH", Planetarium.GetUniversalTime()); o.SetValue("REF", at, true);
-                    v.SetValue("sit", "ORBITING", true); v.SetValue("landed", "False", true); v.SetValue("splashed", "False", true); v.SetValue("landedAt", "", true); v.SetValue("displaylandedAt", "", true);
-                    moved++;
+                    o.SetValue("REF", to < 0 ? -1 : to);      // (-1: at one of its pieces)
+                    SafeSave.Whole(v, o, b, at, was, ref moved, ref down);
                 }
 
             string file = $"{KSPUtil.ApplicationRootPath}saves/{folder}/{After}.sfs";
@@ -137,8 +125,5 @@ namespace FarFutureWeaponry
             from.RemoveNodes(node); foreach (ConfigNode n in keep) from.AddNode(n);
         }
 
-        static bool Is(ConfigNode n, string k) => bool.TryParse(n.GetValue(k), out bool b) && b;
-        static double D(ConfigNode n, string k) => double.TryParse(n.GetValue(k), NumberStyles.Float, CultureInfo.InvariantCulture, out double v) ? v : 0;
-        static void Set(ConfigNode n, string k, double v) => n.SetValue(k, v.ToString("R", CultureInfo.InvariantCulture), true);
     }
 }
