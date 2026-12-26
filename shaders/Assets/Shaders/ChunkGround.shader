@@ -20,7 +20,7 @@ Shader "FarFutureWeaponry/ChunkGround"
         _CrackSpan ("Map: distance to a crack's edge, most (m)", Float) = 800
         _MapWide ("Map laid out round (stereographic: a wide face)", Float) = 0
         _LandTint ("The rock's tint", Color) = (1, 0.98, 0.95, 1)
-        _SeaTint ("Its old sea beds'", Color) = (0.42, 0.42, 0.43, 1)
+        _SeaTint ("Its old sea beds'", Color) = (0.68, 0.68, 0.69, 1)
         _SideTint ("Its bare rock's: broken sides and loose rocks", Color) = (1, 0.98, 0.95, 1)
         _Unit ("How small its planet is (Kerbin: 1; half as big: 2)", Float) = 1
         _Ice ("Ice in its layers", Float) = 0

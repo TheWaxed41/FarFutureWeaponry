@@ -83,8 +83,8 @@ float3 Close(float3 worldPos, float3 wn, float px, float face, out float worn, o
     // the baked ground cracked into plates, where there's little dust
     float split = max(smoothstep(0.024, 0.006, p1) , 0.7 * smoothstep(0.06, 0.02, p2)) * smoothstep(0.55, 0.30, drift) * saturate(2 - 9 * px / 0.5) * face * r2;
     stony = max(a1.w, max(a2.w, 0.6 * a3.w));
-    worn = 0.40 * (b0.w + b1.w) + r1 * (0.34 * b2.w + 0.34 * b3.w + 0.30 * b4.w) + s1 + 0.9 * s2 * r1 + 0.7 * s3 * r2 - 0.55 * split + 0.16 * (drift - 0.5);
-    float3 s = b0.xyz * 0.14 + b1.xyz * 0.17 + r1 * (b2.xyz * 0.20 + b3.xyz * 0.24 + b4.xyz * 0.24) + 0.18 * a1.w * (b2.xyz + b3.xyz) + a1.xyz * 0.85 + a2.xyz * 0.75 * r1 + a3.xyz * 0.6 * r2;
+    worn = 0.07 * (b0.w + b1.w) + r1 * (0.10 * b2.w + 0.16 * b3.w + 0.20 * b4.w) + 0.55 * s1 + 0.5 * s2 * r1 + 0.45 * s3 * r2 - 0.26 * split + 0.04 * (drift - 0.5);
+    float3 s = b0.xyz * 0.07 + b1.xyz * 0.09 + r1 * (b2.xyz * 0.16 + b3.xyz * 0.24 + b4.xyz * 0.24) + 0.18 * a1.w * (b2.xyz + b3.xyz) + a1.xyz * 0.85 + a2.xyz * 0.75 * r1 + a3.xyz * 0.6 * r2;
     s = mul(s, turn);               // (back to the world's directions: a pure turn)
     return s - wn * dot(s, wn);
 }
@@ -125,8 +125,8 @@ float3 Middle(float3 p, float px, out float worn)
     // the cracks round the nearest detail's plates, in bigger ones: seen from further off
     float bare = smoothstep(0.62, 0.36, 0.5 + 1.1 * b2.w + 0.7 * b3.w + 0.5 * b1.w);
     float split = max(smoothstep(0.050, 0.014, pl2), 0.9 * smoothstep(0.034, 0.010, pl1)) * bare * (1 - a1.w) * (1 - a2.w);
-    worn = 0.22 * b1.w + 0.30 * b2.w + 0.34 * b3.w + 0.28 * b4.w + 0.9 * (c1.w + c2.w + c3.w) + 0.8 * s1 + 0.7 * s2 * (1 - a1.w) - 0.20 * ledge - 0.42 * split;
-    return b1.xyz * 0.20 + b2.xyz * 0.26 + b3.xyz * 0.30 + b4.xyz * 0.26 + c1.xyz * 0.42 + c2.xyz * 0.50 + c3.xyz * 0.55 + a1.xyz * 0.60 + a2.xyz * 0.60 * (1 - a1.w);
+    worn = 0.08 * b1.w + 0.06 * b2.w + 0.05 * b3.w + 0.05 * b4.w + 0.5 * (c1.w + c2.w + c3.w) + 0.45 * s1 + 0.4 * s2 * (1 - a1.w) - 0.07 * ledge - 0.16 * split;
+    return b1.xyz * 0.13 + b2.xyz * 0.13 + b3.xyz * 0.11 + b4.xyz * 0.09 + c1.xyz * 0.42 + c2.xyz * 0.50 + c3.xyz * 0.55 + a1.xyz * 0.60 + a2.xyz * 0.60 * (1 - a1.w);
 }
 
 // The ground here. col: brightness (r), on the KSC face (g), once a sea bed (b), molten (a).
@@ -170,6 +170,7 @@ void Ground(float3 worldPos, float3 wn, float4 col, out float3 albedo, out float
     float hasMap = _HasMap * face;
     float grey = lerp(col.r, mapGrey, hasMap);
     float glow = lerp(col.a, crack, hasMap) * (1 - _Heat * face);     // (its own cracks come as the strike's cool)
+    grey = lerp(grey, 0.30 + (grey - 0.30) * 0.6, face);
     grey = lerp(grey, 0.29, 0.8 * _Heat * face);
 
     // ---- the broken sides ----
@@ -207,7 +208,9 @@ void Ground(float3 worldPos, float3 wn, float4 col, out float3 albedo, out float
     float3 n = normalize(wn - slope);
     normal = n;
 
-    float rock = 1 + _Detail * (0.7 * big + 0.8 * mid + 0.9 * small + 0.9 * fine + 0.8 * grit) + worn + midWorn;
+    // (on the face, nearly one colour close up, with soft patches kilometres across, lighter and darker, as the Mun has)
+    float patches = 0.34 * grain(p + 900, 15000, blur) + 0.26 * grain(p + 400, 5200, blur);
+    float rock = 1 + _Detail * lerp(0.35, 1, side) * (0.7 * big + 0.8 * mid + 0.9 * small + 0.9 * fine + 0.8 * grit) + worn + midWorn + patches * face;
     rock = max(rock, 0.25);
     // burnt: its own colours, faded and darkened (none so pale that it's not scorched)
     float light = dot(own, float3(0.30, 0.59, 0.11));
@@ -217,7 +220,9 @@ void Ground(float3 worldPos, float3 wn, float4 col, out float3 albedo, out float
     // (where there was sea: none of its blue, only a much darker grey)
     tint = lerp(tint, _SeaTint.rgb, saturate(col.b * face));
     tint = lerp(tint, lerp(_SideTint.rgb, float3(1.75, 2.05, 2.30), ice), side);
-    albedo = max(grey, 0.02) * rock * tint * (1 - 0.7 * saturate(glow));
+    // charred: far darker than what it was, its face most of all
+    float char_ = lerp(lerp(0.33, 0.45, _HasOwn), 0.65, side) * (1 - _Heat) + _Heat;
+    albedo = max(grey, 0.02) * rock * tint * char_ * (1 - 0.7 * saturate(glow));
     float flicker = 0.88 + 0.12 * sin(_Time.y * 0.9 + noise(p * 0.0004) * 12.0);
     float crust = saturate(1 + 1.2 * (mid + small + fine)) * (1 - 0.7 * stony);       // (cooler, darker skin on the molten rock)
     emission = _Glow.rgb * glow * glow * _GlowPower * flicker * crust + float3(1, 0.72, 0.40) * side * (1 - _Loose) * _Heat * _Heat * glow * glow * 0.35;

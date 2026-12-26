@@ -385,7 +385,10 @@ namespace FarFutureWeaponry
 
         void Tick()
         {
+            if (HighLogic.LoadedSceneIsEditor && KerbinChunk.Active) KscOutside.Editor();
             if (HighLogic.LoadedScene != GameScenes.FLIGHT && HighLogic.LoadedScene != GameScenes.TRACKSTATION && HighLogic.LoadedScene != GameScenes.SPACECENTER) return;
+            KscOutside.Quiet(HighLogic.LoadedScene == GameScenes.SPACECENTER && KerbinChunk.Active);
+            if (KerbinChunk.Active && HighLogic.LoadedScene != GameScenes.TRACKSTATION) KscOutside.TakeStars();
             double now = UT;
             Frames();
             own.Reset(); own.Start();

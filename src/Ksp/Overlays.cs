@@ -12,7 +12,7 @@ namespace FarFutureWeaponry
     internal static class FfwShaders
     {
         static bool loaded;
-        public static Shader Rust, Wave, PhaseLens, Shield, Cloak, Hologram, BlackHole, PhaseBlur, Slime, Glitch, Highlight, Mirror, ChunkTerrain, Strike, AirHole, AirHoleTake, AirHoleTakeNear, GasStrike, Kraken, KrakenGas, KrakenJump, KrakenTrail, GasCloud, MoltenCore, BeamFire, GasPlume, ChunkGround, ChunkScatter, CraterGlow;
+        public static Shader Rust, Wave, PhaseLens, Shield, Cloak, Hologram, BlackHole, PhaseBlur, Slime, Glitch, Highlight, Mirror, ChunkTerrain, Strike, AirHole, AirHoleTake, AirHoleTakeNear, GasStrike, Kraken, KrakenGas, KrakenJump, KrakenTrail, GasCloud, MoltenCore, BeamFire, GasPlume, ChunkGround, ChunkScatter, CraterGlow, OutsideSky;
 
         public static void Load()
         {
@@ -44,6 +44,7 @@ namespace FarFutureWeaponry
                     case "FarFutureWeaponry/ChunkGround": ChunkGround = s; break;
                     case "FarFutureWeaponry/ChunkScatter": ChunkScatter = s; break;
                     case "FarFutureWeaponry/CraterGlow": CraterGlow = s; break;
+                    case "FarFutureWeaponry/OutsideSky": OutsideSky = s; break;
                     case "FarFutureWeaponry/PlanetStrike": Strike = s; break;
                     case "FarFutureWeaponry/AirHole": AirHole = s; break;
                     case "FarFutureWeaponry/AirHoleTake": AirHoleTake = s; break;

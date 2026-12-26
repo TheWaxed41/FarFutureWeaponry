@@ -13,6 +13,7 @@ namespace FarFutureWeaponry
     internal static class BaseGround
     {
         sealed class Had { public Material[] Own, Ours; }
+        static readonly Dictionary<Renderer, bool> gone = new Dictionary<Renderer, bool>();      // (put out of sight, and whether it was in it)
         static readonly Dictionary<Renderer, Had> had = new Dictionary<Renderer, Had>();
         static readonly Dictionary<KeyValuePair<Material, bool>, Material> made = new Dictionary<KeyValuePair<Material, bool>, Material>();
         static readonly HashSet<string> others = new HashSet<string>();
@@ -40,13 +41,15 @@ namespace FarFutureWeaponry
                     Material[] own = now.ToArray();
                     // (KSP or a mod asked for a material of its own: that's a copy of ours, that nobody would keep in step)
                     if (h != null && own.Length == h.Own.Length) for (int i = 0; i < own.Length; i++) if (own[i] != null && own[i].shader == FfwShaders.ChunkGround) own[i] = h.Own[i];
-                    Material[] ours = null;
+                    Material[] ours = null; bool plants = own.Length > 0;
                     for (int i = 0; i < own.Length; i++)
                     {
                         int kind = Kind(own[i]);
+                        plants &= kind == Plants;
                         if (kind == 0) continue;
-                        (ours ?? (ours = (Material[])own.Clone()))[i] = Make(own[i], kind == 2, Laid(r), dress);
+                        (ours ?? (ours = (Material[])own.Clone()))[i] = Make(own[i], kind != 1, Laid(r), dress);
                     }
+                    if (plants) { if (!gone.ContainsKey(r)) gone[r] = r.enabled; r.enabled = false; continue; }
                     if (ours == null) { had.Remove(r); continue; }
                     had[r] = new Had { Own = own, Ours = ours };
                     r.sharedMaterials = ours; changed++;
@@ -68,12 +71,16 @@ namespace FarFutureWeaponry
             return true;
         }
 
-        // 0: not ground; 1: tarmac and grass by a mask (KSP's own ground shaders, and Parallax's in their place); 2: grass alone.
-        static int Kind(Material m)
+        internal const int Plants = 4;
+        // 0: not ground; 1: tarmac and grass by a mask (KSP's own ground shaders, and Parallax's in their place); 2: grass alone;
+        // 3: the water in the pools (dried up: burnt ground where it was); 4: what grew in it (gone).
+        internal static int Kind(Material m)
         {
             if (m == null || m.shader == null) return 0;
             string shader = m.shader.name;
             if (shader == FfwShaders.ChunkGround.name) return 0;
+            if (shader == "KSP/Scenery/Reflective Water" || m.name.StartsWith("PoolWater", StringComparison.OrdinalIgnoreCase)) return 3;
+            if (m.name.StartsWith("lilypads", StringComparison.OrdinalIgnoreCase) || m.name.IndexOf("_reeds", StringComparison.OrdinalIgnoreCase) >= 0) return Plants;
             if (shader.IndexOf("Ground KSC", StringComparison.OrdinalIgnoreCase) >= 0 || shader.IndexOf("ParallaxKSCTerrain", StringComparison.OrdinalIgnoreCase) >= 0) return 1;
             Texture t = m.HasProperty("_MainTex") ? m.GetTexture("_MainTex") : null;
             string name = m.name + " " + (t != null ? t.name : "");
@@ -85,20 +92,25 @@ namespace FarFutureWeaponry
         }
 
         // Its mask is laid out by its mesh's second set of coordinates, if it has one.
-        static bool Laid(Renderer r) { MeshFilter f = r.GetComponent<MeshFilter>(); return f == null || f.sharedMesh == null || f.sharedMesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.TexCoord1); }
+        internal static bool Laid(Renderer r) { MeshFilter f = r.GetComponent<MeshFilter>(); return f == null || f.sharedMesh == null || f.sharedMesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.TexCoord1); }
 
         static Material Make(Material own, bool grass, bool second, Action<Material> dress)
         {
             var key = new KeyValuePair<Material, bool>(own, second);
             if (made.TryGetValue(key, out Material m) && m != null) return m;
-            m = new Material(FfwShaders.ChunkGround) { name = own.name + " (FFW)" };
+            return made[key] = New(own, grass, second, dress);
+        }
+
+        internal static Material New(Material own, bool grass, bool second, Action<Material> dress)
+        {
+            var m = new Material(FfwShaders.ChunkGround) { name = own.name + " (FFW)" };
             foreach (string t in new[] { "_TarmacTexture", "_BlendMaskTexture" })
                 if (own.HasProperty(t)) { m.SetTexture(t, own.GetTexture(t)); m.SetTextureScale(t, own.GetTextureScale(t)); m.SetTextureOffset(t, own.GetTextureOffset(t)); }
             if (own.HasProperty("_TarmacColor")) m.SetColor("_TarmacColor", own.GetColor("_TarmacColor"));
             m.SetFloat("_BlendMaskUsesUV0", second ? 0 : 1);
             m.SetFloat("_AllGround", grass || !own.HasProperty("_BlendMaskTexture") || own.GetTexture("_BlendMaskTexture") == null ? 1 : 0);
             dress(m);
-            return made[key] = m;
+            return m;
         }
 
         internal static void Dress(Action<Material> dress) { foreach (Material m in made.Values) if (m != null) dress(m); }
@@ -114,7 +126,8 @@ namespace FarFutureWeaponry
                 if (ours) kv.Key.sharedMaterials = kv.Value.Own;
             }
             foreach (Material m in made.Values) if (m != null) UnityEngine.Object.Destroy(m);
-            had.Clear(); made.Clear(); others.Clear(); failed = false; next = 0;
+            foreach (var kv in gone) if (kv.Key != null) kv.Key.enabled = kv.Value;
+            gone.Clear(); had.Clear(); made.Clear(); others.Clear(); failed = false; next = 0;
         }
     }
 }

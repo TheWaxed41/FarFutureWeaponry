@@ -551,6 +551,9 @@ namespace FarFutureWeaponry
             if (map != null) m.SetTexture("_Map", map);
         }
 
+        /// <summary>The fragment's look, for ground at the KSC.</summary>
+        internal static void DressFace(Material m) => Dress(m, Field, 0);
+
         static void MapIn()
         {
             MapData d = mapReady;
@@ -982,6 +985,7 @@ namespace FarFutureWeaponry
             {
                 DropRocks();
                 BaseGround.Restore();
+                KscOutside.Restore();
                 if (mod != null) { mod.modEnabled = false; UnityEngine.Object.Destroy(mod.gameObject); }
                 mod = null;
                 if (terrainMat != null) UnityEngine.Object.Destroy(terrainMat);

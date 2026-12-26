@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.48.0
+
+(Shaders changed.)
+
+- **Charred ground.** What's left of a destroyed planet is far darker, and close to one colour close up, with soft lighter and darker patches
+  kilometres across, as the Mun has. Its small cracks and stones stand out less. Its old sea beds differ less from the rest.
+- **The KSC after Kerbin's end:** no birdsong or wind, and its pools are dried up (burnt ground where the water was, and no plants).
+- **Out of the VAB's and SPH's doors** you see what's there: the burnt ground under a black sky with stars, not grass and blue sky.
+
 ## 3.47.0
 
 - **The superlaser's numbers in the editor.** There, FFW's toolbar button shows the power of each tributary and of all of them, the dampening

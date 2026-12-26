@@ -41,6 +41,7 @@ public static class BuildBundle
         "Assets/Shaders/ChunkGround.shader",
         "Assets/Shaders/ChunkScatter.shader",
         "Assets/Shaders/CraterGlow.shader",
+        "Assets/Shaders/OutsideSky.shader",
     };
 
     public static void Build()
