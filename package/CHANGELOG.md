@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.51.1
+
+- **Gas giants boil again before they burst** (Jool, Sarnus, Urlum, Neidon), and a bomb's plume there shows again: 3.50.0 hid them.
+- **The hole in a rocky planet's air** follows the far view while the planet's being destroyed.
+- **Two example craft**, an Accumulator Bomb and a Tributary Super Laser, in the SPH's stock craft.
+- TB-D5 Heavy Gravitational Flux Dampener: no more flicker on its underside and its name plate.
+
 ## 3.51.0
 
 - **A guide in the editor:** the Guide button in FFW's toolbar window shows how to build a superlaser and a bomb, in six steps each with a drawing.

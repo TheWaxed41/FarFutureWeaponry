@@ -66,7 +66,7 @@ namespace FarFutureWeaponry
             {
                 h.Clouds = MakePair(h, "FFW cloud hole", FfwShaders.AirHoleTakeNear, seed, AfterNear, true, b);
                 h.Clouds.TakeMat.renderQueue = BeforeNear;
-                h.Clouds.Take.gameObject.layer = h.Clouds.Put.gameObject.layer = 15;
+                h.Clouds.Take.gameObject.layer = h.Clouds.Put.gameObject.layer = 1;      // (not the ground's, which BreakView hides)
                 h.Clouds.Go.SetActive(false);
             }
             holes.Add(h);
@@ -93,7 +93,7 @@ namespace FarFutureWeaponry
         }
 
         // The planet's terrain is what's seen (flying low over it, not on the map): the hole goes there with it.
-        static bool Near(CelestialBody b) => HighLogic.LoadedSceneIsFlight && !MapView.MapIsEnabled && b.pqsController != null && b.pqsController.isActive && FlightGlobals.currentMainBody == b;
+        static bool Near(CelestialBody b) => HighLogic.LoadedSceneIsFlight && !MapView.MapIsEnabled && b.pqsController != null && b.pqsController.isActive && FlightGlobals.currentMainBody == b && !BreakView.Hiding;
 
         /// <summary>Before the planets are drawn, each frame.</summary>
         public static void Draw()

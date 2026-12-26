@@ -15,6 +15,8 @@ Layout of the package:
     Bullets.cfg, Resources.cfg, Effects.cfg
     Licences/                          licences of the borrowed models
     README.md, CHANGELOG.md, LICENSE
+and beside it in the zip, for KSP's own folder:
+    Ships/SPH/*.craft                  the example craft (ships/)
 """
 import argparse, re, shutil, subprocess, sys, zipfile
 from pathlib import Path
@@ -72,6 +74,8 @@ def make_zip(out, ver):
         for f in sorted(out.rglob('*')):
             if f.is_file():
                 zf.write(f, (Path(NAME) / f.relative_to(out)).as_posix())
+        for f in sorted((ROOT / 'ships').rglob('*.craft')):
+            zf.write(f, (Path('Ships') / f.relative_to(ROOT / 'ships')).as_posix())
     return z
 
 
@@ -100,6 +104,9 @@ def deploy(out):
         target.mkdir(exist_ok=True)
         for new in out.iterdir():
             shutil.copytree(new, target / new.name) if new.is_dir() else shutil.copy2(new, target / new.name)
+        # (the example craft go with KSP's own; the player's are in their saves)
+        for f in sorted((ROOT / 'ships').rglob('*.craft')):
+            copy(f, Path(ksp) / 'Ships' / f.relative_to(ROOT / 'ships'))
     except OSError as e:
         sys.exit(f'Could not replace {target} ({e}). Is KSP running? Close it and deploy again.')
     print(f'Deployed to {target}')

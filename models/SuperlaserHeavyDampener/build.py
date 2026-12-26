@@ -57,8 +57,8 @@ def extras(b):
         for y in (-0.7, 0.7):
             K.blk(b, (s * 2.34 - 0.30, y - 0.09, 0.18), (s * 2.34 + 0.30, y + 0.09, 0.45), 'hulldark', 0.03)
             K.beam(b, (s * 2.10, y, 0.72), (s * 1.98, y * 0.6, 1.1), (0, 1, 0), 0.07, 0.07, 'steel', 0.02)
-    # the code plate on the +X skirt's step
-    K.blk(b, (2.02, -2.95, 0.19), (2.45, -2.05, 0.23), 'hulldark', special=[((0, 0, 1), 'plateD')])
+    # the code plate on the +X skirt's step (over two of its bolts)
+    K.blk(b, (2.02, -2.95, 0.19), (2.45, -2.05, 0.245), 'hulldark', special=[((0, 0, 1), 'plateD')])
 
 
 def tank_glow(b):
@@ -74,7 +74,10 @@ def main():
     tex, nrm, glow = S.texture(PART, out, [('plateD', (0.9, 0.43), [('TB-D5', 0.16, 0.66), ('HEAVY FLUX DAMPENER', 0.055, 0.28)])], seed=71)
     mat = S.material(PART, tex, nrm, glow)
     model = mulib.root('model')
-    b = scale(big(D0.body)); extras(b)
+    b = scale(big(D0.body))
+    for v in b.bm.verts:        # (the TB-D's own underside: up inside the skirt, or the two fight)
+        if v.co.z < 1e-4: v.co.z = 0.05
+    extras(b)
     bo = K.mesh(PART, b, mat, model)
     ce = mulib.empty('core', model, (0, 0, 0)); g = scale(D0.core_glow()); tank_glow(g); co = K.mesh('coreGlow', g, mat, ce)
     ea = mulib.empty('ringA', model, tuple(C)); ao = K.mesh('ringAMesh', scale(big(D0.ring_a)), mat, ea)

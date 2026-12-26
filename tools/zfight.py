@@ -1,7 +1,7 @@
 """Find z-fighting in built models: faces of separate pieces that lie in one plane (within TOL), face the same way,
 overlap, can be seen, and show different colours. Run inside Blender (needs the io_object_mu add-on):
 
-    blender -b -P tools/zfight.py -- [--tol 0.0015] <Part or file.mu> ...      (default: every part in assets/Parts)
+    blender -b -P tools/zfight.py -- [--tol 0.0015] [--shard 0/8] <Part or file.mu> ...      (default: every part in assets/Parts)
 
 A face counts as seen if the point just in front of it (1.2 mm) is outside every solid (a signed ray-crossing count,
 so solids pushed into each other count right); "different colours" compares the main texture at that point on both
@@ -17,6 +17,7 @@ import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
+SHARD = (0, 1)      # (--shard 2/8: only every eighth triangle from the third on; all eight together check it all)
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIRS = [Vector(d).normalized() for d in ((0.31, 0.52, 0.79), (-0.6, 0.2, -0.77), (0.13, -0.95, 0.28))]
 
@@ -136,7 +137,7 @@ def check(mu, tol, exclusive):
     N = np.array([t[3] for t in tris]); D = np.array([np.dot(t[3], t[2][0]) for t in tris]); P = np.array([t[2] for t in tris])
     lo, hi = P.min(1), P.max(1)
     hits = collections.OrderedDict()
-    for i in range(len(tris)):
+    for i in range(SHARD[0], len(tris), SHARD[1]):
         cand = np.where((N @ N[i] > 0.9995) & (np.abs(D - D[i]) < tol) & np.all(lo <= hi[i] + 1e-6, 1) & np.all(hi >= lo[i] - 1e-6, 1))[0]
         for j in cand:
             if j <= i or (tris[j][0] == tris[i][0] and tris[j][1] == tris[i][1]) or apart(i, j): continue
@@ -151,6 +152,7 @@ def main():
     a = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
     tol = 0.0015
     if '--tol' in a: i = a.index('--tol'); tol = float(a[i + 1]); del a[i:i + 2]
+    if '--shard' in a: i = a.index('--shard'); globals()['SHARD'] = tuple(int(x) for x in a[i + 1].split('/')); del a[i:i + 2]
     parts = a or sorted(os.listdir(os.path.join(ROOT, 'assets', 'Parts')))
     total = 0
     for part in parts:

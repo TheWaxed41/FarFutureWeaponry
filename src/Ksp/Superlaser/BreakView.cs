@@ -16,6 +16,8 @@ namespace FarFutureWeaponry
         const int Scenery = 1 << 15;    // KSP's layer for the ground, and what's built on it
         static readonly List<Camera> off = new List<Camera>();
         static bool failed;
+        /// <summary>The ground's hidden now, and the planet seen as from afar.</summary>
+        internal static bool Hiding => off.Count > 0;
 
         // The body the camera's at, if it's being destroyed and the camera isn't down by its ground.
         static CelestialBody Now()
@@ -23,6 +25,8 @@ namespace FarFutureWeaponry
             if (!HighLogic.LoadedSceneIsFlight || MapView.MapIsEnabled || ScaledCamera.Instance == null || ScaledCamera.Instance.cam == null || FlightCamera.fetch == null) return null;
             CelestialBody b = FlightGlobals.currentMainBody;
             if (b == null || b.scaledBody == null || !b.scaledBody.activeInHierarchy) return null;
+            // (a gas giant has no ground to hide and is never faded; its strike is drawn on the ground's layer)
+            if (b.pqsController == null) return null;
             bool on = PlanetKill.Ending(b);
             if (!on)
             {
