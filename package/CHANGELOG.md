@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.44.0
+
+- **Outer Planets Mod's planets and moons can be destroyed too**, if you have it installed.
+  - Sarnus, Urlum and Neidon go the way Jool does (without the Kraken), their gas blown off in their own colours: pale gold, cyan and
+    blue-violet. Each leaves its core in a nebula. Sarnus's and Urlum's rings go with the gas.
+  - Slate and Wal break into three pieces; Plock, Karen, Hale, Ovok, Tekto, Polta, Priax, Tal, Thatmo and Nissee into two.
+  - Eeloo already could be destroyed: moved round Sarnus, its pieces stay round Sarnus.
+- Fixed: with more than one gas giant destroyed, putting one back would have shown the others again too.
+- Shaders changed: the shader bundle has to be built again. KSP makes 26 more spare bodies as it starts if OPM is installed.
+
 ## 3.43.0
 
 - **Reset one planet at a time.** FFW's toolbar window lists every destroyed or cratered planet and moon, each with a Reset button.

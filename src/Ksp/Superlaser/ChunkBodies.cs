@@ -117,7 +117,7 @@ namespace FarFutureWeaponry
         static void Make(string name, ChunkPlan plan, ChunkPiece[] pieces, PSystemBody like)
         {
             CelestialBody home = FlightGlobals.GetBodyByName(name);
-            if (home == null || home.pqsController == null || home.orbit == null || home.referenceBody == null) { Log.Info($"superlaser: no {name} here: no pieces of it made"); return; }
+            if (home == null || home.pqsController == null || home.orbit == null || home.referenceBody == null) { if (plan == null || plan.Stock) Log.Info($"superlaser: no {name} here: no pieces of it made"); return; }
             var of = new Broken { Name = name, Plan = plan, Look = plan != null ? new OwnLook(name) : null };
             foreach (ChunkPiece p in pieces)
             {

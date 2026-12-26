@@ -1241,7 +1241,19 @@ static class Program
             ["Laythe"] = new[] { 500000, 1.962e12, 2.7184e7, jool, 6200000, 2.456e9 }, ["Vall"] = new[] { 300000, 2.0748150e11, 4.3152e7, jool, 6200000, 2.456e9 }, ["Tylo"] = new[] { 600000, 2.82528e12, 6.85e7, jool, 6200000, 2.456e9 },
             ["Bop"] = new[] { 65000, 2.4868349e9, 1.285e8, jool, 6200000, 2.456e9 }, ["Pol"] = new[] { 44000, 7.2170208e8, 1.7989e8, jool, 6200000, 2.456e9 }, ["Eeloo"] = new[] { 210000, 7.4410815e10, 9.0119e10, sun, 2.616e8, 0 },
         };
-        Check(ChunkPlan.All.Length == 14 && ChunkPlan.Of("Kerbin") == null && ChunkPlan.Of("Jool") == null, "every stock planet and moon but Kerbin and Jool has a plan");
+        // Outer Planets Mod's (radius, surface gravity in g, how far from what, that one's gravity, radius with air and orbit; 0: the Sun)
+        double Mu(double r, double g) => g * 9.80665 * r * r;
+        void Opm(string name, double r, double g, double a, double round = 0, double air = 0, double far = 0) =>
+            stock[name] = new[] { r, Mu(r, g), a, round > 0 ? round : sun, round > 0 ? air : 2.616e8, round > 0 ? far * Math.Pow(round / sun, 0.4) : 0 };
+        double sarnus = Mu(5.3e6, 0.298), urlum = Mu(2.177e6, 0.257), neidon = Mu(2.145e6, 0.314), wal = Mu(370000, 0.37), plock = Mu(189000, 0.148);
+        Opm("Plock", 189000, 0.148, 5.35833706e11); Opm("Karen", 85050, 0.066, 2457800, plock, 189000, 5.358e11);
+        Opm("Hale", 6000, 0.0023, 10488231, sarnus, 5.88e6, 1.258e11); Opm("Ovok", 26000, 0.002, 12169413, sarnus, 5.88e6, 1.258e11);
+        Opm("Slate", 540000, 0.692, 42592946, sarnus, 5.88e6, 1.258e11); Opm("Tekto", 280000, 0.2503, 97355304, sarnus, 5.88e6, 1.258e11);
+        Opm("Polta", 220000, 0.19, 11727895, urlum, 2.5e6, 2.543e11); Opm("Priax", 74000, 0.063, 11727895, urlum, 2.5e6, 2.543e11);
+        Opm("Wal", 370000, 0.37, 67553668, urlum, 2.5e6, 2.543e11); Opm("Tal", 22000, 0.045, 3109163, wal, 370000, 0);
+        stock["Tal"][5] = 67553668 * Math.Pow(wal / urlum, 0.4);
+        Opm("Thatmo", 286000, 0.232, 32300895, neidon, 2.41e6, 4.094e11); Opm("Nissee", 30000, 0.045, 487743514, neidon, 2.41e6, 4.094e11);
+        Check(ChunkPlan.All.Length == 26 && Array.FindAll(ChunkPlan.All, p => p.Stock).Length == 14 && ChunkPlan.Of("Sarnus") == null && ChunkPlan.Of("Kerbin") == null && ChunkPlan.Of("Jool") == null, "every stock planet and moon and Outer Planets Mod's has a plan, but Kerbin and the gas giants");
         Check(string.Join(" ", ChunkPlan.Of("Eve").Shares) == "0.3 0.2 0.2 0.15" && string.Join(" ", ChunkPlan.Of("Tylo").Shares) == "0.4 0.2 0.1" && string.Join(" ", ChunkPlan.Of("Mun").Shares) == "0.5 0.3", "large ones break into four, medium into three, small into two");
         Check(ChunkPiece.PlanetOf("Mun-01") == "Mun" && ChunkPiece.PlanetOf("Kerbin") == "Kerbin", "a piece's planet by its name");
         var said = new List<KeyValuePair<bool, string>>();
@@ -1252,7 +1264,7 @@ static class Program
             Say((R > 650000 ? 4 : R >= 300000 ? 3 : 2) == plan.Shares.Length, "its number of pieces is by its size");
             ChunkField[] fields = plan.Fields(R); double[][] ways = plan.Ways();
             double least = 999, most = 0;
-            for (int i = 0; i < ways.Length; i++) for (int j = 0; j < i; j++) { double g = Math.Acos(ways[i][0] * ways[j][0] + ways[i][1] * ways[j][1] + ways[i][2] * ways[j][2]) * 57.29578; least = Math.Min(least, g); most = Math.Max(most, g); }
+            for (int i = 0; i < ways.Length; i++) for (int j = 0; j < i; j++) { double g = Math.Acos(Math.Max(-1, Math.Min(1, ways[i][0] * ways[j][0] + ways[i][1] * ways[j][1] + ways[i][2] * ways[j][2]))) * 57.29578; least = Math.Min(least, g); most = Math.Max(most, g); }
             Say(most - least < 0.01, "its pieces are flung out evenly spaced");
             for (int k = 0; k < fields.Length; k++)
             {

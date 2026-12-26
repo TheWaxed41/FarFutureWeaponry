@@ -83,7 +83,7 @@ Shader "FarFutureWeaponry/GasPlume"
                             float a = 1 - exp(-gas * step_ / _Reach * 30 * _Thick);
                             // the sun through what's between
                             float shade = Gas(q + _Sun.xyz * 0.10, u2), sun = exp(-shade * 2.2) * saturate(dot(normalize(q * _Reach + mid), _Sun.xyz) * 1.6 + 0.35);
-                            float3 col = lerp(float3(0.30, 0.42, 0.16), float3(0.80, 0.86, 0.52), saturate(gas * 1.2)) * (0.05 + 0.95 * sun);
+                            float3 col = Toned(lerp(float3(0.30, 0.42, 0.16), float3(0.80, 0.86, 0.52), saturate(gas * 1.2))) * (0.05 + 0.95 * sun);
                             // the fire beneath it, and in its own thickest folds
                             float hot = _Heat * (1.5 * exp(-u * 4.2) + 0.8 * exp(-u * 1.7) * saturate(gas * 1.5 - 0.15));
                             col = col * (1 - 0.6 * saturate(hot)) + GasHot(hot);

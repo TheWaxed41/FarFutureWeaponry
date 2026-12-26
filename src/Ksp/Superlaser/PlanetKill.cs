@@ -38,11 +38,13 @@ namespace FarFutureWeaponry
         public const double CloudDays = 10;
         const double Day = 6 * 3600;                // a Kerbin day
         static readonly HashSet<string> Destructible = new HashSet<string>
-            { "Moho", "Eve", "Gilly", "Kerbin", "Mun", "Minmus", "Duna", "Ike", "Dres", "Jool", "Laythe", "Vall", "Tylo", "Bop", "Pol", "Eeloo" };
+            { "Moho", "Eve", "Gilly", "Kerbin", "Mun", "Minmus", "Duna", "Ike", "Dres", "Jool", "Laythe", "Vall", "Tylo", "Bop", "Pol", "Eeloo",
+              // (Outer Planets Mod's)
+              "Sarnus", "Hale", "Ovok", "Slate", "Tekto", "Urlum", "Polta", "Priax", "Wal", "Tal", "Neidon", "Thatmo", "Nissee", "Plock", "Karen" };
         internal const string Home = "Kerbin";      // (broken, not destroyed: a fragment's left)
         internal const double FragmentMass = 0.1;   // of Kerbin's
 
-        /// <summary>What can be destroyed now: stock planets and moons (Kerbin is broken, leaving a fragment), not the Sun.</summary>
+        /// <summary>What can be destroyed now: stock planets and moons, and Outer Planets Mod's (Kerbin is broken, leaving a fragment), not the Sun.</summary>
         public static bool CanDestroy(CelestialBody b, out string why)
         {
             why = null;
@@ -50,7 +52,7 @@ namespace FarFutureWeaponry
             if (IsDestroyed(b)) { why = "already destroyed"; return false; }
             if (b == FlightGlobals.GetHomeBody() && b.bodyName != Home) { why = "only stock Kerbin can be broken"; return false; }
             if (b.orbit == null || b.referenceBody == null || b.referenceBody == b) { why = "a star can't be destroyed"; return false; }
-            if (!Destructible.Contains(b.bodyName)) { why = "only the stock planets and moons can be destroyed (for now)"; return false; }
+            if (!Destructible.Contains(b.bodyName)) { why = "only the stock planets and moons and Outer Planets Mod's can be destroyed (for now)"; return false; }
             return true;
         }
 
@@ -1266,7 +1268,7 @@ namespace FarFutureWeaponry
                 float u = (float)(t / wreck.Seconds), fade = Mathf.Pow(1 - Mathf.Clamp01(u), 1.5f) * Mathf.Clamp01((tf - 1) / 6);
                 float thin = Mathf.Sqrt(Mathf.Clamp01((float)(orig.Radius * 3.5 / cloudR)));   // (the same dust over more room)
                 float glowShare = Mathf.Exp(-tf / 3600);           // (its own heat's glow, for the first hours; then only sunlight)
-                Color hot = Blackbody(Mathf.Lerp(1200, 2600, glowShare)), dusty = gas ? new Color(0.15f, 0.60f, 0.25f) : new Color(0.62f, 0.42f, 0.30f);
+                Color hot = Blackbody(Mathf.Lerp(1200, 2600, glowShare)), dusty = gas ? GasGiant.Toned(body.bodyName, new Color(0.15f, 0.60f, 0.25f)) : new Color(0.62f, 0.42f, 0.30f);
                 if (gas) hot = Color.Lerp(dusty, new Color(1, 0.5f, 0.15f), (float)GasBurst.Heat(t));
                 if (gas && GasGiant.Left.HasGas) fade = 0;          // (its nebula's drawn whole: GasGiant)
                 float Rc = (float)cloudR * sc;
@@ -1301,8 +1303,8 @@ namespace FarFutureWeaponry
             }
 
             // Jool's gas: white-hot, then orange or green.
-            static Color Burning(float e, bool green) =>
-                Color.Lerp(new Color(1, 0.93f, 0.75f), green ? new Color(0.25f, 1, 0.32f) : new Color(1, 0.45f, 0.10f), 1 - Mathf.Exp(-Mathf.Max(e, 0) / 0.5f));
+            Color Burning(float e, bool green) =>
+                Color.Lerp(new Color(1, 0.93f, 0.75f), green ? GasGiant.Toned(body.bodyName, new Color(0.25f, 1, 0.32f)) : new Color(1, 0.45f, 0.10f), 1 - Mathf.Exp(-Mathf.Max(e, 0) / 0.5f));
 
             internal static Texture2D HazeTexture => Haze;
 

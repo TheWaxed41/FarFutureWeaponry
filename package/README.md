@@ -217,7 +217,7 @@ pixels), and leaves a crater for good (kept in the save): the terrain itself is 
 rim, burnt ground and rays round it, and molten rock in the middle that cools over about an hour. The ground stays level under
 the KSC and other bases (and has no molten rock); at sea only the sea floor is dug. A blast on a planet's piece leaves only a mark seen from afar.
 
-**Destroying planets.** The stock planets and moons can be destroyed (Kerbin breaks, leaving a fragment: see below; not the Sun). Where the
+**Destroying planets.** The stock planets and moons, and those of [Outer Planets Mod](https://github.com/Poodmund/Outer-Planets-Mod), can be destroyed (Kerbin breaks, leaving a fragment: see below; not the Sun). Where the
 combined beam strikes a body it has the power for, for 10 seconds: darkness sweeps over the whole surface from the strike
 (the crust burnt to dark charcoal and fracturing), then an orange glow spreads after it, a mesh of fine molten cracks, hottest round
 the strike, until the whole body glows; at its front, big jagged cracks split outwards evenly all round, molten orange. All of it is seen through the planet's atmosphere and clouds. Where the beam goes through the air it pushes it
@@ -243,17 +243,17 @@ orbit. There's a deep boom too.
 Within the cloud during those 10 days your ship heats up, faster the closer it is to where the body was (about
 25 kW/m² where its surface was just after, falling off with the square of the distance), until it breaks.
 
-**It breaks into pieces** (Jool and Kerbin their own way, below), each a real body to orbit and land on, named on the map
+**It breaks into pieces** (gas giants and Kerbin their own way, below), each a real body to orbit and land on, named on the map
 Mun-01, Mun-02 and so on, the biggest first:
 
 | | Pieces | Share of its mass |
 |---|---|---|
 | Eve | 4 | 30%, 20%, 20%, 15% |
-| Tylo, Laythe, Duna, Vall | 3 | 40%, 20%, 10% |
-| Moho, Eeloo, Dres, the Mun, Minmus, Ike, Gilly, Bop, Pol | 2 | 50%, 30% |
+| Tylo, Laythe, Duna, Vall; Slate, Wal | 3 | 40%, 20%, 10% |
+| Moho, Eeloo, Dres, the Mun, Minmus, Ike, Gilly, Bop, Pol; Plock, Karen, Hale, Ovok, Tekto, Polta, Priax, Tal, Thatmo, Nissee | 2 | 50%, 30% |
 
 - Each has one face of the old surface, in the planet's own colours but burnt (from its picture on the map, so texture mods'
-  too), with craters and big molten cracks; the rest is broken rock in layers, with ice in Minmus's, Vall's and Eeloo's, still
+  too), with craters and big molten cracks; the rest is broken rock in layers, with ice in Minmus's, Vall's and Eeloo's (and Plock's, Hale's, Ovok's, Tekto's, Polta's and Thatmo's), still
   molten where the core was. There's no water, air or cloud left.
 - They're flung out evenly spaced, as fast as the debris, for about five minutes, then drift on on orbits of their own. A planet's go
   round the Sun; a moon's stay round its planet (if that breaks too, they go on round its parent, like its moons).
@@ -268,7 +268,7 @@ What was there goes:
 slowly outwards. They're made when you next open the map (a short pause), or in the tracking station or space centre: 3 for a tiny moon, 7 for the Mun, 15 for Kerbin, at most 50. (KSP makes its class I
 asteroids no bigger than its class E ones.)
 
-**Jool** has no ground to crack, so it goes its own way. (No asteroids: there's no rock in it.) During the 10 seconds:
+**Jool** has no ground to crack, so it goes its own way. (Outer Planets Mod's Sarnus, Urlum and Neidon go the same way, in pale gold, cyan and blue-violet instead of green, with nothing living in them; rings go with the gas.) (No asteroids: there's no rock in it.) During the 10 seconds:
 - the beam bores into the clouds: a deep, turning funnel with glowing walls, growing to about 5,000 km across, lightning round its edge;
 - rings run out through the cloud bands one after another, bending them, and leave them torn;
 - the bands light up orange from beneath, brightest where they're thin and near the hole;

@@ -23,5 +23,13 @@ float GasBlocked(float3 eye, float3 ray)
     return first;
 }
 
+float4 _Tone;           // the gas's own colour, if it isn't Jool's green (w: 1)
+// One of Jool's greens in this one's colour: as bright, and as pale.
+float3 Toned(float3 green)
+{
+    float most = max(green.r, max(green.g, green.b)), least = min(green.r, min(green.g, green.b));
+    return _Tone.w > 0.5 ? most * lerp(1, _Tone.rgb, (most - least) / max(most, 1e-4)) : green;
+}
+
 float3 GasHot(float h) { return float3(1.0, 0.36, 0.06) * h + float3(1.0, 0.75, 0.35) * pow(saturate(h), 3) * 0.8; }
 #endif

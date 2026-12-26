@@ -79,6 +79,10 @@ namespace FarFutureWeaponry.Core
         // ---- What's left: its core ----
 
         /// <summary>Of its mass (Jool's: 4 times Kerbin's), and its radius (Jool's: Kerbin's size).</summary>
+        /// <summary>The colour its gas is as it's blown off (r, g, b; the brightest of them 1); null for Jool's green.</summary>
+        public static float[] Tone(string body) =>
+            body == "Sarnus" ? new[] { 1f, 0.74f, 0.44f } : body == "Urlum" ? new[] { 0.20f, 1f, 0.95f } : body == "Neidon" ? new[] { 0.40f, 0.30f, 1f } : null;
+
         public const double CoreMass = 0.05, CoreRadius = 0.1;
         /// <summary>Its pull at its surface (m/s²).</summary>
         public static double CorePull(double mu, double radius) => mu * CoreMass / (radius * CoreRadius * radius * CoreRadius);

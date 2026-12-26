@@ -62,6 +62,17 @@ Shader "FarFutureWeaponry/GasStrike"
                 return tex2Dlod(_GrabTexture, float4(g.xy / g.w, 0, 0)).rgb;
             }
 
+            // How much of what's here is its rings, in front of anything this far off.
+            sampler2D _RingTex;
+            float4 _RingUp, _Ring;      // (square to them; how far out they start and end, and where on their picture that is)
+            float RingOver(float3 eye, float3 ray, float before)
+            {
+                if (_Ring.y <= 0) return 0;
+                float lean = dot(ray, _RingUp.xyz), s = -dot(eye, _RingUp.xyz) / (abs(lean) < 1e-5 ? 1e-5 : lean), r = length(eye + ray * s);
+                if (s <= 0 || s > before || r < _Ring.x || r > _Ring.y) return 0;
+                return tex2Dlod(_RingTex, float4(lerp(_Ring.z, _Ring.w, (r - _Ring.x) / (_Ring.y - _Ring.x)), 0.5, 0, 0)).a;
+            }
+
             // Past the hole's wall or its bottom (u: how deep, 0-1).
             bool Past(float3 x, float S, float mouth, inout float u)
             {
@@ -94,7 +105,7 @@ Shader "FarFutureWeaponry/GasStrike"
                 float shelf = 0.5 + 0.5 * sin(u * 30 + big.g * 11);
                 float light = saturate(dot(normalize(p), _Sun.xyz) * 1.4 + 0.1);
                 float boil = 0.35 * fine.a + 0.65 * big.a;
-                float3 col = float3(0.55, 0.70, 0.40) * (0.35 + 0.9 * fine.r) * light * pow(1 - u, 3);
+                float3 col = Toned(float3(0.55, 0.70, 0.40)) * (0.35 + 0.9 * fine.r) * light * pow(1 - u, 3);
                 col += GasHot((0.22 + 1.25 * pow(u, 0.8)) * (0.35 + 0.55 * shelf * big.r + 1.0 * boil));
                 return col + float3(1, 0.92, 0.70) * pow(u, 3.5) * 1.1;
             }
@@ -140,7 +151,8 @@ Shader "FarFutureWeaponry/GasStrike"
                     float halo = _Flare * (0.85 * exp(-off / 0.025) + 0.40 * exp(-off / 0.10));
                     float some = saturate(_Swell * 200) * (1 - smoothstep(0.18, 0.28, off));
                     if (some <= 0) discard;
-                    return float4(Seen(q / (1 + _Swell), q) + float3(0.35, 0.95, 0.42) * halo + halo * halo * 0.15, some);
+                    float3 beside = Seen(q / (1 + _Swell), q) + Toned(float3(0.35, 0.95, 0.42)) * halo + halo * halo * 0.15;
+                    return float4(lerp(beside, Seen(q, q), RingOver(eye, ray, 1e9)), some);
                 }
                 float t = max(0, mid - sqrt(S * S - b * b));
                 if (first < t) discard;
@@ -186,12 +198,12 @@ Shader "FarFutureWeaponry/GasStrike"
                 col *= 1 - lit * (0.35 + 0.35 * tear);
                 // the rings: bright in front, dark behind, as they lift the clouds into the sun
                 col *= 1 + clamp(crest, -0.55, 0.8) * 0.9;
-                col += float3(0.80, 0.95, 0.72) * max(crest, 0) * 0.28 * sun;
+                col += Toned(float3(0.80, 0.95, 0.72)) * max(crest, 0) * 0.28 * sun;
                 heat += max(crest, 0) * 0.35 * lit;
                 heat = lerp(heat, lit * beat * (0.06 + 1.5 * pow(streak.a, 1.6) * (0.35 + streak.g)), whirl * 0.8);
                 // the hole's lip, piled up
                 float lip = (a - edge * 1.06) / (0.10 * edge + 0.004); lip = exp(-lip * lip) * (0.3 + 0.7 * streak.r);
-                col += float3(0.85, 0.98, 0.78) * 0.22 * sun * lip;
+                col += Toned(float3(0.85, 0.98, 0.78)) * 0.22 * sun * lip;
                 heat += 1.3 * exp(-a / (0.02 + 0.10 * _Hole)) * saturate(1 - _Hole * 4);       // (as it goes in)
                 if (_Wound > 0)
                 {
@@ -209,7 +221,10 @@ Shader "FarFutureWeaponry/GasStrike"
                 // about to burst: light coming out everywhere, most at its bands' gaps, then all over
                 float rim = pow(b / S, 6);
                 // (its fire goes under a green light that swallows it all)
-                col = lerp(col, float3(0.30, 0.95, 0.40) * (0.15 + 0.75 * dot(col, float3(0.4, 0.4, 0.2))), 0.8 * _Flare) + (GasHot(0.35 * thin) + float3(0.22, 0.95, 0.40) * (0.20 + 0.55 * thin + 0.45 * rim)) * _Flare + float3(0.75, 1, 0.80) * pow(_Flare, 4) * 0.25;
+                col = lerp(col, Toned(float3(0.30, 0.95, 0.40)) * (0.15 + 0.75 * dot(col, float3(0.4, 0.4, 0.2))), 0.8 * _Flare) + (GasHot(0.35 * thin) + Toned(float3(0.22, 0.95, 0.40)) * (0.20 + 0.55 * thin + 0.45 * rim)) * _Flare + Toned(float3(0.75, 1, 0.80)) * pow(_Flare, 4) * 0.25;
+                // (its rings, where they pass in front, stay as they were)
+                float over = RingOver(eye, ray, t);
+                if (over > 0) col = lerp(col, Seen(p, p), over);
                 return float4(col, 1);
             }
             ENDCG

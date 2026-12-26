@@ -7,7 +7,7 @@ using UnityEngine;
 namespace FarFutureWeaponry
 {
     /// <summary>
-    /// Jool, a gas giant: struck by the superlaser it doesn't crack, it boils.
+    /// A gas giant (Jool; Outer Planets Mod's Sarnus, Urlum and Neidon, in their own colours): struck by the superlaser it doesn't crack, it boils.
     /// <para>The strike (<see cref="Draw"/>): the finished picture of the planet, clouds and all, whatever mod drew them, is
     /// drawn again with its bands moved, torn and lit from beneath, and the beam's hole bored down through them
     /// (GasStrike.shader). In flight by the ship's own camera, after EVE's volumetric clouds; on the map, in the tracking
@@ -184,6 +184,7 @@ namespace FarFutureWeaponry
         internal static void Roar(CelestialBody b, double life)
         {
             if (!Is(b)) return;
+            if (b.bodyName != Jool) return;      // (nothing lives in the others)
             Kraken.Ahead();
             if (life < RoarAt || !roared.Add(b.bodyName)) return;
             Sound("joolRoar", b.position, b.Radius, 1.6f, 1, 1);
@@ -198,10 +199,12 @@ namespace FarFutureWeaponry
             {
                 strikes[b.bodyName] = s = new Strike { Hit = hit.normalized, Bomb = bomb };
                 s.FarMat = StrikeMat(s.Hit, After); s.NearMat = StrikeMat(s.Hit, AfterClouds);
+                try { Rings(b, s.FarMat, s.NearMat); } catch (Exception e) { Log.Warn($"superlaser: {b.bodyName}'s rings: {e.Message}"); }
                 s.Far = Sphere("FFW gas strike", 10, s.FarMat, BigBall); s.Near = Sphere("FFW gas strike (near)", 15, s.NearMat, BigBall);
                 if (bomb && FfwShaders.GasPlume != null)
                 {
                     s.PlumeFarMat = PlumeMat(s.Hit, After + 1, UnityEngine.Rendering.CompareFunction.Always); s.PlumeNearMat = PlumeMat(s.Hit, AfterClouds + 2, UnityEngine.Rendering.CompareFunction.LessEqual);
+                    s.PlumeFarMat.SetVector("_Tone", Tone(b.bodyName)); s.PlumeNearMat.SetVector("_Tone", Tone(b.bodyName));
                     s.PlumeFar = Sphere("FFW gas thrown out", 10, s.PlumeFarMat); s.PlumeNear = Sphere("FFW gas thrown out (near)", 15, s.PlumeNearMat);
                 }
             }
@@ -217,6 +220,46 @@ namespace FarFutureWeaponry
             if (s.PlumeFar == null) return;
             s.PlumeFar.transform.SetPositionAndRotation(at, b.transform.rotation); s.PlumeFar.transform.localScale = Vector3.one * (sc * PlumeBall);
             Plume(s, s.PlumeFarMat, b, cam, ScaledSpace.ScaledToLocalSpace(cam.transform.position), (cam.transform.position - at).magnitude / sc);
+        }
+
+        // What its shader needs to leave its rings alone (Kopernicus's, on its scaled body); and its own colour.
+        static void Rings(CelestialBody b, params Material[] onto)
+        {
+            foreach (Material m in onto) m.SetVector("_Tone", Tone(b.bodyName));
+            if (b.scaledBody == null) return;
+            foreach (MeshRenderer r in b.scaledBody.GetComponentsInChildren<MeshRenderer>())
+            {
+                bool ring = Array.Exists(r.GetComponents<MonoBehaviour>(), c => c != null && c.GetType().FullName == "Kopernicus.Components.Ring"); MeshFilter f = r.GetComponent<MeshFilter>();
+                if (!ring || f == null || f.sharedMesh == null || !f.sharedMesh.isReadable || r.sharedMaterial == null || r.sharedMaterial.mainTexture == null) continue;
+                Vector3[] v = f.sharedMesh.vertices; Vector2[] uv = f.sharedMesh.uv;
+                if (v.Length == 0 || uv.Length != v.Length) continue;
+                float unit = (float)(b.Radius * ScaledSpace.InverseScaleFactor), least = float.MaxValue, most = 0, from = 0, to = 0;
+                for (int i = 0; i < v.Length; i++)
+                {
+                    float d = r.transform.TransformVector(v[i]).magnitude / unit;
+                    if (d < least) { least = d; from = uv[i].x; }
+                    if (d > most) { most = d; to = uv[i].x; }
+                }
+                Vector3 up = Quaternion.Inverse(b.scaledBody.transform.rotation) * r.transform.up;
+                foreach (Material m in onto) { m.SetTexture("_RingTex", r.sharedMaterial.mainTexture); m.SetVector("_RingUp", up); m.SetVector("_Ring", new Vector4(least, most, from, to)); }
+                Log.Info($"superlaser: {b.bodyName}'s rings, {least:0.00} to {most:0.00} radii out, are left as they are while it's struck");
+                return;
+            }
+        }
+
+        /// <summary>The colour of its gas as it's blown off (w: 1); nothing for Jool's green.</summary>
+        internal static Vector4 Tone(string body)
+        {
+            float[] t = GasBurst.Tone(body);
+            return t == null ? Vector4.zero : new Vector4(t[0], t[1], t[2], 1);
+        }
+        /// <summary>One of Jool's greens in that colour (as Gas.cginc does it).</summary>
+        internal static Color Toned(string body, Color green)
+        {
+            float[] t = GasBurst.Tone(body);
+            if (t == null) return green;
+            float most = green.maxColorComponent, s = (most - Mathf.Min(green.r, Mathf.Min(green.g, green.b))) / Mathf.Max(most, 1e-4f);
+            return new Color(most * Mathf.Lerp(1, t[0], s), most * Mathf.Lerp(1, t[1], s), most * Mathf.Lerp(1, t[2], s), green.a);
         }
 
         const float PlumeBall = 2.6f;      // (the ball it's drawn on, round the planet: its radii)
@@ -321,6 +364,7 @@ namespace FarFutureWeaponry
                 core = Sphere("FFW core of " + b.bodyName, 10, coreMat);
                 if (FfwShaders.GasCloud == null || Noise == null) return;
                 cloudMat = new Material(FfwShaders.GasCloud) { renderQueue = 2995 }; cloudMat.SetTexture("_Noise", Noise);
+                cloudMat.SetVector("_Tone", Tone(b.bodyName));
                 cloudMat.SetVector("_Axis", w.HitLocal.normalized);
                 cloud = Sphere("FFW nebula of " + b.bodyName, 10, cloudMat);
                 if (Kraken.Ready && b.bodyName == Jool) { kraken = new Kraken(b, frame, w.HitLocal); kraken.Gas.SetTexture("_Noise", Noise); kraken.Gas.SetVector("_Axis", w.HitLocal.normalized); }
@@ -374,12 +418,13 @@ namespace FarFutureWeaponry
         }
 
         // Its old look: not drawn, though its object stays (the map's marker and camera are on it).
-        static readonly List<Renderer> hidden = new List<Renderer>();
+        static readonly Dictionary<string, List<Renderer>> hidden = new Dictionary<string, List<Renderer>>();
         static void HideOld(CelestialBody b)
         {
             if (b.scaledBody == null) return;
+            if (!hidden.TryGetValue(b.bodyName, out List<Renderer> mine)) hidden[b.bodyName] = mine = new List<Renderer>();
             foreach (Renderer r in b.scaledBody.GetComponentsInChildren<Renderer>(true))
-                if (!r.forceRenderingOff) { r.forceRenderingOff = true; hidden.Add(r); }
+                if (!r.forceRenderingOff) { r.forceRenderingOff = true; mine.Add(r); }
         }
 
         // ---- Its body: made small, and put back ----
@@ -421,8 +466,8 @@ namespace FarFutureWeaponry
             b.GeeASL = o.Gee; b.gMagnitudeAtCenter = o.GMag; b.minOrbitalDistance = o.Least; b.inverseRotThresholdAltitude = o.Spin; b.timeWarpAltitudeLimits = o.Warp;
             b.bodyDisplayName = o.Name; b.bodyAdjectiveDisplayName = o.Adjective;
             foreach (var kv in o.Colliders) if (kv.Key != null) kv.Key.radius = kv.Value;
-            foreach (Renderer r in hidden) if (r != null) r.forceRenderingOff = false;
-            hidden.Clear();
+            if (hidden.TryGetValue(b.bodyName, out List<Renderer> mine)) foreach (Renderer r in mine) if (r != null) r.forceRenderingOff = false;
+            hidden.Remove(b.bodyName);
         }
 
         /// <summary>Each physics step: what touches the core is gone (it has no ground for KSP to crash into).</summary>

@@ -66,12 +66,12 @@ float3 GasAlong(float3 eye, float3 ray, float limit, float2 pixel, out float lef
         if (gas < 0.004) continue;
         float some = 1 - exp(-gas * _Thick * ds * 3.2), r = length(p);
         // green, yellower where it's thick; orange where it's hot; lit by the core within and the sun outside
-        float3 green = lerp(float3(0.07, 0.62, 0.26), float3(0.48, 1.0, 0.30), saturate(gas * 0.9));
+        float3 green = Toned(lerp(float3(0.07, 0.62, 0.26), float3(0.48, 1.0, 0.30), saturate(gas * 0.9)));
         float3 fire = lerp(float3(0.95, 0.30, 0.05), float3(1.0, 0.72, 0.30), saturate(gas * 0.6 * (0.4 + _Heat)));
         // (only the hottest of it stays orange for long)
         float3 c = lerp(green, fire, saturate(hot * (0.55 + 0.75 * _Heat)) * lerp(1, smoothstep(0.62, 0.92, hot), _Green));
         float light = 0.50 + 0.9 * _Heat * exp(-r * 1.5) + 0.35 * exp(-r * 5) + 0.22 * dot(p, _Sun.xyz);
-        c = c * light + float3(0.80, 1, 0.78) * _Flash * (0.5 * exp(-r * 2.5) + 0.85 * Ball(r));
+        c = c * light + Toned(float3(0.80, 1, 0.78)) * _Flash * (0.5 * exp(-r * 2.5) + 0.85 * Ball(r));
         sum += left * some * c; left *= 1 - some;
         if (left < 0.02) break;
     }

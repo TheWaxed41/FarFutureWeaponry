@@ -3,7 +3,7 @@ using System;
 namespace FarFutureWeaponry.Core
 {
     /// <summary>
-    /// How each stock planet and moon but Kerbin (<see cref="ChunkPiece.Kerbin"/>) and Jool (gas) breaks: how many pieces, their
+    /// How each stock planet and moon, and each of Outer Planets Mod's, but Kerbin (<see cref="ChunkPiece.Kerbin"/>) and the gas giants breaks: how many pieces, their
     /// share of it, and what it's made of.
     /// <para>By size: large (Eve) into four, 30%, 20%, 20% and 15%; medium into three, 40%, 20% and 10%; small into two, 50%
     /// and 30%. The rest is the debris.</para>
@@ -17,9 +17,10 @@ namespace FarFutureWeaponry.Core
         public readonly double[] Shares;
         public readonly bool Ice, Sea;          // ice in its layers, over rock; it had a sea (its beds a little darker)
         public readonly double[] Rock;          // its bare rock's colour (r, g, b; white: the grey it's drawn with)
+        public readonly bool Stock;             // (else Outer Planets Mod's: there only with that)
         readonly uint seed;
         ChunkPlan(string planet, uint number, double[] shares, double r, double g, double b, bool ice = false, bool sea = false)
-        { Planet = planet; Shares = shares; Rock = new[] { r, g, b }; Ice = ice; Sea = sea; seed = 20261222 + 7919 * number; }
+        { Planet = planet; Shares = shares; Rock = new[] { r, g, b }; Ice = ice; Sea = sea; Stock = number < 15; seed = 20261222 + 7919 * number; }
 
         static readonly double[] Large = { 0.30, 0.20, 0.20, 0.15 }, Medium = { 0.40, 0.20, 0.10 }, Small = { 0.50, 0.30 };
 
@@ -40,6 +41,19 @@ namespace FarFutureWeaponry.Core
             new ChunkPlan("Bop", 12, Small, 1.00, 0.87, 0.76),
             new ChunkPlan("Pol", 13, Small, 1.00, 0.94, 0.70),
             new ChunkPlan("Eeloo", 14, Small, 0.93, 0.96, 1.00, ice: true),
+            // Outer Planets Mod's
+            new ChunkPlan("Plock", 15, Small, 1.00, 0.86, 0.72, ice: true),
+            new ChunkPlan("Karen", 27, Small, 1.00, 0.84, 0.66),
+            new ChunkPlan("Hale", 17, Small, 1.00, 0.93, 0.86, ice: true),
+            new ChunkPlan("Ovok", 18, Small, 0.93, 0.94, 1.00, ice: true),
+            new ChunkPlan("Slate", 19, Medium, 1.00, 0.86, 0.72),
+            new ChunkPlan("Tekto", 20, Small, 0.90, 0.84, 0.62, ice: true, sea: true),
+            new ChunkPlan("Polta", 21, Small, 0.84, 0.95, 0.86, ice: true),
+            new ChunkPlan("Priax", 22, Small, 0.98, 0.96, 0.90),
+            new ChunkPlan("Wal", 23, Medium, 1.00, 0.86, 0.66),
+            new ChunkPlan("Tal", 24, Small, 1.00, 0.92, 0.80),
+            new ChunkPlan("Thatmo", 25, Small, 0.82, 0.98, 0.95, ice: true),
+            new ChunkPlan("Nissee", 26, Small, 1.00, 0.90, 0.74),
         };
         public static ChunkPlan Of(string planet) => Array.Find(All, p => p.Planet == planet);
 
