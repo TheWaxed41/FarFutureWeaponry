@@ -209,7 +209,7 @@ namespace FarFutureWeaponry
                 float step = Mathf.Min(boostDv / boostSeconds * dt, boostDv - dvBoost, t < clearSeconds ? float.MaxValue : (float)vg.magnitude);
                 if (step > 0) { rb.AddForce(dir * step, ForceMode.VelocityChange); dvBoost += step; }
                 face = dir;
-                status = $"boost: {vg.magnitude:0} m/s to go, meeting in {meetUT - Now:0} s";
+                status = $"boosting, {meetUT - Now:0} s to target";
             }
             else if (t < boostSeconds)
             {
@@ -217,7 +217,7 @@ namespace FarFutureWeaponry
                 float step = Mathf.Min(boostDv / boostSeconds * dt, boostDv - dvBoost);
                 if (step > 0) { rb.AddForce(launchDir * step, ForceMode.VelocityChange); dvBoost += step; }
                 face = launchDir;
-                if (planned) status = $"boost (unguided): {boostDv - dvBoost:0} m/s left";
+                if (planned) status = "boosting, unguided";
             }
             else if (meetUT > 0)
             {
@@ -237,7 +237,7 @@ namespace FarFutureWeaponry
         bool Terminal(Rigidbody rb, float dt, ref Vector3 face)
         {
             Orbit to = TargetOrbit();
-            if (to == null || target == null) { status = "coasting (no target)"; return false; }
+            if (to == null || target == null) { status = "no target"; return false; }
             double now = Now;
             Vector3d rT = to.getRelativePositionAtUT(now), vT = to.getOrbitalVelocityAtUT(now);
             Vector3d r = rT - MyPos(), w = vT - MyVel();          // (target relative to it)
@@ -272,7 +272,7 @@ namespace FarFutureWeaponry
                 dvDivert += a.magnitude * dt;
                 puffs.Push(a, divertAccel, dt);
             }
-            status = $"{r.magnitude / 1000:0.0} km, {w.magnitude:0} m/s closing, {tgo:0} s; miss {zem.magnitude:0} m; {divertDv - dvDivert:0} m/s left";
+            status = $"{r.magnitude / 1000:0.0} km, {tgo:0} s to target";
             return false;
         }
 

@@ -582,7 +582,7 @@ namespace FarFutureWeaponry
         // What's drawn in scaled space is placed just before the scaled-space camera draws: placed in Update, it lagged a
         // frame behind the map camera and jittered as the view moved.
         int drewFrame = -1;
-        void LateUpdate() { KerbinChunk.Keep(); }      // (before other mods look at it, and again before it's drawn)
+        void LateUpdate() { KerbinChunk.Keep(); BreakView.Tick(); }      // (before other mods look at it, and again before it's drawn)
         void OnEnable() { Camera.onPreCull += PreCull; }
         void OnDisable() { Camera.onPreCull -= PreCull; }
 
@@ -599,6 +599,7 @@ namespace FarFutureWeaponry
             Camera scaled = ScaledCamera.Instance != null ? ScaledCamera.Instance.cam : null;
             if (cam != scaled && (PlanetariumCamera.Camera == null || cam != PlanetariumCamera.Camera)) return;
             drewFrame = Time.frameCount;
+            BreakView.Show();
             try { DrawScaled(cam); } catch (Exception e) { Log.Warn($"superlaser: drawing destroyed planets: {e.Message}"); }
         }
 
@@ -1105,7 +1106,7 @@ namespace FarFutureWeaponry
         static readonly Dictionary<string, Blast> blasts = new Dictionary<string, Blast>();
 
         void OnDestroy()
-        {
+        { BreakView.Restore();
             foreach (Blast b in blasts.Values) b.Kill();
             blasts.Clear();
             foreach (Wreck w in wrecks) { w.Look?.Kill(); w.Look = null; }

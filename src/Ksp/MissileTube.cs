@@ -209,7 +209,7 @@ namespace FarFutureWeaponry
         void UpdateEventNames()
         {
             bool open = HighLogic.LoadedSceneIsEditor ? preview : hatchOpen;
-            Events[nameof(ToggleHatch)].guiName = HatchKind == TubeHatch.Cap ? (open ? "Show cap" : "Hide cap (preview)") : (open ? "Close hatch" : "Open hatch");
+            Events[nameof(ToggleHatch)].guiName = HatchKind == TubeHatch.Cap ? (open ? "Show cap" : "Hide cap") : (open ? "Close hatch" : "Open hatch");
             if (HighLogic.LoadedSceneIsFlight && HatchKind == TubeHatch.Cap)
             {
                 Events[nameof(ToggleHatch)].guiName = "Blow cap";
@@ -390,7 +390,7 @@ namespace FarFutureWeaponry
                 double room = length - model.Floor;
                 if (s.Radius > radius + 1e-3) return $"too wide: needs a {s.Radius + 0.01f:0.00} m bore";
                 if (s.Length > room + 1e-3) return $"too long: needs {MT.FitTo(s.Radius, s.Length)[1]:0.00} m";
-                return $"fits ({2 * s.Radius:0.00} x {s.Length:0.00} m)";
+                return "fits";
             }
             return "none attached";
         }

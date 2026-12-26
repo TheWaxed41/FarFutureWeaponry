@@ -91,8 +91,8 @@ namespace FarFutureWeaponry
                     default: far++; break;
                 }
             }
-            focusState = n == 0 ? "no tributary targeting arrays"
-                : $"{aim} of {n} tributary arrays can aim at it" + (far > 0 ? $"; {far} over {Convergence.AimDeg:0} degrees off" : "") + (blocked > 0 ? $"; {blocked} blocked by the dish" : "");
+            focusState = n == 0 ? "no tributary arrays"
+                : $"{aim} / {n} arrays aimed" + (far > 0 ? $", {far} too far off" : "") + (blocked > 0 ? $", {blocked} blocked" : "");
         }
     }
 
@@ -994,7 +994,7 @@ namespace FarFutureWeaponry
         [KSPField] public string pitchTransform = "pitchTransform";
         [KSPField] public string muzzleTransform = "fireTransform";
         [KSPField] public float slewDegPerSecond = 40;
-        [KSPField(isPersistant = true, guiActive = true, guiActiveEditor = true, guiName = "Meeting distance (no dish)", guiUnits = " m"),
+        [KSPField(isPersistant = true, guiActive = true, guiActiveEditor = true, guiName = "Meeting distance", guiUnits = " m"),
          UI_FloatRange(minValue = 10, maxValue = 500, stepIncrement = 5, scene = UI_Scene.All)]
         public float meetDistance = 30;
         [KSPField(guiActive = true, guiActiveEditor = true, guiName = "Aim")] public string aimState = "";
@@ -1061,6 +1061,9 @@ namespace FarFutureWeaponry
             List<Part> parts = HighLogic.LoadedSceneIsEditor ? EditorLogic.fetch?.ship?.parts : vessel?.parts;
             wantYaw = yaw; wantPitch = 0;
             Convergence.Reach r = Convergence.Reach.NotArray;
+            // (with a dish they meet at its focus, whatever this says)
+            bool free = parts == null || !ShipIndex.Of(parts).Dishes.Exists(d => d != null);
+            BaseField set = Fields[nameof(meetDistance)]; if (set.guiActive != free) set.guiActive = set.guiActiveEditor = free;
             if (parts != null && Convergence.Point(parts, out Vector3 meet, out _, out bool dish))
             {
                 r = Convergence.Aim(part, meet, parts, out _, out _);
@@ -1079,10 +1082,10 @@ namespace FarFutureWeaponry
                     }
                 }
                 if (part.PartActionWindow != null || HighLogic.LoadedSceneIsEditor)
-                    aimState = r == Convergence.Reach.Ok ? (dish ? "at the dish's focus" : $"at the meeting point, {Vector3.Distance(part.transform.position, meet):0} m")
-                             : r == Convergence.Reach.TooFar ? $"can't: over {Convergence.AimDeg:0} degrees off"
-                             : r == Convergence.Reach.Dish ? "can't: its beam would cross the dish"
-                             : r == Convergence.Reach.TooClose ? "can't: too close" : "";
+                    aimState = r == Convergence.Reach.Ok ? (dish ? "at the dish" : $"{Vector3.Distance(part.transform.position, meet):0} m")
+                             : r == Convergence.Reach.TooFar ? "too far off"
+                             : r == Convergence.Reach.Dish ? "blocked by the dish"
+                             : r == Convergence.Reach.TooClose ? "too close" : "";
             }
             else aimState = "no meeting point";
         }

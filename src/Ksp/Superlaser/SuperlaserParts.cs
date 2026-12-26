@@ -106,7 +106,7 @@ namespace FarFutureWeaponry
                 double ec = part.RequestResource("ElectricCharge", Math.Min(want * ecPerUnit, Spare()));
                 res.amount = Math.Min(res.maxAmount, res.amount + ec / ecPerUnit);
             }
-            status = $"{res.amount:0}/{res.maxAmount:0}";
+            status = $"{res.amount:0} / {res.maxAmount:0}";
         }
 
         // The ElectricCharge it may take: with full accumulators aboard, not the last few seconds' worth of what contains them (banks
@@ -213,7 +213,7 @@ namespace FarFutureWeaponry
                 if (n.attachedPart != null) { linked++; continue; }
                 if (PowerLinks.Touching(part, n, network) != null) linked++; else open++;
             }
-            ends = open == 0 ? (linksOnly ? "all linked" : "both linked") : linked == 0 ? "not linked" : open == 1 ? "one end open" : $"{open} ends open";
+            ends = open == 0 ? "connected" : linked == 0 ? "not connected" : $"{open} open";
         }
 
         System.Collections.IEnumerator JoinLater()
@@ -645,8 +645,8 @@ namespace FarFutureWeaponry
             if (Lit > 0) Lit = Mathf.Max(0, Lit - Time.deltaTime * 2);
             if ((HighLogic.LoadedSceneIsEditor || HighLogic.LoadedSceneIsFlight) && Time.frameCount % 15 == 0)
             {
-                state = Chamber != null ? $"in its chamber: {(HighLogic.LoadedSceneIsFlight ? $"×{Now:0.0}" : Times)}, max {maxPower:N0}" : "NOT IN A CHAMBER (place it on a chamber's centre node)";
-                hpState = $"{Mathf.Max(0, hp):0} / {maxHp:0}" + (Time.time - lastDamage < 0.5f ? $" (OVERLOADED: -{damageRate:0.#}/s)" : "");
+                state = Chamber != null ? $"{(HighLogic.LoadedSceneIsFlight ? $"×{Now:0.0}" : Times)}, max {maxPower:N0}" : "not in a chamber";
+                hpState = $"{Mathf.Max(0, hp):0} / {maxHp:0}" + (Time.time - lastDamage < 0.5f ? ", OVERLOADED" : "");
             }
             glow = Mathf.MoveTowards(glow, 0.5f + 2.5f * Lit, Time.deltaTime * 4);
             Color e = Colour * (glow * (1 + 0.15f * Mathf.Sin(Time.time * 31) * Lit));
@@ -722,7 +722,7 @@ namespace FarFutureWeaponry
             if (Lit > 0) Lit = Mathf.Max(0, Lit - Time.deltaTime * 2);
             if (Time.frameCount % 15 != 0) return;
             ModuleFFWCrystal c = Holds;
-            crystalName = c != null ? c.crystalTitle : "None (place one on its centre node)";
+            crystalName = c != null ? c.crystalTitle : "none";
         }
     }
 

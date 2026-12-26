@@ -13,7 +13,7 @@ namespace FarFutureWeaponry
     /// </summary>
     public class ModuleFFWModulator : PartModule, IFFWHeatLevel, IFFWActivity
     {
-        [KSPField(isPersistant = true, guiActive = true, guiActiveEditor = true, guiName = "Max beam power", guiFormat = "N0"),
+        [KSPField(isPersistant = true, guiActive = true, guiActiveEditor = true, guiName = "Power limit (0: none)", guiFormat = "N0"),
          UI_FloatRange(minValue = 0, maxValue = 2000000, stepIncrement = 10000, scene = UI_Scene.All)]
         public float maxPower = 0;                         // (set in its menu: the console never changes it, and can only go lower)
         [KSPField(isPersistant = true)] public float consolePower = 0;    // the firing console's fader (0: all the way up)
@@ -22,7 +22,7 @@ namespace FarFutureWeaponry
         [KSPField] public float capacityMJ = 2000;         // heat it holds before the beam stops
         [KSPField] public float passiveKW = 1000;          // what it sheds by itself
         [KSPField(isPersistant = true)] public float heatMJ;
-        [KSPField(guiActive = true, guiActiveEditor = true, guiName = "Modulator")] public string state = "";
+        [KSPField(guiActive = true, guiName = "Heat")] public string state = "";
 
         bool locked;
         float lastHeld = -10, heldKW, outKW;
@@ -72,10 +72,7 @@ namespace FarFutureWeaponry
             // (its slider moved: that's its limit now, whatever the console's fader was at)
             if (maxPower != seen) { if (seen >= 0) consolePower = 0; seen = maxPower; }
             if (Time.frameCount % 10 != 0) return;
-            string limit = Cap <= 0 ? "no limit" : $"limit {Cap:N0}" + (consolePower > 0 && Cap < (maxPower > 0 ? maxPower : float.MaxValue) ? " (console fader)" : "");
-            if (!HighLogic.LoadedSceneIsFlight) { state = limit; return; }
-            int n = 0; foreach (ModuleFFWIonizer c in chambers) if (c != null) n++;
-            state = $"{limit}; heat {HeatShare:P0}" + (heldKW > 0 ? $", +{heldKW / 1000:N1} MW" : "") + $", -{outKW / 1000:N1} MW ({n} chamber{(n == 1 ? "" : "s")})" + (locked ? " OVERHEATED" : "");
+            if (HighLogic.LoadedSceneIsFlight) state = HeatShare.ToString("P0") + (locked ? ", OVERHEATED" : "");
         }
     }
 
@@ -122,7 +119,7 @@ namespace FarFutureWeaponry
         [KSPField] public float plasmaRadius = 0.75f;
         [KSPField] public Color plasmaColor = new Color(0.62f, 0.5f, 1, 1);
         [KSPField] public float plasmaBrightness = 2.4f;    // its glowing volume inside the glass (VFX Reconfigured)
-        [KSPField(guiActive = true, guiName = "Chamber")] public string state = "";
+        [KSPField(guiActive = true, guiName = "Plasma")] public string state = "";
 
         float lastTook = -10, tookKW, making;   // making: how hard it's making plasma (0..1, eased)
         bool warned, blown;
@@ -226,8 +223,7 @@ namespace FarFutureWeaponry
                                 plasmaRadius * (0.8f + 0.2f * act), plasmaColor, plasmaBrightness * act * flick, Color.Lerp(plasmaColor, Color.white, 0.6f), 0.3f);
             }
             if (Time.frameCount % 10 != 0) return;
-            bool taking = Time.time - lastTook < 0.5f;
-            state = $"plasma {Fill:P0}" + (taking ? $", taking {tookKW / 1000:N1} MW" : "");
+            state = Fill.ToString("P0");
         }
     }
 
@@ -244,7 +240,7 @@ namespace FarFutureWeaponry
         [KSPField] public Color jetColor = new Color(0.55f, 0.45f, 1, 1);
         [KSPField] public float heatUpSeconds = 4, coolSeconds = 12;
         [KSPField(isPersistant = true)] public bool open = true;
-        [KSPField(guiActive = true, guiActiveEditor = true, guiName = "Vent")] public string state = "";
+        [KSPField(guiActive = true, guiName = "Vent")] public string state = "";
 
         float level, flow;      // how hot it looks (0..1); how hard it's venting now (0..1)
         Transform jet;
@@ -305,10 +301,9 @@ namespace FarFutureWeaponry
 
         void Update()
         {
-            if (HighLogic.LoadedSceneIsEditor) { state = open ? "open" : "closed"; return; }
             if (!HighLogic.LoadedSceneIsFlight) return;
             if (Time.frameCount % 10 == 0)
-                state = !open ? "closed" : chamber == null ? "not on an ionization chamber's plasma port" : flow > 0.01f ? $"venting {flow * ventRate:0.#} plasma/s" : "open (no plasma)";
+                state = !open ? "closed" : chamber == null ? "not on a chamber" : flow > 0.01f ? "venting" : "open";
             DrawJet();
             Sound();
         }

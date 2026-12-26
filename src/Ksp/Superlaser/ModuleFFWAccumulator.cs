@@ -17,7 +17,7 @@ namespace FarFutureWeaponry
     /// </summary>
     public class ModuleFFWAccumulator : ModuleFFWBeamGenerator
     {
-        [KSPField(isPersistant = true, guiActive = true, guiActiveEditor = true, guiName = "Output", guiUnits = " million", guiFormat = "0.##"),
+        [KSPField(isPersistant = true, guiActive = true, guiActiveEditor = true, guiName = "Output", guiUnits = " M", guiFormat = "0.##"),
          UI_FloatRange(minValue = 0, maxValue = 50, stepIncrement = 0.05f, scene = UI_Scene.All)]
         public float output = 1;                              // millions of beam power
         [KSPField(isPersistant = true)] public double stored;    // power x seconds
@@ -170,7 +170,7 @@ namespace FarFutureWeaponry
 
         protected override void ShowSource()
         {
-            chargeState = $"{Amount(stored)} power·s" + (Filling ? $" (+{Amount(FillRate)}/s)" : "") + (stored > 0 && Output > 0 ? $": {stored / Output:0.#} s of beam" : "");
+            chargeState = Amount(stored) + (Filling ? $" (+{Amount(FillRate)}/s)" : stored > 0 && Output > 0 ? $" ({stored / Output:0.#} s)" : "");
             fieldState = stored < 1 ? "empty" : $"{field:P0}, {ContainEC:N0} EC/s";
         }
 

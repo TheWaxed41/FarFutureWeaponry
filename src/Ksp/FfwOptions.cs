@@ -136,13 +136,18 @@ namespace FarFutureWeaponry
         {
             if (!open) return;
             GUI.skin = HighLogic.Skin;
-            if (rect.x < 0) rect = new Rect(Screen.width - 460, 60, 400, 100);
+            // (as big as KSP's own UI is set to)
+            float scale = Mathf.Max(0.5f, GameSettings.UI_SCALE), wide = Screen.width / scale, high = Screen.height / scale;
+            Matrix4x4 keep = GUI.matrix;
+            GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1));
+            if (rect.x < 0) rect = new Rect(wide - 460, 60, 400, 100);
             // (in the editor: the superlaser being built, not the settings)
             bool build = HighLogic.LoadedSceneIsEditor;
-            if (build != built) { built = build; rect = new Rect(Screen.width - (build ? 340 : 460), 60, build ? 280 : 400, 100); }
+            if (build != built) { built = build; rect = new Rect(wide - (build ? 340 : 460), 60, build ? 280 : 400, 100); }
             rect = GUILayout.Window(0x46465753, rect, build ? (GUI.WindowFunction)Stats : Draw, build ? "Superlaser" : "Far Future Weaponry");
-            rect.x = Mathf.Clamp(rect.x, 0, Mathf.Max(0, Screen.width - rect.width)); rect.y = Mathf.Clamp(rect.y, 0, Mathf.Max(0, Screen.height - rect.height));
+            rect.x = Mathf.Clamp(rect.x, 0, Mathf.Max(0, wide - rect.width)); rect.y = Mathf.Clamp(rect.y, 0, Mathf.Max(0, high - rect.height));
             bool over = rect.Contains(Event.current.mousePosition);
+            GUI.matrix = keep;
             if (over != locked)
             {
                 locked = over;
@@ -174,6 +179,7 @@ namespace FarFutureWeaponry
                 GUILayout.Space(6);
                 Line("Dampening", $"{s.Have:N0} / {s.Need:N0}", s.Have < s.Need * (1 - 1e-9));
                 if (s.Seconds > 0) Line("Firing time", s.Seconds < 10 ? $"{s.Seconds:0.0} s" : $"{s.Seconds:N0} s");
+                if (s.Energy > 0) Line("Firing energy", ModuleFFWAccumulator.Amount(s.Energy));
                 if (s.HeatMW > 0) Line("Heat", $"{s.HeatMW:N1} MW");
                 if (s.Issue != null) { GUILayout.Space(6); GUILayout.Label(s.Issue, wrap); }
             }

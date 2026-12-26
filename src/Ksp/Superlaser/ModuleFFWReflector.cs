@@ -19,7 +19,7 @@ namespace FarFutureWeaponry
         [KSPField] public float passiveKW = 1000;
         [KSPField] public string mirrorMaterial = "SuperlaserReflectorMirror";
         [KSPField(isPersistant = true)] public float heatMJ;
-        [KSPField(guiActive = true, guiName = "Mirror")] public string state = "";
+        [KSPField(guiActive = true, guiName = "Heat")] public string state = "";
 
         List<ModuleFFWIonizer> chambers = new List<ModuleFFWIonizer>();
         float nextLook, lastHit = -10, inKW; double lastPower;
@@ -92,8 +92,7 @@ namespace FarFutureWeaponry
             if (mirror != null && face != null && Time.frameCount % (HighLogic.LoadedSceneIsEditor ? 4 : 2) == 0 && mirror.Seen(face.position))
                 mirror.Render(face.position + part.transform.up * 0.2f, vessel != null ? vessel.mainBody : null, null, 5);
             if (Time.frameCount % 10 != 0 || !HighLogic.LoadedSceneIsFlight) return;
-            bool on = Time.time - lastHit < 0.5f;
-            state = on ? $"{lastPower:N0} power" + (inKW > 0 ? $", +{inKW / 1000:N1} MW" : "") + $", heat {HeatShare:P0}" : $"heat {HeatShare:P0}";
+            state = HeatShare.ToString("P0");
         }
 
         public void OnDestroy() { mirror?.Dispose(); mirror = null; }

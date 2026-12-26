@@ -55,7 +55,8 @@ Shader "FarFutureWeaponry/ChunkGround"
         {
             float3 n, wn = WorldNormalVector(IN, float3(0, 0, 1)), ground, hot;
             Ground(IN.worldPos, wn, float4(0.30, 1, 0, 0), ground, n, hot);
-            float road = tex2D(_BlendMaskTexture, IN.at.zw).r * _TarmacColor.a * (1 - _AllGround);
+            // (the mask's a little over nothing on much of the grass: pale tarmac showed through the dark ground there)
+            float road = smoothstep(0.30, 0.70, tex2D(_BlendMaskTexture, IN.at.zw).r) * _TarmacColor.a * (1 - _AllGround);
             float3 tarmac = tex2D(_TarmacTexture, IN.at.xy).rgb * _TarmacColor.rgb;
             // (soot and dust blown over it)
             float3 q = mul((float3x3)_FineTurn, IN.worldPos) + _FineAt.xyz;

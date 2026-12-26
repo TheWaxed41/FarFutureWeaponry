@@ -1219,31 +1219,15 @@ namespace FarFutureWeaponry
             // (a tributary is switched on from the dish's firing console, not here)
             if (HighLogic.LoadedSceneIsFlight) Events[nameof(ToggleFire)].guiActive = !EndsAtTributaryArray;
             if (trace == null) { beamState = "—"; return; }
-            int beams = trace.BeamCount;
-            if (beams <= 1)
-            {
-                BeamTrace only = null; foreach (BeamTrace l in trace.Leaves()) only = l;
-                beamState = only == null ? EndText(trace, false) : ghost.Contains(only) ? "merged into another generator's beam" : EndText(only, false);
-            }
-            else
-            {
-                var ends = new List<string>();
-                foreach (BeamTrace l in trace.Leaves()) ends.Add(ghost.Contains(l) ? "merged into another generator's beam" : EndText(l, true));
-                beamState = $"split into {beams} beams: " + string.Join("; ", ends);
-            }
-            string crack = trace.AnyCrystalOver ? ", a crystal is OVERLOADED: it will wear out" : "";
-            if (beams <= 1) powerState = $"{LivePower:N0} (focus x{trace.FocusFactor:0.##}{crack})";
-            else
-            {
-                var each = new List<string>();
-                foreach (BeamTrace l in trace.Leaves()) if (!ghost.Contains(l)) each.Add(l.Power.ToString("N0"));
-                powerState = $"{LivePower:N0} in all: {string.Join(" + ", each)} (focus x{trace.FocusFactor:0.##}{crack})";
-            }
-            dampState = $"{DampeningFitted():N0} of {ownPower:N0} power";
+            int beams = trace.BeamCount; bool weak = false, over = trace.AnyCrystalOver;
+            var ends = new List<string>();
+            foreach (BeamTrace l in trace.Leaves()) { string end = ghost.Contains(l) ? "merges with another" : EndText(l); if (!ends.Contains(end)) ends.Add(end); }
+            foreach (BeamTrace n in trace.All()) weak |= n.TooStrong.Count > 0;
+            beamState = (beams > 1 ? $"{beams} beams: " : "") + string.Join(", ", ends) + (weak ? ", too strong for a guide coil" : "");
             foreach (BeamTrace n in trace.All())
-            {
-                if (n.TooStrong.Count > 0) { beamState += $"; too strong for a guide coil ({tu.GuideMaxPower:N0} or more goes straight on)"; break; }
-            }
+                foreach (int id in n.Shafts) if (n.Containment(id, tu) is double c && c < 0.999) { beamState += $", shaft {c * 100:0}% contained"; break; }
+            powerState = $"{LivePower:N0}" + (over ? ", crystal overloaded" : "");
+            dampState = $"{DampeningFitted():N0} / {ownPower:N0}";
             ShowSource();
         }
 
@@ -1252,46 +1236,26 @@ namespace FarFutureWeaponry
         {
             List<ModuleFFWCapacitor> linked = Linked(out List<ModuleFFWCapacitor> all);
             double amt = 0, max = 0; foreach (ModuleFFWCapacitor c in linked) { amt += c.Amount; max += c.Max; }
-            chargeState = all.Count == 0 ? "no capacitor bank" : linked.Count == 0 ? "NO CONDUIT to the capacitor banks" :
-                $"{amt:0}/{max:0} ({(ownPower > 0 ? amt / (ownPower * chargePerPower) : 0):0.#} s of beam)";
-            foreach (BeamTrace n in trace.All())
-                foreach (int id in n.Shafts)
-                {
-                    double c = n.Containment(id, tu);
-                    if (c < 0.999) chargeState += $"; a shaft is {c * 100:0}% contained";
-                }
+            chargeState = all.Count == 0 ? "no capacitor bank" : linked.Count == 0 ? "not connected" :
+                $"{amt:0} / {max:0} ({(ownPower > 0 ? amt / (ownPower * chargePerPower) : 0):0.#} s)";
             if (heatLoop != null)
-                heatState = (overheated ? "OVERHEATED: " : "") + $"loop {heatLoop.Temperature:0} K (shuts down at {shutdownTemperature:0} K)";
+                heatState = $"{heatLoop.Temperature:0} / {shutdownTemperature:0} K" + (overheated ? ", OVERHEATED" : "");
             else
-                heatState = overheated ? "OVERHEATED: " + CoolingFor() : $"{heat:0.#} of {maxFireSeconds:0} s" + (RadiatorKW() > 0 ? $" (radiators: cools x{Superlaser.CoolingFactor(RadiatorKW(), tu):0.#})" : "");
+                heatState = overheated ? $"OVERHEATED ({CoolsIn:0} s)" : $"{heat:0} / {maxFireSeconds:0} s";
         }
 
-        // Where a beam out of a tributary array goes: to the dish's focus, where the arrays cross, or (too far to turn) straight on.
-        string MeetText(BeamTrace l)
-        {
-            if (!Convergence.Point(ShipParts(), out Vector3 at, out _, out bool dish)) return " (it meets no others: straight on)";
-            ModuleFFWBeamPart a = PartOf(l.EndPart)?.FindModuleImplementing<ModuleFFWBeamPart>();
-            if (a != null && Convergence.TributaryArray(a.part, out Vector3 mouth, out Vector3 dir) && Vector3.Angle(dir, at - mouth) > Convergence.AimDeg)
-                return $" (the meeting point is more than {Convergence.AimDeg:0} degrees off its axis: straight on)";
-            return dish ? " to the dish's focus" : " to where the tributaries cross (no dish)";
-        }
-
-        string EndText(BeamTrace l, bool brief)
+        // What a beam ends at, or what's wrong with it.
+        string EndText(BeamTrace l)
         {
             switch (l.End)
             {
-                case BeamEnd.TargetingArray: return brief ? "targeting array" : "out through its targeting array (aimable)";
-                case BeamEnd.TributaryArray:
-                {
-                    string meet = MeetText(l);
-                    return (brief ? "tributary array" : "out through a tributary targeting array") + meet + (l.Aligned ? ", aligned" : ", NOT ALIGNED (no alignment lens after its crystal)");
-                }
-                case BeamEnd.Cone: return l.Unguided ? $"UNGUIDED: over {tu.OpenAir:0} m of open air with no guide coil, {l.EndAt:0.#} m along (a wide cone)"
-                                                     : "UNFOCUSED: no focusing coil by the generator (a wide cone)";
-                case BeamEnd.Stored: return brief ? "into an accumulator" : "into a beam accumulator, which stores it";
-                case BeamEnd.Returned: return "SQUARE ONTO A REFLECTOR: it comes back and destroys what it came from";
-                case BeamEnd.Struck: return $"STRIKES {PartOf(l.EndPart)?.partInfo?.title ?? "a part"} {l.EndAt:0.#} m along";
-                default: return brief ? "straight out" : "straight out of the ship (not aimable)";
+                case BeamEnd.TargetingArray: return "targeting array";
+                case BeamEnd.TributaryArray: return l.Aligned ? "tributary array" : "tributary array, NOT ALIGNED";
+                case BeamEnd.Cone: return l.Unguided ? "NEEDS A GUIDE COIL" : "NO FOCUSING COIL";
+                case BeamEnd.Stored: return "accumulator";
+                case BeamEnd.Returned: return "REFLECTED STRAIGHT BACK";
+                case BeamEnd.Struck: return $"HITS {PartOf(l.EndPart)?.partInfo?.title ?? "a part"}";
+                default: return "no targeting array";
             }
         }
 
@@ -1320,7 +1284,7 @@ namespace FarFutureWeaponry
         }
 
         // One stretch of a beam in the ship, that looks the same all along: to a mirror's face, or a part that changes it, or its end.
-        sealed class Piece { public readonly List<Vector3> Pts = new List<Vector3>(); public BeamLook Look; public double Power; public bool Tip; }
+        sealed class Piece { public readonly List<Vector3> Pts = new List<Vector3>(); public BeamLook Look; public double Power; public bool Tip; public Vector4 CutA, CutB; }
 
         // A beam's stretches between these two places along it (m from the muzzle), on this route. As it comes out of its source it
         // looks plain; each crystal it goes through gives it its look from there on. A mirror's face ends one stretch and
@@ -1332,7 +1296,7 @@ namespace FarFutureWeaponry
             pins.TryGetValue(n, out Pins pin);
             List<BeamPlan.Change> changes = BeamPlan.Changes(n, tu);
             BeamLook look = StartLook(n, Own); double power = changes[0].Power; int next = 1;
-            Piece now = null; double at = n.StartAt;
+            Piece now = null; double at = n.StartAt; Vector4 off = Vector4.zero;      // (off: the face of the mirror it comes off)
             void Put(Vector3 p) { if (now.Pts.Count == 0 || (now.Pts[now.Pts.Count - 1] - p).sqrMagnitude > 1e-6f) now.Pts.Add(p); }
             void End() { if (now != null && now.Pts.Count > 1) found.Add(now); now = null; }
             for (int i = 1; i < route.Count; i++)
@@ -1346,7 +1310,7 @@ namespace FarFutureWeaponry
                     double x = Math.Max(s, from), y = Math.Min(e, to);
                     if (y > x)
                     {
-                        if (now == null) now = new Piece { Look = look, Power = power };
+                        if (now == null) { now = new Piece { Look = look, Power = power, CutA = off }; off = Vector4.zero; }
                         Put(Vector3.Lerp(a, b, (float)((x - at) / len))); Put(Vector3.Lerp(a, b, (float)((y - at) / len)));
                     }
                     if (next < changes.Count && changes[next].At <= end)
@@ -1359,7 +1323,15 @@ namespace FarFutureWeaponry
                     break;
                 }
                 at = end;
-                if (pin != null && i < n.Path.Count && pin.Mirror[i]) End();
+                if (pin != null && i < n.Path.Count && pin.Mirror[i])
+                {
+                    // (cut along its face, on the side the beam's on)
+                    Vector3 face = pin.Part[i].up; if (Vector3.Dot(face, a - b) < 0) face = -face;
+                    var plane = new Vector4(face.x, face.y, face.z, -Vector3.Dot(face, b));
+                    if (now != null && to >= at - 1e-3) now.CutB = plane;
+                    End();
+                    off = from <= at ? plane : Vector4.zero;
+                }
             }
             End();
             // (round where it's still on its way; flat where it runs into something, or on into its next stretch)
@@ -1427,7 +1399,10 @@ namespace FarFutureWeaponry
                         bool fire = BeamFire.Shows(p.Look);
                         // (a violent one's flames, wider than it is: kept within the rings while it's in the ship)
                         float slim = fire ? Mathf.Min(wide, BeamFire.BeamInShip) : wide, flames = Mathf.Min(wide * BeamFire.Wider, BeamFire.InShip);
+                        if (beamMat != null && FfwShaders.BeamLine != null) Onto(p, fire ? Mathf.Max(slim, flames) : slim);
+                        cutA = p.CutA; cutB = p.CutB;
                         Strand(k++, p.Pts, p.Look, slim, slim, flames, flames, 0, 1, p.Tip);
+                        cutA = cutB = Vector4.zero;
                         pts.AddRange(p.Pts);
                     }
                 if (f != null) Follow(n, f);
@@ -1467,6 +1442,17 @@ namespace FarFutureWeaponry
             HideCones(cones);
         }
 
+        // A stretch that ends at a mirror's face carried on through it, far enough for both its edges to reach it: what's behind is cut off.
+        static void Onto(Piece p, float wide)
+        {
+            int n = p.Pts.Count;
+            float More(Vector3 way, Vector4 plane) { float c = Mathf.Abs(Vector3.Dot(way, plane)); return wide * 0.5f * Mathf.Sqrt(Mathf.Max(0, 1 - c * c)) / Mathf.Max(c, 0.17f); }
+            if (p.CutB != Vector4.zero) { Vector3 way = (p.Pts[n - 1] - p.Pts[n - 2]).normalized; p.Pts[n - 1] += way * More(way, p.CutB); }
+            if (p.CutA != Vector4.zero) { Vector3 way = (p.Pts[0] - p.Pts[1]).normalized; p.Pts[0] += way * More(way, p.CutA); }
+        }
+        Vector4 cutA, cutB; MaterialPropertyBlock lines;
+        static readonly int CutA = Shader.PropertyToID("_CutA"), CutB = Shader.PropertyToID("_CutB");
+
         // One stretch of a beam: its core, its glow, and a violent one's flames; as wide as the first of each pair where it starts,
         // the second from so far along it on (0-1; 0: all along it), and drawing in from so far along to its end (1: it doesn't).
         void Strand(int i, List<Vector3> pts, BeamLook look, float w0, float w1, float fire0, float fire1, float widens, float draws = 1, bool round = false)
@@ -1484,6 +1470,8 @@ namespace FarFutureWeaponry
             Wide(outer, w0, w1, widens, 0.9f * look.Flicker(i), draws);
             outer.startColor = outer.endColor = new Color(c.r, c.g, c.b, 0.8f);
             outer.enabled = true;
+            if (lines == null) lines = new MaterialPropertyBlock();
+            lines.SetVector(CutA, cutA); lines.SetVector(CutB, cutB); inner.SetPropertyBlock(lines); outer.SetPropertyBlock(lines);
             flame.enabled = BeamFire.Shows(look);
             if (!flame.enabled) return;
             float len = 0; for (int j = 1; j < at.Length; j++) len += Vector3.Distance(at[j - 1], at[j]);
@@ -1491,7 +1479,7 @@ namespace FarFutureWeaponry
             flame.positionCount = at.Length; flame.SetPositions(at);
             Wide(flame, fire0, fire1, widens, 1, draws);
             if (block == null) block = new MaterialPropertyBlock();
-            BeamFire.Set(block, look, len, fire1, 1);
+            BeamFire.Set(block, look, len, fire1, 1); block.SetVector(CutA, cutA); block.SetVector(CutB, cutB);
             flame.SetPropertyBlock(block);
         }
         static readonly AnimationCurve even = AnimationCurve.Constant(0, 1, 1);
@@ -1503,7 +1491,11 @@ namespace FarFutureWeaponry
 
         void MakeLines()
         {
-            if (beamMat == null) beamMat = Visuals.Additive(Visuals.Ribbon, Color.white);
+            if (beamMat == null)
+            {
+                beamMat = Visuals.Additive(Visuals.Ribbon, Color.white);
+                if (FfwShaders.BeamLine != null) beamMat.shader = FfwShaders.BeamLine;
+            }
             inners.Add(Line("FFW superlaser core", beamMat));
             outers.Add(Line("FFW superlaser beam", beamMat));
             flames.Add(Line("FFW superlaser beam fire", beamMat));

@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.50.0
+
+(Shaders changed.)
+
+- **Mirrors:** beams are cut off along a mirror's face, and no longer stick out behind it.
+- **Zooming in on a planet being destroyed** no longer fades the effect away: it stays till the camera's a few km from the ground, and for two
+  minutes after it blows.
+- **The KSC's grass** after Kerbin's end is as dark as the ground round it: a little of the tarmac's colour showed through.
+- **The toolbar window** is as big as KSP's UI scale says, and in the editor shows the energy of one firing.
+- **Shorter text in the parts' windows**, and lines that said nothing new are gone.
+
 ## 3.49.0
 
 (Shaders changed.)

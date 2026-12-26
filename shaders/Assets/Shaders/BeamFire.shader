@@ -29,10 +29,12 @@ Shader "FarFutureWeaponry/BeamFire"
             #include "Noise.cginc"
             float4 _Tint;
             float _Fire, _Wild, _Len, _Across, _Level;
-            struct v2f { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; };
-            v2f vert(float4 vertex : POSITION, float2 uv : TEXCOORD0) { v2f o; o.pos = UnityObjectToClipPos(vertex); o.uv = uv; return o; }
+            float4 _CutA, _CutB;      // cut off along these (a mirror's face: see BeamLine)
+            struct v2f { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; float3 world : TEXCOORD1; };
+            v2f vert(float4 vertex : POSITION, float2 uv : TEXCOORD0) { v2f o; o.pos = UnityObjectToClipPos(vertex); o.uv = uv; o.world = mul(unity_ObjectToWorld, float4(vertex.xyz, 1)).xyz; return o; }
             float4 frag(v2f i) : SV_Target
             {
+                clip(min(dot(i.world, _CutA.xyz) + _CutA.w, dot(i.world, _CutB.xyz) + _CutB.w));
                 float across = max(_Across, 0.01);
                 float v = (i.uv.y - 0.5) * 2;                    // -1..1 across it
                 float r = abs(v);

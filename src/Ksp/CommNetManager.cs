@@ -13,7 +13,6 @@ namespace FarFutureWeaponry
     public class ModuleFFWCommNetManager : PartModule, IFFWActivity
     {
         [KSPField(isPersistant = true)] public bool commsOn = true;
-        [KSPField(guiActive = true, guiName = "CommNet")] public string state = "on";
         [KSPField(guiActive = true, guiName = "Link")] public string link = "";
         [KSPField(guiActive = true, guiName = "Signal")] public string signal = "";
 
@@ -50,7 +49,6 @@ namespace FarFutureWeaponry
         {
             Targets.SwitchOff(this, !commsOn);
             Events[nameof(Toggle)].guiName = commsOn ? "Switch CommNet off" : "Switch CommNet on";
-            state = commsOn ? "on" : "off";
             nextStatus = 0;
             if (say && vessel != null && vessel.isActiveVessel)
                 ScreenMessages.PostScreenMessage(commsOn ? "CommNet on." : "CommNet off: hidden from CommNet, no remote control.", 3, ScreenMessageStyle.UPPER_CENTER);
@@ -75,12 +73,12 @@ namespace FarFutureWeaponry
         void Status()
         {
             signal = "";
-            if (!commsOn) { link = "switched off"; return; }
+            if (!commsOn) { link = "off"; return; }
             if (Targets.BlackedOut(vessel)) { link = "blacked out"; return; }
-            if (!CommNetScenario.CommNetEnabled) { link = Targets.Connected(vessel) ? "on (CommNet is off in the difficulty settings)" : "no antenna"; return; }
+            if (!CommNetScenario.CommNetEnabled) { link = Targets.Connected(vessel) ? "always on" : "no antenna"; return; }
             CommNetVessel c = vessel.connection;
             if (c == null) { link = "none"; return; }
-            if (!c.IsConnected) { link = c.InPlasma ? "no signal (plasma blackout)" : "no signal"; return; }
+            if (!c.IsConnected) { link = c.InPlasma ? "plasma blackout" : "no signal"; return; }
             CommPath path = c.ControlPath;
             string to = path != null && path.Count > 0 ? path[path.Count - 1].end?.displayName : null;
             int hops = path?.Count ?? 0;

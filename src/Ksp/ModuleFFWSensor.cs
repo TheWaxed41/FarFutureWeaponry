@@ -84,7 +84,7 @@ namespace FarFutureWeaponry
         public override void OnStart(StartState state)
         {
             kind = Core.Tracking.Parse(tracker);
-            status = Core.Tracking.Name(kind) + ", standing by";
+            status = "ready";
             if (!string.IsNullOrEmpty(pivotTransform)) pivot = part.FindModelTransform(pivotTransform);
             if (pivot != null) pivotRest = pivot.localRotation;
             if (!string.IsNullOrEmpty(spinTransform)) spin = part.FindModelTransform(spinTransform);
@@ -150,15 +150,14 @@ namespace FarFutureWeaponry
                 double need = ecPerSecond * TimeWarp.fixedDeltaTime;
                 powered = part.RequestResource("ElectricCharge", need, ResourceFlowMode.ALL_VESSEL) >= need * 0.99;
             }
-            string name = Core.Tracking.Name(kind);
-            if (!powered) { status = name + ": NO POWER"; target = null; seeing = false; return; }
+            if (!powered) { status = "NO POWER"; target = null; seeing = false; return; }
             if (Time.time < nextLook) return;       // (5 times a second is plenty for the display and the camera head)
             nextLook = Time.time + 0.2f;
             target = Targets.Choose(vessel, kind);
             seeing = target != null && Targets.CanSee(kind, part.transform.position, target);
-            if (target == null) status = name + (kind == TrackerKind.Optical ? ": no target" : ": no target (pick one: weapon manager, Modules tab)");
-            else if (!seeing) status = $"{name}: can't see {target.vesselName}";
-            else status = $"{name}: tracking {target.vesselName} ({Vector3.Distance(part.transform.position, Targets.Position(target)) / 1000:0.0} km)";
+            if (target == null) status = "no target";
+            else if (!seeing) status = $"can't see {target.vesselName}";
+            else status = $"tracking {target.vesselName} ({Vector3.Distance(part.transform.position, Targets.Position(target)) / 1000:0.0} km)";
         }
 
         void LateUpdate()

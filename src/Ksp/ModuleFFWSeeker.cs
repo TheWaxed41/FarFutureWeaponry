@@ -36,7 +36,7 @@ namespace FarFutureWeaponry
         public override void OnStart(StartState state)
         {
             kind = Core.Tracking.Parse(tracker);
-            status = Core.Tracking.Name(kind) + ", ready";
+            status = "ready";
             if (!HighLogic.LoadedSceneIsFlight) return;
             Bda.Init();
             missile = Bda.FindMissile(part);
@@ -128,14 +128,14 @@ namespace FarFutureWeaponry
                 lastSeen = Visuals.ToFrame(aim);
                 seen = true;
                 if (steer) Bda.SteerMissile(missile, aim, Vector3.zero, true);
-                status = Core.Tracking.Name(kind) + ": tracking " + Target.vesselName;
+                status = "tracking " + Target.vesselName;
             }
             else if (seen)
             {
                 if (steer) Bda.SteerMissile(missile, Visuals.FromFrame(lastSeen), Vector3.zero, true);
-                status = Core.Tracking.Name(kind) + ": lost, last known position";
+                status = "target lost";
             }
-            else status = Core.Tracking.Name(kind) + (noSensor ? ": no lock (no sensor aboard)" : ": no target");
+            else status = noSensor ? "no sensor aboard" : "no target";
         }
     }
 }
