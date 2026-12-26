@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.44.1
+
+- **Fixed: clouds still cast shadows on the ground inside a hole in the air** (EVE's volumetric clouds). Small holes lose only the
+  shadows in them; round a big one all cloud shadows fade out until it closes.
+
 ## 3.44.0
 
 - **Outer Planets Mod's planets and moons can be destroyed too**, if you have it installed.

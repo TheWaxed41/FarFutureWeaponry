@@ -28,7 +28,7 @@ namespace FarFutureWeaponry
         sealed class Pair { public GameObject Go; public MeshRenderer Take, Put; public Material TakeMat, Mat; }
         sealed class Hole
         {
-            public string Body; public Vector3 Local; public float Strength, Hold, Born, Widest; public bool Doomed;
+            public string Body; public Vector3 Local; public float Strength, Hold, Born, Widest, LookAgain; public bool Doomed;
             public Pair Main, Clouds;
         }
         static readonly List<Hole> holes = new List<Hole>();
@@ -118,6 +118,7 @@ namespace FarFutureWeaponry
                 bool clouds = h.Clouds != null && !near && !MapView.MapIsEnabled && HighLogic.LoadedSceneIsFlight;
                 Vector3 sun = PlanetKill.SunFrom(b.position);
                 Shadows(b, 1 - Mathf.Clamp01(t) * (1 - shut));
+                if (near) ShadowsNear(b, h, 1 - Mathf.Clamp01(t) * (1 - shut));
                 foreach (Pair p in new[] { h.Main, h.Clouds })
                 {
                     if (p == null) continue;
@@ -135,7 +136,7 @@ namespace FarFutureWeaponry
         // EVE's flat clouds (all there are, from far off) throw their shadows on the planet by projectors, drawn after FFW's
         // cracks and before the picture without the air is kept: the hole put them back, black, with no clouds over them.
         // They can't be cut to the hole: they fade out all over the planet while there's one (mostly hidden under their clouds).
-        sealed class Shade { public string Body; public Projector By; public Material Mat; public float Was; }
+        sealed class Shade { public string Body; public Projector By; public Material Mat; public float Was; public bool Ground; }
         static readonly List<Shade> shades = new List<Shade>();
         static void Shadows(CelestialBody b, float left)
         {
@@ -154,8 +155,44 @@ namespace FarFutureWeaponry
             }
         }
 
+        // Over the ground itself EVE 3 lays them on the finished picture of it, over the whole screen, last of all that's drawn before
+        // the haze (queue 2500): as the picture without the air is kept. That's to be kept first (what has a higher sorting
+        // order is drawn after what hasn't): so they're gone in the hole and stay outside it. And in case this EVE does it
+        // some other way, they fade out altogether round a hole that fills the view.
+        sealed class Laid { public string Body; public Renderer By; public int Was; }
+        static readonly List<Laid> laid = new List<Laid>();
+        static readonly string[] LaidBy = { "EVE/ScreenSpaceCloudShadow", "EVE/LightVolumeShadow" };
+        static void ShadowsNear(CelestialBody b, Hole h, float left)
+        {
+            if (Time.time >= h.LookAgain)
+            {
+                bool first = h.LookAgain == 0; h.LookAgain = Time.time + 1;
+                foreach (Transform c in b.transform)
+                {
+                    if (c.name != "EVE ScreenSpaceShadow") continue;
+                    Renderer r = c.GetComponent<Renderer>();
+                    if (r == null || laid.Exists(x => x.By == r)) continue;
+                    laid.Add(new Laid { Body = b.bodyName, By = r, Was = r.sortingOrder });
+                    r.sortingOrder = 1;
+                    Log.Info($"superlaser: EVE's cloud shadows on {b.bodyName}'s ground are drawn after the hole's picture is kept (queue {(r.sharedMaterial != null ? r.sharedMaterial.renderQueue : -1)})");
+                }
+                if (first)
+                    foreach (Material m in Resources.FindObjectsOfTypeAll<Material>())
+                    {
+                        if (m == null || m.shader == null || Array.IndexOf(LaidBy, m.shader.name) < 0 || shades.Exists(x => x.Mat == m)) continue;
+                        bool can = m.HasProperty("_ShadowFactor");
+                        Log.Info($"superlaser: cloud shadows by {m.shader.name}{(can ? $", strength {m.GetFloat("_ShadowFactor"):0.##}" : ": can't be faded")}");
+                        if (can) shades.Add(new Shade { Body = b.bodyName, Mat = m, Was = m.GetFloat("_ShadowFactor"), Ground = true });
+                    }
+            }
+            float fills = Mathf.InverseLerp(15000, 50000, h.Widest * (float)b.Radius);
+            foreach (Shade s in shades) if (s.Ground && s.Body == b.bodyName && s.Mat != null) s.Mat.SetFloat("_ShadowFactor", s.Was * Mathf.Lerp(1, left, fills));
+        }
+
         static void ShadowsBack(string body)
         {
+            foreach (Laid l in laid) if (l.Body == body && l.By != null) l.By.sortingOrder = l.Was;
+            laid.RemoveAll(l => l.Body == body);
             for (int i = shades.Count - 1; i >= 0; i--)
             {
                 Shade s = shades[i];
@@ -220,6 +257,7 @@ namespace FarFutureWeaponry
                 p.Go = null;
             }
             ShadowsBack(h.Body);      // (another hole there takes them away again as it's drawn)
+            foreach (Hole o in holes) if (o != h && o.Body == h.Body) o.LookAgain = 0;
         }
 
         public static void Clear() { foreach (Hole h in holes) Kill(h); holes.Clear(); }
