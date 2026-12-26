@@ -173,6 +173,9 @@ a generator, coils and a crystal that build up its power, a shaft that carries i
 it. Arrays of tributaries, combined by a focusing lens into one beam, come next; then a beam big enough to destroy
 planets.
 
+Planets another mod has resized, renamed, given another surface or removed can't be destroyed, and a warning at the main menu names them. None
+can be with Principia or Luna Multiplayer.
+
 | Part | What it does | Without it |
 |---|---|---|
 | **TB-1 Tributary Beam Generator** | Makes the beam (20,000 base power) and fires it out of its top end, through whatever is stacked there. Four power sockets on its sides take conduits (each has a node; one in symmetry fills all four). | No beam. |
@@ -210,9 +213,8 @@ planets.
 reaches it, and 0.8 s after it strikes, it blasts the surface: **100 t of TNT per unit of power** (a 600,000-power beam:
 60 megatons). Unaligned tributaries meeting blow up with **10 t of TNT per unit of their power together**. Both are drawn
 at their full size: a flash; a fireball (about 66 m x kilotons^0.4 across its radius, like a nuclear one: a few km)
-cooling from white to red; debris streaks flung out; a shock ring; an expanding glow that slowly fades; its light on your ship; a deep boom;
-and impact frames (an ink burst; on the ground, only within 100 km of where the beam hit; weaker below a million power). Their damage goes through BDArmory, but only out to 10 km (any
-further and it would freeze the game), and comes once the impact frames are over. A surface blast also glows from orbit and on the map (never smaller than a few
+cooling from white to red; debris streaks flung out; a shock ring; an expanding glow that slowly fades; its light on your ship; a deep boom;. Their damage goes through BDArmory, but only out to 10 km (any
+further and it would freeze the game). A surface blast also glows from orbit and on the map (never smaller than a few
 pixels), and leaves a crater for good (kept in the save): the terrain itself is dug out, with a raised
 rim, burnt ground and rays round it, and molten rock in the middle that cools over about an hour. The ground stays level under
 the KSC and other bases (and has no molten rock); at sea only the sea floor is dug. A blast on a planet's piece leaves only a mark seen from afar.
