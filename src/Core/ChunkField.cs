@@ -81,9 +81,10 @@ namespace FarFutureWeaponry.Core
         }
 
         /// <summary>One of a planet's pieces as <see cref="ChunkPlan"/> has them: about this way from its middle, this share of its
-        /// volume, within these planes (outward normals, distances in radii).</summary>
-        internal ChunkField(double radius, double[] way, double share, uint seed, double[][] sides)
+        /// volume, within these planes (outward normals, distances in radii). Tall: a lump's highest ground (radii; 1: not a lump).</summary>
+        internal ChunkField(double radius, double[] way, double share, uint seed, double[][] sides, double tall = 1)
         {
+            this.tall = tall;
             Radius = radius; Unit = radius / 600000; Wide = true; Planes = WidePlanes; this.seed = seed; this.sides = sides;
             int all = Planes + 1 + sides.Length;
             nx = new double[all]; ny = new double[all]; nz = new double[all]; nd = new double[all];
@@ -103,9 +104,26 @@ namespace FarFutureWeaponry.Core
                 if (round < 5) { cx = at[0] / middle; cy = at[1] / middle; cz = at[2] / middle; }
             }
             Shift = middle * radius; Base = radius - Shift; Width = width;
+            // (a lump's: whichever of its high and low ground goes furthest round)
+            if (tall > 1) for (double ball = Math.Max(0.4, 1.9 - 0.9 * tall); ball <= tall; ball += 0.1) width = Math.Min(2.3, Math.Max(width, Reaching(ball)));
             Rim = 2 * Math.Tan(width / 2); MapReach = Rim * 1.04;
             craterGrid = new Grid(0.04, MapReach); crackGrid = new Grid(0.012, MapReach);
             Lay();
+        }
+        readonly double tall = 1;
+        public bool Lumpy => tall > 1;
+
+        // How far round (rad) its face would reach on a ball this big (radii).
+        double Reaching(double ball)
+        {
+            const int N = 4000; double far = 0;
+            for (int i = 0; i < N; i++)
+            {
+                double z = 1 - 2 * (i + 0.5) / N, s = Math.Sqrt(1 - z * z), f = i * 2.399963, x = s * Math.Cos(f), y = s * Math.Sin(f), r0 = 0, r1 = ball;
+                for (int k = 0; k < nx.Length; k++) Clip(x * nx[k] + y * ny[k] + z * nz[k], nd[k] / Radius, ref r0, ref r1);
+                if (r1 >= ball) far = Math.Max(far, Math.Acos(Math.Max(-1, Math.Min(1, x * cx + y * cy + z * cz))));
+            }
+            return far;
         }
 
         static void Across(double cx, double cy, double cz, out double ux, out double uy, out double uz, out double vx, out double vy, out double vz)
@@ -270,7 +288,9 @@ namespace FarFutureWeaponry.Core
         /// of this piece's face; below 0: outside it.</summary>
         public double Inside(double x, double y, double z)
         {
-            double px = x * Radius - cx * Shift, py = y * Radius - cy * Shift, pz = z * Radius - cz * Shift, l = Math.Sqrt(px * px + py * py + pz * pz);
+            double r = Radius;
+            if (tall > 1 && Ground != null && ToMap(x, y, z, out double a, out double b)) r += Ground.Height(a, b);
+            double px = x * r - cx * Shift, py = y * r - cy * Shift, pz = z * r - cz * Shift, l = Math.Sqrt(px * px + py * py + pz * pz);
             if (l < 1) return -1;
             At(px / l, py / l, pz / l, out double inside);
             return Math.Max(-1, Math.Min(1, inside));
@@ -303,7 +323,8 @@ namespace FarFutureWeaponry.Core
             // Kerbin's own ground that way
             double along = (x * cx + y * cy + z * cz) * Shift, ground = 0, cap = 0, ox = 0, oy = 0, oz = 0, a = 0, b = 0;
             bool face = true;
-            for (int i = 0, most = Unit < 0.3 ? 12 : 3; i < most && face; i++)      // (a small moon's hills are high for its size)
+            if (tall > 1 && Ground != null) { face = Lump(x, y, z, along, out cap, out ground); if (face) { FromKerbin(x, y, z, cap, out ox, out oy, out oz); ToMap(ox, oy, oz, out a, out b); } }
+            else for (int i = 0, most = Unit < 0.3 ? 12 : 3; i < most && face; i++)      // (a small moon's hills are high for its size)
             {
                 double q = Radius + ground;
                 cap = -along + Math.Sqrt(Math.Max(0, along * along - Shift * Shift + q * q));
@@ -346,9 +367,43 @@ namespace FarFutureWeaponry.Core
                 double core = FromKerbin(x, y, z, wall, out _, out _, out _) / Radius;
                 s.Glow = 0.8 * Smooth(0.50, 0.12, core); grey *= 1 - 0.5 * s.Glow;
             }
+            if (tall > 1) s.Height = Math.Max(s.Height, 0.1 * Radius);      // (its middle may be all but out of the ground, at a lump's waist)
             s.Grey = Math.Max(0.03, Math.Min(1, grey));
             return s;
         }
+
+        // The same on a lump, whose ground is too steep to be homed in on that way: looked for from the outside in. False: none of it this way.
+        bool Lump(double x, double y, double z, double along, out double cap, out double ground)
+        {
+            Range g = range;
+            if (g == null || g.Of != Ground) { Ground.Range(out double lo, out double hi); range = g = new Range { Of = Ground, Low = lo, High = hi }; }
+            double Out(double r) => -along + Math.Sqrt(Math.Max(0, along * along - Shift * Shift + r * r));
+            // (how high this far out is over the ground there)
+            bool Over(double r, out double up)
+            {
+                up = 1; double l = FromKerbin(x, y, z, r, out double ox, out double oy, out double oz);
+                if (!ToMap(ox, oy, oz, out double a, out double b)) return false;
+                up = l - Radius - Ground.Height(a, b); return true;
+            }
+            const int Steps = 24;
+            double top = Out(Radius + g.High) + 1, low = Radius + g.Low > Shift ? Math.Max(0, Out(Radius + g.Low) - 1) : 0, last = top;      // (its middle may be nearly out of the ground: right in to it)
+            cap = low; ground = 0; bool any = false;
+            for (int i = 0; i <= Steps; i++)
+            {
+                double r = top + (low - top) * i / Steps;
+                if (!Over(r, out double up)) { last = r; continue; }
+                any = true;
+                if (up > 0) { last = r; continue; }
+                double under = r;
+                for (int k = 0; k < 14; k++) { double mid = (under + last) / 2; if (!Over(mid, out up) || up > 0) last = mid; else under = mid; }
+                cap = under; ground = FromKerbin(x, y, z, cap, out _, out _, out _) - Radius;
+                return true;
+            }
+            if (any) ground = FromKerbin(x, y, z, cap, out _, out _, out _) - Radius;
+            return any;
+        }
+        sealed class Range { public GroundMap Of; public double Low, High; }
+        volatile Range range;
 
         // ---- The KSC face: craters and cracks ----
 

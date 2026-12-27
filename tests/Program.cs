@@ -1308,16 +1308,23 @@ static class Program
         Opm("Wal", 370000, 0.37, 67553668, urlum, 2.5e6, 2.543e11); Opm("Tal", 22000, 0.045, 3109163, wal, 370000, 0);
         stock["Tal"][5] = 67553668 * Math.Pow(wal / urlum, 0.4);
         Opm("Thatmo", 286000, 0.232, 32300895, neidon, 2.41e6, 4.094e11); Opm("Nissee", 30000, 0.045, 487743514, neidon, 2.41e6, 4.094e11);
-        Check(ChunkPlan.All.Length == 26 && Array.FindAll(ChunkPlan.All, p => p.Stock).Length == 14 && ChunkPlan.Of("Sarnus") == null && ChunkPlan.Of("Kerbin") == null && ChunkPlan.Of("Jool") == null, "every stock planet and moon and Outer Planets Mod's has a plan, but Kerbin and the gas giants");
+        // Minor Planets Expansion's
+        double soden = Mu(61000, 0.1), havous = Mu(116666, 0.143), mracksis = Mu(71500, 0.121), ervo = Mu(192000, 0.162);
+        Opm("Vant", 69000, 0.049, 3.5331876e10); Opm("Zore", 34500, 0.049, 4.36921e10); Opm("Edas", 2000, 0.0259, 2.180987e10); Opm("Soden", 61000, 0.1, 1.2096332e12);
+        Opm("Lon", 5000, 0.002, 1462950, soden, 61000, 1.2096e12); Opm("Havous", 116666, 0.143, 1.08782986529e11); Opm("Kal", 3000, 0.00085, 406750, havous, 189000 / 1.3, 1.0878e11);
+        Opm("KiKi", 5320, 0.0016, 3526750, havous, 189000 / 1.3, 1.0878e11); Opm("Mracksis", 71500, 0.121, 1.14179294679e11); Opm("Flake", 2000, 0.0003, 659162, mracksis, 71500, 1.1418e11);
+        Opm("Ervo", 192000, 0.162, 1.70252514114e11); Opm("Archae", 55000, 0.06, 1486000, ervo, 236000, 1.7025e11); Opm("LintMikey", 550, 0.00015, 5.1806e10);
+        Opm("Geito", 1000, 0.0003, 1.533964e11); Opm("Crokslev", 32500, 0.025, 6.877356032e10);
+        Check(ChunkPlan.All.Length == 41 && Array.FindAll(ChunkPlan.All, p => p.Stock).Length == 14 && ChunkPlan.Of("Sarnus") == null && ChunkPlan.Of("Kerbin") == null && ChunkPlan.Of("Jool") == null, "every stock planet and moon, Outer Planets Mod's and Minor Planets Expansion's has a plan, but Kerbin and the gas giants");
         Check(string.Join(" ", ChunkPlan.Of("Eve").Shares) == "0.3 0.2 0.2 0.15" && string.Join(" ", ChunkPlan.Of("Tylo").Shares) == "0.4 0.2 0.1" && string.Join(" ", ChunkPlan.Of("Mun").Shares) == "0.5 0.3", "large ones break into four, medium into three, small into two");
         Check(ChunkPiece.PlanetOf("Mun-01") == "Mun" && ChunkPiece.PlanetOf("Kerbin") == "Kerbin", "a piece's planet by its name");
         var said = new List<KeyValuePair<bool, string>>();
         System.Threading.Tasks.Parallel.ForEach(ChunkPlan.All, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = Math.Max(2, Environment.ProcessorCount / 2) }, plan =>
         {
             void Say(bool ok, string what) { lock (said) said.Add(new KeyValuePair<bool, string>(ok, plan.Planet + ": " + what)); }
-            double[] at = stock[plan.Planet]; double R = at[0];
-            Say((R > 650000 ? 4 : R >= 300000 ? 3 : 2) == plan.Shares.Length, "its number of pieces is by its size");
-            ChunkField[] fields = plan.Fields(R); double[][] ways = plan.Ways();
+            double[] at = stock[plan.Planet]; double own = at[0], R = ChunkPlan.Size(plan.Planet, own); bool lump = plan.Girth > 1;
+            Say((own > 650000 ? 4 : own >= 300000 ? 3 : 2) == plan.Shares.Length, "its number of pieces is by its size");
+            ChunkField[] fields = plan.Fields(own); double[][] ways = plan.Ways();
             double least = 999, most = 0;
             for (int i = 0; i < ways.Length; i++) for (int j = 0; j < i; j++) { double g = Math.Acos(Math.Max(-1, Math.Min(1, ways[i][0] * ways[j][0] + ways[i][1] * ways[j][1] + ways[i][2] * ways[j][2]))) * 57.29578; least = Math.Min(least, g); most = Math.Max(most, g); }
             Say(most - least < 0.01, "its pieces are flung out evenly spaced");
@@ -1359,6 +1366,28 @@ static class Program
                 }
                 Say(twice < inside * 0.01, $"its pieces don't overlap ({100.0 * twice / inside:0.00}%)");
             }
+            // a lump's own hills, as high as they are: its face is right on them
+            if (lump)
+                for (int k = 0; k < fields.Length; k++)
+                {
+                    ChunkField f = fields[k]; double tall = (plan.Tall / plan.Girth - 1) * R * 0.95; GroundMap flat = f.Ground, g = new GroundMap(f);
+                    double Hill(double x, double y, double z) => Math.Max(-0.61 * R, tall * Math.Sin(2 * x + 0.5) * Math.Cos(2 * z) * (1 - 0.3 * y));      // (no deeper than Lint-Mikey's, the deepest)
+                    while (!g.Ready) if (g.Next(out double ga, out double gb)) { f.FromMap(ga, gb, out double x, out double y, out double z); g.Put(Hill(x, y, z)); }
+                    f.Ground = g; double off = 0; int on = 0, wrong = 0, open = 0; bool sound = true;
+                    for (int i = 0; i < 3000; i++)
+                    {
+                        double z = 1 - 2 * (i + 0.5) / 3000, q = i * 2.399963, sr = Math.Sqrt(1 - z * z), x = sr * Math.Cos(q), y = sr * Math.Sin(q);
+                        ChunkField.Sample p = f.At(x, y, z); sound &= p.Height >= 0.1 * R && p.Height < 2.5 * R;
+                        if (!p.OnCap || p.Height < 0.11 * R) continue;
+                        double e = Math.Abs(f.FromKerbin(x, y, z, p.Height, out double ox, out double oy, out double oz) - R - Hill(ox, oy, oz)) / R;
+                        // (its middle's in the open air, in a waist: nothing there to follow, that way)
+                        f.FromKerbin(x, y, z, 1, out double mx, out double my, out double mz);
+                        if (f.Shift > R + Hill(mx, my, mz)) { open++; if (e >= 0.05) continue; }
+                        on++; if (e >= 0.05) wrong++; off = Math.Max(off, e);
+                    }
+                    f.Ground = flat;
+                    Say(sound && on > 300 && off < 0.05, $"0{k + 1}'s face follows its hills, up to {plan.Tall - 1:0.0} of its radius high (within {off:P1}{(open > 0 ? "; its middle's out in the open" : "")})");
+                }
             // flung: round whatever it went round, on orbits of their own
             {
                 bool moon = at[5] > 0; double v = Math.Sqrt(at[3] / at[2]), low = 1e18, high = 0; bool fits = true; var sizes = new List<double>();
@@ -1540,9 +1569,13 @@ static class Program
         {
             foreach (ChunkPlan c in ChunkPlan.All) Check(PlanetFacts.Of(c.Planet) is PlanetFacts.Fact f && !f.Gas && f.Stock == c.Stock, $"{c.Planet} is known");
             PlanetFacts.Fact kerbin = PlanetFacts.Of("Kerbin"), munIs = PlanetFacts.Of("Mun"), jool = PlanetFacts.Of("Jool");
-            Check(PlanetFacts.All.Length == 31 && PlanetFacts.Of("Sun") == null, "31 of them, and no star");
+            Check(PlanetFacts.All.Length == 46 && PlanetFacts.Of("Sun") == null, "46 of them, and no star");
             Check(PlanetFacts.Wrong(munIs, 200000, false, "The Mun^N", new[] { "BUILTIN/NewMunSurfaceMapDiffuse", "Parallax_StockPlanetTextures/Mun/PluginData/Mun_Color_PQS.png" }) == null, "the Mun, with Parallax's textures, is the Mun");
             Check(PlanetFacts.Wrong(PlanetFacts.Of("Eeloo"), 210000, false, "Eeloo^N", new[] { "OPM/OPM_Textures/PluginData/Eeloo_color.dds" }) == null, "Eeloo with OPM's is Eeloo");
+            Check(PlanetFacts.Wrong(PlanetFacts.Of("Eeloo"), 210000, false, "Eeloo^N", new[] { "MPE/Bonus/ReEeloo/PluginData/Eeloo_Color.dds" }) == null, "and with Minor Planets Expansion's");
+            foreach (var (n, r, s) in new[] { ("KiKi", 5320.0, "136108 (2) Ki'Ki^N"), ("KiKi", 5320.0, "Ki'Ki^N"), ("LintMikey", 550.0, "68P-Lint/Mikey^N"), ("LintMikey", 550.0, "Lint/Mikey^N"), ("Geito", 1000.0, "1P-Geito^N"), ("Ervo", 192000.0, "136199 Ervo^N"), ("Edas", 2000.0, "433 Edas^N") })
+                Check(PlanetFacts.Wrong(PlanetFacts.Of(n), r, false, s, new[] { "MPE/MPE_Textures/PluginData/x.dds" }) == null, $"{s} is {n}");
+            Check(PlanetFacts.Wrong(PlanetFacts.Of("Ervo"), 192000, false, "Eris^N", null) == "Different name" && PlanetFacts.Wrong(PlanetFacts.Of("Mun"), 200000, false, "2 Mun^N", null) == "Different name", "but not one renamed, nor a stock one with a number");
             Check(PlanetFacts.Wrong(kerbin, 6371000, false, "Earth^N", null) == "Different size", "RSS's Earth isn't Kerbin");
             Check(PlanetFacts.Wrong(kerbin, 600000, false, "Earth^N", null) == "Different name", "nor is one called Earth");
             Check(PlanetFacts.Wrong(kerbin, 600000, false, null, null) == null, "a name in another language isn't gone by");

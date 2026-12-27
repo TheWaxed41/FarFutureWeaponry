@@ -19,7 +19,7 @@ namespace FarFutureWeaponry
         /// <summary>How high (m from its centre) its ground is, this way (unit, its terrain's frame).</summary>
         public Func<Vector3d, bool, double> At { get; private set; }
         public bool Known => At != null;
-        string key; int bad; double radius; bool tried;
+        string key; int bad; bool tried;
 
         internal static string Files => Path.Combine(KSPUtil.ApplicationRootPath, "GameData/FarFutureWeaponry/PluginData");
         string PathOf(string piece) => Path.Combine(Files, $"{piece}-ground-1-{key}.bin");
@@ -54,7 +54,7 @@ namespace FarFutureWeaponry
             // (its own ground: not the craters since dug in it)
             Func<Vector3d, bool, double> all = At;
             At = (d, x) => { PQSMod_FFWCrater.Off = true; try { return all(d, x); } finally { PQSMod_FFWCrater.Off = false; } };
-            radius = pqs.radius; bad = 0;
+            bad = 0;
             var s = new StringBuilder(f.Radius.ToString("R"));
             for (int i = 0; i < 24; i++)
             {
@@ -102,8 +102,8 @@ namespace FarFutureWeaponry
         double Ask(ChunkField f, double a, double c)
         {
             f.FromMap(a, c, out double x, out double y, out double z);
-            double h = At(new Vector3d(x, y, z), true) - radius;
-            if (double.IsNaN(h) || Math.Abs(h) > 20000) { h = 0; bad++; }
+            double h = At(new Vector3d(x, y, z), true) - f.Radius;      // (a lump's: over its size on average)
+            if (double.IsNaN(h) || Math.Abs(h) > Math.Max(20000, f.Radius)) { h = 0; bad++; }
             return h;
         }
 

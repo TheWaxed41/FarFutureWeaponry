@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.53.0
+
+- **Minor Planets Expansion's 15 bodies can be destroyed too**, if you have it installed. Each breaks into two pieces to orbit and land on, in its own colours; Ervo's air and sea, the comets' comas and
+  the rings go with it.
+  - The smallest are mostly hills, some higher than the body is wide: their pieces, explosions and debris are sized to what's really there.
+- Eeloo can be destroyed with Minor Planets Expansion's new surface for it.
+- With only one of Outer Planets Mod and Minor Planets Expansion installed, the other's planets aren't reported missing.
+
 ## 3.52.1
 
 - The two example craft start with their capacitor banks full.

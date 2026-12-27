@@ -20,7 +20,7 @@ namespace FarFutureWeaponry.Core
         /// <summary>For one of the other pieces: one grid over its face.</summary>
         public GroundMap(ChunkField piece) : this(new[] { Side(piece) }, new[] { piece.MapReach }, piece.Rim * 1.02) { }
         // (points 2.5 km apart or so, as Kerbin's are, but enough of them for a small moon's shape)
-        static int Side(ChunkField f) => f.Unit == 1 ? 640 : Math.Max(280, Math.Min(640, (int)(2 * f.MapReach * f.Radius / 2500)));
+        static int Side(ChunkField f) => f.Unit == 1 ? 640 : Math.Max(f.Lumpy ? 400 : 280, Math.Min(640, (int)(2 * f.MapReach * f.Radius / 2500)));
         GroundMap(int[] n, double[] reach, double edge)
         {
             N = n; Reach = reach; Edge = edge; Grids = n.Length;

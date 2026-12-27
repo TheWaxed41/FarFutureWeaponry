@@ -23,7 +23,7 @@ the XBM-1 Bio-Organic Missile is North Kerbin Dynamics' Exocet in living flesh.
 - **Far Future Technologies**: its antimatter tanks feed the Antimatter-ial Rifle
 - **Blueshift**: its Graviolium tanks feed the Graviolium beams and the flux dampeners
 - **SystemHeat**: the superlaser's generators heat its loops
-- **Outer Planets Mod** (with Kopernicus): its planets and moons can be destroyed too
+- **Outer Planets Mod** and **Minor Planets Expansion** (with Kopernicus): their planets and moons can be destroyed too
 - **Environmental Visual Enhancements** (and the volumetric clouds), **Scatterer**, **Parallax Continued**, **Realistic Volumetric Aurorae**, **Kerbal Konstructs**: their
   clouds, air, ground, aurorae and bases go with a destroyed planet, and come back with it
 - **TexturesUnlimited**: mirrors on the Mirrorball minefield
@@ -244,7 +244,7 @@ rim, burnt ground and rays round it, and molten rock in the middle that cools ov
 the KSC and other bases (and has no molten rock); at sea only the sea floor is dug. What's left of a destroyed planet
 gets craters too (not at the KSC), on its broken sides as well.
 
-**Destroying planets.** The stock planets and moons, and those of [Outer Planets Mod](https://github.com/Poodmund/Outer-Planets-Mod), can be destroyed (Kerbin breaks, leaving a fragment: see below; not the Sun). Where the
+**Destroying planets.** The stock planets and moons, and those of [Outer Planets Mod](https://github.com/Poodmund/Outer-Planets-Mod) and [Minor Planets Expansion](https://github.com/ExosLab/Minor-Planets-Expansion), can be destroyed (Kerbin breaks, leaving a fragment: see below; not the Sun). Where the
 combined beam strikes a body it has the power for, for 10 seconds: darkness sweeps over the whole surface from the strike
 (the crust burnt to dark charcoal and fracturing), then an orange glow spreads after it, a mesh of fine molten cracks, hottest round
 the strike, until the whole body glows; at its front, big jagged cracks split outwards evenly all round, molten orange. All of it is seen through the planet's atmosphere and clouds. Where the beam goes through the air it pushes it
@@ -277,7 +277,7 @@ Mun-01, Mun-02 and so on, the biggest first:
 |---|---|---|
 | Eve | 4 | 30%, 20%, 20%, 15% |
 | Tylo, Laythe, Duna, Vall; Slate, Wal | 3 | 40%, 20%, 10% |
-| Moho, Eeloo, Dres, the Mun, Minmus, Ike, Gilly, Bop, Pol; Plock, Karen, Hale, Ovok, Tekto, Polta, Priax, Tal, Thatmo, Nissee | 2 | 50%, 30% |
+| Moho, Eeloo, Dres, the Mun, Minmus, Ike, Gilly, Bop, Pol; Plock, Karen, Hale, Ovok, Tekto, Polta, Priax, Tal, Thatmo, Nissee; all of Minor Planets Expansion's | 2 | 50%, 30% |
 
 - Each has one face of the old surface, in the planet's own colours but burnt (from its picture on the map, so texture mods'
   too), with craters and big molten cracks; the rest is broken rock in layers, with ice in Minmus's, Vall's and Eeloo's (and Plock's, Hale's, Ovok's, Tekto's, Polta's and Thatmo's), still

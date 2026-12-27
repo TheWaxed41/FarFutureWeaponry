@@ -34,8 +34,8 @@ namespace FarFutureWeaponry
                 foreach (PlanetKill.Wreck w in PlanetKill.wrecks) on |= (w.Name == b.bodyName || w.Name == of) && now >= w.At && now - w.At < After;
             }
             if (!on) return null;
-            double up = ((Vector3d)FlightCamera.fetch.transform.position - b.position).magnitude - b.Radius;
-            if (FlightCamera.fetch.mainCamera != null) up = ((Vector3d)FlightCamera.fetch.mainCamera.transform.position - b.position).magnitude - b.Radius;
+            double up = ((Vector3d)FlightCamera.fetch.transform.position - b.position).magnitude - Core.ChunkPlan.Size(b.bodyName, b.Radius);
+            if (FlightCamera.fetch.mainCamera != null) up = ((Vector3d)FlightCamera.fetch.mainCamera.transform.position - b.position).magnitude - Core.ChunkPlan.Size(b.bodyName, b.Radius);
             // (nearer than this the camera that draws it from afar can't show it)
             double least = Math.Max(5000, 1.5 * ScaledCamera.Instance.cam.nearClipPlane * ScaledSpace.ScaleFactor);
             return up > least ? b : null;

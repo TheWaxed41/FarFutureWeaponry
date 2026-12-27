@@ -9,17 +9,23 @@ namespace FarFutureWeaponry.Core
     /// </summary>
     public static class PlanetFacts
     {
-        public sealed class Fact { public string Name; public double Radius; public bool Gas, Stock; }
+        /// <summary>Pack: the mod it comes with (null: KSP). Coma: a comet's, which Scatterer draws as air though it has none.</summary>
+        public sealed class Fact { public string Name, Pack; public double Radius; public bool Gas, Coma; public bool Stock => Pack == null; }
+        public const string Opm = "Outer Planets Mod", Mpe = "Minor Planets Expansion";
 
-        static Fact F(string name, double radius, bool gas = false, bool stock = true) => new Fact { Name = name, Radius = radius, Gas = gas, Stock = stock };
+        static Fact F(string name, double radius, bool gas = false, string pack = null) => new Fact { Name = name, Radius = radius, Gas = gas, Pack = pack };
+        static Fact M(string name, double radius, bool coma = false) => new Fact { Name = name, Radius = radius, Pack = Mpe, Coma = coma };
         public static readonly Fact[] All =
         {
             F("Moho", 250000), F("Eve", 700000), F("Gilly", 13000), F("Kerbin", 600000), F("Mun", 200000), F("Minmus", 60000), F("Duna", 320000), F("Ike", 130000),
             F("Dres", 138000), F("Jool", 6000000, true), F("Laythe", 500000), F("Vall", 300000), F("Tylo", 600000), F("Bop", 65000), F("Pol", 44000), F("Eeloo", 210000),
             // Outer Planets Mod's
-            F("Sarnus", 5300000, true, false), F("Hale", 6000, false, false), F("Ovok", 26000, false, false), F("Slate", 540000, false, false), F("Tekto", 280000, false, false),
-            F("Urlum", 2177000, true, false), F("Polta", 220000, false, false), F("Priax", 74000, false, false), F("Wal", 370000, false, false), F("Tal", 22000, false, false),
-            F("Neidon", 2145000, true, false), F("Thatmo", 286000, false, false), F("Nissee", 30000, false, false), F("Plock", 189000, false, false), F("Karen", 85050, false, false),
+            F("Sarnus", 5300000, true, Opm), F("Hale", 6000, false, Opm), F("Ovok", 26000, false, Opm), F("Slate", 540000, false, Opm), F("Tekto", 280000, false, Opm),
+            F("Urlum", 2177000, true, Opm), F("Polta", 220000, false, Opm), F("Priax", 74000, false, Opm), F("Wal", 370000, false, Opm), F("Tal", 22000, false, Opm),
+            F("Neidon", 2145000, true, Opm), F("Thatmo", 286000, false, Opm), F("Nissee", 30000, false, Opm), F("Plock", 189000, false, Opm), F("Karen", 85050, false, Opm),
+            // Minor Planets Expansion's
+            M("Vant", 69000), M("Zore", 34500), M("Edas", 2000), M("Soden", 61000), M("Lon", 5000), M("Havous", 116666), M("Kal", 3000), M("KiKi", 5320),
+            M("Mracksis", 71500), M("Flake", 2000), M("Ervo", 192000), M("Archae", 55000), M("LintMikey", 550, true), M("Geito", 1000, true), M("Crokslev", 32500),
         };
         public static Fact Of(string name) => Array.Find(All, f => f.Name == name);
 
@@ -30,7 +36,7 @@ namespace FarFutureWeaponry.Core
         {
             if (!(Math.Abs(radius - f.Radius) <= f.Radius * 0.01)) return "Different size";
             if (gas != f.Gas) return "Different surface";
-            if (shown != null && !SameName(f.Name, shown)) return "Different name";
+            if (shown != null && !(f.Pack == Mpe ? Numbered(f.Name, shown) : SameName(f.Name, shown))) return "Different name";
             if (textures != null) foreach (string t in textures) if (!OwnTexture(t)) return "Different surface";
             return null;
         }
@@ -44,12 +50,21 @@ namespace FarFutureWeaponry.Core
             return string.Equals(shown, name, StringComparison.OrdinalIgnoreCase);
         }
 
-        /// <summary>A texture that leaves a planet looking as it should: KSP's own, Outer Planets Mod's, and Parallax's sharper ones of the same.</summary>
+        /// <summary>Minor Planets Expansion's are shown with their catalogue numbers, or not, as it's set: "136108 (2) Ki'Ki", "68P-Lint/Mikey".</summary>
+        public static bool Numbered(string name, string shown)
+        {
+            int cut = shown.IndexOf('^'); if (cut >= 0) shown = shown.Substring(0, cut);
+            string letters = ""; foreach (char c in shown) if (char.IsLetter(c)) letters += c;
+            return letters.EndsWith(name, StringComparison.OrdinalIgnoreCase) && letters.Length <= name.Length + 1;      // (one more: a comet's P)
+        }
+
+        /// <summary>A texture that leaves a planet looking as it should: KSP's own, Outer Planets Mod's, Minor Planets
+        /// Expansion's (it gives Eeloo a new surface too), and Parallax's sharper ones of the same.</summary>
         public static bool OwnTexture(string path)
         {
             path = (path ?? "").Trim().Replace('\\', '/').TrimStart('/');
             if (path.Length == 0 || path.IndexOf('/') < 0) return true;      // (none, or one that comes with KSP)
-            foreach (string own in new[] { "BUILTIN/", "Squad/", "SquadExpansion/", "OPM/", "Parallax", "OuterParallax" })
+            foreach (string own in new[] { "BUILTIN/", "Squad/", "SquadExpansion/", "OPM/", "MPE/", "Parallax", "OuterParallax" })
                 if (path.StartsWith(own, StringComparison.OrdinalIgnoreCase)) return true;
             return false;
         }

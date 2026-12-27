@@ -39,13 +39,13 @@ namespace FarFutureWeaponry
                 Dictionary<string, List<string>> given;
                 try { given = Textures(); } catch (Exception e) { Log.Warn($"superlaser: what other mods give the planets: {e.Message}"); given = new Dictionary<string, List<string>>(); }
                 bool english = Localizer.CurrentLanguage == null || Localizer.CurrentLanguage.StartsWith("en");
-                bool opm = false; foreach (PlanetFacts.Fact f in PlanetFacts.All) opm |= !f.Stock && FlightGlobals.GetBodyByName(f.Name) != null;
+                var packs = new HashSet<string>(); foreach (PlanetFacts.Fact f in PlanetFacts.All) if (!f.Stock && FlightGlobals.GetBodyByName(f.Name) != null) packs.Add(f.Pack);
                 foreach (PlanetFacts.Fact f in PlanetFacts.All)
                 {
                     CelestialBody b = FlightGlobals.GetBodyByName(f.Name);
                     string why;
-                    // (Outer Planets Mod's: only if some of them are there)
-                    if (b == null) { if (!f.Stock && !opm) continue; why = "Missing"; }
+                    // (another mod's: only if some of that one's are there)
+                    if (b == null) { if (!f.Stock && !packs.Contains(f.Pack)) continue; why = "Missing"; }
                     else if (b.orbit == null || b.referenceBody == null || b.referenceBody == b || b.scaledBody == null) why = "Different surface";
                     else
                     {

@@ -1,9 +1,10 @@
 using System;
+using System.Collections.Generic;
 
 namespace FarFutureWeaponry.Core
 {
     /// <summary>
-    /// How each stock planet and moon, and each of Outer Planets Mod's, but Kerbin (<see cref="ChunkPiece.Kerbin"/>) and the gas giants breaks: how many pieces, their
+    /// How each stock planet and moon, and each of Outer Planets Mod's and Minor Planets Expansion's, but Kerbin (<see cref="ChunkPiece.Kerbin"/>) and the gas giants breaks: how many pieces, their
     /// share of it, and what it's made of.
     /// <para>By size: large (Eve) into four, 30%, 20%, 20% and 15%; medium into three, 40%, 20% and 10%; small into two, 50%
     /// and 30%. The rest is the debris.</para>
@@ -17,10 +18,13 @@ namespace FarFutureWeaponry.Core
         public readonly double[] Shares;
         public readonly bool Ice, Sea;          // ice in its layers, over rock; it had a sea (its beds a little darker)
         public readonly double[] Rock;          // its bare rock's colour (r, g, b; white: the grey it's drawn with)
-        public readonly bool Stock;             // (else Outer Planets Mod's: there only with that)
+        public readonly bool Stock;             // (else another mod's: there only with that)
+        /// <summary>For the lumps (Minor Planets Expansion's smallest are mostly hills): how big it is on average, and its highest ground, in
+        /// what KSP has as its radius. Its pieces, and all that's drawn as it goes, are as big for it as this.</summary>
+        public readonly double Girth, Tall;
         readonly uint seed;
-        ChunkPlan(string planet, uint number, double[] shares, double r, double g, double b, bool ice = false, bool sea = false)
-        { Planet = planet; Shares = shares; Rock = new[] { r, g, b }; Ice = ice; Sea = sea; Stock = number < 15; seed = 20261222 + 7919 * number; }
+        ChunkPlan(string planet, uint number, double[] shares, double r, double g, double b, bool ice = false, bool sea = false, double girth = 1, double tall = 1)
+        { Girth = girth; Tall = tall; Planet = planet; Shares = shares; Rock = new[] { r, g, b }; Ice = ice; Sea = sea; Stock = number < 15; seed = 20261222 + 7919 * number; }
 
         static readonly double[] Large = { 0.30, 0.20, 0.20, 0.15 }, Medium = { 0.40, 0.20, 0.10 }, Small = { 0.50, 0.30 };
 
@@ -54,8 +58,31 @@ namespace FarFutureWeaponry.Core
             new ChunkPlan("Tal", 24, Small, 1.00, 0.92, 0.80),
             new ChunkPlan("Thatmo", 25, Small, 0.82, 0.98, 0.95, ice: true),
             new ChunkPlan("Nissee", 26, Small, 1.00, 0.90, 0.74),
+            // Minor Planets Expansion's (sizes measured from its height maps)
+            new ChunkPlan("Vant", 28, Small, 1.00, 0.98, 0.86, girth: 1.19, tall: 1.32),
+            new ChunkPlan("Zore", 29, Small, 1.00, 0.80, 0.68, girth: 1.30, tall: 1.55),
+            new ChunkPlan("Edas", 30, Small, 1.00, 0.97, 0.91, girth: 2.06, tall: 3.65),
+            new ChunkPlan("Soden", 31, Small, 0.98, 0.94, 1.00, ice: true, tall: 1.10),
+            new ChunkPlan("Lon", 32, Small, 1.00, 0.97, 0.84, ice: true, girth: 1.14, tall: 1.58),
+            new ChunkPlan("Havous", 33, Small, 0.87, 1.00, 0.98, ice: true, girth: 1.36, tall: 1.62),
+            new ChunkPlan("Kal", 34, Small, 0.94, 0.98, 1.00, ice: true, tall: 1.22),
+            new ChunkPlan("KiKi", 35, Small, 1.00, 0.84, 0.82, girth: 2.24, tall: 4.10),
+            new ChunkPlan("Mracksis", 36, Small, 1.00, 0.72, 0.54, ice: true, tall: 1.10),
+            new ChunkPlan("Flake", 37, Small, 0.87, 0.98, 1.00, ice: true, tall: 1.20),
+            new ChunkPlan("Ervo", 38, Small, 1.00, 0.96, 0.91, ice: true, sea: true, tall: 1.05),
+            new ChunkPlan("Archae", 39, Small, 1.00, 0.96, 1.00, ice: true, tall: 1.09),
+            new ChunkPlan("LintMikey", 40, Small, 1.00, 0.86, 0.76, ice: true, girth: 2.75, tall: 4.50),
+            new ChunkPlan("Geito", 41, Small, 0.97, 0.97, 1.00, ice: true, girth: 1.35, tall: 1.75),
+            new ChunkPlan("Crokslev", 42, Small, 1.00, 0.78, 0.74, tall: 1.14),
         };
-        public static ChunkPlan Of(string planet) => Array.Find(All, p => p.Planet == planet);
+        static readonly Dictionary<string, ChunkPlan> byName = Index();
+        static Dictionary<string, ChunkPlan> Index() { var d = new Dictionary<string, ChunkPlan>(); foreach (ChunkPlan p in All) d[p.Planet] = p; return d; }
+        public static ChunkPlan Of(string planet) => planet != null && byName.TryGetValue(planet, out ChunkPlan p) ? p : null;
+
+        /// <summary>A body's size on average (m), from its radius as KSP has it: the same, but for a lump.</summary>
+        public static double Size(string planet, double radius) => radius * (Of(planet)?.Girth ?? 1);
+        /// <summary>How far from its middle (m) its highest ground is, as far as that's known (at least its radius).</summary>
+        public static double Top(string planet, double radius) => radius * (Of(planet)?.Tall ?? 1);
 
         /// <summary>Its pieces, 01 the biggest.</summary>
         public ChunkPiece[] Pieces()
@@ -87,9 +114,10 @@ namespace FarFutureWeaponry.Core
 
         const double Gap = 0.022;       // (radii: either side of the planes between them, so that their broken faces don't touch)
 
-        /// <summary>Their shapes. (Slow, a tenth of a second or so: in the background.)</summary>
+        /// <summary>Their shapes, given its radius as KSP has it. (Slow, a tenth of a second or so: in the background.)</summary>
         public ChunkField[] Fields(double radius)
         {
+            radius *= Girth;
             int n = Shares.Length; double[][] ways = Ways();
             double all = 0; foreach (double s in Shares) all += s;
             // where the planes between them are: moved till each has its share of the whole planet
@@ -112,7 +140,7 @@ namespace FarFutureWeaponry.Core
                 for (int i = 0; i < n; i++) push[i] += more[i];
             }
             var f = new ChunkField[n];
-            for (int i = 0; i < n; i++) f[i] = new ChunkField(radius, ways[i], Shares[i], seed + 977 * (uint)(i + 1), Sides(i, Gap)) { Dry = !Sea };
+            for (int i = 0; i < n; i++) f[i] = new ChunkField(radius, ways[i], Shares[i], seed + 977 * (uint)(i + 1), Sides(i, Gap), Girth > 1 ? Tall / Girth : 1) { Dry = !Sea };
             return f;
         }
     }

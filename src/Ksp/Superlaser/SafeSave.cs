@@ -100,8 +100,9 @@ namespace FarFutureWeaponry
                 Set(o, "SMA", was.Radius * 0.51); Set(o, "ECC", 0.97);      // (KSP works it out again from where it stands)
                 down++; return true;
             }
-            if (r == at && !landed && ResetPlan.Clears(D(o, "SMA"), D(o, "ECC"), was.Radius, air, was.Soi)) return false;
-            Set(o, "SMA", ResetPlan.Parking(was.Radius, air, was.Soi, moved)); Set(o, "ECC", 0); Set(o, "INC", 0); Set(o, "LPE", 0); Set(o, "LAN", 0);
+            double top = Core.ChunkPlan.Top(b.bodyName, was.Radius);
+            if (r == at && !landed && ResetPlan.Clears(D(o, "SMA"), D(o, "ECC"), top, air, was.Soi)) return false;
+            Set(o, "SMA", ResetPlan.Parking(top, air, was.Soi, moved)); Set(o, "ECC", 0); Set(o, "INC", 0); Set(o, "LPE", 0); Set(o, "LAN", 0);
             Set(o, "MNA", moved * 0.05); Set(o, "EPH", Planetarium.GetUniversalTime()); o.SetValue("REF", at.ToString(), true);
             if (r != at) o.RemoveValue("IDENT");
             Orbiting(v);

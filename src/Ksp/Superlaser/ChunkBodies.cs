@@ -389,9 +389,10 @@ namespace FarFutureWeaponry
                     out_ = World(ways[x.P.Number - 1]);
                     // (as fast as its debris; a moon's no further than keeps it round its planet)
                     bool moon = parent.orbit != null && parent.referenceBody != null && parent.referenceBody != parent;
-                    ChunkOrbits.Speeds(home.gravParameter, home.Radius, vel.magnitude, moon, out s.Leaves, out s.Drift);
+                    double size = ChunkPlan.Size(home.bodyName, home.Radius);
+                    ChunkOrbits.Speeds(home.gravParameter, size, vel.magnitude, moon, out s.Leaves, out s.Drift);
                     V3 In(Vector3d d) => new V3(d.x, d.y, d.z);
-                    double least = Math.Min(parent.Radius * 1.3 + parent.atmosphereDepth + home.Radius, pos.magnitude * 0.7), most = moon ? parent.sphereOfInfluence * 0.8 : pos.magnitude * 12;
+                    double least = Math.Min(Math.Max(parent.Radius * 1.3, ChunkPlan.Top(parent.bodyName, parent.Radius)) + parent.atmosphereDepth + size, pos.magnitude * 0.7), most = moon ? parent.sphereOfInfluence * 0.8 : pos.magnitude * 12;
                     if (!ChunkOrbits.Fit(In(pos + from * x.Field.Shift), In(vel), In(out_), parent.gravParameter, least, most, ref s.Leaves, ref s.Drift))
                         Log.Info($"superlaser: {x.P.Name}: no room for it to be flung far from {parent.bodyName}");
                 }
@@ -506,7 +507,7 @@ namespace FarFutureWeaponry
             if (x.Ground.Ready) f.Ground = x.Ground;
             f.Extent(out double low, out double high);
             // (its terrain takes over from its look from afar this high up: less for a small one, whose terrain's all there sooner)
-            float over = 60000 * (float)Math.Min(1, 0.35 + f.Unit), terrain = (float)(high - f.Base) + over, far = terrain - over / 6;
+            float over = (float)Math.Min(60000 * Math.Min(1, 0.35 + f.Unit), 8 * f.Radius), terrain = (float)(high - f.Base) + over, far = terrain - over / 6;
             pqs.radius = f.Base; pqs.mapMaxHeight = high - f.Base;
             x.Link.deactivateAltitude = terrain; x.Fader.fadeStart = far; x.Fader.fadeEnd = terrain;
             b.inverseRotThresholdAltitude = terrain;

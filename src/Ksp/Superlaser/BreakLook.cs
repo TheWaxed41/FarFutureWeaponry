@@ -102,11 +102,11 @@ namespace FarFutureWeaponry
                 if (!Frame(burnsOf, k, out Transform far, out ChunkField f, out Quaternion turn, out float unit)) continue;
                 var u = new double[3]; var v = new double[3]; var c = new double[3]; f.Axes(u, v, c);
                 var x = new Burn { Go = new GameObject("FFW burnt skin") { layer = 10 }, Over = far.GetComponent<Renderer>() };
-                // (round Kerbin's old centre, a unit its radius, turned as Kerbin's body was)
+                // (round its planet's old centre, a unit its radius as KSP had it, turned as Kerbin's body was)
                 x.Go.transform.SetParent(far, false);
                 x.Go.transform.localPosition = turn * (new Vector3((float)c[0], (float)c[1], (float)c[2]) * (float)(-f.Shift / f.Radius * unit));
                 x.Go.transform.localRotation = turn * toField;
-                x.Go.transform.localScale = Vector3.one * unit;
+                x.Go.transform.localScale = Vector3.one * (unit / (float)ChunkPlan.Size(burnsOf, 1));
                 x.Skin = new Material(skinMat);
                 x.Skin.SetVector("_Piece", new Vector4(k == 0 ? 1 : 0, k == 1 ? 1 : 0, k == 2 ? 1 : 0, k == 3 ? 1 : 0)); x.Skin.SetFloat("_One", 1);
                 x.Skin.SetTexture("_Edges", edges); x.Skin.SetFloat("_HasEdges", 1); x.Skin.SetMatrix("_ToField", Matrix4x4.Rotate(toField));

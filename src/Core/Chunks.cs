@@ -108,7 +108,7 @@ namespace FarFutureWeaponry.Core
     {
         /// <summary>Of its escape speed: 80 times the energy to escape. Kerbin: 31 km/s.</summary>
         public const double Escapes = 9;
-        public static double Of(double mu, double radius) => Escapes * Math.Sqrt(2 * mu / radius);
+        public static double Of(double mu, double radius) => Math.Max(Escapes * Math.Sqrt(2 * mu / radius), radius / 90);     // (a comet has next to no gravity: it'd take minutes)
         /// <summary>How long (s) it takes to go the body's own radius: Kerbin 19 s.</summary>
         public static double Time(double mu, double radius) => radius / Of(mu, radius);
         /// <summary>How far the haze is out (m): with the debris at first, then drifting on out to <paramref name="soi"/>.</summary>

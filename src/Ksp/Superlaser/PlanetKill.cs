@@ -40,7 +40,7 @@ namespace FarFutureWeaponry
         internal const string Home = "Kerbin";      // (broken, not destroyed: a fragment's left)
         internal const double FragmentMass = 0.1;   // of Kerbin's
 
-        /// <summary>What can be destroyed now: stock planets and moons, and Outer Planets Mod's (Kerbin is broken, leaving a fragment), not the Sun.</summary>
+        /// <summary>What can be destroyed now: stock planets and moons, and Outer Planets Mod's and Minor Planets Expansion's (Kerbin is broken, leaving a fragment), not the Sun.</summary>
         public static bool CanDestroy(CelestialBody b, out string why)
         {
             why = null;
@@ -50,7 +50,7 @@ namespace FarFutureWeaponry
             if (b.orbit == null || b.referenceBody == null || b.referenceBody == b) { why = "a star can't be destroyed"; return false; }
             if (PlanetFacts.Of(b.bodyName) != null && !Planets.Fine(b.bodyName)) { why = "changed by another mod"; return false; }
             if (b.bodyName == Home && !Planets.KscThere(b)) { why = "the KSC isn't where it was"; return false; }
-            if (PlanetFacts.Of(b.bodyName) == null) { why = "only the stock planets and moons and Outer Planets Mod's can be destroyed (for now)"; return false; }
+            if (PlanetFacts.Of(b.bodyName) == null) { why = "only the stock planets and moons, Outer Planets Mod's and Minor Planets Expansion's can be destroyed (for now)"; return false; }
             return true;
         }
 
@@ -342,7 +342,7 @@ namespace FarFutureWeaponry
             }
             Begin(b, at, true);
             // (the flash where it went off, on the screen)
-            ScreenFx.Blaze(at, b.Radius * 0.35, 1);
+            ScreenFx.Blaze(at, ChunkPlan.Size(b.bodyName, b.Radius) * 0.35, 1);
             Log.Info($"superlaser: {b.bodyName} struck by a bomb of {stored:N0} power-seconds (it takes {needs:N0}), {alt - ground:N0} m up at {lat:0.00}, {lon:0.00}: it explodes in {GlowSeconds} s");
             return true;
         }
@@ -402,7 +402,7 @@ namespace FarFutureWeaponry
                     }
                     // the flash first, a frame before: taking a planet away stops the game for a moment, and that's what stays on
                     // the screen meanwhile (not the gaps)
-                    if (b != null && flashed.Add(n)) { ScreenFx.Blaze(b.position, b.Radius, GasGiant.Is(b) ? 0.4f : 1); continue; }
+                    if (b != null && flashed.Add(n)) { ScreenFx.Blaze(b.position, ChunkPlan.Size(b.bodyName, b.Radius), GasGiant.Is(b) ? 0.4f : 1); continue; }
                     flashed.Remove(n);
                     splitting = 0;
                     pending.Remove(n); pendingHit.Remove(n);
@@ -555,7 +555,7 @@ namespace FarFutureWeaponry
                 // (out of the way of the pieces, which would sweep it up)
                 bool clear = w.Kick == null || Vector3d.Dot(d, Turned(w.Kick.Value)) < 0.75;
                 foreach (ChunkBodies.State p in w.Pieces) clear &= Vector3d.Dot(d, Turned(p.Kick)) < 0.75;
-                Vector3d rel = d * (o.Radius * (2.3 + 3.5 * rocks.NextDouble()));
+                Vector3d rel = d * (o.Size * (2.3 + 3.5 * rocks.NextDouble()));
                 Vector3d world = parent.position + (centre + rel).xzy;
                 foreach (Vessel v in FlightGlobals.VesselsLoaded) clear &= v == null || (v.GetWorldPos3D() - world).magnitude > 50000;
                 if (!clear) continue;
@@ -660,7 +660,7 @@ namespace FarFutureWeaponry
                     double d = (v.CoMD - CloudCentre(b)).magnitude;
                     if (d > cloud) continue;
                     // like sunlight far too close to the Sun: kW per m², falling off with the square of the distance
-                    double flux = HeatAtSurface * o.HeatShare * fade * Math.Pow(o.Radius / Math.Max(d, o.Radius), 2);
+                    double flux = HeatAtSurface * o.HeatShare * fade * Math.Pow(o.Size / Math.Max(d, o.Size), 2);
                     if (flux < 0.5) continue;
                     foreach (Part p in v.parts) p.AddThermalFlux(flux * p.radiativeArea * 0.5);
                     if (v.isActiveVessel && Time.time - lastHeatMsg > 30 && flux > 20)
@@ -679,14 +679,17 @@ namespace FarFutureWeaponry
         internal static double CloudRadius(Original o, double t)
         {
             if (o.Core) return GasBurst.CloudRadius(o.Radius, t);
-            return DebrisSpeed.Haze(o.Mu, o.Radius, o.Soi, t, CloudDays * Day);
+            return DebrisSpeed.Haze(o.Mu, o.Size, o.Soi, t, CloudDays * Day);
         }
 
         // ---- Taking it away ----
 
         internal sealed class Original
         {
-            public double Soi, Hill, Mu, Mass, Radius, Gee, GMag, HeatShare = 1; public bool Atmosphere, Ocean, Fragment, Core; public double AirDepth;
+            public double Soi, Hill, Mu, Mass, Radius, Gee, GMag, HeatShare = 1, Girth = 1;
+            /// <summary>Its radius on average: more than KSP's for a lump (<see cref="ChunkPlan.Girth"/>).</summary>
+            public double Size => Radius * Girth;
+            public bool Atmosphere, Ocean, Fragment, Core; public double AirDepth;
             public Orbit OwnOrbit;
             public bool PqsOn, ScaledOn; public OrbitRendererBase.DrawMode Draw = OrbitRendererBase.DrawMode.REDRAW_AND_RECALCULATE; public OrbitRendererBase.DrawIcons Icons = OrbitRendererBase.DrawIcons.OBJ;
             public readonly Dictionary<string, KeyValuePair<Orbit, CelestialBody>> MoonOrbits = new Dictionary<string, KeyValuePair<Orbit, CelestialBody>>();
@@ -711,7 +714,7 @@ namespace FarFutureWeaponry
                 return;
             }
             // what's on it or right by it goes with it
-            double reach = b.Radius * 1.5 + (b.atmosphere ? b.atmosphereDepth : 0);
+            double reach = Math.Max(ChunkPlan.Size(b.bodyName, b.Radius) * 1.5, ChunkPlan.Top(b.bodyName, b.Radius) * 1.1) + (b.atmosphere ? b.atmosphereDepth : 0);
             foreach (Vessel v in new List<Vessel>(FlightGlobals.Vessels))
             {
                 if (v == null || v.vesselType == VesselType.SpaceObject && v.mainBody != b) continue;
@@ -785,7 +788,7 @@ namespace FarFutureWeaponry
             if (w.Fragment) { Fragment(b, w, fresh); return; }
             if (w.Core) { Core(b, w, fresh); return; }
             CelestialBody parent = b.referenceBody;
-            var o = new Original { Soi = b.sphereOfInfluence, Hill = b.hillSphere, Mu = b.gravParameter, Mass = b.Mass, Radius = b.Radius, Atmosphere = b.atmosphere, Ocean = b.ocean };
+            var o = new Original { Soi = b.sphereOfInfluence, Hill = b.hillSphere, Mu = b.gravParameter, Mass = b.Mass, Radius = b.Radius, Girth = ChunkPlan.Size(b.bodyName, 1), Atmosphere = b.atmosphere, Ocean = b.ocean };
             originals[b.bodyName] = o;
             double now = UT;
             // craft round it on rails: where and how fast they're going, round its parent (while it still has its pull). Those with physics
@@ -826,7 +829,7 @@ namespace FarFutureWeaponry
                 b.sphereOfInfluence = 1; b.hillSphere = 1;
                 b.gravParameter = 1e-3; b.Mass = 1e-3 / 6.67430e-11;
                 b.atmosphere = false; b.ocean = false;
-                if (o.Atmosphere) OtherMods.AirOff(b);
+                if (o.Atmosphere || PlanetFacts.Of(b.bodyName)?.Coma == true) OtherMods.AirOff(b);
                 // its look
                 if (b.pqsController != null) { o.PqsOn = b.pqsController.gameObject.activeSelf; b.pqsController.gameObject.SetActive(false); }
                 if (b.scaledBody != null) { o.ScaledOn = b.scaledBody.activeSelf; b.scaledBody.SetActive(false); }
@@ -1214,20 +1217,20 @@ namespace FarFutureWeaponry
             public void Draw(double t)
             {
                 if (orig == null || go == null) return;
-                float Rw = (float)orig.Radius, sc = (float)ScaledSpace.InverseScaleFactor;
+                float Rw = (float)orig.Size, sc = (float)ScaledSpace.InverseScaleFactor;
                 Vector3d mid = CloudCentre(body);
                 Vector3 c = ScaledSpace.LocalToScaledSpace(mid);
                 Quaternion rot = (Quaternion)Planetarium.Rotation * frame;     // (as it was when it blew: the debris doesn't turn with where the body was)
                 Vector3 sun = SunFrom(mid);
                 float tf = (float)t;
                 float Rs = Rw * sc;
-                if (core != null && !core.Draw(c, Rs, tf)) { core.Kill(); core = null; }
+                if (core != null && !core.Draw(c, orig.Girth > 1 ? Rs * 0.6f : Rs, tf)) { core.Kill(); core = null; }
                 // (it starts as the last moment before looked, no bigger and no brighter, and grows from that)
                 float grown = Mathf.SmoothStep(0, 1, tf / 1.5f);
 
                 // the explosion: the debris and its streaks, the jets, the ring (minutes). Each bit goes straight out at its own
                 // speed and never slows. (E: how far, in the body's radii, one at the usual speed is: Kerbin's do one in 19 s)
-                float E = (float)(t / (gas ? GasBurst.Pace : DebrisSpeed.Time(orig.Mu, orig.Radius))), Er = 1.6f * E;
+                float E = (float)(t / (gas ? GasBurst.Pace : DebrisSpeed.Time(orig.Mu, orig.Size))), Er = 1.6f * E;
                 float streakLife = Mathf.Exp(-E / (gas ? 1.2f : 10)), ringLife = Mathf.Exp(-E / 6);
                 int live = 0;
                 if (streakLife > 0.01f)
@@ -1287,7 +1290,7 @@ namespace FarFutureWeaponry
                 // spreads thinner and fading out; a faint scatter of specks in it
                 double cloudR = CloudRadius(orig, t);
                 float u = (float)(t / wreck.Seconds), fade = Mathf.Pow(1 - Mathf.Clamp01(u), 1.5f) * Mathf.Clamp01((tf - 1) / 6);
-                float thin = Mathf.Sqrt(Mathf.Clamp01((float)(orig.Radius * 3.5 / cloudR)));   // (the same dust over more room)
+                float thin = Mathf.Sqrt(Mathf.Clamp01((float)(orig.Size * 3.5 / cloudR)));   // (the same dust over more room)
                 float glowShare = Mathf.Exp(-tf / 3600);           // (its own heat's glow, for the first hours; then only sunlight)
                 Color hot = Blackbody(Mathf.Lerp(1200, 2600, glowShare)), dusty = gas ? GasGiant.Toned(body.bodyName, new Color(0.15f, 0.60f, 0.25f)) : new Color(0.62f, 0.42f, 0.30f);
                 if (gas) hot = Color.Lerp(dusty, new Color(1, 0.5f, 0.15f), (float)GasBurst.Heat(t));
@@ -1313,7 +1316,7 @@ namespace FarFutureWeaponry
                         Color col = Color.Lerp(dusty * lit, hot, glowShare) * fade * thin * 0.18f;
                         pp[q++] = new ParticleSystem.Particle
                         {
-                            position = c + d * (pdist[i] * Rc), startSize = Rs * 0.025f * psize[i] * Mathf.Sqrt((float)(cloudR / orig.Radius)),
+                            position = c + d * (pdist[i] * Rc), startSize = Rs * 0.025f * psize[i] * Mathf.Sqrt((float)(cloudR / orig.Size)),
                             startColor = new Color(col.r, col.g, col.b, 1), remainingLifetime = 1e6f, startLifetime = 1e6f
                         };
                     }
@@ -1362,7 +1365,7 @@ namespace FarFutureWeaponry
                 if (want)
                 {
                     double d = (FlightGlobals.ActiveVessel.CoMD - CloudCentre(body)).magnitude;
-                    near = Mathf.Clamp01((float)Math.Pow(20 * orig.Radius / Math.Max(d, 1), 2));
+                    near = Mathf.Clamp01((float)Math.Pow(20 * orig.Size / Math.Max(d, 1), 2));
                     want = near > 0.01f && flash + fire > 0.01f;
                 }
                 if (!want) { if (light != null) light.enabled = false; return; }
@@ -1585,7 +1588,7 @@ namespace FarFutureWeaponry
                 public Ground(CelestialBody body)
                 {
                     b = body; pqs = body.pqsController;
-                    top = 1 + (pqs != null ? (float)(Math.Max(0, pqs.mapMaxHeight) / body.Radius) : 0);
+                    top = Math.Max(1 + (pqs != null ? (float)(Math.Max(0, pqs.mapMaxHeight) / body.Radius) : 0), (float)ChunkPlan.Size(body.bodyName, 1));
                     toPqs = pqs != null ? Quaternion.Inverse(pqs.transform.rotation) * body.transform.rotation : Quaternion.identity;
                 }
                 public float Lift(Vector3 dir) => Lift(dir, out _);
@@ -1616,7 +1619,7 @@ namespace FarFutureWeaponry
                 drawn.Add(b.bodyName);
                 if (!strikes.TryGetValue(b.bodyName, out Strike s)) strikes[b.bodyName] = s = Make(b, hitLocal, bomb);
                 k = Mathf.Clamp01(k);
-                float sc = (float)ScaledSpace.InverseScaleFactor, Rs = (float)b.Radius * sc;
+                float sc = (float)ScaledSpace.InverseScaleFactor, Rs = (float)b.Radius * sc, Rz = Rs * (float)ChunkPlan.Size(b.bodyName, 1);     // (Rz: a lump's own size)
                 Quaternion rot = b.transform.rotation;
                 Vector3 centre = ScaledSpace.LocalToScaledSpace(b.position), n0 = rot * hitLocal.normalized;
                 s.Shell.transform.SetPositionAndRotation(centre, rot);
@@ -1661,17 +1664,17 @@ namespace FarFutureWeaponry
                 // the strike itself: a yellow-orange glare, growing (not a white blot)
                 Vector3 at = centre + n0 * Rs * (s.HitLift + 0.006f);
                 float spread = k * k * (3 - 2 * k);
-                if (s.Bomb) { Bombed(s, k * GlowSeconds, centre, rot, at, Rs, flick); return; }
+                if (s.Bomb) { Bombed(s, k * GlowSeconds, centre, rot, at, Rs * s.HitLift, Rz, flick); return; }
                 var gl = new[]
                 {
-                    Glow(at, Rs * Mathf.Lerp(0.05f, 0.3f, spread), Blackbody(Mathf.Lerp(3200, 4200, k)) * (0.8f * flick)),
-                    Glow(at, Rs * Mathf.Lerp(0.15f, 0.9f, spread), Blackbody(2200) * (0.3f * k)),
+                    Glow(at, Rz * Mathf.Lerp(0.05f, 0.3f, spread), Blackbody(Mathf.Lerp(3200, 4200, k)) * (0.8f * flick)),
+                    Glow(at, Rz * Mathf.Lerp(0.15f, 0.9f, spread), Blackbody(2200) * (0.3f * k)),
                 };
                 s.Glow.SetParticles(gl, gl.Length);
             }
 
             // A bomb's: a blinding flash, a glow left over the crater, and molten rock flung out of it, falling back.
-            static void Bombed(Strike s, float life, Vector3 centre, Quaternion rot, Vector3 at, float Rs, float flick)
+            static void Bombed(Strike s, float life, Vector3 centre, Quaternion rot, Vector3 at, float ground, float Rs, float flick)
             {
                 float flash = (float)BombBurst.Flash(life), wide = (float)BombBurst.Crater(life), cool = Mathf.Exp(-life / 5);
                 s.Glow.SetParticles(new[]
@@ -1687,7 +1690,7 @@ namespace FarFutureWeaponry
                     // (out and back down: some still climbing as the planet goes)
                     float v = 0.16f * s.Fast[i], g = 0.012f;
                     Vector3 d = rot * s.Out[i], p = at + (d * (v * life) - up * (0.5f * g * life * life)) * Rs, vel = (d * v - up * (g * life)) * Rs;
-                    if ((p - centre).sqrMagnitude < Rs * Rs * s.HitLift * s.HitLift) continue;
+                    if ((p - centre).sqrMagnitude < ground * ground) continue;
                     Color c = Blackbody(Mathf.Lerp(1350, 4200, Mathf.Exp(-life / (2.2f + 2 * s.Fast[i])))) * (0.35f + 0.65f * cool);
                     s.Bits[n++] = new ParticleSystem.Particle
                     {
@@ -1705,7 +1708,8 @@ namespace FarFutureWeaponry
                 k = Mathf.Clamp01(k);
                 float spread = k * k * (3 - 2 * k);
                 Vector3 n0 = b.transform.rotation * hitLocal.normalized;
-                Vfxr.Glow(b.position + (Vector3d)(n0 * (float)b.Radius), (float)b.Radius * Mathf.Lerp(0.02f, 0.2f, spread), 2f, 0.4f, Blackbody(3200), Color.white);
+                float lift = strikes.TryGetValue(b.bodyName, out Strike s) ? s.HitLift : 1;
+                Vfxr.Glow(b.position + (Vector3d)(n0 * (float)b.Radius * lift), (float)ChunkPlan.Size(b.bodyName, b.Radius) * Mathf.Lerp(0.02f, 0.2f, spread), 2f, 0.4f, Blackbody(3200), Color.white);
             }
 
             // Fine cracks: a tiling crackle, cell edges (warped, so jagged) in two sizes, molten orange, cells faintly lit.
@@ -1858,7 +1862,7 @@ namespace FarFutureWeaponry
                 float g = 1;
                 if (HighLogic.LoadedSceneIsFlight && FlightGlobals.ActiveVessel != null)
                 {
-                    double R = originals.TryGetValue(b.bodyName, out Original was) ? was.Radius : b.Radius;
+                    double R = originals.TryGetValue(b.bodyName, out Original was) ? was.Size : b.Radius;
                     ScreenFx.Blaze(CloudCentre(b), R, GasGiant.Is(b) ? 0.4f : 1);
                     double d = (FlightGlobals.ActiveVessel.CoMD - b.position).magnitude;
                     g = Mathf.Clamp(1.3f - 0.25f * (float)Math.Log10(Math.Max(1, d / R)), 0.35f, 1.4f);
