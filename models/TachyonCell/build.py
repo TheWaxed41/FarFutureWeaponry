@@ -28,7 +28,8 @@ import mulib
 import ammokit as K
 from ammokit import F, blk, nprism, bolt, lathe, poly
 
-PART = 'TachyonCell'
+ANTI = bool(os.environ.get('FFW_ANTI'))             # the TC-13 Anti-Tachyon Stasis Cell (models/AntiTachyonCell)
+PART = 'AntiTachyonCell' if ANTI else 'TachyonCell'
 AX = 0.21                                        # the cell's axis height
 R = 0.12                                         # its apothem (octagon, flats top, bottom and sides)
 WIN = 0.13                                       # the window section: y -WIN..WIN
@@ -37,7 +38,7 @@ COL = ((-0.31, -0.26), (0.26, 0.31))             # the collars
 RO, LIP, GD = 0.145, 0.015, 0.01                 # collar apothem, lip width, groove depth
 PLATE_Y = ((-0.25, -0.145), (0.145, 0.25))       # the side plates' y ranges
 PLATE_H = 0.04                                   # half height
-GREEN = (80 / 255, 1.0, 120 / 255)
+GREEN = (1.0, 70 / 255, 220 / 255) if ANTI else (80 / 255, 1.0, 120 / 255)
 T8 = math.tan(math.pi / 8)
 
 NAMES = ['gun', 'gunlight', 'gundark', 'brass', 'brassdark', 'recess', 'crystal', 'band', 'bolt', 'base', 'cable', 'face']
@@ -54,18 +55,26 @@ def texture(out):
             'bolt': ((0.42, 0.43, 0.45), 1.2, 0.6), 'base': ((0.24, 0.25, 0.27), 1.4, 0.4),
             'cable': ((0.07, 0.07, 0.075), 1.5, 0.3), 'face': ((0.05, 0.06, 0.055), 1.0, 0.3)}
     glows = {'crystal': (0.85, 1.0, 0.88), 'band': (0.85, 1.0, 0.88)}
+    lume, word = (0.85, 1.0, 0.88), (0.55, 0.95, 0.6)
+    if ANTI:
+        spec['crystal'] = ((1.0, 0.35, 0.85), 1.0, 0.95); spec['band'] = ((0.85, 0.25, 0.7), 1.0, 0.85)
+        spec['brass'] = ((0.62, 0.64, 0.68), 1.2, 0.85); spec['brassdark'] = ((0.36, 0.37, 0.4), 1.3, 0.65)      # (steel, not brass)
+        lume, word = (1.0, 0.88, 0.97), (1.0, 0.55, 0.9)
+        glows = {'crystal': lume, 'band': lume}
+    name = 'TC-13' if ANTI else 'TC-12'
     bg, border, ink = (0.11, 0.115, 0.125), (0.62, 0.48, 0.22), (0.86, 0.78, 0.55)
+    if ANTI: border, ink = (0.55, 0.57, 0.6), (0.85, 0.86, 0.88)
     size = (PLATE_Y[0][1] - PLATE_Y[0][0], 2 * PLATE_H)
     plates = [dict(reg=EXTRA['plateA'], size=size, bg=bg, border=border,
-                   lines=[('TC-12', 0.022, 0.62, ink), ('STASIS CELL', 0.0095, 0.26, ink)]),
+                   lines=[(name, 0.022, 0.62, ink), ('ANTI-TACHYON' if ANTI else 'STASIS CELL', 0.0082 if ANTI else 0.0095, 0.26, ink)]),
               dict(reg=EXTRA['plateB'], size=size, bg=bg, border=border,
-                   lines=[('KEEP', 0.016, 0.68, (0.55, 0.95, 0.6)), ('POWERED', 0.016, 0.3, (0.55, 0.95, 0.6))]),
+                   lines=[('KEEP', 0.016, 0.68, word), ('POWERED', 0.016, 0.3, word)]),
               dict(reg=EXTRA['plateC'], size=size, bg=bg, border=border,
                    lines=[('BOBRIGH', 0.02, 0.5, ink)], bar=(0.22, 0.004, border)),
               dict(reg=EXTRA['plateD'], size=size, bg=bg, border=border,
-                   lines=[('TC-12', 0.022, 0.5, ink)])]
-    dials = [dict(reg=EXTRA['dial'], face=(0.04, 0.05, 0.045), ring=(0.1, 0.1, 0.1), marks=(0.6, 0.95, 0.65),
-                  lume=(0.85, 1.0, 0.88), arc=(-2.3, 1.2, (0.85, 1.0, 0.88)))]
+                   lines=[(name, 0.022, 0.5, ink)])]
+    dials = [dict(reg=EXTRA['dial'], face=(0.04, 0.05, 0.045), ring=(0.1, 0.1, 0.1), marks=(0.95, 0.6, 0.85) if ANTI else (0.6, 0.95, 0.65),
+                  lume=lume, arc=(-1.2, 2.3, lume) if ANTI else (-2.3, 1.2, lume))]
     return K.texture(PART, out, spec, glows, plates, dials, seed=5)
 
 
@@ -101,7 +110,7 @@ def body(b):
         blk(b, (-R - 0.004, ya, AX - PLATE_H), (-R + 0.002, yb, AX + PLATE_H), 'brass', special=[((-1, 0, 0), lp)])
     # The dial's brass bezel and hands (the face is in the glow group).
     lathe(b, [(0.33, 0.1), (0.346, 0.1), (0.346, 0.086), (0.33, 0.086)], 24, 'brass', 0, AX)
-    for ang, ln, w in ((math.radians(-60), 0.05, 0.009), (math.radians(35), 0.07, 0.006)):
+    for ang, ln, w in ((math.radians(60 if ANTI else -60), 0.05, 0.009), (math.radians(-35 if ANTI else 35), 0.07, 0.006)):
         d = Vector((math.sin(ang) * -1, 0, math.cos(ang)))          # (seen from the front, +X is on the left)
         p0 = Vector((0, 0.339, AX)) - d * 0.012; p1 = Vector((0, 0.339, AX)) + d * ln
         K.beam(b, p0, p1, (0, 1, 0), 0.002, w / 2, 'brass')

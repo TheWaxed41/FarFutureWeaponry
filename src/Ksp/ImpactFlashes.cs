@@ -20,7 +20,7 @@ namespace FarFutureWeaponry
             public string Explosion;
             public Color Color;
             public float Size = 6, Duration = 0.5f, LightRange = 40, LightIntensity = 4;
-            public float SlowFactor = 1, SlowSeconds, Rust, Damage;   // tachyon hits (TachyonHit): slowing, rust over the craft, damage to the part hit
+            public float TimeFactor = 1, TimeSeconds, Rust, Damage;   // tachyon hits (TachyonHit): time's speed on the craft, for how long, rust over the craft, damage to the part hit
             public int Sparkles;                      // glints thrown out where it hits
             public bool Ring;                         // shape = ring (1.6.0): an expanding shock ring, fading as it grows
             public readonly Dictionary<GameObject, float> Seen = new Dictionary<GameObject, float>();
@@ -54,8 +54,8 @@ namespace FarFutureWeaponry
                 n.TryGetValue("duration", ref d.Duration);
                 n.TryGetValue("lightRange", ref d.LightRange);
                 n.TryGetValue("lightIntensity", ref d.LightIntensity);
-                n.TryGetValue("slowFactor", ref d.SlowFactor);
-                n.TryGetValue("slowSeconds", ref d.SlowSeconds);
+                n.TryGetValue("timeFactor", ref d.TimeFactor);
+                n.TryGetValue("timeSeconds", ref d.TimeSeconds);
                 n.TryGetValue("rust", ref d.Rust);
                 n.TryGetValue("damage", ref d.Damage);
                 n.TryGetValue("sparkles", ref d.Sparkles);
@@ -88,7 +88,7 @@ namespace FarFutureWeaponry
                     if (now - start >= d.Duration * 0.5f) continue;
                     if (d.Size > 0) Spawn(d, pos, now);
                     if (d.Sparkles > 0) Visuals.Sparkle(pos, d.Sparkles, d.Color, 0.18f, 4);
-                    if (d.SlowFactor < 1 || d.Rust > 0 || d.Damage > 0) TachyonHit.Apply(Bda.ExplosionHitPart(go), d.SlowFactor, d.SlowSeconds, d.Rust, 0, d.Damage);
+                    if (d.TimeFactor != 1 || d.Rust > 0 || d.Damage > 0) TachyonHit.Apply(Bda.ExplosionHitPart(go), d.TimeFactor, d.TimeSeconds, d.Rust, 0, d.Damage);
                 }
             }
             Camera cam = Visuals.Camera;

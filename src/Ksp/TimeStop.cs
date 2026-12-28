@@ -7,7 +7,7 @@ namespace FarFutureWeaponry
 {
     /// <summary>
     /// One craft caught in a tachyon field: everything about it runs at the field's time speed (1 normal, 0 stopped),
-    /// so it slows to a stop, hangs, and speeds back up smoothly.
+    /// so it slows to a stop, hangs, and speeds back up smoothly. A tachyon weapon's hit speeds it up instead (above 1).
     /// - Motion: its velocities scaled from what they were when caught; stopped, its rigidbodies are kinematic.
     /// - Everything its parts run: their modules are switched off while time is stopped (engines burn no fuel,
     ///   converters and containment use nothing, weapons and guidance wait, kerbals on EVA can't move).
@@ -22,7 +22,8 @@ namespace FarFutureWeaponry
         /// <summary>
         /// A part's motion in its own time: U is the velocity it has by its own clock (over the surface); its real velocity
         /// is U x the time speed. Each step the forces it felt (gravity, thrust, lift: the change since the last step) are
-        /// added to U scaled by the time speed, so a slowed craft still falls, steers and burns, just slower.
+        /// added to U scaled by the time speed, so a slowed craft still falls, steers and burns, just slower
+        /// (sped up: Core.Slow.OwnGain, and WholePush).
         /// </summary>
         sealed class Motion { public Vector3d U, LastRel; public Vector3 Ang, LastAng; public bool WasKinematic, Set; }
         readonly Dictionary<Part, Motion> parts = new Dictionary<Part, Motion>();
@@ -154,6 +155,8 @@ namespace FarFutureWeaponry
             this.speed = speed;
             bool stop = speed < 0.01;
             float dt = TimeWarp.fixedDeltaTime;
+            double gain = Core.Slow.OwnGain(speed);
+            Vector3d whole = speed > 1 ? WholePush() * Core.Slow.WholeGain(speed) : Vector3d.zero;
             foreach (var kv in parts)
             {
                 Part p = kv.Key; Motion st = kv.Value;
@@ -170,11 +173,11 @@ namespace FarFutureWeaponry
                 }
                 if (kinematic && p.rb.isKinematic && !st.WasKinematic) p.rb.isKinematic = false;
                 if (p.rb.isKinematic) continue;
-                // What the forces did since the last step, by its own (slower) clock.
+                // What the forces did since the last step, by its own (slower or faster) clock.
                 if (st.Set)
                 {
-                    st.U += ((Vector3d)p.rb.velocity - rest - st.LastRel) * speed;
-                    st.Ang += (p.rb.angularVelocity - st.LastAng) * (float)speed;
+                    st.U += ((Vector3d)p.rb.velocity - rest - st.LastRel) * gain + whole;
+                    st.Ang += (p.rb.angularVelocity - st.LastAng) * (float)gain;
                 }
                 st.LastRel = st.U * speed;
                 st.LastAng = st.Ang * (float)speed;
@@ -196,10 +199,29 @@ namespace FarFutureWeaponry
             }
         }
 
+        /// <summary>
+        /// The craft's change of velocity as a whole since the last step (its joints' pushes and pulls cancel out). Only in
+        /// space: in the air, on the ground or on water, faster time would multiply drag, lift and bumps, which the doubled
+        /// speed has already made much stronger.
+        /// </summary>
+        Vector3d WholePush()
+        {
+            if (Vessel == null || Vessel.LandedOrSplashed || Vessel.atmDensity > 1e-4) return Vector3d.zero;
+            Vector3d sum = Vector3d.zero; double mass = 0;
+            foreach (var kv in parts)
+            {
+                Part p = kv.Key; Motion st = kv.Value;
+                if (p == null || p.rb == null || p.rb.isKinematic || !st.Set || p.vessel != Vessel || Vessel.packed) continue;
+                sum += ((Vector3d)p.rb.velocity - RestVelocity(p.rb.position) - st.LastRel) * p.rb.mass;
+                mass += p.rb.mass;
+            }
+            return mass > 0 ? sum / mass : Vector3d.zero;
+        }
+
         /// <summary>LateUpdate: sounds, animations and effects at this time speed.</summary>
         public void Effects(double speed, float dt)
         {
-            float s = (float)Math.Max(0, Math.Min(1, speed));
+            float s = (float)Math.Max(0, Math.Min(Core.Slow.Fastest, speed));
             foreach (var (src, pitch) in sounds)
             {
                 if (src == null) continue;

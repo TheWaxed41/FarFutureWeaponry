@@ -21,12 +21,12 @@ Y_TEX0, L_TEX = -1.2, 2.4
 CLOCK_Y, CLOCK_R, CLOCK_D = 0.05, 0.13, 0.07     # the clock: where along the bomb, its radius, its depth
 CLOCK_X = R + 0.04 + CLOCK_D / 2                 # its middle, out from the bomb's axis (+X side)
 SEG = 40
-SW = {'black': 0, 'green': 1, 'metal': 2, 'brass': 3, 'red': 4, 'blue': 5, 'yellow': 6, 'inside': 7}
+SW = {'black': 0, 'green': 1, 'metal': 2, 'brass': 3, 'red': 4, 'blue': 5, 'yellow': 6, 'inside': 7, 'tachyon': 8, 'anti': 9}
 BLACK = np.array([0.05, 0.05, 0.055]); GREEN = np.array([0.15, 0.72, 0.25])
 
 
 def body_uv(y, a): return ((y - Y_TEX0) / L_TEX, 0.01 + a / (2 * math.pi) * 0.47)
-def sw(name, s=0.5, t=0.5): return ((SW[name] + 0.1 + 0.8 * min(1, max(0, s))) / 8, 0.77 + 0.21 * min(1, max(0, t)))
+def sw(name, s=0.5, t=0.5): return ((SW[name] + 0.1 + 0.8 * min(1, max(0, s))) / 10, 0.77 + 0.21 * min(1, max(0, t)))
 def dial_uv(x, y): return (0.01 + 0.115 * (x + 1) / 2, 0.51 + 0.23 * (y + 1) / 2)     # (x, y in -1..1 on the face)
 
 
@@ -62,11 +62,15 @@ def texture(out):
         dial[m] = (0.6, 1.0, 0.6); de[m] = (0.5, 1.0, 0.5)
     ring = (r > 0.93) & (r < 1.0)
     dial[ring] = (0.1, 0.4, 0.15); de[ring] = (0.1, 0.5, 0.15)
-    w = N // 8
+    w = N // 10
     for name, c, g in (('black', BLACK, 0.25), ('green', GREEN, 0.4), ('metal', (0.6, 0.6, 0.62), 0.7), ('brass', (0.62, 0.5, 0.22), 0.6),
-                       ('red', (0.75, 0.08, 0.06), 0.4), ('blue', (0.1, 0.25, 0.8), 0.4), ('yellow', (0.85, 0.75, 0.1), 0.4), ('inside', (0.03, 0.03, 0.03), 0.1)):
+                       ('red', (0.75, 0.08, 0.06), 0.4), ('blue', (0.1, 0.25, 0.8), 0.4), ('yellow', (0.85, 0.75, 0.1), 0.4), ('inside', (0.03, 0.03, 0.03), 0.1),
+                       ('tachyon', (0.35, 1.0, 0.5), 0.9), ('anti', (1.0, 0.3, 0.85), 0.9)):
         k = SW[name]; alb[1536:, k * w:(k + 1) * w] = c; gl[1536:, k * w:(k + 1) * w] = g
     k = SW['green']; em[1536:, k * w:(k + 1) * w] = GREEN * 0.4      # (the green bands glow faintly; the dial most)
+    # (its light is green, 80 255 120: the anti-tachyons' magenta is made up for that)
+    k = SW['tachyon']; em[1536:, k * w:(k + 1) * w] = (0.6, 1.0, 0.7)
+    k = SW['anti']; em[1536:, k * w:(k + 1) * w] = (1.0, 0.03, 0.6)
     main = mulib.save_png('TachyonBomb', np.clip(alb, 0, 1), out, alpha=gl)
     nrm = mulib.save_png('TachyonBomb_NRM', mulib.normal_map(hg, 0.3), out, data=True)
     glow = mulib.save_png('TachyonBomb_Emissive', np.clip(em, 0, 1), out, shrink_by=2)
@@ -184,6 +188,24 @@ def wires(b):
         tube(b, pts, 0.008, sw(colour), 6)
 
 
+def tubes(b):
+    """The two glass tubes on the -X side (tachyons green, anti-tachyons magenta), capped, in a cradle of two metal bands."""
+    x, r = -(R + 0.036), 0.03
+    for z, name in ((0.036, 'tachyon'), (-0.036, 'anti')):
+        def along(yr, swatch):
+            rings = revolve(b, yr, lambda y, a: sw(swatch, a / 6.3, 0.5), True, seg=16)
+            cap(b, rings[0], (0, yr[0][0], 0), sw(swatch), Vector((0, -1, 0)))
+            cap(b, rings[-1], (0, yr[-1][0], 0), sw(swatch), Vector((0, 1, 0)))
+        at = Matrix.Translation((x, 0.05, z))
+        moved(b, lambda: along([(-0.2, r - 0.004), (0.2, r - 0.004)], name), at)
+        for s in (-1, 1):
+            ends = sorted([(s * 0.18, r), (s * 0.225, r)]) + []
+            y0, y1 = ends[0][0], ends[1][0]
+            moved(b, lambda: along([(y0, r - 0.003), (y0 + 0.003, r), (y1 - 0.003, r), (y1, r - 0.003)], 'brass'), at)
+    for y in (-0.06, 0.16):
+        box(b, (-(R + 0.012), y, 0), (0.06, 0.03, 0.155), sw('metal'))
+
+
 def hands(model, mat):
     """The hands, each its own object (ModuleFFWClock turns them round their +Z): built pointing at twelve along their
     +Y, flat in their XY plane, then turned so their +Z is the face's normal (+X) and twelve is up (+Z)."""
@@ -210,7 +232,7 @@ def main():
     tex, nrm, glow = texture(out)
     mat = mulib.ksp_material('TachyonBomb', tex, nrm, glow, spec=0.4, shininess=0.4)
     model = mulib.root('model')
-    b = mulib.Builder(); body(b); clock(b); wires(b)
+    b = mulib.Builder(); body(b); clock(b); wires(b); tubes(b)
     print(f'Tachyon bomb: {b.tris()} triangles.')
     mulib.mesh_object('TachyonBomb', b.bm, mat, model)
     hands(model, mat)
@@ -225,6 +247,7 @@ def main():
         mulib.render_previews(o['preview'], [('tachyon-side.png', (2.4, 0.6, 0.6), g(1.5), (0, 0, 0)),
                                              ('tachyon-clock.png', (0.9, 0.25, 0.25), g(1.5), (CLOCK_X, CLOCK_Y, 0)),
                                              ('tachyon-clock-above.png', (0.75, -0.35, 0.55), g(1.5), (CLOCK_X, CLOCK_Y, 0.05)),
+                                             ('tachyon-tubes.png', (-1.1, 0.5, 0.35), g(1.5), (-R, 0.05, 0)),
                                              ('tachyon-tail.png', (1.2, -2.2, 0.6), g(1), (0, -0.6, 0))])
 
 

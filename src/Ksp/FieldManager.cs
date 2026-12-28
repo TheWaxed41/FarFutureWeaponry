@@ -267,7 +267,7 @@ namespace FarFutureWeaponry
         /// - Anti-Personnel: every Kerbal aboard a craft within killCrewRadius dies, as a wave of red light passes over it;
         /// - K.R.A.K.E.N.: the craft nearest, within krakenRadius, gets a Kraken attack (KrakenGlitch: colour ghosts, or the red wave without the shader bundle);
         /// - Living Flesh: the craft nearest, within fleshRadius, gets the red wave and then the flesh (FleshScenario.Infect);
-        /// - Chronos Rust-Dart: parts within hitRadius rust (rustAmount) and their craft slow (slowPerHit).
+        /// - Chronos Rust-Dart: parts within hitRadius rust (rustAmount) and time on their craft speeds up (timeFactor).
         /// </summary>
         void WarheadEffects(ModuleFFWBomb b, Vector3 at)
         {
@@ -383,7 +383,7 @@ namespace FarFutureWeaponry
                 if (broken.Count > 0) Log.Info($"{b.part.partInfo.title}: broke {broken.Count} small part(s) at the hit.");
             }
 
-            if (b.hitRadius > 0 && (b.slowFactor < 1 || b.rustAmount > 0 || b.hitDamage > 0))
+            if (b.hitRadius > 0 && (b.timeFactor != 1 || b.rustAmount > 0 || b.hitDamage > 0))
                 foreach (Vessel v in near)
                 {
                     Part hit = null; float best = float.MaxValue;
@@ -394,8 +394,8 @@ namespace FarFutureWeaponry
                         if (d < best) { best = d; hit = p; }
                     }
                     if (hit != null && best <= b.hitRadius * b.hitRadius && Bda.Penetrates(b.PenLevel, hit))
-                        TachyonHit.Apply(hit, b.slowFactor, b.slowSeconds, b.slowSeconds > 0 ? 0 : b.rustAmount,
-                                         b.slowSeconds > 0 ? b.rustAmount / b.slowSeconds : 0, b.hitDamage);
+                        TachyonHit.Apply(hit, b.timeFactor, b.timeSeconds, b.timeSeconds > 0 ? 0 : b.rustAmount,
+                                         b.timeSeconds > 0 ? b.rustAmount / b.timeSeconds : 0, b.hitDamage);
                 }
         }
 

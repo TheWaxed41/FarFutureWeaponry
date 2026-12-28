@@ -153,12 +153,22 @@ namespace FarFutureWeaponry.Core
     /// </summary>
     public static class Slow
     {
-        public const double RampIn = 0.4, RampOut = 1.2;
+        public const double RampIn = 0.4, RampOut = 1.2, Fastest = 4;
+
+        /// <summary>
+        /// How a change in a part's real velocity counts towards its velocity by its own clock (whose real velocity is that times
+        /// <paramref name="speed"/>). Slowed: scaled down with time. Sped up: divided, so the change comes out exactly as the
+        /// physics made it. (Scaled up instead, the joints' own corrections would overshoot each step and shake the craft apart.)
+        /// </summary>
+        public static double OwnGain(double speed) => speed <= 1 ? speed : 1 / speed;
+
+        /// <summary>What's then still missing, for a sped-up craft, from what pushes on it as a whole (gravity, thrust).</summary>
+        public static double WholeGain(double speed) => speed <= 1 ? 0 : speed - 1 / speed;
 
         /// <summary>The time speed (1 normal) at <paramref name="t"/> s after the hit, for a hold ending at <paramref name="holdEnd"/>.</summary>
         public static double Profile(double t, double factor, double holdEnd)
         {
-            factor = factor < 0 ? 0 : factor > 1 ? 1 : factor;
+            factor = factor < 0 ? 0 : factor > Fastest ? Fastest : factor;
             if (t <= 0) return 1;
             double inFrac = Smooth(t / RampIn);
             double down = 1 + (factor - 1) * inFrac;

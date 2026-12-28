@@ -71,11 +71,11 @@ namespace FarFutureWeaponry
         [KSPField] public float breakRadius = 0;
         [KSPField] public float breakMass = 0.05f;
         [KSPField] public float breakSize = 2f;
-        // Chronos Rust-Dart: the craft whose part is nearest, within hitRadius, slows to slowFactor of normal time for
-        // slowSeconds, rusting all over by rustAmount meanwhile; hitDamage to that part.
+        // Chronos Rust-Dart: the craft whose part is nearest, within hitRadius, runs at timeFactor times normal time for
+        // timeSeconds, rusting all over by rustAmount meanwhile; hitDamage to that part.
         [KSPField] public float hitRadius = 0;
-        [KSPField] public float slowFactor = 1;
-        [KSPField] public float slowSeconds = 0;
+        [KSPField] public float timeFactor = 1;
+        [KSPField] public float timeSeconds = 0;
         [KSPField] public float rustAmount = 0;
         [KSPField] public float hitDamage = 0;
 
@@ -83,6 +83,17 @@ namespace FarFutureWeaponry
         [KSPField(isPersistant = true, guiActive = true, guiActiveEditor = true, guiName = "Freeze time", guiUnits = " s"),
          UI_FloatRange(minValue = 5, maxValue = 60, stepIncrement = 1, scene = UI_Scene.All, affectSymCounterparts = UI_Scene.All)]
         public float freezeSeconds = 10;
+
+        // 3.54.0: the field is made by tachyons and anti-tachyons annihilating: one of each per second.
+        const string Tachyons = "Tachyons", AntiTachyons = "AntiTachyons";
+
+        /// <summary>The seconds of frozen time its tachyons and anti-tachyons are good for. (A bomb on a craft saved before
+        /// 3.54.0 has neither resource: it's taken as full.)</summary>
+        double FreezeCharge()
+        {
+            double Amount(string name) { PartResource r = part != null ? part.Resources.Get(name) : null; return r != null ? r.amount : 60; }
+            return System.Math.Min(Amount(Tachyons), Amount(AntiTachyons));
+        }
 
         bool fired, subscribed;
 
@@ -119,7 +130,7 @@ namespace FarFutureWeaponry
                 case FieldKind.Seismic:
                     return $"<b>Seismic charge:</b> a flat ring of energy spreads out to {radius:0} m, doing {ringDamage:0} damage to everything it passes through, and nothing above or below it.";
                 case FieldKind.Tachyon:
-                    return $"<b>Tachyon field:</b> time stops for every craft within {radius:0} m for {freezeSeconds:0} s (5 to 60, set in the part's window), then gives each its speed back. Craft with an active Tachyon-B-Gone are immune.";
+                    return $"<b>Tachyon field:</b> time stops for every craft within {radius:0} m for {freezeSeconds:0} s (5 to 60, set in the part's window), then gives each its speed back. Uses one unit of tachyons and one of anti-tachyons per second. Craft with an active Tachyon-B-Gone are immune.";
             }
             return "";
         }
@@ -144,7 +155,19 @@ namespace FarFutureWeaponry
             Vector3 where = part.transform.position;
             string source = vessel != null ? vessel.vesselName : part.partInfo.title;
             Log.Info($"{part.partInfo.title} detonated: effect {effect}, look '{look}'.");
-            FieldManager.Instance?.Detonation(this, Spec(), where, source);
+            FieldSpec spec = Spec();
+            if (spec.Kind == FieldKind.Tachyon)
+            {
+                double charge = FreezeCharge();
+                if (charge < 2)      // (less doesn't even bring time to a stop)
+                {
+                    Log.Info($"{part.partInfo.title}: no tachyons or no anti-tachyons left in it: no field.");
+                    ScreenMessages.PostScreenMessage($"{part.partInfo.title}: needs both tachyons and anti-tachyons. Nothing happens.", 4, ScreenMessageStyle.UPPER_CENTER);
+                    return;
+                }
+                spec.Duration = System.Math.Min(spec.Duration, charge);
+            }
+            FieldManager.Instance?.Detonation(this, spec, where, source);
         }
 
         void OnDestroy()
@@ -154,7 +177,7 @@ namespace FarFutureWeaponry
         }
     }
 
-    /// <summary>Tachyon-B-Gone: while on, the craft is immune to tachyon weapons (not frozen, not slowed).</summary>
+    /// <summary>Tachyon-B-Gone: while on, the craft is immune to tachyon weapons (not frozen, not sped up).</summary>
     public class ModuleFFWTachyonShield : PartModule, IFFWActivity
     {
         [KSPField(isPersistant = true, guiActive = true, guiActiveEditor = true, guiName = "Tachyon shield"),
@@ -167,7 +190,7 @@ namespace FarFutureWeaponry
         [KSPAction("Toggle tachyon shield")]
         public void ToggleAction(KSPActionParam param) => shieldOn = !shieldOn;
 
-        public override string GetInfo() => "While on, the craft is not frozen or slowed by tachyon weapons. No power needed.";
+        public override string GetInfo() => "While on, the craft is not frozen or sped up by tachyon weapons. No power needed.";
 
         public static bool Protects(Vessel v)
         {

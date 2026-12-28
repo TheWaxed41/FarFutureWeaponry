@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.54.0
+
+- **Rust weapons speed up the craft they hit instead of slowing it:** 20% faster for 1 second for each TPR-10 pulse, twice as fast for 5 seconds for the AIM-50C Chronos. The craft really flies that much faster,
+  its sounds, plumes and animations with it, then settles back to the speed it had. In the air, double speed means about four times the drag and strain.
+- **Anti-tachyons**, a new resource that runs backwards through time, and the **TC-13 Anti-Tachyon Stasis Cell** that holds them.
+- **The Mk 5 Tachyon Void Bomb** annihilates tachyons with anti-tachyons to stop time: one of each per second. It carries 60 of both, in two new tubes on its side.
+
 ## 3.53.1
 
 - **Fixed: 3.52.1 was broken on an ordinary KSP 1.12.5.** The download had been built for a newer version of Unity. FFW's windows (the CommNet Signal Map, the Consciousness Readout, the firing console,

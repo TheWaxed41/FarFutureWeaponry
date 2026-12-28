@@ -5,9 +5,9 @@ using UnityEngine;
 namespace FarFutureWeaponry
 {
     /// <summary>
-    /// A tachyon weapon's hit (the Tachyon Gun's pulses, the Chronos Rust-Dart). Time on the whole craft slows (like the
-    /// Tachyon Bomb, but slowed instead of stopped: its motion, sounds, plumes and animations; Core/Slow's profile) for a
-    /// while and then speeds back up; the whole craft rusts (at once per hit, or creeping up while it's slowed); the part
+    /// A tachyon weapon's hit (the Tachyon Gun's pulses, the Chronos Rust-Dart). Time on the whole craft speeds up (its
+    /// motion, sounds, plumes and animations; Core/Slow's profile; a factor under 1 slows it) for a while and then settles
+    /// back; the whole craft rusts (at once per hit, or creeping up meanwhile); the part
     /// that was hit takes the damage. A craft with an active Tachyon-B-Gone shrugs all of it off.
     /// </summary>
     internal static class TachyonHit
@@ -27,11 +27,11 @@ namespace FarFutureWeaponry
         static readonly Dictionary<Vessel, Slowed> slowed = new Dictionary<Vessel, Slowed>();
         static readonly List<Vessel> done = new List<Vessel>();
 
-        /// <param name="slowFactor">time speed while slowed (0.9: 10% slower; 1: no slowing)</param>
-        /// <param name="slowSeconds">how long it holds (a new hit while slowed extends it)</param>
+        /// <param name="timeFactor">time speed meanwhile (1.2: 20% faster; 0.9: 10% slower; 1: no change)</param>
+        /// <param name="timeSeconds">how long it holds (a new hit meanwhile extends it)</param>
         /// <param name="rustPerHit">rust added to every part of the craft at once</param>
-        /// <param name="rustPerSecond">rust added to every part of the craft each second while it's slowed</param>
-        public static void Apply(Part part, float slowFactor, float slowSeconds, float rustPerHit, float rustPerSecond, float damage)
+        /// <param name="rustPerSecond">rust added to every part of the craft each second meanwhile</param>
+        public static void Apply(Part part, float timeFactor, float timeSeconds, float rustPerHit, float rustPerSecond, float damage)
         {
             if (part == null || part.vessel == null) return;
             Vessel v = part.vessel;
@@ -42,18 +42,18 @@ namespace FarFutureWeaponry
                 if (!broken.ContainsKey(part)) Vfxr.SetPartLook(part, "debris");
                 broken[part] = Time.time + DebrisSeconds;
             }
-            if (slowFactor < 1 && slowSeconds > 0 && !v.packed) Slow(v, slowFactor, slowSeconds, rustPerSecond);
+            if (timeFactor != 1 && timeSeconds > 0 && !v.packed) Shift(v, timeFactor, timeSeconds, rustPerSecond);
             if (rustPerHit > 0) foreach (Part p in v.parts) if (p != null) ModuleFFWRust.AddRust(p, rustPerHit);
             if (damage > 0) ModuleFFWForceField.Unshielded(() => Bda.AddDamage(part, damage));
         }
 
-        static void Slow(Vessel v, float factor, float seconds, float rustPerSecond)
+        static void Shift(Vessel v, float factor, float seconds, float rustPerSecond)
         {
             float now = Time.time;
             if (slowed.TryGetValue(v, out Slowed sl))
             {
                 sl.HoldEnd = Mathf.Max(sl.HoldEnd, now + seconds);
-                sl.Factor = Mathf.Min(sl.Factor, factor);
+                if (Mathf.Abs(factor - 1) > Mathf.Abs(sl.Factor - 1)) sl.Factor = factor;
                 sl.RustRate = Mathf.Max(sl.RustRate, rustPerSecond);
                 return;
             }
@@ -61,7 +61,7 @@ namespace FarFutureWeaponry
             var stop = new TimeStop(v, new HashSet<Part>());
             if (stop.Parts == 0) return;
             slowed[v] = new Slowed { Stop = stop, Start = now, HoldEnd = now + seconds, Factor = factor, RustRate = rustPerSecond };
-            Log.Info($"{v.vesselName}: tachyon decay, time at {factor * 100:0}% for {seconds:0.#} s.");
+            Log.Info($"{v.vesselName}: tachyon hit, time at {factor * 100:0}% for {seconds:0.#} s.");
         }
 
 
@@ -73,7 +73,7 @@ namespace FarFutureWeaponry
             slowed.Remove(v);
         }
 
-        /// <summary>FixedUpdate (FieldManager): motion at each slowed craft's time speed; release when it's back to normal.</summary>
+        /// <summary>FixedUpdate (FieldManager): motion at each craft's time speed; release when it's back to normal.</summary>
         public static void FixedTick()
         {
             if (slowed.Count == 0) return;
@@ -85,13 +85,14 @@ namespace FarFutureWeaponry
                 if (kv.Key == null) { sl.Stop.Release(); done.Add(kv.Key); continue; }      // (its root part gone: what's left of it goes on)
                 float t = now - sl.Start;
                 if (t >= Core.Slow.End(sl.HoldEnd - sl.Start)) { sl.Stop.Release(); done.Add(kv.Key); continue; }
-                sl.Speed = (float)Core.Slow.Profile(t, sl.Factor, sl.HoldEnd - sl.Start);
+                // (a stronger hit meanwhile: eased to, not jumped to)
+                sl.Speed = Mathf.MoveTowards(sl.Speed, (float)Core.Slow.Profile(t, sl.Factor, sl.HoldEnd - sl.Start), 6 * Time.fixedDeltaTime);
                 sl.Stop.Physics(sl.Speed);
             }
             foreach (Vessel v in done) slowed.Remove(v);
         }
 
-        /// <summary>Each frame (FieldManager): sounds, plumes, animations at the slowed speed; creeping rust; debris tags.</summary>
+        /// <summary>Each frame (FieldManager): sounds, plumes, animations at that speed; creeping rust; debris tags.</summary>
         public static void Tick()
         {
             float now = Time.time, dt = Time.deltaTime;

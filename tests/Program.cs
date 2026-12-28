@@ -605,6 +605,21 @@ static class Program
         Check(Slow.Profile(0, 0.5, 10) == 1 && Near(Slow.Profile(1, 0.5, 10), 0.5) && Near(Slow.Profile(9.9, 0.5, 10), 0.5), "Chronos: eases down to half speed and holds");
         Check(Slow.Profile(10.6, 0.5, 10) > 0.5 && Slow.Profile(10.6, 0.5, 10) < 1 && Near(Slow.Profile(Slow.End(10), 0.5, 10), 1) && Slow.End(10) == 11.2, "then eases back up to normal");
         Check(Near(Slow.Profile(0.5, 0.9, 2), 0.9) && Slow.Profile(0.2, 0.9, 2) > 0.9 && Slow.Profile(0.2, 0.9, 2) < 1, "gun: 10% slower within 0.4 s");
+        Check(Near(Slow.Profile(2, 2, 5), 2) && Slow.Profile(5.6, 2, 5) > 1 && Slow.Profile(5.6, 2, 5) < 2 && Near(Slow.Profile(Slow.End(5), 2, 5), 1), "Chronos (3.54.0): eases up to double speed, holds, settles back");
+        Check(Near(Slow.Profile(0.5, 1.2, 1), 1.2) && Slow.Profile(1, 99, 5) == Slow.Fastest, "gun: 20% faster within 0.4 s; never past the limit");
+        Check(Slow.OwnGain(0.5) == 0.5 && Slow.OwnGain(1) == 1 && Slow.WholeGain(0.5) == 0 && Slow.WholeGain(1) == 0, "slowed or normal time: as before");
+        {
+            // Two parts on a joint that pulls their velocities together each step, at double time: they settle, and a steady push
+            // on both comes out four times as strong (twice the time, over twice the distance).
+            double s = 2, u1 = 1, u2 = -1, dt = 0.02, a = 10;
+            for (int i = 0; i < 100; i++)
+            {
+                double v1 = u1 * s, v2 = u2 * s, mean = (v1 + v2) / 2;
+                double d1 = mean - v1 + a * dt, d2 = mean - v2 + a * dt, whole = (d1 + d2) / 2 * Slow.WholeGain(s);
+                u1 += d1 * Slow.OwnGain(s) + whole; u2 += d2 * Slow.OwnGain(s) + whole;
+            }
+            Check(Math.Abs(u1 - u2) < 1e-9 && Near(u1 * s, 4 * a * dt * 100, 1e-6), "sped up: joints settle, gravity and thrust act four times as fast");
+        }
         Check(Slow.Profile(0.1, 0.5, 0.05) > 0.5, "a hold shorter than the ramp never reaches the factor");
         bool mono = true; double prev = 2;
         for (double t = 0; t < 10; t += 0.05) { double v = Slow.Profile(t, 0.5, 10); if (v > prev + 1e-12) mono = false; prev = v; }
