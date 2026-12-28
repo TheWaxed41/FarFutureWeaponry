@@ -64,6 +64,13 @@ def assemble(out):
     copy(ROOT / 'LICENSE', out / 'LICENSE')
 
 
+def stock_build():
+    """Whether the plugin was compiled against a stock KSP (tools/build.py), so that it works for everyone."""
+    marker = ROOT / 'build' / 'built-against.txt'
+    dll = (ROOT / 'build' / (NAME + '.dll')).read_bytes()
+    return marker.exists() and marker.read_text() == 'stock' and b'UnityEngine.UICommonModule' not in dll
+
+
 def make_zip(out, ver):
     release = ROOT / 'release'
     release.mkdir(exist_ok=True)
@@ -122,9 +129,13 @@ def main():
     if r.returncode != 0:
         sys.exit('The package has problems (above): not zipped.')
     ver = version()
-    z = make_zip(out, ver)
     files = sum(1 for f in out.rglob('*') if f.is_file())
-    print(f'Packaged {NAME} {ver}: {files} files; {z.relative_to(ROOT)}')
+    if stock_build():
+        z = make_zip(out, ver)
+        print(f'Packaged {NAME} {ver}: {files} files; {z.relative_to(ROOT)}')
+    else:
+        print(f'WARNING: {NAME} {ver} ({files} files) was not compiled against a stock KSP 1.12.5, so NO release zip was made: '
+              'it would be broken for other players. Set "releaseKspRoot" in config.local.json and build again.')
     if a.deploy:
         deploy(out)
 

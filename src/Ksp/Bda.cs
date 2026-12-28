@@ -671,6 +671,7 @@ namespace FarFutureWeaponry
             camStopPointing = camType?.GetMethod("StopPointToPosRoutine", Any);
             if (camType != null && (camEnabled == null || camLockedVessel == null || camSlewing == null || camPointTo == null))
                 WarnOnce("tgp", "BDArmory's targeting camera has changed: the Optical Tracking Camera won't follow its target in the camera view.");
+            if (camType != null) ColourCamera.Patch();
         }
 
         /// <summary>The part's BDArmory targeting camera module, or null.</summary>

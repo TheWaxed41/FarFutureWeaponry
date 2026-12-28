@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.53.1
+
+- **Fixed: 3.52.1 was broken on an ordinary KSP 1.12.5.** The download had been built for a newer version of Unity. FFW's windows (the CommNet Signal Map, the Consciousness Readout, the firing console,
+  the guide) didn't open, several parts and effects didn't start, planets destroyed in a save weren't restored, and an error about UnityEngine.UICommonModule repeated in the log.
+- **The Optical Tracking Camera and the Orbital Reconnaissance Camera** should no longer show a black view.
+
 ## 3.53.0
 
 - **Minor Planets Expansion's 15 bodies can be destroyed too**, if you have it installed. Each breaks into two pieces to orbit and land on, in its own colours; Ervo's air and sea, the comets' comas and

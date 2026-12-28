@@ -89,10 +89,13 @@ def main():
         fail(f'{z.relative_to(ROOT)} not found: build it (run without --no-build)')
     with zipfile.ZipFile(z) as zf:
         names = zf.namelist()
+        dll = zf.read(f'{NAME}/Plugins/{NAME}.dll') if f'{NAME}/Plugins/{NAME}.dll' in names else b''
     if f'{NAME}/Shaders/farfutureweaponry-windows.bundle' not in names:
         fail('the zip has no shader bundle: build it on Windows (tools/make.py)')
     if f'{NAME}/Plugins/{NAME}.dll' not in names:
         fail('the zip has no plugin DLL')
+    if b'UnityEngine.UICommonModule' in dll or b'netstandard' in dll:
+        fail('the plugin was compiled against KSP Retooled, not stock KSP: set "releaseKspRoot" in config.local.json and build again')
 
     title = f'Far Future Weaponry {ver}'
     print(f'\n{title} ({tag}{", draft" if a.draft else ""})\n  {z.name}: {z.stat().st_size / 1e6:.1f} MB, {len(names)} files\n')

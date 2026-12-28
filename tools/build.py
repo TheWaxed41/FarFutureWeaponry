@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
 """Build the Far Future Weaponry plugin.
 
-Usage: python3 tools/build.py            (KSP's Managed folder from config.local.json "kspRoot", or KSP_ROOT)
+Usage: python3 tools/build.py
 Output: build/FarFutureWeaponry.dll
+
+It's compiled against a stock KSP 1.12.5, whichever KSP it's installed into: a DLL compiled against KSP Retooled (Unity 6)
+names assemblies and methods stock KSP doesn't have, and half the mod fails there (3.52.1's release did); one compiled
+against stock runs in both. The first stock KSP found is used: "releaseKspRoot" in config.local.json, KSP_ROOT, "kspRoot",
+then Steam's usual folder. With none, it's compiled against what there is, for that install only: package.py makes no zip.
 """
 import os, subprocess, sys
 from pathlib import Path
@@ -14,15 +19,27 @@ ROOT = Path(__file__).resolve().parents[1]
 NAME = 'FarFutureWeaponry'
 
 
+STEAM = 'C:/Program Files (x86)/Steam/steamapps/common/Kerbal Space Program'
+
+
+def is_stock(managed):
+    """Stock KSP 1.12.5's assemblies, not a newer Unity's (KSP Retooled)."""
+    return not any((managed / f'{n}.dll').exists() for n in ('netstandard', 'UnityEngine.UICommonModule'))
+
+
 def ksp_managed():
+    """The Managed folder to compile against, and whether it's a stock KSP's."""
     cfg = localconfig.load(required=False)
-    ksp = os.environ.get('KSP_ROOT') or cfg.get('kspRoot')
-    if not ksp:
+    roots = [r for r in (cfg.get('releaseKspRoot'), os.environ.get('KSP_ROOT'), cfg.get('kspRoot')) if r]
+    if not roots:
         sys.exit('Set KSP_ROOT or "kspRoot" in config.local.json (a KSP 1.12.5 folder containing KSP_x64_Data/Managed).')
-    managed = Path(ksp).expanduser() / 'KSP_x64_Data' / 'Managed'
-    if not (managed / 'Assembly-CSharp.dll').exists():
-        sys.exit(f'KSP assemblies not found in {managed}')
-    return managed
+    found = [m for m in (Path(r).expanduser() / 'KSP_x64_Data' / 'Managed' for r in roots + [STEAM]) if (m / 'Assembly-CSharp.dll').exists()]
+    if not found:
+        sys.exit(f'KSP assemblies not found in {Path(roots[0]).expanduser() / "KSP_x64_Data" / "Managed"}')
+    for m in found:
+        if is_stock(m):
+            return m, True
+    return found[0], False
 
 
 def compiler():
@@ -66,7 +83,8 @@ def compile_dll(dotnet, csc, out, name, refs, files):
 
 
 def main():
-    managed = ksp_managed()
+    managed, stock = ksp_managed()
+    print(f'Compiling against {managed}')
     dotnet, csc = compiler()
     out = ROOT / 'build'
     out.mkdir(exist_ok=True)
@@ -76,8 +94,10 @@ def main():
     # the compiler then needs its facade to see their base types (Object, Enum, ValueType). Stock KSP has none.
     if (managed / 'netstandard.dll').exists():
         refs.append(managed / 'netstandard.dll')
-        print(f'Note: building against {managed}, which has netstandard.dll (not stock KSP 1.12.5). '
-              'Fine for this install; build releases against a stock one.')
+    if not stock:
+        print('WARNING: that is not a stock KSP 1.12.5, and none was found: this build is for that install only and no release zip '
+              'will be made. Set "releaseKspRoot" in config.local.json to a stock KSP 1.12.5 folder.')
+    (out / 'built-against.txt').write_text('stock' if stock else str(managed))
     compile_dll(dotnet, csc, out, NAME, refs, sources())
     print(f'Built build/{NAME}.dll ({len(sources())} source files).')
 

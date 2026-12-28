@@ -21,7 +21,9 @@ in `package/`.
 ## Build
 
 `config.local.json` (copy `config.example.json`) sets `kspRoot`, a KSP folder holding `KSP_x64_Data/Managed` (or set
-the `KSP_ROOT` environment variable). Needs Python 3 and the .NET SDK 8+; on Windows also Unity 2019.4.18f1
+the `KSP_ROOT` environment variable). If that KSP isn't stock (KSP Retooled, Unity 6), also set `releaseKspRoot` to a
+stock 1.12.5: the plugin is always compiled against a stock one (Steam's usual folder is tried too), because a DLL compiled
+against Unity 6 breaks in stock KSP; without one there's a build for that install but no release zip. Needs Python 3 and the .NET SDK 8+; on Windows also Unity 2019.4.18f1
 (`unityEditor` in `config.local.json`) for the shader bundle (`shaders/`, `tools/shaders.py`: rust, the contour wave,
 the phase lens). `make.py` runs it on Windows only; a Linux package has no bundle and the plugin falls back on plainer
 effects. Releases need the bundle (`release.py` checks).
